@@ -77,7 +77,7 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "OC_TRACE": str(trace),
             }
             if inject_parent_secrets:
-                from unittest.mock import patch.dict
+                from unittest.mock import patch
                 with patch.dict(os.environ, {
                     'KUBECONFIG': '/synthetic/never-use-kubeconfig',
                     'AWS_SECRET_ACCESS_KEY': 'synthetic-test-value',
