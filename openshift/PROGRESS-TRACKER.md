@@ -746,3 +746,8 @@ Static comparison of Lab 015 with `validation/test_lab015_bash_mock.py` identifi
 ## V52 — Legacy PowerShell mock syntax correction (2026-12-13)
 
 Inspected PR #1 (merged), PR #2 (open draft), main and pinned draft head `cb59d6c0e5006c445de8e95dcc2cdbfb26347cf6`, including master plan and tracker. PR #2 listed 86 changed paths, all under `openshift/`. Corrected invalid Python import `from unittest.mock import patch.dict` to `from unittest.mock import patch` in `validation/test_lab015_powershell_mock.py`, preserving the existing `patch.dict` context manager and explicit child environment. Commit `ae853ba902930652952817a38774d50cf736def1`; source readback matched. Static correction only: no runtime exit codes or mock PASS results collected. Next: retrieve pinned lab and all four suites into an isolated runtime, inspect and execute with recorded exit codes and skips. Independent review, isolated OCP testing and production approvals remain pending. No production operations or merge.
+
+
+## V52 — PowerShell diagnostic stream correction (2026-12-15)
+
+Reverified PR #1 merged and PR #2 open draft at 1ee3b25c94cf3288c8506f3217a3c67ea49c551f. Static inspection of Lab 015 and the legacy PowerShell suite found that SKIP diagnostics were captured in the status array instead of reaching the operator. Changed the diagnostic to Write-Host while retaining the SKIP return value; commit `6a1daf74a96587ea07dc131f9fd65a07f875f996`. Chapter 010 SCC correction at `1ee3b25c94cf3288c8506f3217a3c67ea49c551f` also remains source-only evidence. No mock runtime exit codes collected in this run; all four suites, isolated cluster validation, independent review and production approval remain pending. No production operations or merge.
