@@ -71,7 +71,7 @@ function Invoke-ReadIfAuthorized {
     return 'ERROR'
   }
   if (($answer -join '').Trim() -cne 'yes') {
-    Write-Output "SKIP: $Description (permission not confirmed)"
+    Write-Host "SKIP: $Description (permission not confirmed)"
     return 'SKIP'
   }
   $null = & oc @ReadArgs
@@ -93,7 +93,7 @@ if ($results -contains 'ERROR') { throw 'INCOMPLETE: one or more authorization o
 Write-Output 'Read-only checks completed; SKIP entries still require evidence review.'
 ```
 
-PowerShell uses explicit named array parameters to avoid positional array binding ambiguity. Both Bash and PowerShell suppress successful resource output in the status helper; capture separately only after approved sanitization. Standard error from `oc` can still contain infrastructure identifiers; do not attach raw terminal transcripts to shared evidence. The Bash helper uses a fixed, audited argument array and never evaluates a shell command string. These corrections require offline mock execution before they can be called tested. MachineConfigPool reads require collection-level `list` authorization, not merely `get` on a named pool; a denied or unsupported read is an evidence gap, never proof of health.
+PowerShell emits SKIP diagnostics via the host information stream so they remain visible while `$results` captures only status values. PowerShell uses explicit named array parameters to avoid positional array binding ambiguity. Both Bash and PowerShell suppress successful resource output in the status helper; capture separately only after approved sanitization. Standard error from `oc` can still contain infrastructure identifiers; do not attach raw terminal transcripts to shared evidence. The Bash helper uses a fixed, audited argument array and never evaluates a shell command string. These corrections require offline mock execution before they can be called tested. MachineConfigPool reads require collection-level `list` authorization, not merely `get` on a named pool; a denied or unsupported read is an evidence gap, never proof of health.
 
 The expected server must be supplied from a trusted change record, not discovered from the same kubeconfig being checked. Do not print server URLs in shared evidence. These preflights verify client context identity only; they do not establish that a backup is valid.
 
