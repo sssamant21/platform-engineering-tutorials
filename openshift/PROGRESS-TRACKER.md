@@ -751,3 +751,8 @@ Inspected PR #1 (merged), PR #2 (open draft), main and pinned draft head `cb59d6
 ## V52 — PowerShell diagnostic stream correction (2026-12-15)
 
 Reverified PR #1 merged and PR #2 open draft at 1ee3b25c94cf3288c8506f3217a3c67ea49c551f. Static inspection of Lab 015 and the legacy PowerShell suite found that SKIP diagnostics were captured in the status array instead of reaching the operator. Changed the diagnostic to Write-Host while retaining the SKIP return value; commit `6a1daf74a96587ea07dc131f9fd65a07f875f996`. Chapter 010 SCC correction at `1ee3b25c94cf3288c8506f3217a3c67ea49c551f` also remains source-only evidence. No mock runtime exit codes collected in this run; all four suites, isolated cluster validation, independent review and production approval remain pending. No production operations or merge.
+
+
+## V52 — Chapter 015 recovery eligibility review (2026-12-15)
+
+Verified PR #1 merged and PR #2 open draft at `3fd0c11a561f366146aa6843c796f64c60282be3`; reviewed main and draft master plan/tracker. Chapter 015 now specifies identical z-stream restore eligibility, paired backup artifacts, topology-specific recovery, initial certificate rotation and off-peak backup timing, and platform/application/DBRE/security ownership. Source commit `88126263a62c45f9970021b2a52a27c4e8c40d7a`; pinned readback matched. Reference: [OCP 4.22 etcd](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/etcd/backing-up-and-restoring-etcd-data). No mock execution or exit codes collected; all four suites and independent/isolated cluster/production gates remain pending. No production operations or merge.
