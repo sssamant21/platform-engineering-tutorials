@@ -15,7 +15,7 @@ Distinguish authentication from authorization and SCC admission; inventory effec
 ## Model
 1. **Authentication:** an identity provider authenticates a user; OpenShift OAuth integrates identity and access. Do not expose tokens, cookies, kubeconfig or Secret contents.
 2. **Authorization:** RBAC checks a subject, verb, resource and scope. A RoleBinding can reference a ClusterRole while limiting the grant to its namespace; a ClusterRoleBinding grants cluster-wide scope. A user's groups and all applicable bindings matter. `oc auth can-i` checks effective authorization for the current identity; impersonation (`--as` / `--as-group`) requires explicit permission and is not a workaround for access denial.
-3. **Pod admission:** OpenShift Security Context Constraints (SCCs) govern allowed pod security settings, including UID, privilege, host access, capabilities and volumes. RBAC alone does not prove a pod will be admitted. Namespace UID-range and SELinux allocation may matter. `restricted-v2` is generally the baseline; do not assume every workload is admitted under it.
+3. **Pod admission:** OpenShift Security Context Constraints (SCCs) govern allowed pod security settings, including UID, privilege, host access, capabilities and volumes. RBAC alone does not prove a pod will be admitted. Namespace UID-range and SELinux allocation may matter. OCP 4.22 documents `restricted-v3` as the most restrictive built-in SCC for new installations; it extends `restricted-v2` by requiring pod-level Linux user namespaces (`hostUsers: false`). The 4.22 seccomp guide still describes `restricted-v2` defaults. Do not infer the effective SCC from the release number: inspect the admitted pod annotation, available SCCs and installation/upgrade history. Do not modify built-in SCCs; use a separately reviewed custom SCC only when necessary. Never set the reserved `openshift.io/run-level` namespace label to bypass admission.
 4. **Service accounts:** each workload should use a purpose-specific namespace service account where API access is needed. A service account is `system:serviceaccount:<namespace>:<name>`. In OCP 4.22 newly created service accounts do not automatically receive long-lived API token Secrets (change introduced in 4.16); do not create long-lived credentials for labs. Avoid broad bindings to `system:serviceaccounts` or `system:authenticated`.
 5. **SCC visibility caveat:** `oc auth can-i use scc/<name>` and `oc adm policy who-can use scc <name>` evaluate RBAC grants, not users/groups listed directly in the SCC. `oc describe scc` shows direct SCC entries, not RBAC grants. Combine evidence; neither command alone proves the full set of users allowed to use an SCC.
 
@@ -43,10 +43,13 @@ For an authorized security administrator only (each read requires its own permis
 oc auth can-i list clusterrolebindings
 oc auth can-i list securitycontextconstraints.security.openshift.io
 oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v2
+oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v3
 # Run only the individually authorized reads:
 oc get clusterrolebindings
 oc get scc
 oc describe scc restricted-v2
+# If present and individually authorized:
+oc describe scc restricted-v3
 # who-can may require additional RBAC inspection rights; if denied, stop and escalate.
 oc adm policy who-can use scc restricted-v2
 ```
@@ -73,5 +76,6 @@ Pass documentation review only after command syntax, OCP minor-version behavior,
 
 ## Authoritative references
 - [OCP 4.22 authentication and authorization](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index)
+- [OCP 4.22 seccomp profiles](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)
 - [OCP 4.22 RBAC](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac)
 - [Kubernetes administration prerequisite](../../kubernetes/README.md)
