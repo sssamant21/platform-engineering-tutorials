@@ -6,6 +6,8 @@
 
 Deployment unavailable, pod stuck Pending, repeated restarts, image pull failures, SCC admission denials or unexpected rollout behavior. Application team owns image/configuration and app-level diagnosis; platform/SRE owns cluster scheduling, networking and admission infrastructure; DBRE owns database dependency health when relevant. Escalate to the incident commander for cross-team impact.
 
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## Step 1 — Confirm identity and scope
 
 ```bash
@@ -13,7 +15,12 @@ oc whoami
 oc whoami --show-server
 oc config current-context
 oc project
-oc auth can-i get deployments.apps -n <namespace>
+oc auth can-i get deployments.apps/<name> -n <namespace>
+oc auth can-i list replicasets.apps -n <namespace>
+oc auth can-i list pods -n <namespace>
+oc auth can-i list events -n <namespace>
+oc auth can-i list deployments.apps -n <namespace>
+oc auth can-i watch deployments.apps -n <namespace>
 ```
 
 Never use `oc project` to change namespaces casually during incidents. Explicitly include `-n <namespace>` in subsequent commands.
@@ -42,7 +49,7 @@ Check desired/available/updated replicas, latest revision, pod selectors, schedu
 | SCC forbidden | Pod/ReplicaSet admission events | Security/platform team; never bypass SCC |
 | Rollout stalled | Deployment conditions, ReplicaSet, events | Application and platform owners |
 
-Logs may contain credentials or PHI. Obtain approval and redact before sharing; avoid indiscriminate `oc get ... -o yaml` of Secrets.
+For named pod inspection check `get pods/<pod>`; for logs check `get pods/<pod> --subresource=log` before reading. Logs may contain credentials or PHI. Obtain approval and redact before sharing; avoid indiscriminate `oc get ... -o yaml` of Secrets.
 
 ## Step 4 — Recovery decision gate
 

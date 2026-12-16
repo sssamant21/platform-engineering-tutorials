@@ -34,7 +34,7 @@ The CVO monitors the singleton `ClusterVersion` object, reconciles the desired r
 | ClusterOperator `Available=True` | Operator's managed capability is available | Does not prove every application is healthy |
 | ClusterOperator `Progressing=True` | Component moving toward a new state | May be normal during an approved update |
 | ClusterOperator `Degraded=True` | Persistent deviation from required state | Investigate; not proof of immediate user downtime |
-| ClusterOperator `Upgradeable=False` | An update-related safety concern | Read exact reason/message; impacts update eligibility |
+| ClusterOperator `Upgradeable=False` | An update-related safety concern | Read exact reason/message; can block minor-version updates; do not infer a supported patch path |
 | ClusterVersion `Available=True` | Current release available | Pair with `Progressing` and `Failing` |
 | ClusterVersion `Failing=True` | Cannot reach desired state | Escalate urgently with impact and condition details |
 | ClusterVersion `Invalid=True` | Invalid desired state | Do not manually patch the object as a shortcut |
@@ -49,17 +49,18 @@ All `oc` operations below are read-only and require the corresponding RBAC grant
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc auth can-i get clusterversions.config.openshift.io
+oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i get clusteroperators.config.openshift.io
+oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
+oc auth can-i list nodes
 ```
 
-A `no` answer is a permission boundary, not an instruction to elevate your role. Do not capture kubeconfig contents or tokens.
+Use the [authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access); check `get clusteroperators.config.openshift.io/<operator-name>` for each named read and `list pods`/`list events` in the identified namespace. A `no` answer is a permission boundary, not an instruction to elevate your role. Do not capture kubeconfig contents or tokens.
 
 ## 3. Inspect the cluster release
 
 ```bash
-oc get clusterversion
+oc get clusterversion version
 oc describe clusterversion version
 oc get clusterversion version -o jsonpath='{.spec.channel}{"\n"}'
 oc get clusterversion version -o jsonpath='{range .status.conditions[*]}{.type}{": "}{.status}{" | "}{.reason}{" | "}{.message}{"\n"}{end}'
@@ -119,7 +120,7 @@ Use [the Cluster Operator triage runbook](../runbooks/clusteroperator-cvo-degrad
 
 ## 7. Production change boundary
 
-**No update or configuration mutation is performed here.** Updating the cluster, changing `ClusterVersion.spec`, bypassing `Upgradeable=False`, modifying release channels, deleting Operator resources or restarting platform pods requires separate supported procedures and change approval. Before any such change, record compatibility, upgrade path, control-plane health, etcd recovery readiness, storage and stateful-workload risks, rollback/forward-recovery strategy and validation owners. In-place OpenShift downgrades are not a general rollback method.
+**No update or configuration mutation is performed here.** Updating the cluster, changing `ClusterVersion.spec`, bypassing `Upgradeable=False`, modifying release channels, deleting Operator resources or restarting platform pods requires separate supported procedures and change approval. Before any such change, record compatibility, upgrade path, control-plane health, etcd recovery readiness, storage and stateful-workload risks, rollback/forward-recovery strategy and validation owners. Red Hat does not support reverting an updated cluster to an earlier OCP version as an in-place rollback. For failed/stalled updates, diagnose the blocking condition and use the supported recovery/forward-update procedure with Red Hat support when needed. The [OCP 4.22 update preparation guide](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster) allows consideration of etcd restoration only as a last-resort response to an unrecoverable catastrophic update failure; involve Red Hat support and verify the topology, matching z-stream backup and documented recovery procedure. This is distinct from a supported routine version rollback and does not restore PV data or external databases. See [OCP 4.22 etcd recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/etcd/backing-up-and-restoring-etcd-data).
 
 ## Acceptance
 

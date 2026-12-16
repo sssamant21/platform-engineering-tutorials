@@ -10,6 +10,8 @@
 - ClusterVersion `Failing=True` or unexpected `Progressing=True`.
 - Cluster update stalls or Operator condition messages indicate persistent failure.
 
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## Procedure
 
 ### 1. Confirm impact and identity
@@ -25,7 +27,7 @@ oc config current-context
 ### 2. Capture release and Operator conditions
 
 ```bash
-oc get clusterversion
+oc get clusterversion version
 oc describe clusterversion version
 oc get clusteroperators
 oc describe clusteroperator <affected-operator>
@@ -64,7 +66,7 @@ Do not directly patch `ClusterVersion`, change channel, force an upgrade, delete
 
 ## Recovery decision / rollback
 
-This runbook makes no state changes, so no rollback is needed. If a corrective change is required, obtain a separate supported version-specific remediation runbook with approvals, prerequisites, failure-domain/quorum and PVC checks, backup/recovery readiness, maintenance window, expected conditions, and post-change acceptance. Do not promise in-place downgrade as a rollback.
+This runbook makes no state changes, so no rollback is needed. If a corrective change is required, obtain a separate supported version-specific remediation runbook with approvals, prerequisites, failure-domain/quorum and PVC checks, backup/recovery readiness, maintenance window, expected conditions, and post-change acceptance. An in-place version downgrade is unsupported; pursue supported update recovery or forward remediation with the platform owner/Red Hat support. The [OCP 4.22 update preparation guide](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster) allows consideration of etcd restoration only as a last-resort response to an unrecoverable catastrophic update failure; involve Red Hat support and verify the topology, matching z-stream backup and documented recovery procedure. This is distinct from a supported routine version rollback and does not restore PV data or external databases.
 
 ## References
 

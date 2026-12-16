@@ -13,15 +13,15 @@ Confirm that the target cluster is correct independently of kubeconfig and that 
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc auth can-i get clusterversions.config.openshift.io
+oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 ```
 
-Record a permission-denied result rather than requesting emergency privilege escalation.
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access). Record a permission-denied result rather than requesting emergency privilege escalation.
 
 ## Exercise
 
-1. Run `oc get clusterversion` and `oc describe clusterversion version`. Record the current version, channel, `Available`, `Progressing`, `Failing`, `Upgradeable` (if reported), and relevant messages.
+1. Run `oc get clusterversion version` and `oc describe clusterversion version`. Record the current version, channel, `Available`, `Progressing`, `Failing`, `Upgradeable` (if reported), and relevant messages.
 2. Run `oc get clusteroperators`. Count `Available=False`, `Progressing=True`, and `Degraded=True` Operators; note that counts may overlap.
 3. Choose one Operator to inspect: `oc describe clusteroperator <operator-name>`. Record its condition reason/message and last transition time.
 4. Run `oc get machineconfigpools` if permitted. Determine whether configuration rollout could explain progress.

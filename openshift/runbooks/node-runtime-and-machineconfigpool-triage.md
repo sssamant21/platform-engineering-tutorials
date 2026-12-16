@@ -5,6 +5,8 @@
 **Risk classification:** Read-only triage; any remediation requires separately approved change.  
 **Status:** Draft, not production-certified.
 
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## 1. Establish blast radius and identity
 
 Determine application/customer impact, cluster environment, alert start, recent rollout and affected failure domains. Verify identity and server:
@@ -13,7 +15,7 @@ Determine application/customer impact, cluster environment, alert start, recent 
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc get clusterversion
+oc get clusterversion version
 ```
 
 If the cluster does not match the independently approved inventory, **stop**.

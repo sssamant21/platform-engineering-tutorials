@@ -20,8 +20,8 @@ oc config current-context
 oc config get-contexts
 oc whoami
 oc whoami --show-server
-oc auth can-i get pods -n <approved-project>
-oc auth can-i get nodes
+oc auth can-i list pods -n <approved-project>
+oc auth can-i list nodes
 ```
 
 If `oc whoami` fails, classify the error first. A TLS x509 failure needs endpoint/CA verification; a timeout needs network/API investigation; `Unauthorized` needs supported SSO reauthentication; `Forbidden` indicates insufficient effective permissions. An invalid current context needs explicit mapping to the correct approved cluster before any query.
@@ -30,7 +30,7 @@ If `oc whoami` fails, classify the error first. A TLS x509 failure needs endpoin
 
 - Authentication: use `oc login https://<approved-api-endpoint>:6443` interactively or the organization's approved SSO flow. Never embed `-p` or `--token` secrets in command histories.
 - RBAC: collect the specific denied resource, verb and namespace, then route a least-privilege request to the access owner. No ad hoc cluster-admin grants.
-- Wrong context: stop, validate the correct context, then explicitly switch locally with `oc config use-context <approved-context>`; reverify server and user.
+- Wrong context: stop, record the prior context if it exists, validate the correct context, then explicitly switch locally with `oc config use-context <approved-context>`; reverify server and user.
 - Certificate failure: escalate to the certificate/PKI owner; never use `--insecure-skip-tls-verify` as a shortcut.
 
 ## Escalation packet

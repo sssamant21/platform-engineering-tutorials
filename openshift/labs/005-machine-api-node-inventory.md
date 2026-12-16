@@ -7,8 +7,10 @@
 ## Prerequisites
 
 - `oc` installed, an approved login, and explicit permission to view cluster and Machine API metadata.
-- Know whether the installation is installer-provisioned or user-provisioned. Machine API may be absent; the lab remains valid as a Node-only inventory.
+- Know whether the installation is installer-provisioned or user-provisioned. Machine API may be absent; the lab remains valid as a Node-only inventory when the platform owner confirms Machine API is not applicable.
 - Do not request elevated credentials to work around RBAC.
+
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ## Procedure
 
@@ -17,11 +19,11 @@
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc auth can-i get nodes
+oc auth can-i list nodes
 oc auth can-i list machines.machine.openshift.io -n openshift-machine-api
 
 # Record cluster and node status
-oc get clusterversion
+oc get clusterversion version
 oc get nodes -o wide
 oc get machineconfigpools
 
@@ -35,7 +37,7 @@ oc describe node <node-name>
 oc get pods -A --field-selector spec.nodeName=<node-name>
 ```
 
-For a Machine-backed node, examine `oc describe machine <machine-name> -n openshift-machine-api` and correlate Machine provider ID/node reference with the corresponding Node. Do not assume identical resource names.
+For a Machine-backed node, examine `oc describe machine <machine-name> -n openshift-machine-api` and correlate Machine `.status.nodeRef.name` and provider ID when available with the corresponding Node. Do not assume identical resource names.
 
 ## Expected observations (not fabricated output)
 

@@ -30,9 +30,13 @@ OpenShift is a supported Kubernetes distribution with a coordinated platform lif
 
 **Architecture path:** Administrator → OpenShift API → control-plane reconciliation → worker-node workloads and managed cluster services.
 
+### Failure domains and ownership
+
+In a conventional three-member etcd deployment, writes require a majority (two members). Losing two members prevents quorum; a node or zone failure can also affect workers, storage and ingress independently. Confirm the actual topology: compact clusters combine roles, single-node clusters lack node-level redundancy, and hosted control planes have different management boundaries. Platform/SRE owns API, Operators and node health; application teams own user-facing SLIs; DBRE owns database replication, backup and restore; security owns access policy and evidence handling. An etcd snapshot protects cluster API state, not persistent volume contents or external database transactions. Use separately tested application/database backup and restore plans.
+
 ## 2. Privileges and safe access
 
-Use a workstation with the version-compatible `oc` CLI and a legitimate cluster login. Do not paste access tokens into examples, shell history or screenshots. The examples below are read-only and may still be forbidden under RBAC; permission errors should be reported, not bypassed.
+Use a workstation with the version-compatible `oc` CLI and a legitimate cluster login. Do not paste credentials into history or screenshots. Login changes local kubeconfig; record any prior context before login. Subsequent examples are read-only at cluster scope. Run individually, only after independently confirming target identity and API endpoint.
 
 ```bash
 oc version --client
@@ -40,17 +44,24 @@ oc login https://api.example.com:6443
 oc whoami
 oc config current-context
 oc whoami --show-server
-oc auth can-i get nodes
-oc auth can-i get clusteroperators
+oc auth can-i get clusterversions.config.openshift.io/version
+oc auth can-i list nodes
+oc auth can-i list clusteroperators.config.openshift.io
+oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
+oc auth can-i list pods --all-namespaces
+oc auth can-i list events --all-namespaces
+oc auth can-i list nodes.metrics.k8s.io
 ```
 
 `oc login` should be interactive and should use an endpoint supplied by your platform team; never disable TLS verification casually. Verify the context before running *any* operational command.
+
+For each operation, require exit code 0 and output `yes` from the matching `oc auth can-i` check; `no`, an error, or missing API access means skip that read and record the limitation. `get` applies to named objects (`oc auth can-i get nodes/<node-name>`); `list` applies to collections; `watch` is separate. Named `describe` needs named `get` and may attempt additional event or related-object reads. An all-namespace list requires permission across namespaces; otherwise use an approved namespace explicitly. Metrics require the metrics API and separate authorization.
 
 ## 3. Read-only cluster audit
 
 ```bash
 # Platform version and update condition
-oc get clusterversion
+oc get clusterversion version
 oc describe clusterversion version
 
 # Cluster-level Operators
@@ -83,7 +94,7 @@ Use `oc get` to gather current conditions, then `oc describe` for the specific o
 | Pods | Expected replicas healthy; no unexplained restarts | Identify namespace, owner, events and recent changes |
 | Resource usage | Headroom according to organization policy | Correlate CPU/memory with limits, reservations and trends |
 
-Do not treat the table as universal: upgrades, maintenance, scheduling constraints and cluster topologies alter expected conditions.
+Do not treat the table as universal: updates, maintenance and cluster topologies alter conditions. Platform SLOs (API success/latency, ingress availability) and application SLOs must be evaluated against the environment’s agreed measurement windows, error budgets and thresholds; Ready/Available alone is not SLO evidence.
 
 ## 5. Troubleshooting scenario: one worker is NotReady
 
@@ -113,7 +124,7 @@ Complete the dedicated [Lab 001](../labs/001-read-only-cluster-health-audit.md).
 
 ## Production safety
 
-This chapter contains no state-changing administration commands. Later chapters on MachineSets, draining, upgrades, SCC/RBAC changes, etcd recovery or storage mutation must use a non-production lab first and an approved change procedure for production.
+This chapter contains no state-changing cluster administration commands. Later chapters on MachineSets, draining, upgrades, SCC/RBAC changes, etcd recovery or storage mutation must use a non-production lab first and an approved change procedure for production.
 
 ## Official references
 

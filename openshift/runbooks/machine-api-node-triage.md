@@ -5,6 +5,8 @@
 **Baseline:** Red Hat OpenShift 4.22.  
 **Status:** Drafted, not runtime-validated.
 
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## Trigger and first response
 
 Machine provisioning stalled, MachineSet below desired capacity, node NotReady, unexpected MachineHealthCheck remediation or worker failure.
@@ -16,7 +18,7 @@ Machine provisioning stalled, MachineSet below desired capacity, node NotReady, 
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc get clusterversion
+oc get clusterversion version
 oc get clusteroperators
 ```
 
@@ -40,12 +42,12 @@ oc describe machineset <machineset-name> -n openshift-machine-api
 oc get pods -A --field-selector spec.nodeName=<node-name>
 ```
 
-Run Machine-specific commands only on supported installations with the correct permissions. Check node conditions, provisioning errors, MachineSet availability, provider quotas, MachineHealthCheck behavior and current upgrades.
+Run Machine-specific commands only on supported installations with the correct permissions. Match Machine `.status.nodeRef.name` to Node when available; check provider IDs when populated. Check node conditions, provisioning errors, MachineSet availability, provider quotas, MachineHealthCheck behavior and current upgrades.
 
 ## Workload and data-safety assessment
 
 - Identify StatefulSets, Kafka brokers, PostgreSQL instances, Redis replicas, PVCs, local PVs, CSI attach/detach dependencies and data-loss exposure.
-- Confirm application owners, PDB constraints, node scheduling capacity and multi-zone failure domains.
+- Confirm application owners, PDB constraints (voluntary eviction only), node scheduling capacity and multi-zone failure domains.
 - Record impact of a further node loss before considering any repair.
 - A MachineSet below desired capacity does not automatically justify scaling or deleting a Machine; identify root cause first.
 

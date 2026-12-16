@@ -9,6 +9,8 @@
 
 Alerts such as Cluster Operator Degraded, worker NotReady, stuck MachineConfigPool, failed workloads, or routing/connectivity problems.
 
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## Triage
 
 1. Validate incident severity and business impact; identify owner and escalation bridge.
@@ -20,7 +22,7 @@ Alerts such as Cluster Operator Degraded, worker NotReady, stuck MachineConfigPo
    ```
 3. Capture high-level platform signals:
    ```bash
-   oc get clusterversion
+   oc get clusterversion version
    oc get clusteroperators
    oc get nodes -o wide
    oc get machineconfigpools

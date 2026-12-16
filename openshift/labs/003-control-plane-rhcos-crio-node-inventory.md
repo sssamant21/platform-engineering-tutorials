@@ -12,8 +12,11 @@ Record a sanitized cluster name, environment, exact OCP version and change/incid
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc get clusterversion
+oc auth can-i get clusterversions.config.openshift.io/version
+oc get clusterversion version
 ```
+
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ## Exercise A — Node and runtime inventory
 

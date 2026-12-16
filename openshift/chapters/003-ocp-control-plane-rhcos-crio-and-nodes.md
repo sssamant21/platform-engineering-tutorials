@@ -18,14 +18,14 @@ For generic Kubernetes architecture and etcd concepts, refer to [Kubernetes Chap
 
 ## 1. Production architecture and responsibility boundaries
 
-Typical OpenShift control-plane nodes host components that implement cluster state and reconciliation. Worker nodes run scheduled workloads. Compact, single-node, hosted-control-plane and provider-managed topologies differ; **do not assume a three-control-plane / three-worker deployment**.
+On a standard standalone deployment control-plane nodes use RHCOS; supported worker OS options depend on release and platform. See [OCP 4.22 installation architecture](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/architecture/architecture-installation). Typical OpenShift control-plane nodes host components that implement cluster state and reconciliation. Worker nodes run scheduled workloads. Compact, single-node, hosted-control-plane and provider-managed topologies differ; **do not assume a three-control-plane / three-worker deployment**.
 
 | Component | Function | Operator diagnostic surface |
 | --- | --- | --- |
 | kube-apiserver | Authenticated cluster API | `oc get clusteroperator kube-apiserver` |
 | etcd | Durable cluster state, quorum-sensitive | `oc get clusteroperator etcd` |
 | scheduler and controller-manager | Placement and reconciliation | Related Cluster Operators and control-plane pod health |
-| CVO (Cluster Version Operator) | Manages release and platform Operator lifecycle | `oc get clusterversion`, `oc get clusteroperators` |
+| CVO (Cluster Version Operator) | Manages release and platform Operator lifecycle | `oc get clusterversion version`, `oc get clusteroperators` |
 | RHCOS | OpenShift node operating system on standard supported installations | Node OS image, node conditions and MachineConfigPool status |
 | CRI-O | Container runtime integrated with kubelet | Node runtime version and kubelet/node symptoms |
 | MCO | Reconciles managed OS and kubelet-related configuration | `oc get machineconfigpools`, Machine Config Operator condition |
@@ -43,13 +43,16 @@ All commands in this chapter after an existing authorized login are read-only. C
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc get clusterversion
+oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list nodes
 oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
 oc auth can-i list pods -n openshift-kube-apiserver
+oc auth can-i list pods -n openshift-etcd
+oc auth can-i list clusteroperators.config.openshift.io
+oc get clusterversion version
 ```
 
-`no` from `oc auth can-i` is a legitimate result; do not grant yourself broader roles or substitute emergency credentials. The sample commands require cluster-level visibility and may be restricted.
+Confirm the target before any reads and follow [the per-command authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access): check named `get` for each named Operator, node and pool; use `list` for each collection, with namespace scope for pods. `no` from `oc auth can-i` is a legitimate result; do not grant yourself broader roles or substitute emergency credentials. The sample commands require cluster-level visibility and may be restricted.
 
 ## 3. Inspect nodes, roles and runtime
 
@@ -133,7 +136,7 @@ This chapter performs **no cluster mutations**. Local login and context selectio
 - current quorum/replica and failure-domain assessment;
 - change owner, impact and maintenance window;
 - application/DBRE review for stateful workloads;
-- backup/recovery evidence and rollback or forward-recovery decision;
+- backup/recovery evidence and forward-recovery decision (do not treat etcd restore as a release downgrade or a database/PV backup);
 - post-change validation of Operators, MachineConfigPools, nodes, application readiness and storage.
 
 Complete [Lab 003](../labs/003-control-plane-rhcos-crio-node-inventory.md) and use the [node configuration triage runbook](../runbooks/node-runtime-and-machineconfigpool-triage.md). No actual cluster validation is implied.

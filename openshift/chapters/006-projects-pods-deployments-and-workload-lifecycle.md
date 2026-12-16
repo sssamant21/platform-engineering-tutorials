@@ -6,7 +6,7 @@
 
 Understand the relationship between OpenShift Projects and Kubernetes namespaces, Deployment → ReplicaSet → Pod reconciliation, readiness, events and rollouts. Learn the distinction between a read-only production inspection and a controlled disposable lab deployment.
 
-Requires a compatible `oc` CLI, an authorized account, and a designated *non-production* project where your account may create Deployments, Services and pods. An administrator must provision this project in advance; do not assume `oc new-project` is permitted. Never reuse an application namespace or privileged service account. Review [Kubernetes workload fundamentals](../../kubernetes/chapters/018-deployments-replicasets-and-rollouts.md) rather than repeating generic Kubernetes architecture.
+Requires a compatible `oc` CLI, an authorized account, and a designated *non-production* project where your account may create/delete the lab Deployment and Service and perform limited diagnostic reads. The Deployment controller creates its dependent pods; direct pod creation permission is not required. An administrator must provision this project in advance; do not assume `oc new-project` is permitted. Never reuse an application namespace or privileged service account. Review [Kubernetes workload fundamentals](../../kubernetes/chapters/018-deployments-replicasets-and-rollouts.md) rather than repeating generic Kubernetes architecture.
 
 ## 1. OpenShift workload model
 
@@ -16,7 +16,7 @@ Requires a compatible `oc` CLI, an authorized account, and a designated *non-pro
 - **Pod:** Scheduled unit containing one or more containers, with lifecycle and readiness conditions.
 - **Service:** Stable virtual network endpoint for a selected set of pods.
 - **Route:** OpenShift ingress resource; **not needed** for this introductory internal-only lab.
-- **Security Context Constraints (SCC):** OpenShift admission constraints. Avoid fixed root users, privileged mode, hostPath and elevated capabilities. Use an image compatible with arbitrary UIDs and restricted SCC.
+- **Security Context Constraints (SCC):** OpenShift admission constraints. Avoid fixed UID assumptions, privileged mode, hostPath and elevated capabilities. On a restricted workload, use non-root execution, RuntimeDefault seccomp, no privilege escalation, and drop all capabilities; disable token automount when the app does not need API access. Use an image compatible with arbitrary UIDs and restricted SCC.
 
 A pod in `Running` is not necessarily `Ready`; check readiness and application-level health. `Completed` may be normal for Jobs.
 
@@ -27,14 +27,13 @@ oc whoami
 oc whoami --show-server
 oc config current-context
 oc project
-oc get projects
-oc get deploy,rs,pods,svc -n <authorized-project>
 oc auth can-i create deployments.apps -n <authorized-project>
 oc auth can-i create services -n <authorized-project>
-oc auth can-i delete deployments.apps -n <authorized-project>
+oc auth can-i delete deployments.apps/ocp-lab-006 -n <authorized-project>
+oc auth can-i delete services/ocp-lab-006 -n <authorized-project>
 ```
 
-Expected: verified cluster/context and project; `yes` only for explicitly granted permissions. If `no`, do not elevate privileges or run the write lab. PowerShell users can run the same `oc` commands; angle-bracket placeholders must be replaced, not copied literally.
+For the inventory and named workload reads below, check `list` for deployments.apps, replicasets.apps, pods, services and events, `get deployments.apps/<deployment-name>` for the named Deployment, and `watch deployments.apps` for rollout status. Follow [the authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access); the detailed lab preflight gates writes separately. Expected: verified cluster/context and project; `yes` only for explicitly granted permissions. If `no`, do not elevate privileges or run the write lab. PowerShell users can run the same `oc` commands; angle-bracket placeholders must be replaced, not copied literally.
 
 ## 3. Production-safe workload inventory
 
@@ -47,13 +46,13 @@ oc -n <authorized-project> describe deployment <deployment-name>
 oc -n <authorized-project> rollout status deployment/<deployment-name> --timeout=30s
 ```
 
-The final command waits for a rollout but does not modify it. A timeout indicates the rollout was not observed as complete, not necessarily that the application is unavailable. For diagnostic logs, use `oc logs deployment/<deployment-name> --tail=100` **only if application log access is approved**; logs can contain sensitive data.
+The final command waits for a rollout but does not modify it. A timeout indicates the rollout was not observed as complete, not necessarily that the application is unavailable. For diagnostic logs, require approved `get pods --subresource=log` and pod discovery access; use `oc logs deployment/<deployment-name> --tail=100` **only if application log access is approved**; logs can contain sensitive data.
 
 ## 4. Non-production exercise: minimal Deployment
 
 Complete [Lab 006](../labs/006-disposable-deployment-lifecycle.md) in a disposable, preapproved project. Use an image approved by your organization, pinned to an immutable digest, compatible with restricted SCC and non-root execution. Avoid `:latest`. Set CPU/memory requests and limits and a readiness probe validated for the chosen image. The lab provides a manifest template requiring these choices before deployment.
 
-The authorized test workflow is: verify context → validate permissions → review manifest → `oc apply --dry-run=server` → `oc apply` → inspect Deployment/ReplicaSet/Pods → check rollout and events → remove only the specifically labeled lab resources → verify cleanup.
+The authorized test workflow is: verify context → validate permissions → review manifest → `oc create --dry-run=server` → `oc create` (separately per resource; fail on existing names) → inspect Deployment/ReplicaSet/Pods → check rollout and events → remove only resources demonstrably created by this run (record and compare UIDs) → verify cleanup.
 
 ## 5. Troubleshooting
 
@@ -70,7 +69,7 @@ Never disable SCC or grant cluster-admin merely to make a training pod start. Se
 
 ## 6. Production change gates
 
-Before a production rollout: confirm owner, change approval, image provenance and digest, resource requests, security constraints, dependency health, replicas, PodDisruptionBudget, service selectors, user-impact window, monitoring, backout strategy and who can authorize rollback. `oc rollout undo` is a state-changing action and may not reverse schema/data migrations; it is not an automatic safe rollback.
+Before a production rollout: agree application availability/error-rate/latency SLOs and environment-specific observation windows and abort thresholds with the application owner; confirm owner, change approval, image provenance and digest, resource requests, security constraints, dependency health, replicas, PodDisruptionBudget, service selectors, user-impact window, monitoring, backout strategy and who can authorize rollback. `oc rollout undo` is a state-changing action and may not reverse schema/data migrations; it is not an automatic safe rollback.
 
 ## Acceptance and evidence
 
@@ -81,3 +80,5 @@ Record sanitized OCP version, target project, RBAC checks, manifest review, admi
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [Applications and deployments](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/deployments)
 - [Working with projects](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/projects)
+
+- [OCP 4.22 seccomp profiles](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)

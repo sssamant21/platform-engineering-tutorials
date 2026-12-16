@@ -8,7 +8,7 @@
 
 Explain the relationship between Machines, MachineSets and Nodes; distinguish installer-provisioned from user-provisioned infrastructure; inventory worker capacity; diagnose an unhealthy Machine without changing cluster state; and design a safe maintenance plan that protects stateful workloads.
 
-**Prerequisite:** Chapters [003](003-ocp-control-plane-rhcos-crio-and-nodes.md) and [004](004-cluster-operators-cvo-and-update-state.md). General Kubernetes node lifecycle is covered in [Kubernetes Chapter 047](../../../kubernetes/chapters/047-cordon-drain-and-node-maintenance.md).
+**Prerequisite:** Chapters [003](003-ocp-control-plane-rhcos-crio-and-nodes.md) and [004](004-cluster-operators-cvo-and-update-state.md). General Kubernetes node lifecycle is covered in [Kubernetes Chapter 047](../../kubernetes/chapters/047-cordon-drain-and-node-maintenance.md).
 
 ## 1. Machine API architecture and scope
 
@@ -34,14 +34,19 @@ Verify your cluster identity, access and recent change window. These commands do
 oc whoami
 oc config current-context
 oc whoami --show-server
-oc get clusterversion
-oc get clusteroperators machine-api
+oc auth can-i get clusterversions.config.openshift.io/version
+oc auth can-i get clusteroperators.config.openshift.io/machine-api
 oc auth can-i list machines.machine.openshift.io -n openshift-machine-api
 oc auth can-i list machinesets.machine.openshift.io -n openshift-machine-api
-oc auth can-i get nodes
+oc auth can-i list nodes
+oc auth can-i list machinehealthchecks.machine.openshift.io -n openshift-machine-api
+oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
+oc auth can-i list events -n openshift-machine-api
+oc get clusterversion version
+oc get clusteroperator machine-api
 ```
 
-The Machine API Operator or resources may be absent on the target topology; document this as **not applicable** rather than declaring the cluster unhealthy. `oc auth can-i` evaluates effective permissions but does not grant them.
+Follow [the authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access) for each collection and named read. Check `list pods --all-namespaces` separately. The Machine API Operator or resources may be absent on a topology where they are not supported; verify the installation model with the owner before marking **not applicable**. Absence where expected, or authorization failure, is an unresolved finding. `oc auth can-i` evaluates effective permissions but does not grant them.
 
 ## 3. Read-only inventory
 
@@ -64,6 +69,8 @@ oc get machine <machine-name> -n openshift-machine-api -o yaml
 oc describe node <node-name>
 oc get pods -A --field-selector spec.nodeName=<node-name>
 ```
+
+Map the Machine’s `.status.nodeRef.name` (when populated) to its Node; compare provider IDs if available. Machine and Node names need not match.
 
 **Security:** Machine YAML may contain provider IDs, infrastructure identifiers or other sensitive metadata. Sanitize evidence before sharing. Never collect Secrets as part of this lab.
 
@@ -99,7 +106,7 @@ This chapter does **not** instruct you to execute a production drain. A separate
 # oc adm uncordon <node-name>
 ```
 
-Drain may block on PodDisruptionBudgets or unmanaged pods. Do not add `--force`, `--delete-emptydir-data`, or disable eviction as a workaround without explicit data-loss and application-owner assessment. A successful drain does not mean a database has successfully failed over.
+PodDisruptionBudgets constrain voluntary evictions; they do not guarantee resilience to involuntary failures, and Deployment rolling updates are governed by the Deployment strategy. Drain may block on PodDisruptionBudgets or unmanaged pods. Do not add `--force`, `--delete-emptydir-data`, or disable eviction as a workaround without explicit data-loss and application-owner assessment. A successful drain does not mean a database has successfully failed over.
 
 ## 6. Lab and assessment
 

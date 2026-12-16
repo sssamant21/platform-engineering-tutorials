@@ -59,7 +59,7 @@ oc version
 
 **Safety gate:** Confirm the API URL, active identity, project and environment classification against an independently maintained inventory. Never assume the current context is staging merely because its name contains 'staging'.
 
-To inspect a different existing context, first confirm its mapping in the inventory; switching context is a local configuration change:
+To inspect a different existing context, record the prior context before login or switching, then confirm the new context's mapping in the inventory; switching context is a local configuration change:
 
 ```bash
 oc config use-context <approved-context-name>
@@ -71,15 +71,15 @@ Switching the default project with `oc project <approved-project>` also changes 
 ## 4. Check RBAC without escalating privileges
 
 ```bash
-oc auth can-i get pods -n <approved-project>
+oc auth can-i list pods -n <approved-project>
 oc auth can-i list deployments -n <approved-project>
-oc auth can-i get routes.route.openshift.io -n <approved-project>
-oc auth can-i get nodes
-oc auth can-i get clusteroperators.config.openshift.io
+oc auth can-i list routes.route.openshift.io -n <approved-project>
+oc auth can-i list nodes
+oc auth can-i list clusteroperators.config.openshift.io
 oc get pods -n <approved-project>
 ```
 
-Expected `oc auth can-i` output is typically `yes` or `no`. A `no` is not an invitation to assume admin rights: request the minimum role needed from the RBAC owner. Cluster-scoped resources such as nodes and Cluster Operators commonly require broader permissions than namespace workloads. The effective permissions can depend on identity, group memberships and namespace.
+Run each check independently after identity verification; run the corresponding read only when `can-i` returns `yes` with exit code 0. A `get` check for a named pod uses `pods/<name>`; a collection needs `list`. A `no` is not an invitation to assume admin rights: request the minimum role needed from the RBAC owner. Cluster-scoped resources such as nodes and Cluster Operators commonly require broader permissions than namespace workloads. The effective permissions can depend on identity, group memberships and namespace.
 
 Avoid `oc auth can-i --list` for blanket exports to external locations: permission inventories may reveal sensitive operational metadata.
 
@@ -93,7 +93,7 @@ If already logged in, this read-only command can reveal the console URL:
 oc whoami --show-console
 ```
 
-The console displays only what your account is allowed to view. Never use an emergency `kubeadmin` identity for ordinary exercises.
+The API enforces RBAC for console actions; a visible menu does not establish authorization. Never use an emergency `kubeadmin` identity for ordinary exercises.
 
 ## 6. Common failures and triage
 
