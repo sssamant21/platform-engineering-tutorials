@@ -47,7 +47,7 @@ oc get pods -n example-project -o wide
 oc get events -n example-project --sort-by=.metadata.creationTimestamp
 ```
 
-For PowerShell, run each authorized command individually with `-n $Ns` for the last two namespace-scoped reads. If the API or SelfSubjectAccessReview check fails, record the error and stop that query; do not switch to cluster-admin. For `oc describe clusteroperator NAME` or `oc describe node NAME`, check `oc auth can-i get RESOURCE --resource-name=NAME` first; `describe` can attempt supplementary reads that may still be forbidden.
+For PowerShell, run each authorized command individually with `-n $Ns` for the last two namespace-scoped reads. If the API or SelfSubjectAccessReview check fails, record the error and stop that query; do not switch to cluster-admin. For `oc describe clusteroperator NAME` or `oc describe node NAME`, check `oc auth can-i get RESOURCE/NAME` first; `describe` can attempt supplementary reads that may still be forbidden.
 
 ## Expected and failure patterns (illustrative, not observed)
 - Authorized preflight: `yes`; unauthorized: `no`. A `yes` is not a guarantee of subsequent successful access.

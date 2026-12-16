@@ -52,22 +52,31 @@ class Lab015SourceContract(unittest.TestCase):
                          "return 'ERROR'", "if ($results -contains 'ERROR')"]:
             self.assertIn(required, ps)
 
-    def test_four_read_operations_match_permissions(self):
+    def test_five_read_operations_match_permissions(self):
         bash, ps = blocks()
         expected = [
-            ('get clusterversions.config.openshift.io --resource-name=version',
-             "'get','clusterversions.config.openshift.io','--resource-name=version'"),
+            ('get clusterversions.config.openshift.io/version',
+             "'get','clusterversions.config.openshift.io/version'"),
             ('list clusteroperators.config.openshift.io',
              "'list','clusteroperators.config.openshift.io'"),
             ('list nodes', "'list','nodes'"),
-            ('get infrastructures.config.openshift.io --resource-name=cluster',
-             "'get','infrastructures.config.openshift.io','--resource-name=cluster'"),
+            ('list machineconfigpools.machineconfiguration.openshift.io',
+             "'list','machineconfigpools.machineconfiguration.openshift.io'"),
+            ('get infrastructures.config.openshift.io/cluster',
+             "'get','infrastructures.config.openshift.io/cluster'"),
         ]
-        self.assertEqual(bash.count("check_read '"), 4)
-        self.assertEqual(ps.count("(Invoke-ReadIfAuthorized -Description"), 4)
+        self.assertEqual(bash.count("check_read '"), 5)
+        self.assertEqual(ps.count("(Invoke-ReadIfAuthorized -Description"), 5)
         for b, p in expected:
             self.assertIn(b, bash)
             self.assertIn(p, ps)
+
+    def test_named_resource_syntax_and_denial_exit(self):
+        bash, ps = blocks()
+        for script in (bash, ps):
+            self.assertNotIn("--resource-name", script)
+        self.assertIn('[ "$rc" -eq 1 ] && [ "$answer" = "no" ]', bash)
+        self.assertIn("$authExit -eq 1 -and $answer -is [string]", ps)
 
     def test_no_mutating_oc_commands_in_examples(self):
         bash, ps = blocks()

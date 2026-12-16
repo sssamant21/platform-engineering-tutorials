@@ -12,7 +12,7 @@ Trigger: CVO Progressing unexpectedly long, Degraded ClusterOperator, degraded M
 # Linux/macOS; each collection query needs its own list permission.
 oc config current-context
 oc whoami
-oc auth can-i get clusterversions.config.openshift.io --resource-name=version
+oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
 oc auth can-i list nodes
@@ -23,7 +23,7 @@ oc auth can-i list events --all-namespaces
 # PowerShell; identical checks, no shell-specific variable interpolation.
 oc config current-context
 oc whoami
-oc auth can-i get clusterversions.config.openshift.io --resource-name=version
+oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
 oc auth can-i list nodes
@@ -40,7 +40,7 @@ oc get nodes
 oc get events -A --sort-by=.metadata.creationTimestamp
 ```
 
-The ClusterVersion JSON and events may expose infrastructure metadata; sanitize before sharing. If cluster-wide events are denied, omit that query and request scoped evidence from the platform owner. For `oc describe co <name>`, `oc describe mcp <name>` or `oc describe node <name>`, separately check `oc auth can-i get <resource> --resource-name=<name>` and expect optional related-event lookups to be denied in restricted roles.
+The ClusterVersion JSON and events may expose infrastructure metadata; sanitize before sharing. If cluster-wide events are denied, omit that query and request scoped evidence from the platform owner. For `oc describe co <name>`, `oc describe mcp <name>` or `oc describe node <name>`, separately check `oc auth can-i get <resource>/<name>` and expect optional related-event lookups to be denied in restricted roles.
 
 **Expected:** authorization checks return `yes` or `no`; authorized collection reads return objects or an empty result. **Errors:** `Forbidden` means insufficient RBAC, `Unauthorized` means invalid/expired authentication, missing resource types may indicate API discovery/version mismatch, and timeouts require network/API escalation. Never paste credentials, raw kubeconfig, or unsanitized JSON into tickets.
 

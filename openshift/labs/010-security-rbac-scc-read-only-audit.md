@@ -17,7 +17,7 @@ oc version
 oc auth can-i list rolebindings -n "$NS"
 oc auth can-i list serviceaccounts -n "$NS"
 oc auth can-i list pods -n "$NS"
-oc auth can-i get deployments -n "$NS" --resource-name="$DEPLOY"
+oc auth can-i get "deployments.apps/$DEPLOY" -n "$NS"
 
 # Authorized reads (run individually only if the corresponding check returned yes):
 oc get rolebindings -n "$NS"
@@ -38,7 +38,7 @@ oc version
 oc auth can-i list rolebindings -n $Namespace
 oc auth can-i list serviceaccounts -n $Namespace
 oc auth can-i list pods -n $Namespace
-oc auth can-i get deployments -n $Namespace --resource-name=$Deployment
+oc auth can-i get "deployments.apps/$Deployment" -n $Namespace
 
 # Authorized reads (run individually only if the corresponding check returned yes):
 oc get rolebindings -n $Namespace

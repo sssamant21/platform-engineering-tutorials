@@ -25,6 +25,7 @@ def extract_script():
 
 MOCK = r"""
 function oc {
+  if ($env:AWS_SECRET_ACCESS_KEY -or $env:AZURE_CLIENT_SECRET) { throw 'Mock credential inheritance detected' }
   $argvText = ($args -join ' ')
   Add-Content -LiteralPath $env:MOCK_LOG -Value $argvText
   $global:LASTEXITCODE = 0
@@ -47,7 +48,7 @@ function oc {
     'mock-version'; return
   }
   if ($argvText -like 'auth can-i *') {
-    if ($env:MOCK_FAILURE -eq 'deny') { 'no'; return }
+    if ($env:MOCK_FAILURE -eq 'deny') { $global:LASTEXITCODE = 1; 'no'; return }
     if ($env:MOCK_FAILURE -eq 'auth-error') { $global:LASTEXITCODE = 1; return }
     if ($env:MOCK_FAILURE -eq 'ambiguous-auth') { 'maybe'; return }
     'yes'; return
@@ -74,14 +75,18 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
                 "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\n",
                 encoding="utf-8",
             )
-            env = dict(os.environ)
-            env.update(MOCK_LOG=str(log), MOCK_FAILURE=failure,
-                       EXPECTED_CONTEXT=expected_context,
-                       EXPECTED_SERVER=expected_server)
-            # No real kubeconfig is supplied to the mock session.
-            env["KUBECONFIG"] = str(pathlib.Path(tmp) / "nonexistent-kubeconfig")
+            pwsh = shutil.which("pwsh")
+            env = {
+                "PATH": os.pathsep.join([str(pathlib.Path(pwsh).resolve().parent), os.defpath]),
+                "HOME": tmp, "USERPROFILE": tmp, "TMPDIR": tmp, "TMP": tmp, "TEMP": tmp,
+                "XDG_CONFIG_HOME": tmp, "POWERSHELL_TELEMETRY_OPTOUT": "1",
+                "POWERSHELL_UPDATECHECK": "Off",
+                "MOCK_LOG": str(log), "MOCK_FAILURE": failure,
+                "EXPECTED_CONTEXT": expected_context, "EXPECTED_SERVER": expected_server,
+                "KUBECONFIG": str(pathlib.Path(tmp) / "nonexistent-kubeconfig"),
+            }
             proc = subprocess.run(
-                ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive",
+                [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
                  "-File", str(script)],
                 env=env, capture_output=True, text=True, timeout=30,
             )
@@ -93,7 +98,7 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
                 "config current-context",
                 "config view --minify -o jsonpath={.clusters[0].cluster.server}",
                 "version",
-                "auth can-i get clusterversions.config.openshift.io --resource-name=version",
+                "auth can-i get clusterversions.config.openshift.io/version",
                 "auth can-i list clusteroperators.config.openshift.io",
                 "auth can-i list nodes",
                 "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
@@ -105,6 +110,14 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
             self.assertTrue(all(x in allowed for x in calls), calls)
             return proc, calls
 
+    def test_parent_credentials_are_not_inherited(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"AWS_SECRET_ACCESS_KEY": "synthetic-sentinel",
+                                     "AZURE_CLIENT_SECRET": "synthetic-sentinel"}):
+            result, calls = self.run_case()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sum(c.startswith("get ") for c in calls), 4)
+
     def test_authorized_reads(self):
         p, calls = self.run_case()
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -115,13 +128,13 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
                 "config current-context",
                 "config view --minify -o jsonpath={.clusters[0].cluster.server}",
                 "version",
-                "auth can-i get clusterversions.config.openshift.io --resource-name=version",
-                "auth can-i list clusteroperators.config.openshift.io",
-                "auth can-i list nodes",
-                "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
+                "auth can-i get clusterversions.config.openshift.io/version",
                 "get clusterversion version",
+                "auth can-i list clusteroperators.config.openshift.io",
                 "get clusteroperators",
+                "auth can-i list nodes",
                 "get nodes",
+                "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
                 "get machineconfigpools",
             ],
             "Successful read-only preflight must issue exactly the expected commands in order",
@@ -189,7 +202,7 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
         self.assertEqual(
             [x for x in calls if x.startswith("auth can-i ")],
             [
-                "auth can-i get clusterversions.config.openshift.io --resource-name=version",
+                "auth can-i get clusterversions.config.openshift.io/version",
                 "auth can-i list clusteroperators.config.openshift.io",
                 "auth can-i list nodes",
                 "auth can-i list machineconfigpools.machineconfiguration.openshift.io",

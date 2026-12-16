@@ -41,7 +41,7 @@ function global:oc {
     if ($script:Scenario -eq 'auth_fail') { $global:LASTEXITCODE = 9; return }
     if ($script:Scenario -eq 'auth_yes_error') { $global:LASTEXITCODE = 9; return 'yes' }
     if ($script:Scenario -eq 'auth_ambiguous') { return 'maybe' }
-    if ($script:Scenario -eq 'denied' -or ($script:Scenario -eq 'mcp_denied' -and ($a -join ' ') -like '*machineconfigpools*')) { return 'no' }
+    if ($script:Scenario -eq 'denied' -or ($script:Scenario -eq 'mcp_denied' -and ($a -join ' ') -like '*machineconfigpools*')) { $global:LASTEXITCODE = 1; return 'no' }
     return 'yes'
   }
   if ($a.Count -gt 0 -and $a[0] -eq 'get') {
@@ -121,10 +121,10 @@ class Lab015PowerShellMock(unittest.TestCase):
             "config current-context",
             "config view --minify -o jsonpath={.clusters[0].cluster.server}",
             "version",
-            "auth can-i get clusterversions.config.openshift.io --resource-name=version",
+            "auth can-i get clusterversions.config.openshift.io/version",
             "auth can-i list clusteroperators.config.openshift.io",
             "auth can-i list nodes",
-            "auth can-i get infrastructures.config.openshift.io --resource-name=cluster",
+            "auth can-i get infrastructures.config.openshift.io/cluster",
             "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
             "get clusterversion version",
             "get clusteroperators",

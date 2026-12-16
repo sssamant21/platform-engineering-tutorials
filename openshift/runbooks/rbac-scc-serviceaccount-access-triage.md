@@ -26,13 +26,13 @@ POD="your-pod"
 oc whoami
 oc config current-context
 for resource in rolebindings serviceaccounts events; do
-  if [ "$(oc auth can-i list "$resource" -n "$NS" 2>/dev/null)" = "yes" ]; then
+  if allowed=$(oc auth can-i list "$resource" -n "$NS" 2>/dev/null) && [ "$allowed" = "yes" ]; then
     oc get "$resource" -n "$NS"
   else
     printf 'SKIP %s: list not authorized or check failed\n' "$resource"
   fi
 done
-if [ "$(oc auth can-i get pods --resource-name="$POD" -n "$NS" 2>/dev/null)" = "yes" ]; then
+if allowed=$(oc auth can-i get "pods/$POD" -n "$NS" 2>/dev/null) && [ "$allowed" = "yes" ]; then
   oc describe pod "$POD" -n "$NS"
 else
   echo "SKIP named pod: get not authorized or check failed"
@@ -48,14 +48,14 @@ oc whoami
 oc config current-context
 foreach ($Resource in @("rolebindings", "serviceaccounts", "events")) {
     $Allowed = oc auth can-i list $Resource -n $Ns 2>$null
-    if ($LASTEXITCODE -eq 0 -and $Allowed -eq "yes") {
+    if ($LASTEXITCODE -eq 0 -and $Allowed -is [string] -and $Allowed -ceq "yes") {
         oc get $Resource -n $Ns
     } else {
         Write-Output "SKIP $Resource: list not authorized or check failed"
     }
 }
-$Allowed = oc auth can-i get pods --resource-name=$Pod -n $Ns 2>$null
-if ($LASTEXITCODE -eq 0 -and $Allowed -eq "yes") {
+$Allowed = oc auth can-i get "pods/$Pod" -n $Ns 2>$null
+if ($LASTEXITCODE -eq 0 -and $Allowed -is [string] -and $Allowed -ceq "yes") {
     oc describe pod $Pod -n $Ns
 } else {
     Write-Output "SKIP named pod: get not authorized or check failed"
@@ -68,8 +68,8 @@ For designated security administrators **only**, separately check cluster-scoped
 
 ```sh
 oc auth can-i list clusterrolebindings
-oc auth can-i get securitycontextconstraints.security.openshift.io --resource-name=restricted-v2
-oc auth can-i use securitycontextconstraints.security.openshift.io --resource-name=restricted-v2
+oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v2
+oc auth can-i use securitycontextconstraints.security.openshift.io/restricted-v2
 ```
 
 Run `oc get clusterrolebindings` only if the first result is `yes`; run `oc describe scc restricted-v2` only if the second is `yes`. The `use` result tests the current identity's authorization and is **not** proof that a particular workload will pass SCC admission. `oc adm policy who-can use scc restricted-v2` is an optional security-administrator diagnostic; its visibility and RBAC requirements must be validated on the target cluster before use. SCC RBAC grants, direct SCC users/groups and the actual workload admission outcome must be evaluated together. Do not treat a denied check as justification to add privileges.

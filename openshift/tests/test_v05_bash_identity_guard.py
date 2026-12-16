@@ -5,6 +5,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+import shutil
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -13,6 +14,8 @@ MOCK = r'''#!/usr/bin/env python3
 import os,sys
 from pathlib import Path
 args=sys.argv[1:]
+if any(os.getenv(name) for name in ("AWS_SECRET_ACCESS_KEY","AZURE_CLIENT_SECRET")):
+    sys.exit(97)
 with open(os.environ["OC_CALL_LOG"],"a",encoding="utf8") as f:
     f.write(" ".join(args)+"\n")
 if args==["whoami"]:
@@ -29,7 +32,8 @@ if args==["version"]:
 if args[:2]==["auth","can-i"]:
     if os.getenv("FAIL_AUTH"): sys.exit(1)
     denied=os.getenv("DENY_RESOURCE","")
-    print("no" if denied and denied in " ".join(args[2:]) else os.getenv("AUTH_RESULT","yes"));sys.exit(0)
+    answer = "no" if denied and denied in " ".join(args[2:]) else os.getenv("AUTH_RESULT","yes")
+    print(answer);sys.exit(1 if answer == "no" else 0)
 if args and args[0]=="get":
     if os.getenv("FAIL_GET_RESOURCE","") in " ".join(args[1:]) and os.getenv("FAIL_GET_RESOURCE"): sys.exit(1)
     print("mock read");sys.exit(0)
@@ -42,6 +46,7 @@ def bash_snippet():
     if not match: raise AssertionError("V04 Bash fenced snippet missing")
     return match.group(1)+"\n"
 
+@unittest.skipUnless(shutil.which("bash"), "bash not installed")
 class IdentityGuardTests(unittest.TestCase):
     def run_case(self, changes, expected_get, expected_failure=False):
         with tempfile.TemporaryDirectory(prefix="oc-v05-") as d:
@@ -52,16 +57,12 @@ class IdentityGuardTests(unittest.TestCase):
             script=directory/"preflight.sh"
             script.write_text(bash_snippet(),encoding="utf8")
             log=directory/"calls.log"
-            env=os.environ.copy()
-            for key in ("EXPECTED_CONTEXT","EXPECTED_SERVER","ACTUAL_CONTEXT",
-                        "ACTUAL_SERVER","FAIL_WHOAMI","FAIL_CONTEXT","FAIL_SERVER",
-                        "AUTH_RESULT","FAIL_AUTH","DENY_RESOURCE","FAIL_GET_RESOURCE","FAIL_VERSION","KUBECONFIG"):
-                env.pop(key,None)
-            env.update({"PATH":str(directory)+os.pathsep+os.environ.get("PATH",""),
-                        "HOME":str(directory),"KUBECONFIG":str(directory/"nonexistent"),
-                        "OC_CALL_LOG":str(log),
-                        "EXPECTED_CONTEXT":"isolated-test",
-                        "EXPECTED_SERVER":"https://api.test.invalid:6443"})
+            env={"PATH":str(directory)+os.pathsep+os.defpath,
+                 "HOME":str(directory),"TMPDIR":str(directory),
+                 "PYTHONNOUSERSITE":"1","KUBECONFIG":str(directory/"nonexistent"),
+                 "OC_CALL_LOG":str(log),
+                 "EXPECTED_CONTEXT":"isolated-test",
+                 "EXPECTED_SERVER":"https://api.test.invalid:6443"}
             env.update(changes)
             result=subprocess.run(["bash",str(script)],env=env,cwd=directory,
                                   text=True,capture_output=True,timeout=15)
@@ -78,7 +79,7 @@ class IdentityGuardTests(unittest.TestCase):
                 "config current-context",
                 "config view --minify -o jsonpath={.clusters[0].cluster.server}",
                 "version",
-                "auth can-i get clusterversions.config.openshift.io --resource-name=version",
+                "auth can-i get clusterversions.config.openshift.io/version",
                 "auth can-i list clusteroperators.config.openshift.io",
                 "auth can-i list nodes",
                 "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
@@ -89,6 +90,14 @@ class IdentityGuardTests(unittest.TestCase):
             }
             self.assertTrue(all(c in allowed for c in calls), calls)
             return result,calls
+
+    def test_parent_credentials_are_not_inherited(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"AWS_SECRET_ACCESS_KEY":"synthetic-sentinel",
+                                     "AZURE_CLIENT_SECRET":"synthetic-sentinel"}):
+            result,calls=self.run_case({},True)
+        self.assertEqual(result.returncode,0)
+        self.assertEqual(sum(c.startswith("get ") for c in calls),4)
 
     def test_missing_context(self):
         self.run_case({"EXPECTED_CONTEXT":""},False,True)

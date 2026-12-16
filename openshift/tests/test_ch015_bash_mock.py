@@ -116,7 +116,7 @@ class Lab015BashMock(unittest.TestCase):
         self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
 
     def test_all_authorizations_denied_never_reads(self):
-        result, calls = self.run_case(MOCK_DENY=" ", MOCK_AUTH_ANSWER="no")
+        result, calls = self.run_case(MOCK_DENY=" ", MOCK_AUTH_ANSWER="no", MOCK_AUTH_EXIT="1")
         # Each authorization request includes a fully qualified API group.
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
@@ -129,7 +129,7 @@ class Lab015BashMock(unittest.TestCase):
         self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
 
     def test_m05_denied_mcp_skips_read(self):
-        result, calls = self.run_case(MOCK_DENY="machineconfigpools")
+        result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_EXIT="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("SKIP: MachineConfigPools", result.stdout)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
@@ -142,6 +142,15 @@ class Lab015BashMock(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+
+    def test_denial_with_evaluation_detail_is_incomplete(self):
+        result, calls = self.run_case(
+            MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="no - synthetic evaluation detail",
+            MOCK_AUTH_EXIT="1"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+        self.assertNotIn("synthetic evaluation detail", result.stdout + result.stderr)
 
     def test_m10_resource_read_failure(self):
         result, calls = self.run_case(MOCK_FAIL_READ="machineconfigpools")

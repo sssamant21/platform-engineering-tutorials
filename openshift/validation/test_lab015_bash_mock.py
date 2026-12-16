@@ -35,7 +35,8 @@ elif args == ["version"]:
     print("mock version")
 elif args[:2] == ["auth", "can-i"]:
     if scenario == "auth_fail": sys.exit(9)
-    print("no" if scenario == "denied" else "yes")
+    if scenario == "denied": print("no"); sys.exit(1)
+    print("yes")
 elif args and args[0] == "get":
     if scenario == "read_fail": sys.exit(11)
     print("SENTINEL_CLUSTER_RESOURCE_PAYLOAD_DO_NOT_EMIT")
@@ -98,11 +99,11 @@ class Lab015BashMock(unittest.TestCase):
             "whoami", "config current-context",
             "config view --minify -o jsonpath={.clusters[0].cluster.server}",
             "version",
-            "auth can-i get clusterversions.config.openshift.io --resource-name=version",
+            "auth can-i get clusterversions.config.openshift.io/version",
             "auth can-i list clusteroperators.config.openshift.io",
             "auth can-i list nodes",
             "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
-            "auth can-i get infrastructures.config.openshift.io --resource-name=cluster",
+            "auth can-i get infrastructures.config.openshift.io/cluster",
             "get clusterversion version", "get clusteroperators",
             "get nodes -l node-role.kubernetes.io/master",
             "get machineconfigpools", "get infrastructure cluster",

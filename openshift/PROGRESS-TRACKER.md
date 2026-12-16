@@ -756,3 +756,40 @@ Reverified PR #1 merged and PR #2 open draft at 1ee3b25c94cf3288c8506f3217a3c67e
 ## V52 — Chapter 015 recovery eligibility review (2026-12-15)
 
 Verified PR #1 merged and PR #2 open draft at `3fd0c11a561f366146aa6843c796f64c60282be3`; reviewed main and draft master plan/tracker. Chapter 015 now specifies identical z-stream restore eligibility, paired backup artifacts, topology-specific recovery, initial certificate rotation and off-peak backup timing, and platform/application/DBRE/security ownership. Source commit `88126263a62c45f9970021b2a52a27c4e8c40d7a`; pinned readback matched. Reference: [OCP 4.22 etcd](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/etcd/backing-up-and-restoring-etcd-data). No mock execution or exit codes collected; all four suites and independent/isolated cluster/production gates remain pending. No production operations or merge.
+
+
+## V52 — First manual NEXT: OCP 4.22 authorization syntax and actual offline regression results (2026-12-16)
+
+**Pinned baseline:** `45819999e06b59b1238b066ce998a5d3b3aceb25` (PR #1 merged; PR #2 open draft; 86 changed paths, all under openshift/). MASTER-PLAN and PROGRESS-TRACKER retrieved from main and draft. Retrieved all 85 other changed files via GitHub connector; inspected all occurrences of the unsupported named-resource flag in these files and corrected live examples and matching assertions to `resource/name`. Historical tracker entries are retained as history. Verified [Red Hat OCP 4.22 CLI documentation](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc) and the [release-4.22 vendored CLI implementation](https://github.com/openshift/oc/blob/release-4.22/vendor/k8s.io/kubectl/pkg/cmd/auth/cani.go): ordinary denial returns exit 1 with stdout beginning with no, while successful authorization returns yes and exit 0. Exact no/exit 1 now skips; reason/evaluation detail with nonzero exit is incomplete, never permission. The Bash triage gate now requires successful exit plus exact yes, and PowerShell requires a single exact yes. Fixed missing Bash case-arm terminators in the V04 worksheet; added explicit child environments and credential sentinel regressions to V05. Updated the Lab 015 source contract from four to five reads (including MCP) and added denial/syntax assertions. Updated mock denial exits and added evaluation-detail tests.
+
+**Pre-change runtime evidence:** five original source files were retrieved at the pinned SHA, local Git blob IDs matched connector SHA values. Both Bash suites passed (8 + 10, exit 0 each); PowerShell suites skipped (9 + 13, exit 0 but no executed PASS). The original source contract failed one of nine tests (exit 1: stale four-read expectation). During candidate testing V05 Bash failed five tests due to missing case-arm terminators; fixed and reran.
+
+**Final candidate results:** Linux, Python 3.13.5 (/usr/bin/python3), GNU Bash 5.2.37, no pwsh found. Each suite invoked with `env -i PATH=/usr/bin:/bin HOME=<isolated-home> TMPDIR=<isolated-tmp> PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -m unittest discover -s <suite-directory> -p <suite-filename> -v`. Only inspected mock procedures executed; no real oc or cluster credentials, API calls or production operations. Final source content hashes below identify the precise candidate tested before commit.
+
+| Suite | Pass | Fail | Skip | Actual exit |
+| --- | ---: | ---: | ---: | ---: |
+| tests/test_ch015_bash_mock.py | 9 | 0 | 0 | 0 |
+| validation/test_lab015_bash_mock.py | 10 | 0 | 0 | 0 |
+| tests/test_ch015_powershell_mock.py | 0 | 0 | 10 | 0 (all skipped) |
+| validation/test_lab015_powershell_mock.py | 0 | 0 | 13 | 0 (all skipped) |
+| validation/test_lab015_readiness_contract.py (static) | 10 | 0 | 0 | 0 |
+| tests/test_v05_bash_identity_guard.py | 15 | 0 | 0 | 0 |
+| tests/test_v05_powershell_identity_guard.py | 0 | 0 | 15 | 0 (all skipped) |
+
+**Total:** 34 Bash/mock PASS, 10 static PASS, 38 PowerShell SKIP, 0 final failures. V52 Lab 015 four-suite subset: 19 PASS, 23 SKIP of 42 discovered tests. Zero exit on all-skipped suites is NOT a PASS. Lab 015 real cluster execution and recovery remain not run.
+
+SHA-256 of tested files:
+
+```text
+c3aea66ea8a5757aaf309e62ca61a582987d3a4a1e59f79f8b6e31e0b08ce586  openshift/labs/015-recovery-read-only-readiness-audit.md
+d6f6914a128fe6cbf686522f06dd4d90ee6cff74ae6b7c242d2c450d0aa5f33a  openshift/validation/V04-upgrade-etcd-recovery-evidence-worksheet.md
+45af134e4e6840815c6f8e3a8c5c5717223f837f8fbf1ed7d0079c04d3e03178  openshift/tests/test_ch015_bash_mock.py
+429c74f8f618d3327f71c80166a6fdb104a9066926356d12834b08b763dcacfb  openshift/tests/test_ch015_powershell_mock.py
+fca2e52155f7d9411a20d9753238b52997f11e7f759109f00c4f3908fec0c773  openshift/tests/test_v05_bash_identity_guard.py
+d1e738adc7df5bcd8d210715f52e1e70df58b4e1ead31b39b842a67f0b34692a  openshift/tests/test_v05_powershell_identity_guard.py
+5687895e7025c2f0a65864081361215358dbb9fdfca3ae908484e54f5e734d80  openshift/validation/test_lab015_bash_mock.py
+9f91b2e0c0199af29cccc590d552656eb21de5a57ccd1465894c42f11ade547f  openshift/validation/test_lab015_powershell_mock.py
+ce65df9bac1a62170cf5197c80e76795240351f3af40e53c6a8cb8976974ca2a  openshift/validation/test_lab015_readiness_contract.py
+````
+
+**Targeted chapter review:** 010 RBAC/SCC named-resource authorization and runbook gate; 014 upgrade preflight and worksheet; 015 recovery readiness audit and harnesses; 016 incident named-resource check. These are partial content/code corrections, not full chapter acceptance. All 18 remain drafted pending complete content/code/link/security acceptance. Remaining: PowerShell 7 execution in an isolated runtime; other offline checks and full chapter-by-chapter acceptance including unchanged Chapter 001; independent review, isolated OCP testing and production approval are separately pending. Manual NEXT mode; no automatic merge or publication yet.

@@ -120,7 +120,7 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
 
     def test_all_denied_skips_reads(self):
-        result, calls = self.run_case(MOCK_DENY="all")
+        result, calls = self.run_case(MOCK_DENY="all", MOCK_AUTH_EXIT="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertFalse(any(x.startswith("get ") for x in calls))
@@ -137,6 +137,15 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
 
+    def test_denial_with_evaluation_detail_is_incomplete(self):
+        result, calls = self.run_case(
+            MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="no - synthetic evaluation detail",
+            MOCK_AUTH_EXIT="1"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+        self.assertNotIn("synthetic evaluation detail", result.stdout + result.stderr)
+
     def test_ambiguous_authorization_response_skips_read(self):
         """Only an exact 'yes' permits a read; unexpected stdout is not approval."""
         result, calls = self.run_case(
@@ -148,7 +157,7 @@ class Lab015PowerShellMock(unittest.TestCase):
 
     def test_denied_mcp_skips_only_mcp_read(self):
         result, calls = self.run_case(
-            MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="no", MOCK_AUTH_EXIT="0"
+            MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="no", MOCK_AUTH_EXIT="1"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)

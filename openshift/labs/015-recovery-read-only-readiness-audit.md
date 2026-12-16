@@ -23,12 +23,17 @@ check_read() {
   local -a permission_args
   read -r -a permission_args <<< "$permission"
   answer="$(oc auth can-i "${permission_args[@]}")" && rc=0 || rc=$?
+  # A normal explicit denial is stdout `no`, exit 1; treat it as a skipped read.
+  if [ "$rc" -eq 1 ] && [ "$answer" = "no" ]; then
+    echo "SKIP: $description (permission denied)"
+    return 2
+  fi
   if [ "$rc" -ne 0 ]; then
     echo "UNKNOWN: authorization check failed for $description (exit $rc)" >&2
     return 1
   fi
   if [ "$answer" != "yes" ]; then
-    echo "SKIP: $description (permission=$answer)"
+    echo "SKIP: $description (permission not confirmed)"
     return 2
   fi
   if ! oc "$@" >/dev/null; then
@@ -39,11 +44,11 @@ check_read() {
 }
 # Only static, audited arguments are passed; no user-provided command strings.
 failures=0
-check_read 'ClusterVersion/version' 'get clusterversions.config.openshift.io --resource-name=version' get clusterversion version || { [ "$?" -eq 2 ] || failures=1; }
+check_read 'ClusterVersion/version' 'get clusterversions.config.openshift.io/version' get clusterversion version || { [ "$?" -eq 2 ] || failures=1; }
 check_read 'ClusterOperators' 'list clusteroperators.config.openshift.io' get clusteroperators || { [ "$?" -eq 2 ] || failures=1; }
 check_read 'control-plane nodes' 'list nodes' get nodes -l node-role.kubernetes.io/master || { [ "$?" -eq 2 ] || failures=1; }
 check_read 'MachineConfigPools' 'list machineconfigpools.machineconfiguration.openshift.io' get machineconfigpools || { [ "$?" -eq 2 ] || failures=1; }
-check_read 'Infrastructure/cluster' 'get infrastructures.config.openshift.io --resource-name=cluster' get infrastructure cluster || { [ "$?" -eq 2 ] || failures=1; }
+check_read 'Infrastructure/cluster' 'get infrastructures.config.openshift.io/cluster' get infrastructure cluster || { [ "$?" -eq 2 ] || failures=1; }
 [ "$failures" -eq 0 ] || { echo 'INCOMPLETE: one or more authorization or resource queries failed' >&2; exit 1; }
 echo 'Read-only checks completed; SKIP entries still require evidence review.'
 ```
@@ -57,7 +62,7 @@ if ($LASTEXITCODE -ne 0) { throw 'STOP: identity lookup failed' }
 $null = oc config current-context
 if ($LASTEXITCODE -ne 0) { throw 'STOP: context lookup failed' }
 $actualServer = oc config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($actualServer) -or $actualServer -ne $ExpectedApiServer) {
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($actualServer) -or $actualServer -cne $ExpectedApiServer) {
   throw 'STOP: API server lookup failed or server mismatch'
 }
 $null = oc version
@@ -66,11 +71,15 @@ function Invoke-ReadIfAuthorized {
   param([string]$Description, [string[]]$PermissionArgs, [string[]]$ReadArgs)
   $answer = & oc auth can-i @PermissionArgs
   $authExit = $LASTEXITCODE
+  if ($authExit -eq 1 -and $answer -is [string] -and $answer -ceq 'no') {
+    Write-Host "SKIP: $Description (permission denied)"
+    return 'SKIP'
+  }
   if ($authExit -ne 0) {
     Write-Error "UNKNOWN: authorization check failed for $Description (exit $authExit)" -ErrorAction Continue
     return 'ERROR'
   }
-  if (($answer -join '').Trim() -cne 'yes') {
+  if ($answer -isnot [string] -or $answer -cne 'yes') {
     Write-Host "SKIP: $Description (permission not confirmed)"
     return 'SKIP'
   }
@@ -83,11 +92,11 @@ function Invoke-ReadIfAuthorized {
   return 'OK'
 }
 $results = @(
-  (Invoke-ReadIfAuthorized -Description 'ClusterVersion/version' -PermissionArgs @('get','clusterversions.config.openshift.io','--resource-name=version') -ReadArgs @('get','clusterversion','version'))
+  (Invoke-ReadIfAuthorized -Description 'ClusterVersion/version' -PermissionArgs @('get','clusterversions.config.openshift.io/version') -ReadArgs @('get','clusterversion','version'))
   (Invoke-ReadIfAuthorized -Description 'ClusterOperators' -PermissionArgs @('list','clusteroperators.config.openshift.io') -ReadArgs @('get','clusteroperators'))
   (Invoke-ReadIfAuthorized -Description 'control-plane nodes' -PermissionArgs @('list','nodes') -ReadArgs @('get','nodes','-l','node-role.kubernetes.io/master'))
   (Invoke-ReadIfAuthorized -Description 'MachineConfigPools' -PermissionArgs @('list','machineconfigpools.machineconfiguration.openshift.io') -ReadArgs @('get','machineconfigpools'))
-  (Invoke-ReadIfAuthorized -Description 'Infrastructure/cluster' -PermissionArgs @('get','infrastructures.config.openshift.io','--resource-name=cluster') -ReadArgs @('get','infrastructure','cluster'))
+  (Invoke-ReadIfAuthorized -Description 'Infrastructure/cluster' -PermissionArgs @('get','infrastructures.config.openshift.io/cluster') -ReadArgs @('get','infrastructure','cluster'))
 )
 if ($results -contains 'ERROR') { throw 'INCOMPLETE: one or more authorization or resource queries failed' }
 Write-Output 'Read-only checks completed; SKIP entries still require evidence review.'
@@ -97,7 +106,7 @@ PowerShell emits SKIP diagnostics via the host information stream so they remain
 
 The expected server must be supplied from a trusted change record, not discovered from the same kubeconfig being checked. Do not print server URLs in shared evidence. These preflights verify client context identity only; they do not establish that a backup is valid.
 
-Authorization queries can themselves fail (API unavailable or RBAC evaluation error). Treat any response other than an explicit `yes` as **not authorized/unknown** and skip the corresponding read; never auto-elevate. `get` on a named resource is different from `list` on a collection. Cluster-scoped access cannot be inferred from namespace access. The control-plane node selector may not expose nodes on hosted or managed topologies; record applicability rather than assuming a failure.
+Authorization queries can themselves fail (API unavailable or RBAC evaluation error). Only exit 0 with a single exact `yes` authorizes a read. The OCP 4.22 client prints `no` and exits 1 on denial; that exact combination skips the read. A denial containing an additional reason or evaluation error, or any other nonzero result, marks the audit incomplete; no resource read is attempted for that check. A zero-exit non-`yes` response also skips the read. Never auto-elevate. See the [OCP 4.22 CLI reference](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc) and [release-4.22 authorization command implementation](https://github.com/openshift/oc/blob/release-4.22/vendor/k8s.io/kubectl/pkg/cmd/auth/cani.go). `get` on a named resource is different from `list` on a collection. Cluster-scoped access cannot be inferred from namespace access. The control-plane node selector may not expose nodes on hosted or managed topologies; record applicability rather than assuming a failure.
 
 ## Expected and failure observations
 - `yes` only confirms the tested permission for the current identity; it does **not** certify backup rights or recoverability.

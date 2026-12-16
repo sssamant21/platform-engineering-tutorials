@@ -14,7 +14,7 @@ A least-privilege cluster reader with `get` on the named `clusterversion/version
    ```
 2. Check each authorization separately before making its corresponding read. The following examples work in Bash and PowerShell (run one command at a time); **only execute a read when its check returns `yes`**:
    ```sh
-   oc auth can-i get clusterversions.config.openshift.io --resource-name=version
+   oc auth can-i get clusterversions.config.openshift.io/version
    oc auth can-i list clusteroperators.config.openshift.io
    oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
    oc auth can-i list nodes

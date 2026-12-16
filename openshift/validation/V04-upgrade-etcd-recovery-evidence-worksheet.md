@@ -29,39 +29,51 @@ actual_context=$(oc config current-context) || { echo 'STOP: unable to determine
 actual_server=$(oc config view --minify -o jsonpath='{.clusters[0].cluster.server}') || { echo 'STOP: unable to determine API endpoint' >&2; exit 1; }
 [ -n "$actual_server" ] && [ "$actual_server" = "$EXPECTED_SERVER" ] || { echo 'STOP: API endpoint mismatch or empty endpoint' >&2; exit 1; }
 oc version >/dev/null || { echo "STOP: version query failed" >&2; exit 1; }
-if ! authorization=$(oc auth can-i get clusterversions.config.openshift.io --resource-name=version); then
+auth_rc=0
+authorization=$(oc auth can-i get clusterversions.config.openshift.io/version) || auth_rc=$?
+if [ "$auth_rc" -ne 0 ] && ! { [ "$auth_rc" -eq 1 ] && [ "$authorization" = "no" ]; }; then
   echo 'STOP: authorization API check failed; evidence incomplete' >&2; exit 1
 fi
 case "$authorization" in
   yes)
   oc get clusterversion version || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
+  ;;
   no) echo "SKIP: named ClusterVersion read not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
-if ! authorization=$(oc auth can-i list clusteroperators.config.openshift.io); then
+auth_rc=0
+authorization=$(oc auth can-i list clusteroperators.config.openshift.io) || auth_rc=$?
+if [ "$auth_rc" -ne 0 ] && ! { [ "$auth_rc" -eq 1 ] && [ "$authorization" = "no" ]; }; then
   echo 'STOP: authorization API check failed; evidence incomplete' >&2; exit 1
 fi
 case "$authorization" in
   yes)
   oc get clusteroperators || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
+  ;;
   no) echo "SKIP: ClusterOperator inventory not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
-if ! authorization=$(oc auth can-i list nodes); then
+auth_rc=0
+authorization=$(oc auth can-i list nodes) || auth_rc=$?
+if [ "$auth_rc" -ne 0 ] && ! { [ "$auth_rc" -eq 1 ] && [ "$authorization" = "no" ]; }; then
   echo 'STOP: authorization API check failed; evidence incomplete' >&2; exit 1
 fi
 case "$authorization" in
   yes)
   oc get nodes || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
+  ;;
   no) echo "SKIP: node inventory not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
-if ! authorization=$(oc auth can-i list machineconfigpools.machineconfiguration.openshift.io); then
+auth_rc=0
+authorization=$(oc auth can-i list machineconfigpools.machineconfiguration.openshift.io) || auth_rc=$?
+if [ "$auth_rc" -ne 0 ] && ! { [ "$auth_rc" -eq 1 ] && [ "$authorization" = "no" ]; }; then
   echo 'STOP: authorization API check failed; evidence incomplete' >&2; exit 1
 fi
 case "$authorization" in
   yes)
   oc get machineconfigpools || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
+  ;;
   no) echo "SKIP: MachineConfigPool inventory not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
@@ -82,37 +94,41 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($actualServer)) { throw
 if ($actualServer.Trim() -cne $env:EXPECTED_SERVER) { throw 'STOP: API endpoint mismatch' }
 oc version | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'STOP: version query failed' }
-$authorization = oc auth can-i get clusterversions.config.openshift.io --resource-name=version
-if ($LASTEXITCODE -ne 0) { throw 'STOP: authorization check failed; evidence incomplete' }
-if ($authorization -eq 'yes') {
+$authorization = oc auth can-i get clusterversions.config.openshift.io/version
+$authExit = $LASTEXITCODE
+if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
+if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get clusterversion version
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -eq 'no') { Write-Output 'SKIP: named ClusterVersion read not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: named ClusterVersion read not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 $authorization = oc auth can-i list clusteroperators.config.openshift.io
-if ($LASTEXITCODE -ne 0) { throw 'STOP: authorization check failed; evidence incomplete' }
-if ($authorization -eq 'yes') {
+$authExit = $LASTEXITCODE
+if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
+if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get clusteroperators
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -eq 'no') { Write-Output 'SKIP: ClusterOperator inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: ClusterOperator inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 $authorization = oc auth can-i list nodes
-if ($LASTEXITCODE -ne 0) { throw 'STOP: authorization check failed; evidence incomplete' }
-if ($authorization -eq 'yes') {
+$authExit = $LASTEXITCODE
+if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
+if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get nodes
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -eq 'no') { Write-Output 'SKIP: node inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: node inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 $authorization = oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-if ($LASTEXITCODE -ne 0) { throw 'STOP: authorization check failed; evidence incomplete' }
-if ($authorization -eq 'yes') {
+$authExit = $LASTEXITCODE
+if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
+if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get machineconfigpools
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -eq 'no') { Write-Output 'SKIP: MachineConfigPool inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: MachineConfigPool inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 ```
 
 **Prerequisites:** a configured `oc` client and kubeconfig for the intended cluster, permission to perform self-authorization checks, and an approved diagnostic scope. Confirm the active context and cluster identity through an approved inventory before running these commands. Do not publish raw `oc whoami`, server addresses, or unredacted JSON. The snippets intentionally avoid `oc get ... -o json` to minimize accidental collection of sensitive metadata.
 
 **Context and endpoint gate:** The commands intentionally stop for failed authentication and require both `EXPECTED_CONTEXT` and `EXPECTED_SERVER` (exact API server URL including scheme and port, if any) from independently approved inventory. A matching local context name alone does not establish cluster identity. The examples compare the kubeconfig API endpoint without printing it; this does not cryptographically attest cluster identity and depends on trusted kubeconfig and TLS verification. Never use `--insecure-skip-tls-verify` to bypass a mismatch. Do **not** continue if the context is unknown, unexpected, or cannot be independently confirmed. `oc version` and subsequent reads also require exit-code review; a successful authorization check does not guarantee the following read succeeds. The Bash example uses `exit 1` and is intended to run as a standalone script, not pasted into a shared interactive shell without adapting that behavior.
 
-**Failure handling:** `no`, `Forbidden`, an empty/failed authorization response, or an API/network error means **do not treat the read as authorized**. A failed `oc get` must also be recorded and escalated, not interpreted as an empty healthy inventory. Both Bash and PowerShell now stop on authorization API errors and ambiguous responses; only an explicit `no` skips a resource read. Do not treat a failed authorization query as a denial or as healthy evidence. The PowerShell example explicitly stops when an authorization check exits nonzero; an explicit `no` remains a skip. An authorized read or version query that fails terminates the standalone preflight with nonzero status; do not continue to subsequent reads or mark the evidence healthy. These examples have **not been executed against an OCP cluster**.
+**Failure handling:** `no`, `Forbidden`, an empty/failed authorization response, or an API/network error means **do not treat the read as authorized**. A failed `oc get` must also be recorded and escalated, not interpreted as an empty healthy inventory. Both Bash and PowerShell now stop on authorization API errors and ambiguous responses; only an explicit `no` skips a resource read. Do not treat a failed authorization query as a denial or as healthy evidence. An exact `no` with exit 1 (normal OCP CLI denial), or exact `no` with exit 0, is a skip; any other nonzero exit or ambiguous response stops the preflight. Only exit 0 with exact `yes` can authorize a read. An authorized read or version query that fails terminates the standalone preflight with nonzero status; do not continue to subsequent reads or mark the evidence healthy. These examples have **not been executed against an OCP cluster**.
 
 Record timestamp (UTC), sanitized output path, command exit code, and reviewer for each observation. Expected healthy signals include stable cluster version conditions, available/non-degraded Operators and ready nodes; do not equate these broad signals with full application health. Document every anomalous condition rather than silently accepting it.
 
