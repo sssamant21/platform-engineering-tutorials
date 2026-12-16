@@ -6,12 +6,16 @@
 
 ## Setup and identity gate
 
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional event or related-object reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ```bash
 oc whoami
 oc config current-context
 oc whoami --show-server
 oc version
 oc auth can-i list services -n <project>
+oc auth can-i get services/<service-name> -n <project>
+oc auth can-i get routes.route.openshift.io/<route-name> -n <project>
 oc auth can-i list routes.route.openshift.io -n <project>
 oc auth can-i list endpointslices.discovery.k8s.io -n <project>
 ```
@@ -23,15 +27,16 @@ If any permission is denied, record it and omit that step; do not elevate privil
 1. Obtain an **approved project** and one Service name from the application owner. If no Route exists, record 'not applicable' rather than creating one.
 2. Inspect Service and backends:
    ```bash
-   oc get service <service-name> -n <project> -o yaml
+   oc describe service <service-name> -n <project>
    oc get endpointslices.discovery.k8s.io -n <project> -l kubernetes.io/service-name=<service-name> -o wide
    oc get pods -n <project> -o wide --show-labels
    ```
 3. Inspect route admission and TLS metadata only, if applicable:
    ```bash
-   oc describe route <route-name> -n <project>
+   oc get route <route-name> -n <project> -o custom-columns='HOST:.spec.host,SERVICE:.spec.to.name,PORT:.spec.port.targetPort,TLS:.spec.tls.termination'
+   oc get route <route-name> -n <project> -o jsonpath='{.status.ingress}{"\n"}'
    ```
-   **Do not copy full Route YAML into public evidence:** it can contain sensitive TLS material.
+   **Do not copy full Route YAML into public evidence:** it can contain sensitive TLS material including private keys. Filter output locally, never retrieve TLS Secrets for this exercise. Route `get` permission itself can expose the whole object, so use a designated authorized reader.
 4. Inspect policies and events:
    ```bash
    oc get networkpolicies.networking.k8s.io -n <project>
@@ -49,7 +54,7 @@ If any permission is denied, record it and omit that step; do not elevate privil
 
 - Service selector labels match the intended pods, unless the Service is deliberately selectorless.
 - EndpointSlices have expected endpoint addresses and ready conditions for available workloads.
-- A Route, when used, points to the expected Service and has appropriate admission conditions.
+- A Route, when used, points to the expected Service, uses the intended TLS mode, and has appropriate admission conditions. Admission is not end-to-end reachability.
 - Network, DNS and Ingress Operators are assessed in the context of maintenance/upgrade activity.
 - Any failure is attributed to a layer only when evidence supports that conclusion.
 

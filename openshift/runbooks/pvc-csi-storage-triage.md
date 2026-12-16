@@ -8,6 +8,8 @@ PVC Pending, failed dynamic provisioning, mount/attach errors, stalled filesyste
 
 Identify affected namespace, application, PV/PVC, cluster, incident severity, recovery objective, business owner and storage/DBRE on-call.
 
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. `describe` may attempt additional related-object/event reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## Read-only triage
 
 ```bash
@@ -47,7 +49,7 @@ oc get clusteroperators
 
 ## Production guardrails
 
-Do not execute `oc delete pvc`, `oc delete pv`, `oc patch pv`, force detach, manual VolumeAttachment deletion, node drain or database restart as an initial response. Those operations can cause irreversible loss or split-brain. Coordinate with platform, storage and DBRE owners. Confirm approved RPO/RTO, quorum, application replication, backend snapshots and independently tested restore. Never rely on a volume snapshot as proof of a consistent database backup.
+Do not execute `oc delete pvc`, `oc delete pv`, `oc patch pv`, force detach, manual VolumeAttachment deletion, node drain or database restart as an initial response. Those operations can cause irreversible loss or split-brain. Coordinate with platform, storage and DBRE owners. Confirm the environment-specific RPO/RTO and latency/free-space/replication thresholds, quorum, application replication, backend snapshots and independently tested restore. Never rely on a volume snapshot as proof of a consistent database backup. etcd recovery alone does not recover underlying PV or database contents.
 
 ## Escalation package
 

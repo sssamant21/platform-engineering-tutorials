@@ -17,6 +17,7 @@ A production project should have a named application owner, cost center, environ
 | Control | What it limits | What it does **not** guarantee |
 | --- | --- | --- |
 | `ResourceQuota` | Aggregate namespace consumption/counts and selected quota-scoped resources | Fair scheduling, CPU throttling or security isolation |
+| `ClusterResourceQuota` | Aggregate consumption across projects selected by labels or annotations | Capacity reservation or tenant isolation |
 | `LimitRange` | Per-container/pod/PVC min/max and defaults, depending on configured type | Aggregate namespace consumption |
 | RBAC | Who may perform API actions | Network separation between tenants |
 | SCC | Allowed pod security context at admission | Complete runtime/data isolation |
@@ -25,15 +26,27 @@ A production project should have a named application owner, cost center, environ
 
 A `LimitRange` default may be injected into new pods at admission; existing pods are not retroactively changed. Quota counts depend on API resource type, and resource-quota usage is admission-controlled rather than a historical capacity forecast.
 
+OpenShift-specific multi-project quotas can be inspected through `AppliedClusterResourceQuota` in a selected project; a cluster-level `ClusterResourceQuota` can be viewed by authorized platform owners. An empty namespace ResourceQuota inventory does not exclude a shared quota. Avoid using highly privileged system projects as tenant sandboxes, and never set reserved `openshift.io/run-level` labels.
+
 ## 2. Safe read-only project inventory
 
 Replace all placeholders; do not type literal angle brackets into PowerShell or Bash.
+
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. `describe` may attempt additional related-object/event reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ```bash
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc get clusterversion
+oc auth can-i get clusterversions.config.openshift.io/version
+oc auth can-i list projects.project.openshift.io
+oc auth can-i get namespaces/<project-name>
+oc auth can-i list resourcequotas -n <project-name>
+oc auth can-i list limitranges -n <project-name>
+oc auth can-i list networkpolicies.networking.k8s.io -n <project-name>
+oc auth can-i list appliedclusterresourcequotas.quota.openshift.io -n <project-name>
+# Run each authorized read separately.
+oc get clusterversion version
 oc get projects
 oc get namespace <project-name> --show-labels
 oc describe namespace <project-name>
@@ -42,8 +55,7 @@ oc describe resourcequota -n <project-name>
 oc get limitrange -n <project-name>
 oc describe limitrange -n <project-name>
 oc get networkpolicy -n <project-name>
-oc auth can-i get resourcequotas -n <project-name>
-oc auth can-i get limitranges -n <project-name>
+oc get appliedclusterresourcequotas.quota.openshift.io -n <project-name>
 ```
 
 A `Forbidden` response means the identity lacks permission; it does not prove the resource is absent. An empty resource list means no objects of that type were returned for the accessible project. Do not use `oc get secrets` or `oc get ... -o yaml` on sensitive configuration as routine evidence collection.
@@ -96,15 +108,15 @@ Use `oc describe resourcequota -n <project-name>` to compare **Used** versus **H
 
 ## 4. Non-production lab and governance exercise
 
-Follow [Lab 007](../labs/007-project-quota-and-limitrange-audit.md). The core exercise is read-only. Optional mutation is only allowed after project owner authorization in an isolated training project, using `oc apply --dry-run=server` first and explicit approval for `oc apply`. Never change quota or LimitRange in a production project merely to unblock a workload.
+Follow [Lab 007](../labs/007-project-quota-and-limitrange-audit.md). The core exercise is read-only. The optional exercise is server-side dry-run only in an isolated authorized training project; actual creation and cleanup are outside this lab. Use `oc create --dry-run=server` rather than `apply` to avoid updating existing objects. Never change quota or LimitRange in a production project merely to unblock a workload.
 
 **Example RBAC prechecks:**
 
 ```bash
 oc auth can-i create resourcequotas -n <training-project>
 oc auth can-i create limitranges -n <training-project>
-oc auth can-i delete resourcequotas -n <training-project>
-oc auth can-i delete limitranges -n <training-project>
+oc auth can-i get resourcequotas/training-compute-budget -n <training-project>
+oc auth can-i get limitranges/training-container-bounds -n <training-project>
 ```
 
 Permission checks do not replace change approval.
@@ -123,7 +135,7 @@ Do not grant `cluster-admin`, disable SCC, or remove tenant quotas as a quick wo
 
 ## 6. Change approval and rollback
 
-For any policy change: identify affected applications, quota baseline, expected pending admissions, peak demand, resource capacity, tenant boundaries, approvers and maintenance window. Review proposed manifests and perform a server-side dry run in the intended non-production namespace. Capture the previous manifest **without sensitive fields**, and have a documented backout. Restoring previous quotas may not evict already admitted pods and may prevent future workloads from starting; verify post-change admission and utilization. Production rollback requires explicit authorization.
+For any policy change: quantify quota headroom against environment-specific burst/replica requirements and application SLOs (no universal utilization cutoff), distinguish project quota from actual schedulable node capacity, identify affected applications, quota baseline, expected pending admissions, peak demand, resource capacity, tenant boundaries, approvers and maintenance window. Review proposed manifests and perform a server-side dry run in the intended non-production namespace. Capture the previous manifest **without sensitive fields**, and have a documented backout. Restoring previous quotas may not evict already admitted pods and may prevent future workloads from starting; verify post-change admission and utilization. Production rollback requires explicit authorization.
 
 ## 7. Acceptance evidence
 
@@ -135,3 +147,5 @@ Record sanitized cluster ID, OCP version, project, read-only command results, qu
 - [Kubernetes Resource Quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
 - [Kubernetes Limit Ranges](https://kubernetes.io/docs/concepts/policy/limit-range/)
 - [Kubernetes Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
+- [OCP 4.22 project and multi-project quotas](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/building_applications/quotas)

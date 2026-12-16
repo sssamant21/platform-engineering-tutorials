@@ -15,24 +15,33 @@ For an externally exposed HTTP application, the common path is:
 ```text
 Client -> external DNS -> load balancer / ingress VIP
        -> OpenShift router (Ingress Controller)
-       -> Route -> Service -> EndpointSlice -> ready application pod
+       -> router selects backend endpoint for Route's target Service -> application pod
+          (Route, Service and endpoint objects inform configuration; not packet hops)
 ```
 
-For in-cluster traffic, pods typically resolve a Service name using cluster DNS and reach a Service VIP or endpoints through the configured network implementation. A **Route** is an OpenShift API object for exposing supported HTTP(S)/TLS applications; it is not a general-purpose TCP load balancer. An **IngressController** is managed by the OpenShift Ingress Operator and runs router workloads. OVN-Kubernetes provides the cluster pod/service network and policy enforcement, using OVN/OVS; it does not itself own external DNS records or the external load balancer.
+For in-cluster traffic, pods typically resolve a Service name using cluster DNS and reach a Service VIP or endpoints through the configured network implementation. Router backend traffic need not traverse the Service ClusterIP; the Service/EndpointSlice relationship is diagnostic control-plane evidence, not a mandatory packet-forwarding sequence. A **Route** is an OpenShift API object for exposing supported HTTP(S)/TLS applications; it is not a general-purpose TCP load balancer. An **IngressController** is managed by the OpenShift Ingress Operator and runs router workloads. OVN-Kubernetes provides the cluster pod/service network and policy enforcement, using OVN/OVS; it does not itself own external DNS records or the external load balancer.
 
 Before assuming OVN-Kubernetes is in use, inspect the configured provider. OpenShift 4.22 defaults to OVN-Kubernetes, but actual cluster configuration is authoritative. The Cluster Network Operator reconciles networking; its status and network configuration must be interpreted separately from the DNS and Ingress Operators.
 
 ## 2. Confirm cluster and authorization
+
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional event or related-object reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ```bash
 oc whoami
 oc config current-context
 oc whoami --show-server
 oc version
-oc auth can-i get services -n <project>
+oc auth can-i list services -n <project>
+oc auth can-i get services/<service-name> -n <project>
+oc auth can-i get routes.route.openshift.io/<route-name> -n <project>
 oc auth can-i list endpointslices.discovery.k8s.io -n <project>
 oc auth can-i list routes.route.openshift.io -n <project>
-oc auth can-i get clusteroperators
+oc auth can-i get network.config.openshift.io/cluster
+oc auth can-i get clusteroperators.config.openshift.io/network
+oc auth can-i get clusteroperators.config.openshift.io/dns
+oc auth can-i get clusteroperators.config.openshift.io/ingress
+oc auth can-i list ingresscontrollers.operator.openshift.io -n openshift-ingress-operator
 ```
 
 Use a project approved for inspection; do not substitute a production namespace without authorization. An RBAC denial is a finding, not permission to grant yourself elevated rights.
@@ -59,12 +68,15 @@ oc describe service <service-name> -n <project>
 oc get endpointslices.discovery.k8s.io -n <project> -l kubernetes.io/service-name=<service-name> -o wide
 oc get pods -n <project> -o wide --show-labels
 oc get routes.route.openshift.io -n <project>
-oc describe route <route-name> -n <project>
+oc get route <route-name> -n <project> -o custom-columns='HOST:.spec.host,SERVICE:.spec.to.name,PORT:.spec.port.targetPort,TLS:.spec.tls.termination'
+oc get route <route-name> -n <project> -o jsonpath='{.status.ingress}{"\n"}'
 oc get networkpolicies.networking.k8s.io -n <project>
 oc get events -n <project> --sort-by=.lastTimestamp
 ```
 
 Correlate the Service selector to pod labels; check readiness, targetPort, EndpointSlice addresses and ready conditions. EndpointSlices are the primary modern discovery resource; do not depend on legacy Endpoints alone. For a selectorless Service, endpoints may be managed separately and the selector check is not applicable.
+
+**TLS termination:** edge terminates TLS at the router (backend typically plaintext); re-encrypt terminates and establishes a second TLS connection with the backend (validate destination trust); passthrough preserves TLS to the backend and uses SNI rather than HTTP path routing. Verify the selected mode against security requirements. Inspect only selected fields and admission status, not full Route YAML, embedded private keys or TLS Secrets. Even filtered output requires permission to read the Route object and is not a field-level RBAC boundary.
 
 A Route may be admitted but still fail due to unhealthy backend endpoints, TLS configuration, ingress router availability, external DNS or load balancer problems. Inspect `status.ingress` and conditions, not just the existence of a Route.
 
@@ -89,15 +101,17 @@ All `oc` commands above work in either a compatible Linux shell or PowerShell wi
 
 A production application reports intermittent HTTP 503 responses. First verify cluster context and business impact; capture the Route host/admission, Service selector, EndpointSlices, ready pod count, recent rollout, ingress Operator status and events. Classify whether evidence points to a backend deployment, platform ingress, or external networking. Recommend no changes until ownership and rollback gates are agreed.
 
-For databases and Kafka, Routes are generally not the standard mechanism for native database protocols. Evaluate supported internal Services, network policies, client connection behavior and platform-specific exposure instead.
+For databases and Kafka, ordinary HTTP Routes are not appropriate for arbitrary native TCP traffic; any vendor-supported TLS/SNI passthrough or other exposure mechanism must be validated individually. Evaluate supported internal Services, network policies, client connection behavior and platform-specific exposure instead.
 
 ## 8. Acceptance and safety
 
-Complete [Lab 009](../labs/009-network-service-route-read-only-audit.md). Use the [Network/Route triage runbook](../runbooks/ovn-service-route-dns-ingress-triage.md) for incidents. Record sanitized cluster/version, exact commands, permissions, observations and escalation. **Drafting is not live validation.** Any edit to Network/IngressController/DNS, Route TLS, NetworkPolicy, firewall, load balancer or node configuration requires impact assessment, approved change window, staged test and explicit rollback or recovery plan.
+Complete [Lab 009](../labs/009-network-service-route-read-only-audit.md). Use the [Network/Route triage runbook](../runbooks/ovn-service-route-dns-ingress-triage.md) for incidents. Record environment-specific SLO measurements (success rate, latency, affected clients and probe interval), distinguish router/backend failures using correlated timestamps, and record sanitized cluster/version, exact commands, permissions, observations and escalation. **Drafting is not live validation.** Any edit to Network/IngressController/DNS, Route TLS, NetworkPolicy, firewall, load balancer or node configuration requires impact assessment, approved change window, staged test and explicit rollback or recovery plan.
 
 ## References
 
 - [Red Hat OCP 4.22 — OVN-Kubernetes network plugin](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/ovn-kubernetes_network_plugin/index)
 - [Red Hat OCP 4.22 — Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/)
 - [Red Hat OCP 4.22 — Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_overview/index)
-- [Kubernetes networking fundamentals](../../../kubernetes/README.md)
+- [Kubernetes networking fundamentals](../../kubernetes/README.md)
+
+- [OCP 4.22 Routes and TLS termination](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)

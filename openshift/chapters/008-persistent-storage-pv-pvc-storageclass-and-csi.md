@@ -6,7 +6,7 @@
 
 Understand the distinction between PV, PVC, StorageClass and CSI; audit storage provisioning without mutations; diagnose Pending claims, attach/mount errors and stateful workload impact; and design a safe change request.
 
-**Prerequisite:** [Chapter 006](006-projects-pods-deployments-and-workload-lifecycle.md) and [Kubernetes storage fundamentals](../../../kubernetes/chapters/031-kubernetes-volumes-pvs-and-pvcs.md). This chapter focuses on OCP platform administration rather than repeating Kubernetes basics.
+**Prerequisite:** [Chapter 006](006-projects-pods-deployments-and-workload-lifecycle.md) and [Kubernetes storage fundamentals](../../kubernetes/chapters/031-kubernetes-volumes-pvs-and-pvcs.md). This chapter focuses on OCP platform administration rather than repeating Kubernetes basics.
 
 ## 1. Storage control path
 
@@ -17,13 +17,17 @@ A workload requests storage through a PersistentVolumeClaim (PVC). The StorageCl
 - **StorageClass:** Provisioner, reclaim policy, volume binding mode, expansion setting and backend parameters. The default class can differ by cluster and platform.
 - **CSI:** Controller/node driver components used to provision, attach and mount volumes. OCP operators may manage platform CSI drivers.
 - **VolumeAttachment:** Kubernetes attachment object for attachable CSI volumes; its presence depends on driver capabilities and mode.
-- **VolumeSnapshot:** Requires installed snapshot APIs/controller and compatible CSI snapshot support. A snapshot alone is not a complete, application-consistent backup.
+- **VolumeSnapshot:** Requires installed snapshot APIs/controller and compatible CSI snapshot support. A snapshot alone is not a complete, application-consistent backup; snapshot retention and deletion policy are separate from PV reclaim policy.
 
 Important: `ReadWriteOnce` describes node-level mount eligibility, not an exclusive single-pod guarantee. `ReadWriteOncePod` is a separate mode with driver and Kubernetes compatibility requirements. `ReadWriteMany` is not universally available.
+
+**Design tradeoffs:** Immediate binding may allocate storage in a topology unsuitable for the future consumer; WaitForFirstConsumer lets provisioning consider scheduling constraints. Inspect topology and supported access modes per driver. Retain preserves the storage asset for manual recovery/reclamation; Delete can remove the backing asset after claim release. Neither policy is a substitute for an independent backup. Expansion requires a compatible driver and class with allowVolumeExpansion; change the PVC request, not PV capacity, only under an approved procedure.
 
 ## 2. Access and context verification (read-only)
 
 Never paste a token, password, or kubeconfig into an incident ticket. Replace placeholders with authorized values. The cluster may deny cluster-scoped PV/StorageClass inspection to tenant users; record the RBAC limitation instead of requesting broad privileges.
+
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. `describe` may attempt additional related-object/event reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ```bash
 oc whoami
@@ -33,6 +37,11 @@ oc auth can-i list persistentvolumeclaims -n <namespace>
 oc auth can-i list persistentvolumes
 oc auth can-i list storageclasses.storage.k8s.io
 oc auth can-i list csidrivers.storage.k8s.io
+oc auth can-i list volumeattachments.storage.k8s.io
+oc auth can-i list volumesnapshotclasses.snapshot.storage.k8s.io
+oc auth can-i list volumesnapshots.snapshot.storage.k8s.io -n <namespace>
+oc auth can-i list pods -n <namespace>
+oc auth can-i list events -n <namespace>
 ```
 
 For PowerShell, the same `oc` commands work; avoid using bash-only shell expansions. Do not change project context during investigation; use explicit `-n <namespace>` for namespaced resources.
@@ -44,6 +53,7 @@ oc get pvc -n <namespace> -o wide
 oc get pv
 oc get storageclass
 oc get csidriver
+oc get volumeattachments.storage.k8s.io
 oc get volumesnapshotclass
 oc get volumesnapshot -n <namespace>
 oc get pods -n <namespace> -o wide
@@ -74,11 +84,11 @@ The PV name may be empty while the claim is Pending. Treat `oc describe pv` as a
 | PVC expansion not complete | Unsupported expansion, backend resize failure, filesystem resize pending | PVC conditions, StorageClass allowVolumeExpansion, CSI events |
 | Data unavailable after recovery | Missing backup consistency, reclaim/delete, backend fault, wrong claim | Stop mutation and engage storage/database owners |
 
-**WaitForFirstConsumer:** `Pending` can be expected until a consumer pod is scheduled; do not treat it as an automatic incident.
+**WaitForFirstConsumer:** `Pending` can be expected until the scheduler evaluates a consumer pod; do not treat it as an automatic incident.
 
 ## 5. Storage and database reliability
 
-For Kafka, PostgreSQL, MongoDB, Redis and other stateful workloads, distinguish **application replication** from **volume durability** and **recoverable backups**. Confirm RPO/RTO, CSI topology, AZ/zone placement, StorageClass reclaim policy, retention, backup verification and database consistency. A replicated StatefulSet is not by itself a backup.
+For Kafka, PostgreSQL, MongoDB, Redis and other stateful workloads, distinguish **application replication** from **volume durability** and **recoverable backups**. Confirm RPO/RTO, CSI topology, AZ/zone placement, StorageClass reclaim policy, retention, backup verification and database consistency. A replicated StatefulSet is not by itself a backup. An etcd backup preserves API objects (including PVC metadata), not their backing volumes or database transaction state. DBRE owns application-consistent backup/PITR and recovery validation; storage/platform own CSI/backend durability and fencing; application owner owns user-facing availability. Set environment-specific thresholds for free space, growth, I/O latency, replication lag, RPO/RTO and alert windows; correlate time/impact rather than treating a single utilization percentage as a universal trigger.
 
 Before changing a StorageClass, deleting a PVC/PV, expanding storage, moving a pod, draining a node or force-detaching a volume, require a change ticket with owner approvals, current state capture, restore point and tested rollback/recovery plan. PV/PVC deletion and reclaim behavior may be irreversible. Never assume an in-place volume shrink or rollback is supported.
 
@@ -104,3 +114,6 @@ Pass criteria: identify at least one namespace PVC, distinguish Bound from mount
 - [Red Hat OCP 4.22 Storage documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/index)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes CSI volumes](https://kubernetes.io/docs/concepts/storage/volumes/#csi)
+
+- [OCP 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
+- [OCP 4.22 expansion](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/expanding-persistent-volumes)

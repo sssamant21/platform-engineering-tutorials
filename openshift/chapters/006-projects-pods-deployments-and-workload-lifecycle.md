@@ -16,7 +16,7 @@ Requires a compatible `oc` CLI, an authorized account, and a designated *non-pro
 - **Pod:** Scheduled unit containing one or more containers, with lifecycle and readiness conditions.
 - **Service:** Stable virtual network endpoint for a selected set of pods.
 - **Route:** OpenShift ingress resource; **not needed** for this introductory internal-only lab.
-- **Security Context Constraints (SCC):** OpenShift admission constraints. Avoid fixed UID assumptions, privileged mode, hostPath and elevated capabilities. On a restricted workload, use non-root execution, RuntimeDefault seccomp, no privilege escalation, and drop all capabilities; disable token automount when the app does not need API access. Use an image compatible with arbitrary UIDs and restricted SCC.
+- **Security Context Constraints (SCC):** OpenShift admission constraints. Avoid fixed UID assumptions, privileged mode, hostPath and elevated capabilities. On a restricted workload, use non-root execution, RuntimeDefault seccomp, no privilege escalation, and drop all capabilities; disable token automount when the app does not need API access. Use an image compatible with arbitrary UIDs and the actual restricted SCC. OCP 4.22 restricted-v3 requires a pod-level Linux user namespace (`hostUsers: false`); see Chapter 010 and adapt Lab 006 to the target admission policy.
 
 A pod in `Running` is not necessarily `Ready`; check readiness and application-level health. `Completed` may be normal for Jobs.
 

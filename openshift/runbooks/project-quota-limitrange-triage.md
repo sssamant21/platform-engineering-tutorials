@@ -6,13 +6,15 @@
 
 Deployment or pod creation fails with `exceeded quota`, `forbidden`, or a LimitRange min/max validation message. A project may be blocked even while cluster nodes have spare resources.
 
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. `describe` may attempt additional related-object/event reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## 1. Confirm identity and impact
 
 ```bash
 oc whoami
 oc whoami --show-server
 oc config current-context
-oc get clusterversion
+oc get clusterversion version
 oc -n <project-name> get deployments,pods
 oc -n <project-name> get events --sort-by=.lastTimestamp
 ```
@@ -27,10 +29,10 @@ oc -n <project-name> describe resourcequota
 oc -n <project-name> get limitrange
 oc -n <project-name> describe limitrange
 oc -n <project-name> describe deployment <deployment-name>
-oc auth can-i get resourcequotas -n <project-name>
+oc -n <project-name> get appliedclusterresourcequotas.quota.openshift.io
 ```
 
-Compare the workload's requested resources with namespace quota **Used/Hard** and per-container LimitRange constraints. If a command is forbidden, ask the authorized project/platform owner; do not bypass RBAC. Check whether other controllers are creating pods and consuming quota.
+Check shared quota reach if applicable in addition to namespace quota. Compare the workload's requested resources with namespace quota **Used/Hard** and per-container LimitRange constraints. If a command is forbidden, ask the authorized project/platform owner; do not bypass RBAC. Check whether other controllers are creating pods and consuming quota.
 
 ## 3. Decision tree
 

@@ -115,7 +115,7 @@ spec:
       targetPort: 8080
 ```
 
-The image must support OpenShift's assigned UID and restricted SCC; the template drops capabilities, prevents privilege escalation, uses RuntimeDefault seccomp and disables automatic API token mounting. The Service is internal only. Resource sizes and readiness settings are teaching examples, not production defaults. The app label is not an ownership or security boundary.
+Before dry-run, confirm the eligible SCC with the security/platform owner. For a cluster requiring restricted-v3, include `hostUsers: false` at `spec.template.spec` (PodSpec), validate user-namespace/image/runtime compatibility, and do not request a less restrictive SCC to work around denial. The image must support OpenShift's assigned UID and restricted SCC; the template drops capabilities, prevents privilege escalation, uses RuntimeDefault seccomp and disables automatic API token mounting. The Service is internal only. Resource sizes and readiness settings are teaching examples, not production defaults. The app label is not an ownership or security boundary.
 
 ## Execute (approved disposable project only)
 

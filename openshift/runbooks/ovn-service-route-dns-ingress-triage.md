@@ -12,16 +12,19 @@ Record incident start, affected applications, user regions, recent deploy/upgrad
 oc whoami
 oc config current-context
 oc whoami --show-server
-oc get clusterversion
+oc get clusterversion version
 ```
 
 Stop if cluster identity is uncertain. Do not print tokens or kubeconfig credentials.
+
+Run commands individually after confirming the approved API endpoint, current identity and target against inventory. For each read, require `oc auth can-i` exit 0 and exact `yes`: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional event or related-object reads. A denial, missing API or inconclusive check is an evidence gap; skip that operation. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ## 2. Follow the request path
 
 ```bash
 oc get routes.route.openshift.io -n <project>
-oc describe route <route-name> -n <project>
+oc get route <route-name> -n <project> -o custom-columns='HOST:.spec.host,SERVICE:.spec.to.name,PORT:.spec.port.targetPort,TLS:.spec.tls.termination'
+oc get route <route-name> -n <project> -o jsonpath='{.status.ingress}{"\n"}'
 oc describe service <service-name> -n <project>
 oc get endpointslices.discovery.k8s.io -n <project> -l kubernetes.io/service-name=<service-name> -o wide
 oc get pods -n <project> -o wide --show-labels
@@ -57,7 +60,7 @@ Interpret Available/Progressing/Degraded in the context of upgrades. For externa
 | External DNS/LB/firewall path failure | Infrastructure/network owner |
 | Stateful application protocol/connectivity issue | Application + DBRE + platform jointly |
 
-Collect exact time, sanitized context, object names, observed conditions, correlation to change, client error class and evidence. Avoid disclosing secrets, internal topology unnecessarily or private Route TLS keys.
+Collect exact time, sanitized context, object names, observed conditions, correlation to change, client error class and evidence. Avoid disclosing secrets, internal topology unnecessarily or private Route TLS keys. Use selected Route fields, not full objects; filtered output is not a field-level authorization boundary. Confirm edge, re-encrypt or passthrough expectations with security before changing TLS.
 
 ## 5. Change and rollback gate
 
@@ -65,7 +68,7 @@ This runbook **authorizes no mutations**. Do not restart OVN/router pods, edit c
 
 ## 6. Closeout
 
-Confirm service-level recovery with application owner, capture before/after observations, document root cause and change reference, and schedule follow-up preventive actions.
+Confirm service-level recovery against environment-specific success-rate/latency SLO and affected client regions with application owner, capture before/after observations, document root cause and change reference, and schedule follow-up preventive actions.
 
 ## Official documentation
 

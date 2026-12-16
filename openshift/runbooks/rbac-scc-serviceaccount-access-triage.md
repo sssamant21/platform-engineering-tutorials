@@ -6,7 +6,7 @@
 A user receives `Forbidden`, an Operator/workload cannot access the API, or a pod is rejected for an SCC/securityContext violation.
 
 ## 1. Contain and identify
-Record incident ID, time, affected namespace, sanitized error, impact and whether the failure began after a deployment or RBAC/SCC change. Confirm current cluster and context with `oc whoami` and `oc config current-context`. Never share bearer tokens, kubeconfig, Secret data or full admission logs containing credentials.
+Record incident ID, time, affected namespace, sanitized error, impact and whether the failure began after a deployment or RBAC/SCC change. Confirm current cluster and context with `oc whoami`, `oc config current-context` and `oc whoami --show-server`, comparing all three to approved inventory. Never share bearer tokens, kubeconfig, Secret data or full admission logs containing credentials.
 
 ## 2. Classify
 - **401 Unauthorized:** authentication/credential/identity provider problem; engage identity platform.
@@ -18,13 +18,15 @@ Record incident ID, time, affected namespace, sanitized error, impact and whethe
 
 **Prerequisites:** Use an approved, least-privileged incident identity with access to the affected namespace. Confirm the context and namespace before querying. `oc auth can-i` evaluates the current identity unless impersonation is explicitly authorized. Each collection read requires its own `list` permission; describing a named pod requires `get` on that pod. A denied or inconclusive check means **skip that read**, document the limitation and request the appropriate owner to collect evidence—never elevate privileges for triage.
 
-Linux/macOS Bash (replace the placeholders locally; do not paste angle brackets into a shell):
+Linux/macOS Bash (replace the placeholders locally; do not paste angle brackets into a shell; execute identity lines and confirm independently before running the loop):
 
 ```bash
 NS="your-namespace"
 POD="your-pod"
 oc whoami
 oc config current-context
+oc whoami --show-server
+# Stop here unless the output matches approved inventory. Run below separately.
 for resource in rolebindings serviceaccounts events; do
   if allowed=$(oc auth can-i list "$resource" -n "$NS" 2>/dev/null) && [ "$allowed" = "yes" ]; then
     oc get "$resource" -n "$NS"
@@ -39,13 +41,15 @@ else
 fi
 ```
 
-Windows PowerShell:
+Windows PowerShell (run identity checks first, then the remaining blocks only after confirming target):
 
 ```powershell
 $Ns = "your-namespace"
 $Pod = "your-pod"
 oc whoami
 oc config current-context
+oc whoami --show-server
+# Stop here unless the output matches approved inventory. Run below separately.
 foreach ($Resource in @("rolebindings", "serviceaccounts", "events")) {
     $Allowed = oc auth can-i list $Resource -n $Ns 2>$null
     if ($LASTEXITCODE -eq 0 -and $Allowed -is [string] -and $Allowed -ceq "yes") {
@@ -69,10 +73,11 @@ For designated security administrators **only**, separately check cluster-scoped
 ```sh
 oc auth can-i list clusterrolebindings
 oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v2
+oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v3
 oc auth can-i use securitycontextconstraints.security.openshift.io/restricted-v2
 ```
 
-Run `oc get clusterrolebindings` only if the first result is `yes`; run `oc describe scc restricted-v2` only if the second is `yes`. The `use` result tests the current identity's authorization and is **not** proof that a particular workload will pass SCC admission. `oc adm policy who-can use scc restricted-v2` is an optional security-administrator diagnostic; its visibility and RBAC requirements must be validated on the target cluster before use. SCC RBAC grants, direct SCC users/groups and the actual workload admission outcome must be evaluated together. Do not treat a denied check as justification to add privileges.
+Run `oc get clusterrolebindings` only if the first result is `yes`; run `oc describe scc restricted-v2` only if its named get check exits 0 with exact `yes`; for restricted-v3, run `oc describe scc restricted-v3` only under its own matching check. The `use` result tests the current identity's authorization and is **not** proof that a particular workload will pass SCC admission. `oc adm policy who-can use scc restricted-v2` is an optional security-administrator diagnostic; its visibility and RBAC requirements must be validated on the target cluster before use. SCC RBAC grants, direct SCC users/groups and the actual workload admission outcome must be evaluated together. Do not treat a denied check as justification to add privileges.
 
 ## 4. Decision and ownership
 - Identity provider/OAuth problem: identity team + platform on-call.
