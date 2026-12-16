@@ -2,10 +2,12 @@
 
 **Prerequisites:** Authorized OCP login, compatible `oc` CLI, approval to inspect cluster metadata, knowledge of which cluster is safe to access. No administrative changes are part of this lab.
 
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+
 ## Exercise
 
 1. Run `oc whoami`, `oc whoami --show-server` and `oc config current-context`. Confirm the intended cluster and user before continuing.
-2. Run `oc get clusterversion` and `oc get clusteroperators`.
+2. Run `oc get clusterversion version` and `oc get clusteroperators`.
 3. Run `oc get nodes -o wide` and `oc get machineconfigpools`.
 4. Run `oc get pods -A` and classify pods needing investigation. Do not count successful Job pods as failures.
 5. If authorized and metrics are available, run `oc adm top nodes`.
