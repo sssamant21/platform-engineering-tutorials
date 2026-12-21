@@ -2,7 +2,7 @@
 
 **Status key:** Planned · Drafted (documentation exists) · Scoped source/static reviewed (chapter-level technical, safety and applicable code review; see dated evidence) · Lab verified (real isolated cluster) · Production-approved.
 
-**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; all chapters cite OCP 4.22. Chapter 017 improves stateful HA, actual controller ownership/rollout freshness, revision strategy, PDB selector and unhealthy-pod policy, claim retention versus PV reclaim, topology, DBRE fencing and distinct database durability evidence. Canonical external references: 104 distinct targets; direct HTTP/rendered checks incomplete. Local link audit: 361 paths and 87 ordinary heading fragments, zero unresolved in static checking. Offline regression discovery: 142 PASS, 54 SKIP (53 PowerShell mock cases and one parser case), 0 FAIL. 103 shell templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped.
+**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; manual Chapter 018 governance follow-up complete. All chapters cite OCP 4.22. Chapter 018 now uses canonical diagnostic links, separate named APIServer/KubeAPIServer audit-policy and rollout evidence, independent audit-delivery verification, gate applicability, evidence freshness, and non-waivable mandatory safety/approval criteria. Canonical external references: 107 distinct targets; direct HTTP/rendered checks incomplete. Local link audit: 372 paths and 94 ordinary heading fragments, zero unresolved in static checking. Offline regression discovery: 143 PASS, 54 SKIP (53 PowerShell mock cases and one parser case), 0 FAIL. 101 shell templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped. Next: repository-wide editorial, navigation, external references and rendered/publication-readiness checks.
 
 | Chapter | Documentation | Real-cluster validation | Independent review | Production-approved |
 | --- | --- | --- | --- | --- |
@@ -1220,3 +1220,36 @@ SHA-256 reviewed files (relative to openshift/):
 - `validation/test_documented_examples.py`: `25af45633396fc8b54e47cf65b8a61df4ed33fb4cdc324d7ab44f12a54c25131`
 
 **Next manual milestone:** Chapter 018 governance and production acceptance; cross-check approval/evidence gates, review lab and runbook, then repository-wide editorial/navigation and external-link/rendered review. Keep PR #2 draft until independent review, trusted PowerShell execution, isolated actual cluster tests and production approvals. No auto-merge, publication, production operation, certification or automation restart.
+
+
+## Manual Chapter 018 — enterprise governance and production acceptance (2026-12-21)
+
+**Pinned starting evidence:** PR #1 merged; main `d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b`; existing open draft PR #2 head `1b573903e98645f8bc9ce1edf133ae046dd02454`, tree `525802ef8959025fc822f6780ee593c5031d498a`, branch `docs/openshift-ch010-security-governance`. Direct Git remote failed certificate validation; did not weaken TLS. Retrieved via connector and verified all 92 OpenShift blobs and eight unchanged Kubernetes link targets against the pinned tree. No independent submitted review observed.
+
+**Technical changes:** Chapter 018 lab replaces broad/default/raw cluster and project output with canonical Chapter 008/009/010/012/013/014/015/016/017 selected diagnostics and owner evidence. Optional named APIServer and KubeAPIServer operator reads require separate cluster-scoped get authorization; inspect ordered audit profiles without group identities and grouped node revision/condition fields without free-text messages. Top-level None disables audit/custom rules; group mapping, actual policy, all applicable managed API server rollouts and audit capture/delivery/freshness require independently authorized owner evidence. No raw audit body collection or policy edits. Explicit separation of implementer, independent approver, Security, platform, app, DBRE, business/data and change authority; define mandatory/optional/outside-scope with approval basis, target/revision and evidence freshness. Only noncritical optional gaps permit a bounded policy exception; missing/failed mandatory criteria mean NO-GO. Separate readiness recommendation, authorization, incident restoration and documentation publication. Example uses minimum eligible request volume, freshness and RPO/RTO; stale sample is unverified for current SLI, not a definitive current breach. Supported update recovery is not version downgrade; etcd and application/database recovery remain independent.
+
+**Versioned source verification:** Direct OCP 4.22 audit-policy guide (French locale), APIServer config API (Spanish locale), KubeAPIServer operator API (French locale); official indexed update preparation/rollback evidence and prior Chapter 014/015 recovery references. Confirmed desired profile/ordered custom rules, metadata exclusions and overhead, None behavior, rollout verification and named operator status fields. Not actual log delivery or a comprehensive external-URL HTTP/render test.
+
+**Static contract:** Added an exact two-pair named get/permission and allowlisted JSONPath contract, local preflight order, grouped rules/node revisions and canonical links. Clean contract exit 0; deliberate wrong authorization target, group-identity projection and missing current revision each failed (exit 1), then restored tested source. Source contracts do not execute oc or verify API, JSONPath rendering or audit behavior.
+
+**Actual offline evidence:** Python 3.13.5, Bash 5.2.37, Git 2.47.3, PyYAML 6.0.2; pinned unchanged credential-isolated mock harnesses inspected, allowlisted environment/disposable HOME/TMPDIR, no real oc/kubectl/pwsh/dotnet on PATH or cluster credentials. Four V52 suites individually and both full discovery suites:
+
+| Suite | PASS | SKIP | FAIL | Exit |
+| --- | ---: | ---: | ---: | ---: |
+| tests/test_ch015_bash_mock.py | 16 | 0 | 0 | 0 |
+| tests/test_ch015_powershell_mock.py | 0 | 17 | 0 | 0 |
+| tests/test_v05_bash_identity_guard.py | 20 | 0 | 0 | 0 |
+| tests/test_v05_powershell_identity_guard.py | 0 | 21 | 0 | 0 |
+| Full openshift/tests | 36 | 38 | 0 | 0 |
+| Full openshift/validation | 107 | 16 | 0 | 0 |
+
+Individual suite rows are included in full discovery totals. Combined **197 discovered, 143 PASS, 54 SKIP, zero FAIL**. All 53 PowerShell mock cases and one native parser case remain unverified; all-skipped suite exit 0 is not a pass. Static inventory: 77 Bash + 24 sh templates, 13 PowerShell templates (native parser skipped), five YAML fences/six selected objects, one JSON, 15 Python AST parses. Link checker exit 0: 77 Markdown files, 372 local links, 94 ordinary heading fragments, zero unresolved. 107 distinct chapter/lab/runbook external URLs enumerated, not all directly rechecked.
+
+SHA-256 reviewed files (relative to openshift/):
+
+- `chapters/018-enterprise-governance-and-production-acceptance.md`: `f7e23d8a7ad2834ae2e038299fa21d1c76d637c7ee7ccf7af811bc3cfe931c90`
+- `labs/018-governance-production-acceptance-read-only-audit.md`: `5fc7c2b084eb92f78898c2b0399116e49d4459ea7d303099c85192b481483cf1`
+- `runbooks/production-acceptance-and-change-gates.md`: `c337d161d97a4a69af234ab350cde31c99b693cb8cc7bfe7c65daf2e1737488a`
+- `validation/test_documented_examples.py`: `2d4f2d39f813972624cc8de8194824a17be16bc1e6c38ba94bc52cccb937b7bc`
+
+**Next manual milestone:** repository-wide editorial and consistency pass, actual navigation/heading rendering and external reference validation, final evidence/acceptance matrix and publishing readiness (not authorization to publish). Independent technical/security review, native PowerShell, real isolated cluster and actual production approval remain mandatory before certification or publication under the requested gates. No merge, production operation, publication or automation restart.

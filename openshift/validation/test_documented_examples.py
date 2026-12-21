@@ -536,6 +536,64 @@ class DocumentedExamples(unittest.TestCase):
         ):
             self.assertIn(target, lab.read_text(encoding="utf-8"))
 
+    def test_governance_scope_and_audit_evidence(self):
+        # Source contract only; no actual authorization, API, log collection or
+        # JSONPath execution. Other domains use their canonical reviewed pairs.
+        lab = ROOT / "labs/018-governance-production-acceptance-read-only-audit.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "sh"]
+        self.assertEqual(len(blocks), 3)
+        self.assertEqual([shlex.split(line) for line in blocks[0].splitlines()],
+                         [["oc", "config", "current-context"],
+                          ["oc", "config", "view", "--minify", "-o",
+                           "jsonpath={.clusters[0].cluster.server}"]])
+        self.assertEqual([shlex.split(line) for line in blocks[1].splitlines()],
+                         [["oc", "whoami"], ["oc", "version"]])
+        commands = [shlex.split(line) for line in blocks[2].splitlines() if line.strip()]
+        pairs = [
+            ("apiservers.config.openshift.io",
+             {".metadata.generation", ".spec.audit.profile",
+              ".spec.audit.customRules[*]", ".profile"}),
+            ("kubeapiservers.operator.openshift.io",
+             {".metadata.generation", ".status.observedGeneration",
+              ".status.latestAvailableRevision", ".status.nodeStatuses[*]",
+              ".nodeName", ".currentRevision", ".targetRevision",
+              ".lastFailedRevision", ".lastFailedReason", ".status.conditions[*]",
+              ".type", ".status", ".reason", ".lastTransitionTime"}),
+        ]
+        self.assertEqual(len(commands), 2 * len(pairs))
+        for i, (resource, fields) in enumerate(pairs):
+            with self.subTest(resource=resource):
+                self.assertEqual(commands[2*i],
+                                 ["oc", "auth", "can-i", "get", f"{resource}/cluster"])
+                read = commands[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", resource, "cluster", "-o"])
+                output = read[-1]
+                self.assertTrue(output.startswith("jsonpath="))
+                self.assertEqual(output.count("{range "), output.count("{end}"))
+                actual = set(re.findall(r"\{(?:range )?(\.[^{}]+)\}", output))
+                self.assertEqual(actual, fields)
+        # Ordered rules and each node's revisions must stay in their own rows.
+        self.assertRegex(commands[1][-1],
+                         r"\{range \.spec\.audit\.customRules\[\*\]\}.*\{\.profile\}.*\{end\}$")
+        self.assertRegex(commands[3][-1],
+                         r"\{range \.status\.nodeStatuses\[\*\]\}.*\{\.nodeName\}.*"
+                         r"\{\.currentRevision\}.*\{\.targetRevision\}.*"
+                         r"\{\.lastFailedRevision\}.*\{\.lastFailedReason\}.*\{end\}")
+        for target in (
+            "014-upgrade-read-only-preflight.md#procedure",
+            "016-incident-read-only-triage.md#platform-and-compute-follow-up",
+            "016-incident-read-only-triage.md#project-workload-and-event-follow-up",
+            "008-persistent-storage-read-only-audit.md#named-selected-field-evidence-optional-by-authorization",
+            "009-network-service-route-read-only-audit.md#selected-field-evidence-pairs",
+            "013-capacity-pressure-read-only-audit.md",
+            "010-security-rbac-scc-read-only-audit.md#selected-field-evidence-pairs",
+            "012-observability-read-only-evidence.md",
+            "015-recovery-read-only-readiness-audit.md",
+            "017-stateful-ha-read-only-audit.md",
+        ):
+            self.assertIn(target, lab.read_text(encoding="utf-8"))
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
