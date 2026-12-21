@@ -111,16 +111,17 @@ class Lab015BashMock(unittest.TestCase):
         self.assertEqual(len(commands), 14, commands)
         self.assertEqual(set(commands), allowed, commands)
         self.assertEqual(len(set(commands)), len(commands), "Repeated oc invocation")
+        self.assertEqual(commands[:4], ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami", "version"])
 
     def test_identity_failure_stops_before_resource_access(self):
         result, commands = self.run_case("identity_fail")
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(commands, ["whoami"])
+        self.assertEqual(commands, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
 
     def test_server_mismatch_stops_before_version_and_reads(self):
         result, commands = self.run_case("mismatch")
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(x == "version" or x.startswith("auth ") or x.startswith("get ") for x in commands))
+        self.assertEqual(commands, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
 
     def test_version_failure_stops_before_authorization_and_reads(self):
         result, commands = self.run_case("version_fail")
