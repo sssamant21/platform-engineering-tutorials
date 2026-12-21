@@ -10,59 +10,54 @@
 - 50–60 min: [alert triage runbook](../runbooks/monitoring-alert-logging-triage.md) and evidence review
 
 ## OpenShift-specific architecture
-OpenShift includes a platform monitoring stack managed by the Cluster Monitoring Operator (CMO), with Prometheus, Alertmanager and related components. The web console exposes Observe views subject to permissions. User-workload monitoring is a distinct, optionally configured capability; do not assume it is enabled. Where supported and enabled, ServiceMonitor/PodMonitor resources select workload scrape targets; PrometheusRule defines rules. Inspect selectors, namespace scope, port names, target freshness and scrape errors before diagnosing missing metrics. Do not confuse a metrics-query role with permission to read Kubernetes objects in monitoring namespaces. Logging and log aggregation are not interchangeable with monitoring: the availability and architecture of the Red Hat OpenShift Logging Operator, log collection, and any external log backend depend on installed components and their versions. Do not assume Elasticsearch or Loki is deployed.
+OpenShift includes core platform monitoring managed by the Cluster Monitoring Operator (CMO). Prometheus collects time series, Thanos Querier provides a query layer; PrometheusRule resources define recording/alerting rules, and Alertmanager groups and routes notifications. Core monitoring includes resource metrics from workloads across namespaces; custom application scrape targets use separately configured user-workload monitoring (UWM). Check whether UWM is enabled, its installed components and whether the project is excluded before treating missing workload metrics as a fault. Configure the stack through its supported interfaces, not directly edited Operator-managed deployments.
 
-Cluster events are short-lived diagnostic records, not a durable audit trail. Pod logs can rotate and disappear after replacement. Export only sanitized evidence in accordance with retention and privacy policy. Avoid downloading full pod logs indiscriminately.
+| Signal | What it establishes | What it does not establish |
+| --- | --- | --- |
+| Prometheus target scrape | Collection succeeded at the last scrape | Customer requests or database transactions succeeded |
+| Application SLI | Measured user-facing latency or success over a defined window | Every platform component is healthy |
+| Pod/container log | A bounded view of available application output | Durable history of replaced pods, all containers or file-based logs |
+| API event | A best-effort observation of a state transition or repeated condition | Complete ordered audit history |
+| Alert notification | A receiver was notified if delivery is verified | A rule is currently firing or the incident is resolved |
+
+Logging is a separate capability: check the installed Red Hat OpenShift Logging components, supported versions, collection/forwarding configuration, backend and retention. Do not assume Elasticsearch or Loki is present. Logs and metrics may be lost on collector restart, retention expiry or backend failure; a healthy API and a healthy log pipeline are separate checks.
+
+### Diagnose missing user-workload telemetry
+Trace the application exporter to the configured monitor and the selected scrape target. A ServiceMonitor matches **Service metadata labels** (not the Service's pod selector); its endpoint port names refer to Service ports. The Service must in turn map to the intended workload and endpoints. In a user namespace, ServiceMonitor discovery is limited to Services in that namespace; setting `namespaceSelector` does not widen it. A PodMonitor instead matches pod labels and scrapes the selected pod endpoints directly. A monitor existing in the API does not prove discovery or scraping. Compare the named objects in [Lab 012](../labs/012-observability-read-only-evidence.md), endpoint readiness using [Lab 009](../labs/009-network-service-route-read-only-audit.md) and the approved console target/metric view. Check path/scheme, network policy, receiver certificates and authentication through the responsible owner; never bypass TLS or inspect credential values to make a target appear healthy.
+
+Scrape interval, retention, number of targets and label cardinality trade off freshness, query cost, storage and availability. Avoid labels derived from user IDs or unbounded request IDs; confirm supported collection limits with platform/observability owners. Missing data can mean collection, query scope, retention, discovery or target failure. Inspect the expected metric schema, units and timestamps before modifying monitoring configuration.
 
 ## Prerequisites and RBAC
-- Approved read-only access, installed `oc`, correct kubeconfig context, and an identified namespace.
-- `get/list` permissions on clusteroperators, clusterversions and nodes for cluster-wide checks; namespace `get/list` for pods, events, deployments and services; `get` on `pods/log` only if specifically authorized.
-- Monitoring namespace inspection requires explicit access; Use the least-privilege documented metrics/alert role for the query scope; `cluster-monitoring-view` provides broader monitoring API/federation access and is not a generic grant to list pods. Check object-read permissions independently. Do not grant `cluster-admin` to run this lab.
-- Confirm RBAC with `oc auth can-i` before each restricted resource.
+- Approved identities, isolated target, and independently verified project/context. Check only the named resources and collections required by [Lab 012](../labs/012-observability-read-only-evidence.md); log access also requires the independent named pod and log-subresource check.
+- For project queries in Observe > Metrics, use project view permission; `pod-metrics-reader` can be bound to a user project for the documented Thanos API scope. `cluster-monitoring-view` provides broader monitoring access, not a generic permission to list Kubernetes objects. `monitoring-rules-view` permits reading PrometheusRule resources; `monitoring-edit` also grants write capabilities, so it is not a read-only troubleshooting role.
+- Check object-read permission independently for each monitor, pod, Service, event and additional namespace. Do not elevate to cluster-admin or bind write roles to diagnose a read-only issue.
 
-Run commands individually after confirming the approved API endpoint, current identity and target against inventory. Require `oc auth can-i` exit 0 and exact `yes` for every matching read: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional related-object/event reads. Denied or inconclusive checks are evidence gaps; skip them. See [Chapter 001 authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+## Safe baseline and evidence collection
+Use [Lab 012](../labs/012-observability-read-only-evidence.md) for the canonical paired checks; it requires completion of the local target gate before any API operation and distinguishes authorization failure from missing evidence. For complete cluster health and readiness endpoint checks see [Lab 001](../labs/001-read-only-cluster-health-audit.md). The selected lab projections deliberately avoid raw event messages, pod specifications and monitor authentication fields. Use the same oc commands individually in Bash or PowerShell after replacing placeholders.
 
-## Safe baseline commands
-Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
-
-```bash
-oc version
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list pods -n <approved-namespace>
-oc auth can-i list events -n <approved-namespace>
-oc auth can-i get /readyz
-oc get clusterversion version
-oc get clusteroperators
-oc auth can-i list pods -n openshift-monitoring
-oc auth can-i get pods/<pod-name> --subresource=log -n <approved-namespace>
-oc get pods -n <approved-namespace>
-oc get events -n <approved-namespace> --sort-by=.lastTimestamp
-oc get --raw /readyz
-```
-Replace placeholders before execution; the last endpoint may be forbidden by policy. Never paste `oc config view --raw` or login tokens into evidence.
-
-To inspect platform monitoring where authorized:
-```bash
-oc auth can-i get clusteroperators.config.openshift.io/monitoring
-oc auth can-i list deployments.apps -n openshift-monitoring
-oc auth can-i list statefulsets.apps -n openshift-monitoring
-oc get clusteroperator monitoring
-oc get pods -n openshift-monitoring
-oc get deployments,statefulsets -n openshift-monitoring
-```
-Monitoring components vary by platform version and topology. Missing components are not automatically failures.
-
-For targeted logs, obtain approval and use a named pod/container, a short tail and time range:
-```bash
-oc logs -n <approved-namespace> <pod-name> -c <container-name> --since=10m --tail=100
-```
-Review output for credentials, patient data, identifiers and tokens before sharing.
-
-PowerShell: the same `oc` commands run in PowerShell; use `$env:KUBECONFIG` only for a pre-existing approved local kubeconfig path. Avoid shell redirection into shared folders.
+Container logs require an explicitly approved named pod and container, short time and line/byte limits, and timestamps. `--previous` is only for an available previous instance of that container in the same pod, not the history of a deleted/replaced pod. Verify locally with the installed oc help before use. Do not use exec, debug, broad log selectors, credential dumps, TLS bypass or shared raw logs as a workaround. Even bounded output can contain patient data, identifiers or tokens; inspect privately and record only sanitized conclusions.
 
 ## Alert interpretation
-Correlate firing alerts with ClusterOperator conditions, node pressure, namespace events and workload symptoms. Alertmanager silence or inhibition is not incident resolution. Querying metrics in the console requires monitoring permissions and may be restricted. A quiet alert list does not establish healthy service-level objectives. No series, stale series, zero samples and a measured zero are distinct outcomes. In an approved console query context, inspect `up` for selected targets: 1 = most recent scrape succeeded, 0 = failed, and absent series may indicate missing discovery or visibility. A successful scrape does not prove app health. Define platform/application/DBRE SLOs and owners: API/route success and latency, workload request errors, database replication lag and backup freshness. Compare environment-specific thresholds, evaluation windows and traffic volume; use error-budget burn or other agreed alert logic, rather than one fixed CPU threshold. Log collection failure may obscure evidence but does not itself prove app failure.
+In the console use Observe > Alerting > Alerts, Alerting rules and Silences. Check project/source and state filters; the default alert view can omit user alerts. Pending means a rule condition is true but its configured waiting period has not elapsed; firing indicates the rule's firing condition has been reached. Silence/inhibition suppresses notifications without fixing the condition. An alert can fire without a page arriving: separately verify routing, grouping, receiver delivery and acknowledgement through authorized observability evidence. Keep severity and incident impact separate.
+
+In Observe > Metrics select the authorized project first, then one actual target from inventory. Start with an instant/table query or a short interval; avoid wide high-cardinality or all-cluster queries. These are illustrative PromQL expressions, not a guarantee of exporter names/labels:
+
+| Query or signal | Interpretation |
+| --- | --- |
+| `up{namespace="example-project",job="example-service"}` | 1 = last scrape succeeded; 0 = failed; absent = discovery/visibility/staleness or no matching labels |
+| `rate(http_requests_total{namespace="example-project",job="example-service"}[5m])` | Example exporter counter converted to requests/second, accounting for resets; validate metric/labels and choose a window compatible with scrape cadence |
+| Database replication lag gauge | Compare the current value in documented units against the service's approved lag/RPO policy; a missing series is not lag zero |
+
+Use a suitable counter-based numerator and denominator for a request error ratio; if the denominator is zero or evidence is missing, do not treat the ratio as zero or success. Compare actual request volume, time window and known deployment events. A quiet alert list, single scrape result or green dashboard cannot certify an SLO.
+
+| Owner | Agree before alert or change approval |
+| --- | --- |
+| Platform/SRE | API and ingress availability/latency; scrape and alert delivery freshness; monitoring disk headroom and failure-domain coverage |
+| Application | Request success/latency SLIs, observation window and minimum traffic; agreed burn-rate and escalation |
+| DBRE | Replication lag, quorum/availability, backup freshness and restore RPO/RTO; application/database evidence separate from etcd protection |
+| Security/observability | Telemetry access, audit/log retention, data classification, notification destinations and sanitized evidence |
+
+Thresholds must be chosen from owned SLOs, baseline and environment capacity, not copied from examples. Backup age is not restore proof. Log collection failure may obscure evidence but does not itself prove application failure.
 
 ## Expected results and failure modes
 - Healthy cluster: monitoring ClusterOperator typically Available=True, Progressing=False, Degraded=False; investigate exceptions in context, including planned upgrades.
@@ -72,15 +67,22 @@ Correlate firing alerts with ClusterOperator conditions, node pressure, namespac
 - Missing metrics/logs: distinguish collector/target failures, scrape permissions, optional logging stack absence, retention expiration and query selection.
 
 ## Production change gate
-Do not modify monitoring ConfigMaps, retention, scrape configuration, Operator subscriptions, Alertmanager routes or silences during this read-only lab. Any state-changing response needs a change ticket, platform/security approval, tested backup or config snapshot, blast-radius analysis, rollback procedure and post-change SLO verification. Alert silence must have a documented expiry and incident owner.
+Do not modify monitoring ConfigMaps, retention, scrape configuration, Operator subscriptions, Alertmanager routes or silences during this read-only lab. Any state-changing response needs a change ticket, platform/security approval, tested backup or config snapshot, blast-radius analysis, rollback to supported known-good configuration and post-change SLO verification. Configuration reversal cannot reconstruct lost metrics, logs or notifications. Alert silence must have a documented expiry, narrow label scope and accountable incident owner; verify notification delivery when it expires.
 
 ## Acceptance and escalation
 Capture sanitized timestamps, cluster version, context alias, namespace, command results, alert identifiers and correlated impact. Escalate platform monitoring failures to platform SRE; application alerts to application owner; persistent data service signals to DBRE; log pipeline and retention to observability/security owners. Never declare production readiness without independent review and real cluster evidence.
 
 ## References
 - [Red Hat OCP 4.22 Observability](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/observability_overview/index)
-- [Red Hat OCP 4.22 monitoring overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/monitoring/about-ocp-monitoring)
+- [Monitoring stack 4.22 — understanding monitoring](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/discover-monitoring_understanding_the_monitoring_stack)
+- [Monitoring stack 4.22 — specify how a service is monitored](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/configure-monitoring_specifying_how_a_service_is_monitored)
+- [Monitoring stack 4.22 — user-project permissions](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/secure-monitoring_granting_users_permission_to_monitor_user_defined_projects)
+- [Monitoring stack 4.22 — query project metrics](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/observe-monitoring_querying_metrics_for_user_defined_projects_with_mon_dashboard)
+- [Monitoring stack 4.22 — alert and silence filters](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/observe-monitoring_searching_alerts_silences_and_alerting_rules)
+- [Red Hat OCP 4.22 — troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting)
+- [Red Hat OCP 4.22 — metadata/event APIs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/metadata_apis/metadata-apis)
+- [Kubernetes events.k8s.io/v1 schema (supplementary)](https://kubernetes.io/docs/reference/kubernetes-api/events/event-v1/)
+- [Kubernetes log CLI reference (supplementary; confirm installed oc flags)](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/)
+- [Prometheus — jobs and instances (supplementary)](https://prometheus.io/docs/concepts/jobs_instances/)
+- [Prometheus — metric types (supplementary)](https://prometheus.io/docs/tutorials/understanding_metric_types/)
 - [Kubernetes fundamentals in this repository](../../kubernetes/README.md)
-
-- [Monitoring stack 4.22 — configuring user-workload metrics](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/html/configuring_user_workload_monitoring/configuring-metrics-uwm)
-- [Monitoring stack 4.22 — accessing metrics](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/html/accessing_metrics/accessing-metrics-as-a-developer)

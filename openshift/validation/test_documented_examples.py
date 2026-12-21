@@ -230,6 +230,48 @@ class DocumentedExamples(unittest.TestCase):
                 self.assertEqual(set(re.findall(r"\{(?:range )?(\.[^{}]+)\}", query[-1])), fields)
                 self.assertEqual(query[-1].count("{range "), query[-1].count("{end}"))
 
+    def test_monitoring_selected_evidence_pairs_and_bounded_logs(self):
+        # Source contract: does not execute oc, render JSONPath or query metrics.
+        lab = ROOT / "labs/012-observability-read-only-evidence.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "bash"]
+        self.assertEqual(len(blocks), 1)
+        lines = [shlex.split(line) for line in blocks[0].splitlines() if line.strip()]
+        ns = ["-n", "<namespace>"]
+        platform = ["-n", "openshift-monitoring"]
+        pairs = [
+            ("get", "clusterversions.config.openshift.io/version", ["clusterversion", "version"], [],
+             (".status.desired.version",)),
+            ("get", "clusteroperators.config.openshift.io/monitoring", ["clusteroperator", "monitoring"], [],
+             (".status.conditions[*]", ".type", ".status", ".reason")),
+            ("list", "pods", ["pods"], platform,
+             (".metadata.name", ".status.containerStatuses[*].ready", ".status.containerStatuses[*].restartCount")),
+            ("get", "pods/<pod-name>", ["pod", "<pod-name>"], ns,
+             (".metadata.uid", ".status.containerStatuses[*].name", ".status.containerStatuses[*].ready")),
+            ("list", "events.events.k8s.io", ["events.events.k8s.io"], ns,
+             (".regarding.uid", ".eventTime", ".series.lastObservedTime", ".series.count",
+              ".deprecatedLastTimestamp", ".deprecatedCount", ".reason", ".type")),
+            ("get", "servicemonitors.monitoring.coreos.com/<monitor-name>",
+             ["servicemonitors.monitoring.coreos.com", "<monitor-name>"], ns,
+             (".spec.selector", ".spec.endpoints[*].port", ".spec.endpoints[*].path", ".spec.endpoints[*].scheme")),
+            ("get", "services/<service-name>", ["service", "<service-name>"], ns,
+             (".metadata.labels", ".spec.ports[*].name", ".spec.ports[*].targetPort")),
+        ]
+        self.assertEqual(len(lines), 2 * len(pairs) + 2)
+        for i, (verb, resource, target, scope, fields) in enumerate(pairs):
+            with self.subTest(resource=resource):
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", verb, resource, *scope])
+                read = lines[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", *target, *scope, "-o"])
+                output = read[-1]
+                self.assertTrue(output.startswith(("custom-columns=", "jsonpath=")))
+                for field in fields:
+                    self.assertIn(field, output)
+                self.assertNotRegex(output, r"\.(?:note|message|authorization|bearerToken|basicAuth|tlsConfig|env|volumes)\b")
+        self.assertEqual(lines[-2], ["oc", "auth", "can-i", "get", "pods/<pod-name>", "--subresource=log", *ns])
+        self.assertEqual(lines[-1], ["oc", "logs", "pod/<pod-name>", *ns, "-c", "<container-name>",
+                                     "--since=10m", "--tail=100", "--limit-bytes=32768", "--timestamps=true"])
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
