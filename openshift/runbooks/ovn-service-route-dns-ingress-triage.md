@@ -73,4 +73,4 @@ Confirm service-level recovery against environment-specific success-rate/latency
 
 - [OCP 4.22 OVN-Kubernetes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/ovn-kubernetes_network_plugin/index)
 - [OCP 4.22 Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index)
-- [OCP 4.22 Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_overview/index)
+- [OCP 4.22 Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_overview/index)

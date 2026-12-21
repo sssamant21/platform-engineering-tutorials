@@ -110,9 +110,8 @@ Pass criteria: identify at least one namespace PVC, distinguish Bound from mount
 
 ## Official references
 
-- [Red Hat OCP 4.22 Storage documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/index)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes CSI volumes](https://kubernetes.io/docs/concepts/storage/volumes/#csi)
 
 - [OCP 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
-- [OCP 4.22 expansion](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/expanding-persistent-volumes)
+- [OCP 4.22 expansion](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/expanding-persistent-volumes)

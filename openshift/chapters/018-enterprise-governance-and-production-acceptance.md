@@ -63,7 +63,7 @@ Complete Lab 018 and the [production acceptance runbook](../runbooks/production-
 
 - [OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [OCP 4.22 config APIs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/config_apis/config-apis)
-- [OCP 4.22 authorization and SCC](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index)
+- [OCP 4.22 RBAC](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac), [OCP 4.22 SCC](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies)
 - [OCP 4.22 support collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
 - [OCP 4.22 preparing updates](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
 - [OCP 4.22 control-plane DR](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)

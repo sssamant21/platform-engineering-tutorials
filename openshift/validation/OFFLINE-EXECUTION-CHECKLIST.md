@@ -62,6 +62,8 @@ python openshift/validation/check_relative_links.py
 Write-Output "link_audit_exit=$LASTEXITCODE"
 ```
 
+The example syntax/manifest contract suite is included in validation discovery. To run only that suite, use `python openshift/validation/test_documented_examples.py` in the same credential-isolated Linux environment (Bash and POSIX sh parsers; PyYAML required for manifest assertions). It parses fenced Bash/sh templates after in-memory named-placeholder substitution, JSON, and YAML with duplicate-key rejection; it checks selected workload, quota and RBAC relationships. It never runs the example commands. Missing parsers or PyYAML produce skips, not passes. Inline commands, PowerShell syntax, OCP API schema/admission, actual image and runtime behavior require separate review or execution evidence.
+
 Do not treat the link audit as a substitute for checking Red Hat OCP 4.22 documentation references. If either command fails, capture the sanitized diagnostics, correct the cause, and rerun both test families at the same reviewed commit.
 
 ## Acceptance and failure handling

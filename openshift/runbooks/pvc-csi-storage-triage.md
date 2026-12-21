@@ -60,5 +60,5 @@ This runbook makes no changes, so rollback is not applicable. A separate approve
 
 ## References
 
-- [Red Hat OpenShift 4.22 storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/index)
+- [Red Hat OpenShift 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
 - [Kubernetes persistent volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)

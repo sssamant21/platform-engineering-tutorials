@@ -79,7 +79,7 @@ Capture sanitized timestamps, cluster version, context alias, namespace, command
 
 ## References
 - [Red Hat OCP 4.22 Observability](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/observability_overview/index)
-- [Red Hat OCP 4.22 Monitoring](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/monitoring/index)
+- [Red Hat OCP 4.22 monitoring overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/monitoring/about-ocp-monitoring)
 - [Kubernetes fundamentals in this repository](../../kubernetes/README.md)
 
 - [Monitoring stack 4.22 — configuring user-workload metrics](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/html/configuring_user_workload_monitoring/configuring-metrics-uwm)

@@ -142,6 +142,6 @@ Complete [Lab 003](../labs/003-control-plane-rhcos-crio-node-inventory.md) and u
 
 ## Official references
 
-- [Red Hat OCP 4.22 RHCOS architecture](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/architecture/architecture-rhcos)
+- [Red Hat OCP 4.22 RHCOS architecture](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/architecture/architecture-rhcos)
 - [Red Hat OCP 4.22 node overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)

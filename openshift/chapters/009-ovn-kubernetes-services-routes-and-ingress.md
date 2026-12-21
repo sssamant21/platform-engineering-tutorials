@@ -110,7 +110,7 @@ Complete [Lab 009](../labs/009-network-service-route-read-only-audit.md). Use th
 
 - [Red Hat OCP 4.22 — OVN-Kubernetes network plugin](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/ovn-kubernetes_network_plugin/index)
 - [Red Hat OCP 4.22 — Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index)
-- [Red Hat OCP 4.22 — Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_overview/index)
+- [Red Hat OCP 4.22 — Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_overview/index)
 - [Kubernetes networking fundamentals](../../kubernetes/README.md)
 
 - [OCP 4.22 Routes and TLS termination](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)

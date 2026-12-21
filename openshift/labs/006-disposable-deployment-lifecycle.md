@@ -68,6 +68,7 @@ spec:
         app.kubernetes.io/name: ocp-lab-006
     spec:
       automountServiceAccountToken: false
+      hostUsers: false
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -114,18 +115,18 @@ spec:
       targetPort: 8080
 ```
 
-Before dry-run, confirm the eligible SCC with the security/platform owner. For a cluster requiring restricted-v3, include `hostUsers: false` at `spec.template.spec` (PodSpec), validate user-namespace/image/runtime compatibility, and do not request a less restrictive SCC to work around denial. The image must support OpenShift's assigned UID and restricted SCC; the template drops capabilities, prevents privilege escalation, uses RuntimeDefault seccomp and disables automatic API token mounting. The Service is internal only. Resource sizes and readiness settings are teaching examples, not production defaults. The app label is not an ownership or security boundary.
+The sample explicitly requests a pod-level Linux user namespace (`spec.template.spec.hostUsers: false`), as required by restricted-v3. Before dry-run, the platform/security owner must confirm actual SCC eligibility, runtime and namespace UID/GID compatibility; the image owner must verify application compatibility. Installation and upgrade history can affect available SCCs. Stop if the reviewed cluster cannot support this template; do not remove the user-namespace requirement or request a less restrictive SCC to work around denial. See [Chapter 010 — SCC and ServiceAccounts](../chapters/010-authentication-rbac-scc-and-serviceaccounts.md). The image must support OpenShift's assigned UID and restricted SCC; the template drops capabilities, prevents privilege escalation, uses RuntimeDefault seccomp and disables automatic API token mounting. The Service is internal only. Resource sizes and readiness settings are teaching examples, not production defaults. The app label is not an ownership or security boundary.
 
 ## Execute (approved disposable project only)
 
-Reconfirm the identity, context, API and project. Ensure no unexpected labels or namespace fields were added to the manifests. Verify the two dry runs succeed before proceeding. Server dry-run sends requests to the API and runs admission; Deployment dry-run alone does not prove that its future pods will be admitted or become Ready.
+Repeat the local target gate and approved project comparison before requests in this section; stop if any value changes. Repeat the exact create and named-get permission checks from preflight immediately before dry runs and again before actual creates; require exit 0 and `yes` for each. Recheck that both names remain absent immediately before the create phase. Ensure no unexpected labels or namespace fields were added to the manifests. Verify the two dry runs succeed before proceeding. Server dry-run sends requests to the API and runs admission; Deployment dry-run alone does not prove that its future pods will be admitted or become Ready.
 
 ```bash
 oc -n "$LAB_NS" create --dry-run=server -f ocp-lab-006-deployment.yaml
 oc -n "$LAB_NS" create --dry-run=server -f ocp-lab-006-service.yaml
 ```
 
-Create each separately using **create**, not apply. Record the UID shown after each successful request in your own evidence record. If a create returns AlreadyExists, Forbidden or an ambiguous result, stop; do not retry as apply or assume ownership. If only the Deployment was successfully created, only its recorded UID is eligible for approved cleanup.
+Create each separately using **create**, not apply. After each successful creation, before rollout or inventory queries, recheck the named get and the exact list/watch permissions used by those queries. Record the UID shown after each successful request in your own evidence record. If a create returns AlreadyExists, Forbidden or an ambiguous result, stop; do not retry as apply or assume ownership. If only the Deployment was successfully created, only its recorded UID is eligible for approved cleanup.
 
 ```bash
 oc -n "$LAB_NS" create -f ocp-lab-006-deployment.yaml -o jsonpath='{.metadata.uid}{"\n"}'
@@ -144,7 +145,7 @@ If rollout times out or admission fails, check Deployment/ReplicaSet events firs
 
 ## Cleanup (state-changing; only after owner approval)
 
-Reconfirm identity and target; keep the exclusive namespace reserved until cleanup completes. For each resource successfully created by this run, retrieve its current UID and compare it with the recorded UID. If the object is absent, record this; if UID differs, ownership is unknown, or there may be concurrent changes, **stop** and hand off to the platform owner. A UID comparison followed by deletion is not atomic; without exclusive namespace ownership this procedure is unsafe.
+Repeat the local target gate and approved project comparison; keep the exclusive namespace reserved until cleanup completes. Repeat the named get and delete authorization checks for each owned resource immediately before its UID check and deletion; require exit 0 and `yes`. Recheck the named get and ReplicaSet/Pod list permissions before final verification. For each resource successfully created by this run, retrieve its current UID and compare it with the recorded UID. If the object is absent, record this; if UID differs, ownership is unknown, or there may be concurrent changes, **stop** and hand off to the platform owner. A UID comparison followed by deletion is not atomic; without exclusive namespace ownership this procedure is unsafe.
 
 ```bash
 oc -n "$LAB_NS" get service ocp-lab-006 -o jsonpath='{.metadata.uid}{"\n"}'

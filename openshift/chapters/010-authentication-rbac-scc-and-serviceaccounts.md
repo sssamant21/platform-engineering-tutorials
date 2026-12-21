@@ -94,9 +94,9 @@ A PostgreSQL pod requests a fixed UID, hostPath or elevated capabilities and adm
 Pass documentation review only after command syntax, OCP minor-version behavior, scope and RBAC caveats are checked. Lab evidence requires timestamp, sanitized cluster version, namespace, actor role, expected/actual result and reviewer; no tokens or Secrets. No live test or independent production approval has been performed.
 
 ## Authoritative references
-- [OCP 4.22 authentication and authorization](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index)
+- [OCP 4.22 authentication overview](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/understanding-authentication)
 - [OCP 4.22 seccomp profiles](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)
-- [OCP 4.22 RBAC](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac)
+- [OCP 4.22 RBAC](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac)
 - [Kubernetes administration prerequisite](../../kubernetes/README.md)
 
 - [OCP 4.22 SCC definitions and selection](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies)
