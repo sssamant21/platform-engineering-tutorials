@@ -107,9 +107,9 @@ class Lab015BashMock(unittest.TestCase):
             "auth can-i list nodes",
             "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
             "auth can-i get infrastructures.config.openshift.io/cluster",
-            "get clusterversion version", "get clusteroperators",
-            "get nodes -l node-role.kubernetes.io/master",
-            "get machineconfigpools", "get infrastructure cluster",
+            "get clusterversions.config.openshift.io version -o name", "get clusteroperators.config.openshift.io -o name",
+            "get nodes -l node-role.kubernetes.io/master -o name",
+            "get machineconfigpools.machineconfiguration.openshift.io -o name", "get infrastructures.config.openshift.io cluster -o name",
         }
         self.assertEqual(len(commands), 14, commands)
         self.assertEqual(set(commands), allowed, commands)

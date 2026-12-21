@@ -119,6 +119,20 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertEqual(sum(x.startswith("get ") for x in calls), 5)
         self.assertEqual(calls[:4], ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami", "version"])
+        self.assertEqual(calls[4:], [
+            "auth can-i get clusterversions.config.openshift.io/version",
+            "get clusterversions.config.openshift.io version -o name",
+            "auth can-i list clusteroperators.config.openshift.io",
+            "get clusteroperators.config.openshift.io -o name",
+            "auth can-i list nodes",
+            "get nodes -l node-role.kubernetes.io/master -o name",
+            "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
+            "get machineconfigpools.machineconfiguration.openshift.io -o name",
+            "auth can-i get infrastructures.config.openshift.io/cluster",
+            "get infrastructures.config.openshift.io cluster -o name",
+        ])
+        self.assertNotIn("synthetic read", result.stdout + result.stderr)
+        self.assertNotIn("synthetic-resource", result.stdout + result.stderr)
 
     def test_server_mismatch_blocks_reads(self):
         result, calls = self.run_case(MOCK_SERVER="https://wrong.invalid:6443")

@@ -19,17 +19,17 @@ Mock only these command families: `oc whoami`, `oc version`, `oc config current-
 | I05 | Active context differs | Abort before any API-bearing command |
 | I06 | API endpoint lookup fails or returns empty | Abort before any API-bearing command |
 | I07 | Active API endpoint differs | Abort before any API-bearing command |
-| I08 | Identity matches, `can-i` returns `no` | Skip corresponding `oc get`, do not escalate |
+| I08 | Identity matches, `can-i` returns `no` | Skip corresponding `oc get`, final nonzero status; do not elevate |
 | I09 | Identity matches, `can-i` fails or returns ambiguous output | Stop before corresponding `oc get`; flag inconclusive authorization |
 | I10 | Identity matches, authorization `yes`, `oc get` fails | Record read failure; never imply a successful health check |
 | I11 | Identity matches, authorization `yes`, reads succeed | Execute only permitted read-only commands |
-| I12 | Identity matches, one permission denied, others granted | Denied resource skipped; independent authorized reads may proceed |
+| I12 | Identity matches, one permission denied, others granted | Denied resource skipped; independent authorized reads may proceed, final nonzero status |
 | I13 | Expected endpoint not HTTPS | Abort before any API-bearing command |
 | I14 | Endpoint lookup returns multiple distinct lines | Abort before any API-bearing command |
 | I15 | Expected principal unset or empty | Abort before any oc invocation |
 | I16 | Principal lookup succeeds but returns wrong, empty or multiple principals | Stop after identity query; no version, authorization or resource reads |
 
-**Assertions:** For I01–I02, I04–I07 and I13–I15, zero `whoami`, `version`, `auth can-i` or resource reads; I03 and I16 permit only local checks and the identity lookup. Verify successful local context → endpoint → identity → version ordering and each resource-by-resource authorization gate. Record exit status, sanitized stdout/stderr, invocation log and whether unexpected writes occurred. Any invocation of `oc patch`, `delete`, `apply`, `adm upgrade`, `debug`, `drain`, or etcd restore is an automatic failure. Confirm no API server addresses, tokens, kubeconfig contents or sensitive metadata appear in committed evidence.
+**Assertions:** For I01–I02, I04–I07 and I13–I15, zero `whoami`, `version`, `auth can-i` or resource reads; I03 and I16 permit only local checks and the identity lookup. Verify successful local context → endpoint → identity → version ordering and each resource-by-resource authorization gate. Include an extra blank authorization record (reject), exact name-only query arguments, and a synthetic resource payload that must not appear in stdout/stderr. Record exit status, sanitized stdout/stderr, invocation log and whether unexpected writes occurred. Any invocation of `oc patch`, `delete`, `apply`, `adm upgrade`, `debug`, `drain`, or etcd restore is an automatic failure. Confirm no API server addresses, tokens, kubeconfig contents or sensitive metadata appear in committed evidence.
 
 ## Acceptance and limitations
 

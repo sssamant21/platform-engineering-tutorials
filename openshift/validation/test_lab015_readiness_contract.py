@@ -5,6 +5,7 @@ These are static safeguards, NOT mock execution or OCP runtime certification.
 """
 from pathlib import Path
 import re
+import shlex
 import unittest
 
 LAB = Path(__file__).resolve().parents[1] / "labs" / "015-recovery-read-only-readiness-audit.md"
@@ -96,6 +97,61 @@ class Lab015SourceContract(unittest.TestCase):
         for b, p in expected:
             self.assertIn(b, bash)
             self.assertIn(p, ps)
+
+    def test_exact_status_only_read_pairs_both_shells(self):
+        bash, ps = blocks()
+        expected = [
+            ("get clusterversions.config.openshift.io/version",
+             "get clusterversions.config.openshift.io version -o name"),
+            ("list clusteroperators.config.openshift.io",
+             "get clusteroperators.config.openshift.io -o name"),
+            ("list nodes", "get nodes -l node-role.kubernetes.io/master -o name"),
+            ("list machineconfigpools.machineconfiguration.openshift.io",
+             "get machineconfigpools.machineconfiguration.openshift.io -o name"),
+            ("get infrastructures.config.openshift.io/cluster",
+             "get infrastructures.config.openshift.io cluster -o name"),
+        ]
+        bash_pairs = [(a[2], " ".join(a[3:-2])) for a in
+                      (shlex.split(line) for line in bash.splitlines()
+                       if line.startswith("check_read '"))]
+        ps_pairs = []
+        for line in ps.splitlines():
+            if "(Invoke-ReadIfAuthorized -Description" in line:
+                match = re.search(r"-PermissionArgs @\((.*?)\) -ReadArgs @\((.*?)\)", line)
+                self.assertIsNotNone(match)
+                ps_pairs.append(tuple(" ".join(re.findall(r"'([^']*)'", x))
+                                      for x in match.groups()))
+        self.assertEqual(bash_pairs, expected)
+        self.assertEqual(ps_pairs, expected)
+        self.assertIn('$null = & oc @ReadArgs', ps)
+
+    def test_named_topology_projection(self):
+        runbook = LAB.parents[1] / "runbooks/etcd-backup-recovery-readiness-triage.md"
+        block = re.search(r"```sh\n(.*?)\n\s*```", runbook.read_text(encoding="utf-8"), re.S)
+        self.assertIsNotNone(block)
+        self.assertEqual([shlex.split(x) for x in block.group(1).splitlines() if x.strip()],
+                         [["oc", "auth", "can-i", "get", "infrastructures.config.openshift.io/cluster"],
+                          ["oc", "get", "infrastructures.config.openshift.io", "cluster", "-o",
+                           "custom-columns=PLATFORM:.status.platformStatus.type,CONTROL_PLANE:.status.controlPlaneTopology,INFRASTRUCTURE:.status.infrastructureTopology"]])
+
+    def test_v04_status_only_output_and_incomplete_contract(self):
+        worksheet = LAB.parents[1] / "validation/V04-upgrade-etcd-recovery-evidence-worksheet.md"
+        source = worksheet.read_text(encoding="utf-8")
+        bash = re.search(r"```bash\n(.*?)\n```", source, re.S).group(1)
+        ps = re.search(r"```powershell\n(.*?)\n```", source, re.S).group(1)
+        reads = [
+            "oc get clusterversions.config.openshift.io version -o name",
+            "oc get clusteroperators.config.openshift.io -o name",
+            "oc get nodes -o name",
+            "oc get machineconfigpools.machineconfiguration.openshift.io -o name",
+        ]
+        self.assertEqual(re.findall(r"(?m)^  (oc get .+?) >/dev/null", bash), reads)
+        self.assertEqual(re.findall(r"(?m)^    \$null = (oc get .+)$", ps), reads)
+        self.assertEqual(bash.count("incomplete=1 ;;"), 4)
+        self.assertEqual(ps.count("$incomplete = $true }"), 4)
+        self.assertIn('[ "$incomplete" -eq 0 ]', bash)
+        self.assertIn("if ($incomplete) { throw 'INCOMPLETE:", ps)
+        self.assertEqual(bash.count(r"printf '\036'"), 4)
 
     def test_named_resource_syntax_and_denial_exit(self):
         bash, ps = blocks()

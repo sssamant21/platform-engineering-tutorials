@@ -37,13 +37,13 @@ if args[:2]==["auth","can-i"]:
     print(answer);sys.exit(int(os.getenv("AUTH_EXIT", "1" if answer == "no" else "0")))
 if args and args[0]=="get":
     if os.getenv("FAIL_GET_RESOURCE","") in " ".join(args[1:]) and os.getenv("FAIL_GET_RESOURCE"): sys.exit(1)
-    print("mock read");sys.exit(0)
+    print("SENTINEL_CLUSTER_RESOURCE_PAYLOAD_DO_NOT_EMIT");sys.exit(0)
 sys.exit(97)
 '''
 
 def bash_snippet():
     source=SOURCE.read_text(encoding="utf8")
-    match=re.search(r"```sh\n(.*?)\n```",source,re.S)
+    match=re.search(r"```bash\n(.*?)\n```",source,re.S)
     if not match: raise AssertionError("V04 Bash fenced snippet missing")
     return match.group(1)+"\n"
 
@@ -84,10 +84,10 @@ class IdentityGuardTests(unittest.TestCase):
                 "auth can-i list clusteroperators.config.openshift.io",
                 "auth can-i list nodes",
                 "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
-                "get clusterversion version",
-                "get clusteroperators",
-                "get nodes",
-                "get machineconfigpools",
+                "get clusterversions.config.openshift.io version -o name",
+                "get clusteroperators.config.openshift.io -o name",
+                "get nodes -o name",
+                "get machineconfigpools.machineconfiguration.openshift.io -o name",
             }
             self.assertTrue(all(c in allowed for c in calls), calls)
             return result,calls
@@ -129,6 +129,7 @@ class IdentityGuardTests(unittest.TestCase):
         self.assertEqual(sum(c.startswith("get ") for c in calls),4)
         self.assertEqual(calls[:4], ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami", "version"])
         self.assertEqual(result.returncode,0)
+        self.assertNotIn("SENTINEL_CLUSTER_RESOURCE_PAYLOAD_DO_NOT_EMIT",result.stdout+result.stderr)
     def test_failed_authorization_check(self):
         result,calls=self.run_case({"FAIL_AUTH":"1"},False,True)
         self.assertEqual(sum(c.startswith("auth can-i ") for c in calls),1)
@@ -139,16 +140,22 @@ class IdentityGuardTests(unittest.TestCase):
         self.assertEqual(sum(c.startswith("auth can-i ") for c in calls),1)
         self.assertIn("STOP:",result.stderr)
 
+    def test_extra_blank_authorization_record_fails_closed(self):
+        result,calls=self.run_case({"AUTH_RESULT":"yes\n"},False,True)
+        self.assertEqual(sum(c.startswith("auth can-i ") for c in calls),1)
+        self.assertIn("ambiguous authorization",result.stderr)
+
     def test_mixed_authorization(self):
-        _,calls=self.run_case({"DENY_RESOURCE":"nodes"},True)
+        result,calls=self.run_case({"DENY_RESOURCE":"nodes"},True,True)
+        self.assertIn("INCOMPLETE",result.stderr)
         gets=[c for c in calls if c.startswith("get ")]
         self.assertEqual(len(gets),3)
-        self.assertFalse(any(c=="get nodes" for c in gets))
+        self.assertFalse(any(c=="get nodes -o name" for c in gets))
 
     def test_failed_read_is_not_success(self):
         result,calls=self.run_case({"FAIL_GET_RESOURCE":"nodes"},True)
         self.assertEqual(sum(c.startswith("get ") for c in calls),3, "Stop at the failing third read")
-        self.assertFalse(any(c=="get machineconfigpools" for c in calls))
+        self.assertFalse(any(c=="get machineconfigpools.machineconfiguration.openshift.io -o name" for c in calls))
         self.assertNotEqual(result.returncode,0, "A failed read must fail the preflight")
 
     def test_version_query_failure_stops_before_authorization(self):
@@ -157,7 +164,8 @@ class IdentityGuardTests(unittest.TestCase):
         self.assertFalse(any(c.startswith("auth can-i ") for c in calls))
 
     def test_denied_reads(self):
-        _,calls=self.run_case({"AUTH_RESULT":"no"},False)
+        result,calls=self.run_case({"AUTH_RESULT":"no"},False,True)
+        self.assertIn("INCOMPLETE",result.stderr)
         self.assertEqual(sum(c.startswith("auth can-i ") for c in calls),4)
 
     def test_zero_exit_no_is_inconsistent(self):

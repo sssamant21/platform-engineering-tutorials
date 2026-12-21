@@ -57,12 +57,13 @@ function oc {
     if ($env:MOCK_FAILURE -eq 'deny-zero') { 'no'; return }
     if ($env:MOCK_FAILURE -eq 'auth-error') { $global:LASTEXITCODE = 1; return }
     if ($env:MOCK_FAILURE -eq 'ambiguous-auth') { 'maybe'; return }
+    if ($env:MOCK_FAILURE -eq 'extra-blank-auth') { 'yes'; ''; return }
     'yes'; return
   }
   if ($argvText -like 'get *') {
     if ($env:MOCK_FAILURE -eq 'read_invocation_error') { Write-Error 'synthetic PowerShell invocation error'; return }
     if ($env:MOCK_FAILURE -eq 'read') { $global:LASTEXITCODE = 1; return }
-    'mock-resource'; return
+    'SENTINEL_CLUSTER_RESOURCE_PAYLOAD_DO_NOT_EMIT'; return
   }
   throw "Unexpected mock oc invocation: $argvText"
 }
@@ -110,10 +111,10 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
                 "auth can-i list clusteroperators.config.openshift.io",
                 "auth can-i list nodes",
                 "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
-                "get clusterversion version",
-                "get clusteroperators",
-                "get nodes",
-                "get machineconfigpools",
+                "get clusterversions.config.openshift.io version -o name",
+                "get clusteroperators.config.openshift.io -o name",
+                "get nodes -o name",
+                "get machineconfigpools.machineconfiguration.openshift.io -o name",
             }
             self.assertTrue(all(x in allowed for x in calls), calls)
             return proc, calls
@@ -129,6 +130,7 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
     def test_authorized_reads(self):
         p, calls = self.run_case()
         self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("SENTINEL_CLUSTER_RESOURCE_PAYLOAD_DO_NOT_EMIT", p.stdout + p.stderr)
         self.assertEqual(
             calls,
             [
@@ -137,20 +139,27 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
                 "whoami",
                 "version",
                 "auth can-i get clusterversions.config.openshift.io/version",
-                "get clusterversion version",
+                "get clusterversions.config.openshift.io version -o name",
                 "auth can-i list clusteroperators.config.openshift.io",
-                "get clusteroperators",
+                "get clusteroperators.config.openshift.io -o name",
                 "auth can-i list nodes",
-                "get nodes",
+                "get nodes -o name",
                 "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
-                "get machineconfigpools",
+                "get machineconfigpools.machineconfiguration.openshift.io -o name",
             ],
             "Successful read-only preflight must issue exactly the expected commands in order",
         )
 
+    def test_extra_blank_authorization_record_fails_closed(self):
+        p, calls = self.run_case("extra-blank-auth")
+        self.assertNotEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(sum(c.startswith("auth can-i ") for c in calls), 1)
+        self.assertFalse(any(c.startswith("get ") for c in calls))
+
     def test_denied_reads(self):
         p, calls = self.run_case("deny")
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotEqual(p.returncode, 0, p.stderr)
+        self.assertIn("INCOMPLETE", p.stderr)
         self.assertFalse(any(x.startswith("get ") for x in calls))
 
     def test_zero_exit_no_is_inconsistent(self):
@@ -222,7 +231,8 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
 
     def test_denied_reads_do_not_query_resources(self):
         p, calls = self.run_case("deny")
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotEqual(p.returncode, 0, p.stderr)
+        self.assertIn("INCOMPLETE", p.stderr)
         self.assertEqual(
             [x for x in calls if x.startswith("auth can-i ")],
             [

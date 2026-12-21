@@ -7,27 +7,18 @@ Backup freshness alert, missing backup attestation, API/control-plane outage, su
 
 ## Safe first response
 1. Declare incident severity per local policy and establish incident commander. Confirm cluster alias, exact OCP version, topology, and authorized context; never expose tokens. Before any network-bearing `oc` command (including `whoami`), use local context/endpoint inspection to compare the active kubeconfig's API server against the independently approved HTTPS endpoint. Stop on mismatch, empty value, or failed lookup; do not derive the expected value from the same kubeconfig. Verify trusted TLS configuration and approved identity through the established incident-access process. Use a stable dedicated kubeconfig; do not switch contexts during the incident workflow. Follow the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) for the manual context, endpoint, principal and version sequence; the lab does not authorize production.
-2. If the API is reachable, perform the least-privilege preflight below and run **only** reads individually authorized as `yes`. Do not substitute `get` for `list`: named `clusterversion/version` requires `get`, while ClusterOperator, node and MachineConfigPool collections require `list`; named Infrastructure/cluster requires `get`. For control-plane nodes, the label selector does not reduce the cluster-scoped `list nodes` permission requirement. If API access is unavailable, use approved out-of-band monitoring and provider escalation; do not attempt recovery by guessing commands.
+2. If the API is reachable, use [Lab 015](../labs/015-recovery-read-only-readiness-audit.md) for isolated status-only authorization/query rehearsal. Its Bash and PowerShell blocks suppress resource output and cannot attest health. For actual incident evidence, collect only the specific selected fields required, under the incident's independently approved read scope:
+   - Release and platform conditions: [Lab 014 procedure step 2](../labs/014-upgrade-read-only-preflight.md#procedure) has separately gated release/Operator/MCP queries. Use the named Operator, MCP and node pairs in [Lab 016](../labs/016-incident-read-only-triage.md#platform-and-compute-follow-up) when the affected resource is known. Inventory reads require distinct collection list authorization; never widen scope merely to fill the worksheet. For control-plane inventory, the node role label selector does not narrow the RBAC list permission.
+   - Topology: check the named Infrastructure object using the pair below, individually, after the local target gate. Execute the second command only if the first exits 0 with exactly yes.
 
-   **Linux/macOS and PowerShell (only after the independent local endpoint guard succeeds):**
-
-   ```bash
-   oc auth can-i get clusterversions.config.openshift.io/version
-   oc auth can-i list clusteroperators.config.openshift.io
-   oc auth can-i list nodes
-   oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
+   ```sh
    oc auth can-i get infrastructures.config.openshift.io/cluster
-   # Execute each read only after its matching check returns yes:
-   oc get clusterversion version
-   oc get clusteroperators
-   oc get nodes -l node-role.kubernetes.io/master
-   oc get machineconfigpools
-   oc get infrastructure cluster
+   oc get infrastructures.config.openshift.io cluster -o 'custom-columns=PLATFORM:.status.platformStatus.type,CONTROL_PLANE:.status.controlPlaneTopology,INFRASTRUCTURE:.status.infrastructureTopology'
    ```
 
-   The same individual `oc` invocations are applicable in PowerShell; use the lab's PowerShell preflight rather than running Bash-specific syntax.
+   Example interpretation (not observed): controlPlaneTopology HighlyAvailable indicates intended HA behavior; SingleReplica indicates single-node operation; External indicates externally hosted control-plane components; HighlyAvailableArbiter denotes two conventional control-plane nodes plus an arbiter. Confirm the exact deployed configuration and the supported topology-specific procedure with Platform/Support. Neither expected topology nor node counts/Ready conditions establish etcd membership, quorum, fencing or usable surviving data. The projection intentionally excludes API URLs, cloud account identifiers and other provider details; field selection is not field-level RBAC. Missing fields or unavailable API mean unknown, not healthy; obtain approved independent monitoring/provider evidence rather than broadening access.
 
-   These are **manual gates, not an automatically gated script**: do not copy/paste the entire block blindly. Each `can-i` command must exit successfully and return exactly `yes` before its matching read; `no`, `Forbidden`, missing authentication, or an indeterminate error means **skip that read**, preserve sanitized error text and request access through the designated cluster owner. Record each skipped/failed check as an evidence gap, not as healthy. `oc get` may itself fail even after `can-i yes`; escalate that failure and never report a successful audit. Never switch to a privileged context solely to complete triage. `oc whoami` and context output can identify personnel or infrastructure; sanitize evidence before sharing.
+   Every selected read requires its own matching authorization; a subsequent read can still fail. Skip on denial, distinguish malformed or failed checks from normal denial, and record sanitized evidence gaps. Do not switch to a privileged context to complete triage. Never publish raw terminal transcripts, endpoint, principal or infrastructure details.
 3. Request backup-owner attestation (no raw artifacts): exact release and cluster origin, same-operation snapshot/static-resource pairing, freshness and supported mechanism, creation validation and transfer integrity/retrieval checks, independent encrypted destination and key/archive separation, last timed restore rehearsal. For the separately authorized restore, confirm applicable break-glass certificate-based access and SSH to eligible recovery host(s) through Security-owned channels; do not obtain credentials in this runbook. Confirm a separate application/PV/database recoverable point and dependencies with DBRE/application owners. Never treat an in-cluster copy or backup job success alone as proof of recoverability.
 4. Classify impact and recovery path before action:
 

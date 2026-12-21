@@ -93,7 +93,7 @@ Keep raw logs **outside the repository** until manually inspected and sanitized.
 
 Record for each suite: UTC timestamp, branch and SHA, operating system, Python/Bash/PowerShell versions, exact command, test count, PASS/FAIL/ERROR/SKIP counts, sanitized stdout/stderr, and the exit code. A missing `pwsh` means **SKIP**, not PASS. A test harness that cannot start is **BLOCKED**, not a test failure. Store sanitized evidence under `openshift/validation/evidence/` only after review; never commit temporary files containing secrets.
 
-Expected behavior: mock identity mismatch, authorization API failure, ambiguous authorization and failed reads must stop with nonzero status without subsequent resource reads; explicit authorization denial may skip that resource. These are assertions to test, **not results**.
+Expected behavior: mock identity mismatch, authorization API failure, ambiguous authorization and failed reads must stop with nonzero status without subsequent resource reads; explicit authorization denial skips the affected resource, allows separately gated independent checks, and must yield an incomplete nonzero final status for both V04 and Lab 015. These are assertions to test, **not results**.
 
 ## Review gates
 

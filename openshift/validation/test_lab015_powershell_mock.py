@@ -132,11 +132,11 @@ class Lab015PowerShellMock(unittest.TestCase):
             "auth can-i list nodes",
             "auth can-i get infrastructures.config.openshift.io/cluster",
             "auth can-i list machineconfigpools.machineconfiguration.openshift.io",
-            "get clusterversion version",
-            "get clusteroperators",
-            "get nodes -l node-role.kubernetes.io/master",
-            "get infrastructure cluster",
-            "get machineconfigpools",
+            "get clusterversions.config.openshift.io version -o name",
+            "get clusteroperators.config.openshift.io -o name",
+            "get nodes -l node-role.kubernetes.io/master -o name",
+            "get infrastructures.config.openshift.io cluster -o name",
+            "get machineconfigpools.machineconfiguration.openshift.io -o name",
         }
         self.assertEqual(len(commands), 14, commands)
         self.assertEqual(set(commands), allowed)
@@ -203,7 +203,7 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
         self.assertEqual(sum(x.startswith("get ") for x in commands), 4)
-        self.assertNotIn("get machineconfigpools", commands)
+        self.assertNotIn("get machineconfigpools.machineconfiguration.openshift.io -o name", commands)
         self.assertEqual(result.stdout.count("SKIP:"), 1)
 
     def test_powershell_invocation_error_terminates_audit(self):
