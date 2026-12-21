@@ -1,27 +1,29 @@
 # OpenShift Administration — Progress and Validation
 
-**Status key:** Planned · Drafted (documentation exists) · Reviewed · Lab verified · Production-approved.
+**Status key:** Planned · Drafted (documentation exists) · Scoped source/static reviewed (chapter-level technical, safety and applicable code review; see dated evidence) · Lab verified (real isolated cluster) · Production-approved.
 
-| Chapter | Documentation | Runtime validation | Independent review | Production-approved |
+**Current milestone — 2026-12-21:** 18/18 chapter sets have received scoped source/static review. This is not independent review, lab verification, publication readiness or production certification. Repository-wide inventory/navigation, external-reference/anchor verification, consistency and offline regression QA are next; PR #2 remains draft. Four V52 mock suites last recorded 23 Bash PASS and 27 PowerShell SKIP, plus 10 static contract PASS separately; live OCP tests remain not run.
+
+| Chapter | Documentation | Real-cluster validation | Independent review | Production-approved |
 | --- | --- | --- | --- | --- |
-| 001 — OCP architecture and health | Drafted | Not run | Pending | No |
-| 002 — CLI, console and access | Drafted | Not run | Pending | No |
-| 003 — Control plane and nodes | Drafted | Not run | Pending | No |
-| 004 — Cluster Operators and CVO | Drafted | Not run | Pending | No |
-| 005 — Machines and node operations | Drafted | Not run | Pending | No |
-| 006 — Workload lifecycle | Drafted | Not run | Pending | No |
-| 007 — Projects and quotas | Drafted | Not run | Pending | No |
-| 008 — Storage | Drafted | Not run | Pending | No |
-| 009 — Networking and ingress | Drafted | Not run | Pending | No |
-| 010 — Security and RBAC | Drafted | Not run | Pending | No |
-| 011 — OLM and MachineConfig | Drafted | Not run | Pending | No |
-| 012 — Monitoring and logging | Drafted | Not run | Pending | No |
-| 013 — Capacity and autoscaling | Drafted | Not run | Pending | No |
-| 014 — Upgrade procedures | Drafted | Not run | Pending | No |
-| 015 — Backup and recovery | Drafted | Not run | Pending | No |
-| 016 — Incident response | Drafted | Not run | Pending | No |
-| 017 — Stateful workload operations | Drafted | Not run | Pending | No |
-| 018 — Governance and acceptance | Drafted | Not run | Pending | No |
+| 001 — OCP architecture and health | Scoped source/static reviewed | Not run | Pending | No |
+| 002 — CLI, console and access | Scoped source/static reviewed | Not run | Pending | No |
+| 003 — Control plane and nodes | Scoped source/static reviewed | Not run | Pending | No |
+| 004 — Cluster Operators and CVO | Scoped source/static reviewed | Not run | Pending | No |
+| 005 — Machines and node operations | Scoped source/static reviewed | Not run | Pending | No |
+| 006 — Workload lifecycle | Scoped source/static reviewed | Not run | Pending | No |
+| 007 — Projects and quotas | Scoped source/static reviewed | Not run | Pending | No |
+| 008 — Storage | Scoped source/static reviewed | Not run | Pending | No |
+| 009 — Networking and ingress | Scoped source/static reviewed | Not run | Pending | No |
+| 010 — Security and RBAC | Scoped source/static reviewed | Not run | Pending | No |
+| 011 — OLM and MachineConfig | Scoped source/static reviewed | Not run | Pending | No |
+| 012 — Monitoring and logging | Scoped source/static reviewed | Not run | Pending | No |
+| 013 — Capacity and autoscaling | Scoped source/static reviewed | Not run | Pending | No |
+| 014 — Upgrade procedures | Scoped source/static reviewed | Not run | Pending | No |
+| 015 — Backup and recovery | Scoped source/static reviewed | Not run | Pending | No |
+| 016 — Incident response | Scoped source/static reviewed | Not run | Pending | No |
+| 017 — Stateful workload operations | Scoped source/static reviewed | Not run | Pending | No |
+| 018 — Governance and acceptance | Scoped source/static reviewed | Not run | Pending | No |
 
 ## Evidence policy
 
@@ -914,3 +916,15 @@ Reviewed version-specific indexed Red Hat 4.22 passages for [support collection]
 **Sources:** Version-specific indexed Red Hat OCP 4.22 [persistent storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage), [configuring storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage), [nodes/PDB](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/nodes/index), [scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling), [authentication/authorization and SCC](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index) consulted; supplementary Kubernetes [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/) and [PDB selector](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) references plus official PostgreSQL, Apache Kafka, MongoDB and Redis documentation for database semantics. Product-specific versions/support matrices depend on deployed environment; universal compatibility is not asserted. Full external URL/anchor and discovery checks still pending.
 
 **Progress:** 17/18 chapter sets received scoped source/static review (001–017); 18/18 drafted; zero real-cluster/independent/production certification. Next manual milestone: Chapter 018 governance and production acceptance, then repository-wide navigation, external-reference and consistency audit and remaining PowerShell runtime checks when possible. Keep PR #2 draft; no merge, publication or automation restart; isolated cluster and independent review/production approvals pending.
+
+## 2026-12-21 — Manual NEXT: enterprise governance and production acceptance (018)
+
+**Pinned baseline:** `66cdfc51be985fd3754b043c48edbd591c94c116`; PR #1 merged, PR #2 open draft, main, master plan, tracker inspected. Reviewed and updated the existing [Chapter 018](chapters/018-enterprise-governance-and-production-acceptance.md), [Lab 018](labs/018-governance-production-acceptance-read-only-audit.md) and [production acceptance runbook](runbooks/production-acceptance-and-change-gates.md) in place. Corrected the broken Kubernetes reference path. No other track changes or duplicate chapter.
+
+**Findings/corrections:** The previous lab sent identity queries before independently verifying the HTTPS endpoint, mistakenly checked get rather than list for resource collections, and the runbook inferred multiple resource permissions from a single Operator check. Replaced unsafe/ambiguous placeholder and repeated commands with canonical isolated non-production/tabletop lab: locally compare exact independently approved context/HTTPS endpoint before API calls, then expected principal/version; distinct exact named get for ClusterVersion singleton, per-resource collection list for Operators, nodes, pools and approved-project pods/PVCs; optional exact named Operator condition read; each check requires exit 0 and unambiguous yes. This is a manual, non-atomic gate, not authentication or trusted TLS validation; no privilege escalation, credential access or support collection. Clarified service and platform SLOs, environment-specific thresholds, evidence freshness, ownership/decision rights (platform, application, Security, DBRE, business/data, change authority), separate verification vs authorization, required and optional evidence, bounded conditional exceptions, no-go and escalation steps, safe closure, and publication vs production acceptance. Explicitly separated supported update recovery from unsupported OCP downgrade; etcd restore is exceptional version/topology-specific DR, not application/PV/DB backup. Added illustrative SLI/freshness and RPO/RTO decision with actual arithmetic and separate integrity criteria; no real environment approval or recovery implied.
+
+**Actual offline validation:** Python checker exit 0; five sh blocks parsed by `/bin/bash -n` (18 CLI lines), seven individually gated permission/read pairs checked for exact verb/resource/name/namespace, endpoint-before-identity ordering, command allowlist, eight synthetic assertions (error proportion, threshold, freshness, time differences, RPO/RTO and no-go) passed. Eighteen relative link occurrences resolve to 12 distinct targets at pinned baseline. PowerShell `pwsh` unavailable: shared quoting inspected, not runtime parsed/executed. Re-fetched all three committed documents at `9f28da76d4848f524634b685216d519cd08e60c3` with exact candidate match. No actual `oc` run, cluster/network requests to a cluster, real credentials, production operations, recovery, or admin approvals. V52 suites unchanged/not rerun here (23 Bash mock PASS, 27 PowerShell SKIP, 10 static contract PASS separately from Chapter 015). Chapter 018 evidence is source/static/tabletop only, not runtime validation.
+
+**Version-specific sources consulted:** Indexed Red Hat 4.22 [config APIs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/config_apis/config-apis), [RBAC and SCC](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index), [support data collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data), [update preparation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster), [control-plane DR](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore), [MCP status](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/machine_configuration/machine-config-creating-custom-mcp) and [monitoring stack](https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22). External URL and anchor sweep still not completed.
+
+**Current progress:** 18/18 chapter sets scoped content/static reviewed (001–018); 18/18 drafted; real cluster validation 0/18, independent review 0/18 and production-approved 0/18 based on tracked evidence. Top summary updated to distinguish these levels. Next manual milestone: repository-wide quality audit at actual PR head: enumerate exactly 18 canonical chapter/lab/runbook sets; scope and duplicate checks, internal/external links and anchors, navigation, cross-chapter consistency and safety, remaining offline regression including V52 PowerShell if possible. Preserve draft PR #2 and require independent review, authorized isolated tests and production approvals; no publication/auto-merge, production operations or automation restart.
