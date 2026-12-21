@@ -36,53 +36,20 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc auth can-i list persistentvolumeclaims -n <namespace>
-oc auth can-i list persistentvolumes
-oc auth can-i list storageclasses.storage.k8s.io
-oc auth can-i list csidrivers.storage.k8s.io
-oc auth can-i list volumeattachments.storage.k8s.io
-oc auth can-i list volumesnapshotclasses.snapshot.storage.k8s.io
-oc auth can-i list volumesnapshots.snapshot.storage.k8s.io -n <namespace>
-oc auth can-i list pods -n <namespace>
-oc auth can-i list events -n <namespace>
-```
-
-For PowerShell, the same `oc` commands work; avoid using bash-only shell expansions. Do not change project context during investigation; use explicit `-n <namespace>` for namespaced resources.
+Start from the approved claim and consumer names; cluster-wide PV, StorageClass, CSI and snapshot inventories are not a prerequisite. Keep namespace explicit and check permission for every named or collection read independently. Do not change the active project.
 
 ## 3. Safe inventory
 
-```bash
-oc get pvc -n <namespace> -o wide
-oc get pv
-oc get storageclass
-oc get csidriver
-oc get volumeattachments.storage.k8s.io
-oc get volumesnapshotclass
-oc get volumesnapshot -n <namespace>
-oc get pods -n <namespace> -o wide
-oc get events -n <namespace> --sort-by=.lastTimestamp
-```
+Follow the [Lab 008 named, selected-field permission/read pairs](../labs/008-persistent-storage-read-only-audit.md#named-selected-field-evidence-optional-by-authorization). The PVC identifies the bound PV (if any) and StorageClass (if named); check the PV's claim reference against the same namespace, claim name and UID. Do not guess an attachment name or read unrelated PVs; request the specific reference from the storage owner. Verify any snapshot's bound content and reverse reference before interpreting readiness. If references are missing, mismatched or unauthorized, stop the dependent read and route to the owner. Never assume a reused name is the same resource.
 
-The snapshot commands may return "the server doesn't have a resource type" when the CRDs are absent; that is a capability discovery result, not proof of storage failure. On a cluster with many resources, narrow the namespace and time range and avoid dumping sensitive object YAML into shared channels.
-
-Inspect a specific PVC and its backing PV:
-
-```bash
-oc describe pvc <claim-name> -n <namespace>
-oc get pvc <claim-name> -n <namespace> -o jsonpath='{.spec.volumeName}{"\n"}'
-oc describe pv <pv-name>
-oc describe storageclass <storageclass-name>
-```
-
-The PV name may be empty while the claim is Pending. Treat `oc describe pv` as a separate step only after obtaining a real name. On PowerShell, JSONPath quote escaping differs; use `oc get pvc <claim-name> -n <namespace> -o wide` if quoting is problematic.
+For the consumer, use the named pod projection and the [Lab 016 scoped project pod/event fields](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up). Correlate resource UID, node placement, event reason/time and the incident window; request sanitized message/driver details when required. The optional snapshot API may be absent; absence or denied access is not a healthy result. Selected fields limit display, not permission; keep identifiers private and do not fall back to wide, raw YAML/JSON or unrestricted describes if quoting fails.
 
 ## 4. Interpret conditions
 
 | Symptom | Plausible causes | First safe check |
 | --- | --- | --- |
-| PVC Pending | No matching class/capacity, missing provisioner, unsupported access mode, WaitForFirstConsumer with no scheduled consumer | `oc describe pvc`; inspect events and StorageClass binding mode |
-| PVC Bound but pod Pending | Scheduling, affinity, quota, topology or other pod constraints | `oc describe pod`; node and topology conditions |
+| PVC Pending | No matching class/capacity, missing provisioner, unsupported access mode, WaitForFirstConsumer with no scheduled consumer | Named PVC, selected event reasons and StorageClass binding mode |
+| PVC Bound but pod Pending | Scheduling, affinity, quota, topology or other pod constraints | Named pod and node evidence; verify topology through owner |
 | Pod ContainerCreating with mount error | CSI node plugin, credentials, backend connectivity, volume attachment or filesystem | Pod events; driver/VolumeAttachment diagnostics |
 | Multi-attach error | Existing attachment to another node, node fencing/recovery, backend behavior | Pod events and safe attachment inventory; do not force detach |
 | PVC expansion not complete | Unsupported expansion, backend resize failure, filesystem resize pending | PVC conditions, StorageClass allowVolumeExpansion, CSI events |
@@ -120,9 +87,9 @@ Before changing a StorageClass, deleting a PVC/PV, expanding storage, moving a p
 **Incident:** PostgreSQL pod remains in `ContainerCreating` after a node replacement, and its PVC is `Bound`.
 
 1. Verify cluster identity, namespace, claim name and incident impact.
-2. Run `oc get pod -n <namespace> -o wide` and `oc describe pod <pod-name> -n <namespace>`.
-3. Run `oc describe pvc <claim-name> -n <namespace>` and inspect the PV's CSI driver, node affinity and access modes.
-4. Check `oc get volumeattachments.storage.k8s.io` if RBAC allows and the driver supports attach operations.
+2. Use the named consumer pod and selected project event evidence in section 3.
+3. Check the approved named PVC/PV pair; verify matching claim identity, driver, topology and access modes.
+4. If attachment applies and the storage owner supplies the relevant approved name, use the separately authorized named attachment projection.
 5. Correlate recent node changes, zone placement, CSI Operator health and storage-backend alerts.
 6. Escalate to platform/storage/DBRE with sanitized evidence; **do not** force detach, delete the PVC, edit PV claim references, or restart the database without a coordinated recovery plan.
 
@@ -143,3 +110,5 @@ Pass criteria: identify at least one namespace PVC, distinguish Bound from mount
 - [OCP 4.22 CSI and volume snapshots](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/using-container-storage-interface-csi)
 - [OCP 4.22 dynamic provisioning](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/dynamic-provisioning)
 - [Kubernetes StorageClass binding behavior](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [OCP 4.22 PV API](https://docs.redhat.com/ko/documentation/openshift_container_platform/4.22/html/storage_apis/persistentvolume-v1)
+- [OCP 4.22 Storage APIs (snapshot content reference)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/storage_apis/volumesnapshotclass-snapshot-storage-k8s-io-v1)

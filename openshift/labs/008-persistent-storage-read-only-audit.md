@@ -11,14 +11,12 @@ Run commands individually after confirming the approved API endpoint, current id
 ## Steps
 
 1. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
-2. Confirm namespace permission: `oc auth can-i list pvc -n <namespace>`.
-3. Inventory claims: `oc get pvc -n <namespace> -o wide`.
-4. Inspect only the resources needed. Prefer named reads below if collection access is not required. For driver inventory, run `oc auth can-i list csidrivers.storage.k8s.io` and only if authorized run `oc get csidriver`. StorageClass and PV collections are not required for the named diagnostic.
-5. For one approved claim, use the named PVC read below. Record phase, request, observed capacity, volume/access mode, class, volume name and resize status. For events, require separate `oc auth can-i list events -n <namespace>` permission before `oc get events -n <namespace> --sort-by=.lastTimestamp`. Inspect only relevant event details and redact unrelated identifiers.
-6. If bound and permitted, use the named PV and StorageClass reads below. Check capacity, reclaim policy, topology and driver; avoid copying volume handles or other backend identifiers.
-7. After `oc auth can-i list pods -n <namespace>` returns exact yes/0, inspect `oc get pods -n <namespace> -o wide`. For a particular consumer, use the named pod read below to verify the claim reference and node assignment.
-8. For attachable CSI volumes, have the approved storage owner identify a relevant attachment, then use the named attachment read below. For an existing approved snapshot, verify readiness and bound content if authorized. Snapshot existence does not establish database consistency or recoverability.
-9. Explain whether Pending is expected for a WaitForFirstConsumer class, and identify escalation if attach/mount failures appear.
+2. Obtain the approved claim and consumer from project inventory; use named pairs below rather than listing all PVs or driver resources. If no approved names are available, complete the tabletop and record the gap.
+3. Inspect the named PVC first. Record UID, phase, request, observed capacity, volume/access mode, class, volume name and resize status. Do not assume a Pending claim is bound.
+4. If applicable and permitted, use the named PV and StorageClass reads below. Verify claimRef namespace/name/UID matches the PVC, then evaluate capacity, reclaim policy, topology and driver. Do not follow a mismatched or missing reference into another project.
+5. For the approved consumer, use the named pod read and the [Lab 016 project-only pod/event projections](016-incident-read-only-triage.md#project-workload-and-event-follow-up). Correlate event UID/reason/time to the actual PVC or pod and incident window; ask the owner for specific sanitized message details.
+6. For attachable CSI volumes, have the approved storage owner identify the relevant attachment, then use its named pair and match PV and node. For an approved snapshot, confirm snapshot/content binding and matching reverse identity if available, then readiness. Snapshot existence does not establish database consistency or recoverability.
+7. Explain whether Pending is expected for WaitForFirstConsumer, and identify escalation for attach/mount failures. Record driver capability and missing/denied evidence separately.
 
 ## Named, selected-field evidence (optional by authorization)
 
@@ -26,28 +24,28 @@ The pairs below are **individual commands, not a paste-and-run script**. Use act
 
 ```bash
 oc auth can-i get persistentvolumeclaims/<claim-name> -n <namespace>
-oc get persistentvolumeclaim <claim-name> -n <namespace> -o 'custom-columns=PHASE:.status.phase,REQUEST:.spec.resources.requests.storage,CAPACITY:.status.capacity.storage,MODE:.spec.volumeMode,ACCESS:.spec.accessModes[*],CLASS:.spec.storageClassName,VOLUME:.spec.volumeName,RESIZE:.status.allocatedResourceStatuses.storage,CONDITIONS:.status.conditions[*].type'
+oc get persistentvolumeclaim <claim-name> -n <namespace> -o 'custom-columns=UID:.metadata.uid,PHASE:.status.phase,REQUEST:.spec.resources.requests.storage,CAPACITY:.status.capacity.storage,MODE:.spec.volumeMode,ACCESS:.spec.accessModes[*],CLASS:.spec.storageClassName,VOLUME:.spec.volumeName,RESIZE:.status.allocatedResourceStatuses.storage,CONDITIONS:.status.conditions[*].type'
 
 oc auth can-i get persistentvolumes/<pv-name>
-oc get persistentvolume <pv-name> -o 'custom-columns=CAPACITY:.spec.capacity.storage,RECLAIM:.spec.persistentVolumeReclaimPolicy,DRIVER:.spec.csi.driver,TOPOLOGY:.spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values'
+oc get persistentvolume <pv-name> -o 'custom-columns=CLAIM_NS:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name,CLAIM_UID:.spec.claimRef.uid,CAPACITY:.spec.capacity.storage,RECLAIM:.spec.persistentVolumeReclaimPolicy,DRIVER:.spec.csi.driver,TOPOLOGY:.spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values'
 
 oc auth can-i get storageclasses.storage.k8s.io/<storageclass-name>
 oc get storageclass <storageclass-name> -o 'custom-columns=PROVISIONER:.provisioner,BINDING:.volumeBindingMode,EXPANSION:.allowVolumeExpansion'
 
 oc auth can-i get pods/<pod-name> -n <namespace>
-oc get pod <pod-name> -n <namespace> -o 'custom-columns=CLAIMS:.spec.volumes[*].persistentVolumeClaim.claimName,NODE:.spec.nodeName,PHASE:.status.phase'
+oc get pod <pod-name> -n <namespace> -o 'custom-columns=UID:.metadata.uid,CLAIMS:.spec.volumes[*].persistentVolumeClaim.claimName,NODE:.spec.nodeName,PHASE:.status.phase'
 
 oc auth can-i get volumeattachments.storage.k8s.io/<attachment-name>
 oc get volumeattachment <attachment-name> -o 'custom-columns=PV:.spec.source.persistentVolumeName,NODE:.spec.nodeName,ATTACHED:.status.attached'
 
 oc auth can-i get volumesnapshots.snapshot.storage.k8s.io/<snapshot-name> -n <namespace>
-oc get volumesnapshot <snapshot-name> -n <namespace> -o 'custom-columns=CLAIM:.spec.source.persistentVolumeClaimName,CONTENT:.status.boundVolumeSnapshotContentName,CREATED:.status.creationTime,READY:.status.readyToUse,SIZE:.status.restoreSize'
+oc get volumesnapshot <snapshot-name> -n <namespace> -o 'custom-columns=UID:.metadata.uid,CLAIM:.spec.source.persistentVolumeClaimName,CONTENT:.status.boundVolumeSnapshotContentName,CREATED:.status.creationTime,READY:.status.readyToUse,SIZE:.status.restoreSize'
 
 oc auth can-i get volumesnapshotcontents.snapshot.storage.k8s.io/<content-name>
-oc get volumesnapshotcontent <content-name> -o 'custom-columns=DRIVER:.spec.driver,POLICY:.spec.deletionPolicy,READY:.status.readyToUse'
+oc get volumesnapshotcontent <content-name> -o 'custom-columns=SNAP_NS:.spec.volumeSnapshotRef.namespace,SNAP:.spec.volumeSnapshotRef.name,SNAP_UID:.spec.volumeSnapshotRef.uid,DRIVER:.spec.driver,POLICY:.spec.deletionPolicy,READY:.status.readyToUse'
 ```
 
-A missing field (often displayed as `<none>`) is not automatically an error. For example, static snapshots may not name a source PVC, and a CSI driver need not require attachment. The topology column shows values only; obtain complete relevant topology constraints privately from the platform/storage owner. Check status over the approved observation window, and record whether each object type applies to the installed driver. Do not attach raw object dumps or identifiers to shared evidence.
+Verify reciprocal claim/PV and snapshot/content references for the intended objects. Missing or conflicting required binding evidence is a gap, not permission to attach or restore; an optional snapshot reference UID may not yet be populated. Ask the storage owner to reconcile identity before any recovery decision. A missing field (often displayed as `<none>`) is not automatically an error. For example, static snapshots may not name a source PVC, and a CSI driver need not require attachment. The topology column shows values only; obtain complete relevant topology constraints privately from the platform/storage owner. Check status over the approved observation window, and record whether each object type applies to the installed driver. Do not attach raw object dumps or identifiers to shared evidence.
 
 ## Expected observations (illustrative, not actual output)
 

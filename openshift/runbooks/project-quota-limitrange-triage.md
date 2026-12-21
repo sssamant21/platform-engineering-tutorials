@@ -12,33 +12,18 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc get clusterversion version
-oc -n <project-name> get deployments,pods
-oc -n <project-name> get events --sort-by=.lastTimestamp
-```
-
-Confirm affected applications, start time, number of failed admissions, production severity, recent policy changes, and project owner. Avoid collecting application logs unless authorized.
+Use [Chapter 001 release evidence](../chapters/001-ocp-architecture-and-cluster-health.md#3-read-only-cluster-audit) if authorized. Confirm affected applications, start time, failed admissions, severity, recent policy changes and project owner. Use [Lab 016 approved-project pod/event fields](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) and [Lab 013 named Deployment rollout evidence](../labs/013-capacity-pressure-read-only-audit.md#2-disruption-and-workload-scaling-optional) where applicable. If admission failed before creation, obtain the sanitized API/controller rejection through the responsible app/platform/security owner; absence of a pod is not proof of successful admission.
 
 ## 2. Check admission controls
 
-```bash
-oc -n <project-name> get resourcequota
-oc -n <project-name> describe resourcequota
-oc -n <project-name> get limitrange
-oc -n <project-name> describe limitrange
-oc -n <project-name> describe deployment <deployment-name>
-oc -n <project-name> get appliedclusterresourcequotas.quota.openshift.io
-```
-
-Check shared quota reach if applicable in addition to namespace quota. Compare the workload's requested resources with namespace quota **Used/Hard** and per-container LimitRange constraints. If a command is forbidden, ask the authorized project/platform owner; do not bypass RBAC. Check whether other controllers are creating pods and consuming quota.
+Follow the [Lab 007 selected-field permission/read pairs](../labs/007-project-quota-and-limitrange-audit.md#selected-field-evidence-pairs) only in the affected approved project. Compare quota Used/Hard, resource scopes and desired policy to effective requests and LimitRange constraints. Separately establish any applicable multi-project quota and authorized aggregate headroom through the platform owner; do not enumerate other tenants or expose per-namespace breakdowns. A denied read or unknown selector is an evidence gap; ask the accountable owner rather than elevating privilege.
 
 ## 3. Decision tree
 
 - **Quota exhausted:** identify which resource is at Hard; review current demand, stale workloads and business priority. Ask application owner whether requests are justified and platform owner whether capacity exists.
 - **LimitRange rejected:** compare requested values and injected defaults with configured min/max; ask application owner to correct the workload manifest or request an approved policy change.
 - **Missing requests/limits:** quota admission may require explicit resource values; align manifest with namespace policy.
-- **No quota/LimitRange issue found:** inspect events for SCC, RBAC, image, storage or scheduling failures and route to the appropriate runbook.
+- **No quota/LimitRange issue found:** correlate selected event reasons and sanitized admission evidence for SCC, RBAC, image, storage or scheduling failures and route to the appropriate runbook.
 
 ## 4. Safe mitigation proposal (approval required)
 

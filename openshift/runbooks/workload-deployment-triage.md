@@ -12,43 +12,24 @@ Run commands individually after confirming identity/API against inventory. For e
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc project
-oc auth can-i get deployments.apps/<name> -n <namespace>
-oc auth can-i list replicasets.apps -n <namespace>
-oc auth can-i list pods -n <namespace>
-oc auth can-i list events -n <namespace>
-oc auth can-i list deployments.apps -n <namespace>
-oc auth can-i watch deployments.apps -n <namespace>
-```
-
-Never use `oc project` to change namespaces casually during incidents. Explicitly include `-n <namespace>` in subsequent commands.
+Keep the approved namespace explicit. Do not change active project or elevate privileges just to retrieve evidence.
 
 ## Step 2 — Inspect desired and actual state
 
-```bash
-oc -n <namespace> get deployment <name> -o wide
-oc -n <namespace> describe deployment <name>
-oc -n <namespace> get replicasets
-oc -n <namespace> get pods -o wide
-oc -n <namespace> get events --sort-by=.lastTimestamp
-oc -n <namespace> rollout status deployment/<name> --timeout=30s
-```
-
-Check desired/available/updated replicas, latest revision, pod selectors, scheduling events, readiness and recent rollout. If the namespace contains sensitive workloads, restrict evidence sharing. Do not assume every pod in `Completed` is failed.
+Use [Chapter 006 scoped workload inventory](../chapters/006-projects-pods-deployments-and-workload-lifecycle.md#3-production-safe-workload-inventory), including Lab 017's named rollout/ownership and Lab 016's project workload/event evidence. Compare observedGeneration, desired/updated/available/ready counts, owner UIDs, condition reasons, event UID/times and the approved rollout window. A controller admission failure can prevent Pod creation; request the specific sanitized rejection from app/platform/security. Do not treat Completed Jobs as failed. Correlate user-facing SLI and dependency evidence with owner handoff rather than collecting full workload objects, raw events or environment variables.
 
 ## Step 3 — Diagnose by symptom
 
 | Symptom | Next safe inspection | Escalation |
 | --- | --- | --- |
-| Pending | `oc -n <namespace> describe pod <pod>` | Capacity, quota, node taints, PVC |
+| Pending | Named pod condition and scoped event evidence | Capacity, quota, node taints, PVC |
 | ImagePullBackOff | Pod events; image ref and registry policy | Application owner / registry team |
 | CrashLoopBackOff | Pod events; approved limited logs | Application owner; config/probe review |
 | Running, not Ready | Pod readiness condition and app health | Application / dependency owner |
 | SCC forbidden | Pod/ReplicaSet admission events | Security/platform team; never bypass SCC |
 | Rollout stalled | Deployment conditions, ReplicaSet, events | Application and platform owners |
 
-For named pod inspection check `get pods/<pod>`; for logs check `get pods/<pod> --subresource=log` before reading. Logs may contain credentials or PHI. Obtain approval and redact before sharing; avoid indiscriminate `oc get ... -o yaml` of Secrets.
+For logs follow the [Lab 012 bounded named pod/container gate](../labs/012-observability-read-only-evidence.md) only with separate approved scope. A role allowing pod read is not permission to read logs. Logs may contain credentials or PHI; do not copy raw results into shared records.
 
 ## Step 4 — Recovery decision gate
 

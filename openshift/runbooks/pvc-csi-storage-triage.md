@@ -14,25 +14,9 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc get pvc -n <namespace> -o wide
-oc describe pvc <claim-name> -n <namespace>
-oc get pods -n <namespace> -o wide
-oc describe pod <pod-name> -n <namespace>
-oc get events -n <namespace> --sort-by=.lastTimestamp
-```
+Use [Lab 008's named selected-field pairs](../labs/008-persistent-storage-read-only-audit.md#named-selected-field-evidence-optional-by-authorization) starting with the approved claim and consumer, then only the actual referenced PV/class and owner-supplied attachment/snapshot names where applicable and authorized. Confirm matching claim reference namespace/name/UID; stop dependent investigation if the reference is inconsistent or unknown. Confirm StorageClass volumeBindingMode before interpreting Pending. A Bound claim is not proof of successful mount or database health.
 
-If permitted and applicable:
-
-```bash
-oc get sc
-oc get pv
-oc get csidriver
-oc get volumeattachments.storage.k8s.io
-oc get clusteroperators
-```
-
-`VolumeAttachment` is relevant only to attachable CSI volumes; absence alone does not imply a fault. Confirm the StorageClass `volumeBindingMode` before interpreting a Pending PVC. A `Bound` claim is not proof of successful attachment/mount or database health.
+Correlate the consumer and claim with [Lab 016 namespace-only selected workload/event evidence](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) by UID/reason and time. Use separately authorized named Operator evidence and storage-owner backend telemetry for driver health. Do not list every PV, attachment or CSI driver or capture unrestricted object/event output. VolumeAttachment is relevant only to attachable CSI volumes; absence alone is not a fault. Request minimum sanitized messages and writer/attachment details from the owner.
 
 ## Decision tree
 
@@ -59,7 +43,7 @@ Do not execute `oc delete pvc`, `oc delete pv`, `oc patch pv`, force detach, man
 
 ## Escalation package
 
-Record sanitized context, time window, impacted service, PVC/PV and StorageClass identifiers, event messages, CSI/Operator health, node/zone, known changes, current data protection state, and proposed next step. Exclude kubeconfig, credentials and secret values.
+Record sanitized context, time window, impacted service, PVC/PV and StorageClass identifiers, event reasons/timestamps and approved sanitized owner findings, CSI/Operator health, node/zone, known changes, current data protection state, and proposed next step. Exclude kubeconfig, credentials and secret values.
 
 ## Recovery and rollback
 

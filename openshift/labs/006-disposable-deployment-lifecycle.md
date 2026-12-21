@@ -28,12 +28,9 @@ oc auth can-i get deployments.apps/ocp-lab-006 -n "$LAB_NS"
 oc auth can-i get services/ocp-lab-006 -n "$LAB_NS"
 oc auth can-i delete deployments.apps/ocp-lab-006 -n "$LAB_NS"
 oc auth can-i delete services/ocp-lab-006 -n "$LAB_NS"
-oc auth can-i list deployments.apps -n "$LAB_NS"
-oc auth can-i watch deployments.apps -n "$LAB_NS"
 oc auth can-i list replicasets.apps -n "$LAB_NS"
 oc auth can-i list pods -n "$LAB_NS"
-oc auth can-i list services -n "$LAB_NS"
-oc auth can-i list events -n "$LAB_NS"
+oc auth can-i list events.events.k8s.io -n "$LAB_NS"
 ```
 
 Require `yes` and exit 0 for each; stop on denial or error. Next verify both names are absent. The following commands must each exit 0 with empty stdout. Any existing object, other error or ambiguous result means stop; never adopt or overwrite a resource from a previous run.
@@ -126,22 +123,39 @@ oc -n "$LAB_NS" create --dry-run=server -f ocp-lab-006-deployment.yaml
 oc -n "$LAB_NS" create --dry-run=server -f ocp-lab-006-service.yaml
 ```
 
-Create each separately using **create**, not apply. After each successful creation, before rollout or inventory queries, recheck the named get and the exact list/watch permissions used by those queries. Record the UID shown after each successful request in your own evidence record. If a create returns AlreadyExists, Forbidden or an ambiguous result, stop; do not retry as apply or assume ownership. If only the Deployment was successfully created, only its recorded UID is eligible for approved cleanup.
+Create each separately using **create**, not apply. After each successful creation, before rollout or inventory queries, recheck each exact named get/list permission used by the selected observations below. Record the UID shown after each successful request in your own evidence record. If a create returns AlreadyExists, Forbidden or an ambiguous result, stop; do not retry as apply or assume ownership. If only the Deployment was successfully created, only its recorded UID is eligible for approved cleanup.
 
 ```bash
 oc -n "$LAB_NS" create -f ocp-lab-006-deployment.yaml -o jsonpath='{.metadata.uid}{"\n"}'
 oc -n "$LAB_NS" create -f ocp-lab-006-service.yaml -o jsonpath='{.metadata.uid}{"\n"}'
-oc -n "$LAB_NS" rollout status deployment/ocp-lab-006 --timeout=120s
-oc -n "$LAB_NS" get deployment,replicaset,pod,service -l app.kubernetes.io/name=ocp-lab-006 -o wide
-oc -n "$LAB_NS" describe deployment ocp-lab-006
-oc -n "$LAB_NS" get events --sort-by=.lastTimestamp
 ```
+
+After both creates return nonempty recorded UIDs, run the following permission/read pairs separately only on exact `yes` and exit 0. A denied or failed read is an evidence gap. The dedicated lab project and label filter reduce the output scope, not list authorization.
+
+```bash
+oc auth can-i get deployments.apps/ocp-lab-006 -n "$LAB_NS"
+oc get deployments.apps ocp-lab-006 -n "$LAB_NS" -o 'custom-columns=UID:.metadata.uid,GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.spec.replicas,UPDATED:.status.updatedReplicas,READY:.status.readyReplicas,AVAILABLE:.status.availableReplicas'
+
+oc auth can-i list replicasets.apps -n "$LAB_NS"
+oc get replicasets.apps -n "$LAB_NS" -l app.kubernetes.io/name=ocp-lab-006 -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNERS:.metadata.ownerReferences[*].uid,READY:.status.readyReplicas'
+
+oc auth can-i list pods -n "$LAB_NS"
+oc get pods -n "$LAB_NS" -l app.kubernetes.io/name=ocp-lab-006 -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNERS:.metadata.ownerReferences[*].uid,PHASE:.status.phase,READY:.status.containerStatuses[*].ready,APP:.metadata.labels.app\.kubernetes\.io/name'
+
+oc auth can-i get services/ocp-lab-006 -n "$LAB_NS"
+oc get services ocp-lab-006 -n "$LAB_NS" -o 'custom-columns=UID:.metadata.uid,TYPE:.spec.type,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort,SELECTOR:.spec.selector'
+
+oc auth can-i list events.events.k8s.io -n "$LAB_NS"
+oc get events.events.k8s.io -n "$LAB_NS" -o 'custom-columns=UID:.regarding.uid,REASON:.reason,TYPE:.type,EVENT:.eventTime,LAST:.series.lastObservedTime,LEGACY_LAST:.deprecatedLastTimestamp'
+```
+
+Compare Deployment/Service UIDs with recorded creates, generation with observedGeneration, and expected controller ownership. Repeat permitted named/selected reads during the approved 120-second observation window; if it expires without matching generation and available replica count, record incomplete rollout rather than proceeding as a success. Check the Service selector with the actual approved pod label and the named Pod Ready condition using Lab 016, not just container readiness. Correlate events by UID. Never broaden evidence to raw workload or event output.
 
 **Expected, not observed:** non-empty UIDs, Deployment available replicas = 1, Pod Ready and Service selector matches the pod labels. To validate actual Service reachability requires a separately authorized connectivity test; selectors alone do not prove it.
 
 ## Failure investigation (no induced outage)
 
-If rollout times out or admission fails, check Deployment/ReplicaSet events first. For a named pod, check `oc auth can-i get pods/<lab-pod> -n "$LAB_NS"` before `oc describe pod`. SCC denial calls for compatible configuration/image, not privileged access. Verify the actual readiness path/port. A timeout is not a pass.
+If the observation window expires or admission fails, correlate selected events with Deployment/ReplicaSet UIDs and use the [named pod/selected event pairs in Lab 016](016-incident-read-only-triage.md#project-workload-and-event-follow-up) for an existing approved lab pod. If admission rejected creation, request sanitized controller evidence; the Pod may not exist. SCC denial calls for compatible configuration/image, not privileged access. Verify the actual readiness path/port. A timeout is not a pass.
 
 ## Cleanup (state-changing; only after owner approval)
 
@@ -159,7 +173,7 @@ oc -n "$LAB_NS" delete service ocp-lab-006 --timeout=120s
 oc -n "$LAB_NS" delete deployment ocp-lab-006 --cascade=foreground --timeout=120s
 ```
 
-Skip either delete if that resource was not created by this run. Do not delete the project, delete by label, or remove finalizers to force completion. Verify both exact names are absent using the earlier `--ignore-not-found` checks and inspect the lab-labeled ReplicaSets and Pods for remaining dependents. Record any unexpected residual objects and escalate; do not delete them indiscriminately.
+Skip either delete if that resource was not created by this run. Do not delete the project, delete by label, or remove finalizers to force completion. Verify both exact names are absent using the earlier `--ignore-not-found` checks and repeat the selected lab-labeled ReplicaSet and Pod pairs above for remaining dependents. Record any unexpected residual objects and escalate; do not delete them indiscriminately.
 
 ## Evidence record
 

@@ -22,16 +22,7 @@ Before any API-bearing query, complete the [local context, endpoint and identity
 
 ### 2. Capture release and Operator conditions
 
-```bash
-oc get clusterversion version
-oc describe clusterversion version
-oc get clusteroperators
-oc describe clusteroperator <affected-operator>
-oc get machineconfigpools
-oc get nodes -o wide
-```
-
-All are read-only. Some may return `Forbidden` due to RBAC; report missing access without privilege bypass. Substitute a real Operator name returned by `oc get clusteroperators`.
+Follow [Chapter 004's named release and scoped Operator evidence](../chapters/004-cluster-operators-cvo-and-update-state.md#3-inspect-the-cluster-release), then its named pool/node configuration checks where authorized. Obtain aggregate counts from the platform owner when list access is denied. Distinguish newest attempted from completed release. Do not collect raw objects or messages; record missing evidence separately.
 
 ### 3. Distinguish expected progress from failure
 
@@ -43,14 +34,7 @@ All are read-only. Some may return `Forbidden` due to RBAC; report missing acces
 
 ### 4. Narrow scope
 
-Use `oc describe clusteroperator` for `Reason`, `Message`, transition time and related objects. If the namespace is identified and authorized:
-
-```bash
-oc get pods -n <identified-namespace>
-oc get events -n <identified-namespace> --sort-by=.lastTimestamp
-```
-
-Do not assume Operator names map directly to namespaces. Inspect related nodes, pools, storage, network or API availability based on the affected component and incident symptoms. Avoid broad log dumps that may expose credentials or patient/application data.
+Use the named Operator reason and transition time. Request required sanitized condition details and related names from its owner. Confirm the actual separately approved namespace, then use [Lab 016 project workload and event projections](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up). Do not infer namespace names from Operator names or collect unredacted logs/events; request a scoped handoff for further evidence. Evaluate node, pool, storage, network or API impact according to the failure domain, with separate authorization for each read.
 
 ### 5. Escalate and preserve evidence
 

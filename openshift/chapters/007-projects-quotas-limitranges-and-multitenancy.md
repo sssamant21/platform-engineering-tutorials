@@ -41,28 +41,9 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list projects.project.openshift.io
-oc auth can-i get namespaces/<project-name>
-oc auth can-i list resourcequotas -n <project-name>
-oc auth can-i list limitranges -n <project-name>
-oc auth can-i list networkpolicies.networking.k8s.io -n <project-name>
-oc auth can-i list appliedclusterresourcequotas.quota.openshift.io -n <project-name>
-# Run each authorized read separately.
-oc get clusterversion version
-oc get projects
-oc get namespace <project-name> --show-labels
-oc describe namespace <project-name>
-oc get resourcequota -n <project-name>
-oc describe resourcequota -n <project-name>
-oc get limitrange -n <project-name>
-oc describe limitrange -n <project-name>
-oc get networkpolicy -n <project-name>
-oc get appliedclusterresourcequotas.quota.openshift.io -n <project-name>
-```
+Use the [project-only selected-field pairs in Lab 007](../labs/007-project-quota-and-limitrange-audit.md#selected-field-evidence-pairs). Obtain the approved project name independently; do not select a target by enumerating every accessible project. Namespace identity uses an optional named cluster-scoped read, while quota/LimitRange/policy and applied-quota inventory use separately authorized namespace-scoped requests. If cluster-scoped namespace access is denied, rely on approved project inventory and record the gap.
 
-A `Forbidden` response means the identity lacks permission; it does not prove the resource is absent. An empty resource list means no objects of that type were returned for the accessible project. Do not use `oc get secrets` or `oc get ... -o yaml` on sensitive configuration as routine evidence collection.
+A `Forbidden` response is not proof of absence. An empty ResourceQuota list does not rule out a shared quota. A projected NetworkPolicy inventory does not establish allowed flows or tenant isolation; require separate RBAC, SCC, network and storage review. Do not print full labels/annotations, object dumps or Secrets; use only the selected fields and sanitized owner handoffs.
 
 ## 3. Interpret quotas and limit ranges
 
@@ -108,7 +89,7 @@ spec:
 
 **Admission interaction:** A new pod with two containers can receive per-container defaults. The resulting summed requests and limits count toward project quota. A request exceeding per-container max may be rejected by LimitRange; a pod whose total would exceed remaining quota may be rejected by ResourceQuota. Quotas do not stop existing pods immediately when usage rises above a changed limit; new admissions are affected. For an SCC-constrained cluster, ensure any test image and pod configuration are compatible with the default restricted SCC.
 
-Use `oc describe resourcequota -n <project-name>` to compare **Used** versus **Hard**; investigate unexpected discrepancies using current workload inventory, not assumptions about capacity.
+Use [Lab 007](../labs/007-project-quota-and-limitrange-audit.md#selected-field-evidence-pairs) to compare observed **Used** and enforced **Hard** per resource, and distinguish desired spec.hard from status.hard. Compare Kubernetes quantity units (1000m CPU = 1 CPU, 1024Mi = 1Gi); absent values are unknown/not tracked, not zero. Quota scopes and scope selectors can restrict which workloads count. Ask the policy owner to establish applicable selectors and any shared-quota headroom. Scheduling capacity and admission headroom are separate.
 
 ## 4. Non-production lab and governance exercise
 
@@ -153,3 +134,6 @@ Record sanitized cluster ID, OCP version, project, read-only command results, qu
 - [Kubernetes Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
 - [OCP 4.22 project and multi-project quotas](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/building_applications/quotas)
+- [OCP 4.22 AppliedClusterResourceQuota API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/schedule_and_quota_apis/appliedclusterresourcequota-quota-openshift-io-v1)
+- [OCP 4.22 LimitRange API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/limitrange-v1)
+- [OCP 4.22 Schedule and quota API reference](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/schedule_and_quota_apis/index)

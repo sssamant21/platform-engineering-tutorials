@@ -29,28 +29,13 @@ A pod in `Running` is not necessarily `Ready`; check readiness and application-l
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc project
-oc auth can-i create deployments.apps -n <authorized-project>
-oc auth can-i create services -n <authorized-project>
-oc auth can-i delete deployments.apps/ocp-lab-006 -n <authorized-project>
-oc auth can-i delete services/ocp-lab-006 -n <authorized-project>
-```
-
-For the inventory and named workload reads below, check `list` for deployments.apps, replicasets.apps, pods, services and events, `get deployments.apps/<deployment-name>` for the named Deployment, and `watch deployments.apps` for rollout status. Follow [the authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access); the detailed lab preflight gates writes separately. Expected: verified cluster/context and project; `yes` only for explicitly granted permissions. If `no`, do not elevate privileges or run the write lab. PowerShell users can run the same `oc` commands; angle-bracket placeholders must be replaced, not copied literally.
+Use the approved project explicitly rather than changing the active project. For read-only diagnosis, check only the named or collection permission required by the selected read. The dedicated Lab 006 separately gates its isolated create/delete operations; a diagnostic identity need not have those grants.
 
 ## 3. Production-safe workload inventory
 
-```bash
-oc -n <authorized-project> get deployments -o wide
-oc -n <authorized-project> get replicasets
-oc -n <authorized-project> get pods -o wide
-oc -n <authorized-project> get events --sort-by=.lastTimestamp
-oc -n <authorized-project> describe deployment <deployment-name>
-oc -n <authorized-project> rollout status deployment/<deployment-name> --timeout=30s
-```
+Use the [Lab 017 named rollout/owner evidence](../labs/017-stateful-ha-read-only-audit.md#workload-rollout-ownership-and-disruption-budget) for an approved Deployment and the [Lab 016 project workload and event pairs](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) for its pods. Compare desired/updated/ready/available replicas, generation versus observedGeneration, owner UIDs and selected condition reasons. Running is not Ready, and replica readiness is not an application-transaction SLI. Match events by object UID and time; a rejected admission may leave no pod object. Request sanitized controller admission evidence from the application/platform/security owner.
 
-The final command waits for a rollout but does not modify it. A timeout indicates the rollout was not observed as complete, not necessarily that the application is unavailable. For diagnostic logs, require approved `get pods --subresource=log` and pod discovery access; use `oc logs deployment/<deployment-name> --tail=100` **only if application log access is approved**; logs can contain sensitive data.
+For further log diagnosis, use the bounded named pod/container log procedure in [Lab 012](../labs/012-observability-read-only-evidence.md), not a deployment-level log request that may select a different pod. Do not collect unrestricted workload object data, event free text, environment variables or raw logs. A rollout observation timeout is not proof of unavailability; compare the approved maintenance/SLO window and actual service telemetry.
 
 ## 4. Non-production exercise: minimal Deployment
 
@@ -62,11 +47,11 @@ The authorized test workflow is: verify context → validate permissions → rev
 
 | Symptom | Read-only diagnosis | Likely area |
 | --- | --- | --- |
-| Pending | `oc describe pod <pod>` | Quota, scheduling, PVC or resource requests |
-| ImagePullBackOff | `oc describe pod <pod>` | Image reference, registry credentials or egress |
-| CrashLoopBackOff | `oc describe pod <pod>` and approved logs | Entrypoint, app configuration, probes |
-| Running but not Ready | `oc get pod <pod> -o yaml` (review sensitivity) | Readiness probe or app dependency |
-| Replica count mismatch | `oc describe deployment <name>` | Admission, scheduling, rollout or quota |
+| Pending | Named pod conditions/events | Quota, scheduling, PVC or resource requests |
+| ImagePullBackOff | Named pod waiting reason/events | Image reference, registry credentials or egress |
+| CrashLoopBackOff | Named container restart/termination state and approved bounded logs | Entrypoint, app configuration, probes |
+| Running but not Ready | Named pod/container readiness | Readiness probe or app dependency |
+| Replica count mismatch | Named Deployment generation, counts and conditions | Admission, scheduling, rollout or quota |
 | Forbidden / SCC denial | Inspect events and `oc auth can-i` | RBAC, SCC or service-account restrictions |
 
 Never disable SCC or grant cluster-admin merely to make a training pod start. See [workload triage runbook](../runbooks/workload-deployment-triage.md).

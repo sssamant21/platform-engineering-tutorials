@@ -13,33 +13,15 @@ Determine application/customer impact, cluster environment, alert start, recent 
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc get clusterversion version
-```
-
-If the cluster does not match the independently approved inventory, **stop**.
+Use the [release projection in Lab 014](../labs/014-upgrade-read-only-preflight.md#procedure) if authorized; stop on target mismatch.
 
 ## 2. Collect node and pool conditions
 
-```bash
-oc get nodes -o wide
-oc get machineconfigpools
-oc get clusteroperator machine-config
-oc describe node <affected-node>
-oc describe machineconfigpool <affected-pool>
-```
-
-Check Ready, MemoryPressure, DiskPressure and PIDPressure, nodeInfo runtime, pool Updated/Updating/Degraded, reported messages and last transition times.
+Use [Chapter 003's named runtime pair](../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.md#3-inspect-nodes-roles-and-runtime) and [named configuration convergence checks](../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.md#5-inspect-machineconfigpool-convergence). Check Ready, pressure, lease renewal times, nodeInfo runtime, pool generation/counts/conditions and rollout state; request sanitized failure details from the accountable platform operator owner.
 
 ## 3. Correlate workload and control-plane impact
 
-```bash
-oc get pods -A --field-selector spec.nodeName=<affected-node>
-oc get clusteroperators
-oc get events -A --sort-by=.lastTimestamp
-```
-
-For stateful workloads, document replica placement, PV/PVC attachments, quorum dependencies and disruption budgets before recommending any change. Do not collect Secret values or unredacted support bundles into public repositories.
+Use [Lab 016's separately authorized project workload and event fields](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up); match selected pod node and object UID with the incident window. Obtain cross-tenant impact and placement as approved aggregate evidence from the platform owner, not an all-namespace scan. For stateful workloads, involve DBRE and storage owners to establish replica placement, attachments, quorum, writer/fencing state and disruption budgets. Stale lease/reachability is not fencing proof. No unredacted event free text, support bundles or credentials in shared records.
 
 ## 4. Decision and escalation
 

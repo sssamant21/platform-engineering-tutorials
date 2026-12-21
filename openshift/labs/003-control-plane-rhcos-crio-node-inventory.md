@@ -10,43 +10,19 @@ Record a sanitized cluster name, environment, exact OCP version and change/incid
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc auth can-i get clusterversions.config.openshift.io/version
-oc get clusterversion version
-```
-
-Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
+Follow the [named release evidence in Lab 014](014-upgrade-read-only-preflight.md#procedure) only where authorized. Treat denied reads as gaps, not permission to widen scope.
 
 ## Exercise A — Node and runtime inventory
 
-```bash
-oc auth can-i list nodes
-oc get nodes -o wide
-oc get nodes --show-labels
-oc describe node <approved-node-name>
-```
-
-Record expected node count, roles, Ready conditions, RHCOS image, kubelet and CRI-O versions. If `Forbidden`, record that RBAC blocked the exercise and do not escalate access on your own.
+Use [Chapter 003's named runtime pair](../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.md#3-inspect-nodes-roles-and-runtime) and [Lab 016's named Node/Lease evidence](016-incident-read-only-triage.md#platform-and-compute-follow-up). Record approved role/topology, Ready, OS/runtime and kubelet version; request aggregate counts from the platform owner.
 
 ## Exercise B — Control-plane visibility
 
-```bash
-oc get clusteroperator kube-apiserver etcd kube-scheduler kube-controller-manager
-oc get pods -n openshift-kube-apiserver
-oc get pods -n openshift-etcd
-```
-
-Identify `Available`, `Progressing`, `Degraded` and whether the cluster is undergoing an approved update. Note that a Job pod in `Completed` may be normal.
+Follow [Chapter 003's scoped control-plane evidence](../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.md#4-map-the-control-plane-to-operators-and-pods). Inspect each approved Operator and separately authorized namespace. Distinguish condition state from application availability and an expected update from unplanned degradation.
 
 ## Exercise C — Configuration convergence
 
-```bash
-oc get machineconfigpools
-oc get clusteroperator machine-config
-oc describe machineconfigpool <existing-pool-name>
-```
-
-Use a real pool name from the list, not a guessed one. Record `UPDATED`, `UPDATING`, `DEGRADED` and the stated reason if unexpected.
+Follow [Chapter 003's named configuration checks](../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.md#5-inspect-machineconfigpool-convergence). Compare desired/current configuration, observed generation, paused state, node counts and conditions; note the reason/time and owner handoff for deviations. Do not collect all labels, annotations or raw messages.
 
 ## Evidence template
 

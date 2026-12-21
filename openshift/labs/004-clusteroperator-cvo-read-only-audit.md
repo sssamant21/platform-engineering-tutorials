@@ -11,21 +11,16 @@ Confirm that the target cluster is correct independently of kubeconfig and that 
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list clusteroperators.config.openshift.io
-```
-
-Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access). Record a permission-denied result rather than requesting emergency privilege escalation.
+Follow [Chapter 004's scoped and individually gated evidence](../chapters/004-cluster-operators-cvo-and-update-state.md#3-inspect-the-cluster-release). A denied or unavailable read is an evidence gap, not a reason to widen access.
 
 ## Exercise
 
-1. Run `oc get clusterversion version` and `oc describe clusterversion version`. Record the current version, channel, `Available`, `Progressing`, `Failing`, `Upgradeable` (if reported), and relevant messages.
-2. Run `oc get clusteroperators`. Count `Available=False`, `Progressing=True`, and `Degraded=True` Operators; note that counts may overlap.
-3. Choose one Operator to inspect: `oc describe clusteroperator <operator-name>`. Record its condition reason/message and last transition time.
-4. Run `oc get machineconfigpools` if permitted. Determine whether configuration rollout could explain progress.
-5. Classify current state as normal steady state, approved update, anomaly requiring investigation, or insufficient evidence.
-6. For a hypothetical `ingress Degraded=True` alert, write a read-only investigation and escalation plan. Do **not** induce a failure.
+1. Use only the named ClusterVersion pair in Lab 014 as linked in Chapter 004; record requested, desired and newest attempted/completed release evidence, conditions and channel.
+2. Follow Chapter 004 section 4 for approved named Operator checks; use the separately authorized selected condition inventory or owner-supplied aggregate counts if available. Counts of Available=False, Progressing=True and Degraded=True may overlap.
+3. Record selected condition reason and transition time for one affected Operator. Ask its owner for any required sanitized message/context.
+4. Use the named configuration evidence in Chapter 004 section 5 if authorized; compare expected rollout progress to the maintenance window.
+5. Classify steady state, approved update, anomaly or insufficient evidence.
+6. For a hypothetical ingress Degraded=True alert, write a read-only investigation and escalation plan. Do not induce a failure.
 
 ## Expected interpretations
 
@@ -44,7 +39,7 @@ Run commands individually after confirming identity/API against inventory. For e
 | Current context and authorized user | Not executed |
 | ClusterVersion conditions | Not executed |
 | Operator condition counts | Not executed |
-| One Operator's reason/message | Not executed |
+| One Operator's reason/time and sanitized owner context | Not executed |
 | MachineConfigPool status (if permitted) | Not executed |
 | Assessment and escalation owner | Not executed |
 | Reviewer and approval | Pending |

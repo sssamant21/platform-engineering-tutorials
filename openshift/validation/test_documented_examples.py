@@ -139,6 +139,14 @@ class DocumentedExamples(unittest.TestCase):
                          "CAPACITY:.status.capacity.storage",
                          "RESIZE:.status.allocatedResourceStatuses.storage",
                          "MODE:.spec.volumeMode"}.issubset(pvc))
+        self.assertIn("UID:.metadata.uid", pvc)
+        self.assertTrue({"CLAIM_NS:.spec.claimRef.namespace", "CLAIM:.spec.claimRef.name",
+                         "CLAIM_UID:.spec.claimRef.uid"}.issubset(projections["persistentvolumes"]))
+        self.assertIn("UID:.metadata.uid", projections["pods"])
+        self.assertIn("UID:.metadata.uid", projections["volumesnapshots.snapshot.storage.k8s.io"])
+        self.assertTrue({"SNAP_NS:.spec.volumeSnapshotRef.namespace", "SNAP:.spec.volumeSnapshotRef.name",
+                         "SNAP_UID:.spec.volumeSnapshotRef.uid"}.issubset(
+                             projections["volumesnapshotcontents.snapshot.storage.k8s.io"]))
         self.assertIn("READY:.status.readyToUse", projections["volumesnapshots.snapshot.storage.k8s.io"])
         self.assertIn("POLICY:.spec.deletionPolicy", projections["volumesnapshotcontents.snapshot.storage.k8s.io"])
 
@@ -651,6 +659,115 @@ class DocumentedExamples(unittest.TestCase):
                 self.assertNotRegex(source, r"oc describe [A-Za-z]")
             self.assertIn("#3-read-only-", lab.read_text(encoding="utf-8"))
             self.assertIn("#3-read-only-", (ROOT / "runbooks" / runbook).read_text(encoding="utf-8"))
+
+    def test_repaired_diagnostic_sets_no_broad_reads(self):
+        # Source-only regression. Inspect actual command lines, not prose
+        # discussing why legacy reads are prohibited. Covers -n before verbs.
+        runbooks = {
+            "003": "node-runtime-and-machineconfigpool-triage.md",
+            "004": "clusteroperator-cvo-degraded-triage.md",
+            "006": "workload-deployment-triage.md",
+            "007": "project-quota-limitrange-triage.md",
+            "008": "pvc-csi-storage-triage.md",
+        }
+        paths = set()
+        for number, runbook in runbooks.items():
+            paths.update((ROOT / "chapters").glob(f"{number}-*.md"))
+            paths.update((ROOT / "labs").glob(f"{number}-*.md"))
+            paths.add(ROOT / "runbooks" / runbook)
+        self.assertEqual(len(paths), 15)
+        for path, offset, lang, body in examples():
+            if path not in paths or lang not in {"bash", "sh", "powershell"}:
+                continue
+            for row in body.splitlines():
+                if not row.lstrip().startswith("oc "):
+                    continue
+                args = shlex.split(row)
+                with self.subTest(path=path.name, line=offset, command=row):
+                    self.assertNotIn("describe", args)
+                    self.assertNotIn("-A", args)
+                    self.assertNotIn("--all-namespaces", args)
+                    self.assertNotIn("--show-labels", args)
+                    self.assertFalse(any(a.startswith("--sort-by=") for a in args))
+                    for flag in ("-o", "--output"):
+                        if flag in args:
+                            self.assertNotIn(args[args.index(flag) + 1], {"wide", "yaml", "json"})
+                    self.assertFalse(any(a in {"-o=wide", "-o=yaml", "-o=json",
+                                               "--output=wide", "--output=yaml", "--output=json"} for a in args))
+        for path in paths:
+            source = path.read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"`oc (?:-n [^`]+? )?describe ")
+            self.assertNotRegex(source, r"`oc (?:-n [^`]+? )?get [^`\n]+ -o (?:wide|yaml|json)`")
+
+    def test_node_runtime_named_projection(self):
+        chapter = ROOT / "chapters/003-ocp-control-plane-rhcos-crio-and-nodes.md"
+        blocks = [body for path, _, lang, body in examples() if path == chapter and lang == "sh"]
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual([shlex.split(line) for line in blocks[0].splitlines() if line.strip()],
+                         [["oc", "auth", "can-i", "get", "nodes/example-node"],
+                          ["oc", "get", "nodes", "example-node", "-o",
+                           "custom-columns=NAME:.metadata.name,OS:.status.nodeInfo.osImage,RUNTIME:.status.nodeInfo.containerRuntimeVersion,KUBELET:.status.nodeInfo.kubeletVersion,KERNEL:.status.nodeInfo.kernelVersion"]])
+
+    def test_project_quota_scoped_projection_pairs(self):
+        lab = ROOT / "labs/007-project-quota-and-limitrange-audit.md"
+        lines = [shlex.split(line) for path, _, lang, body in examples()
+                 if path == lab and lang == "sh" for line in body.splitlines() if line.strip()]
+        expected = [
+            ("get", "namespaces", "example-project", [],
+             "custom-columns=NAME:.metadata.name,UID:.metadata.uid,PHASE:.status.phase"),
+            ("list", "resourcequotas", "", ["-n", "example-project"],
+             "custom-columns=NAME:.metadata.name,DESIRED:.spec.hard,HARD:.status.hard,USED:.status.used,SCOPES:.spec.scopes[*],SCOPE_NAMES:.spec.scopeSelector.matchExpressions[*].scopeName"),
+            ("list", "limitranges", "", ["-n", "example-project"],
+             None),
+            ("list", "networkpolicies.networking.k8s.io", "", ["-n", "example-project"],
+             "custom-columns=NAME:.metadata.name,TYPES:.spec.policyTypes[*]"),
+            ("list", "appliedclusterresourcequotas.quota.openshift.io", "", ["-n", "example-project"],
+             "custom-columns=NAME:.metadata.name"),
+            ("get", "appliedclusterresourcequotas.quota.openshift.io", "example-shared-quota", ["-n", "example-project"],
+             "custom-columns=NAME:.metadata.name,HARD:.status.total.hard,USED:.status.total.used"),
+        ]
+        self.assertEqual(len(lines), 2 * len(expected))
+        for i, (verb, resource, name, scope, projection) in enumerate(expected):
+            with self.subTest(resource=resource, verb=verb):
+                target = f"{resource}/{name}" if name else resource
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", verb, target, *scope])
+                read = lines[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", resource, *([name] if name else []), *scope, "-o"])
+                if projection is not None:
+                    self.assertEqual(read[-1], projection)
+                else:
+                    self.assertTrue(read[-1].startswith("jsonpath={range .items[*]}"))
+                    self.assertEqual(set(re.findall(r"{(\.[^{}]+)}", read[-1])),
+                                     {".metadata.name", ".type", ".min", ".max", ".default",
+                                      ".defaultRequest", ".maxLimitRequestRatio"})
+                self.assertNotIn(".status.namespaces", read[-1])
+                self.assertNotIn(".spec.selector", read[-1])
+
+    def test_disposable_workload_selected_read_pairs(self):
+        lab = ROOT / "labs/006-disposable-deployment-lifecycle.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "bash" and
+                  "custom-columns=UID:.metadata.uid,GEN:" in body]
+        self.assertEqual(len(blocks), 1)
+        lines = [shlex.split(line) for line in blocks[0].splitlines() if line.strip()]
+        spec = [("get", "deployments.apps", "ocp-lab-006", []),
+                ("list", "replicasets.apps", "", ["-l", "app.kubernetes.io/name=ocp-lab-006"]),
+                ("list", "pods", "", ["-l", "app.kubernetes.io/name=ocp-lab-006"]),
+                ("get", "services", "ocp-lab-006", []),
+                ("list", "events.events.k8s.io", "", [])]
+        self.assertEqual(len(lines), 2 * len(spec))
+        for i, (verb, resource, name, flags) in enumerate(spec):
+            with self.subTest(resource=resource):
+                target = f"{resource}/{name}" if name else resource
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", verb, target, "-n", "$LAB_NS"])
+                read = lines[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", resource, *([name] if name else []),
+                                             "-n", "$LAB_NS", *flags, "-o"])
+                self.assertTrue(read[-1].startswith("custom-columns="))
+                self.assertNotIn(".message", read[-1])
+                self.assertNotIn(".note", read[-1])
+                self.assertNotIn(".spec.template", read[-1])
+                self.assertNotIn(".env", read[-1])
 
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.

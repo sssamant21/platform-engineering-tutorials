@@ -25,9 +25,9 @@ The CVO monitors the singleton `ClusterVersion` object, reconciles the desired r
 
 | Resource | What it describes | Read-only inspection |
 | --- | --- | --- |
-| `clusterversion.config.openshift.io/version` | Desired/current release, update channel, history and conditions | `oc describe clusterversion version` |
-| `clusteroperators.config.openshift.io` | Availability, progression and degradation of platform components | `oc get clusteroperators` |
-| `machineconfigpools.machineconfiguration.openshift.io` | Node configuration rollout and convergence | `oc get machineconfigpools` |
+| `clusterversion.config.openshift.io/version` | Desired/current release, update channel, history and conditions | Lab 014 named release projection |
+| `clusteroperators.config.openshift.io` | Availability, progression and degradation of platform components | Lab 014 selected condition inventory (when authorized) |
+| `machineconfigpools.machineconfiguration.openshift.io` | Node configuration rollout and convergence | Lab 011 named pool evidence |
 
 ### Condition semantics
 
@@ -49,70 +49,33 @@ All `oc` operations below are read-only and require the corresponding RBAC grant
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-oc auth can-i list nodes
-```
-
-Use the [authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access); check `get clusteroperators.config.openshift.io/<operator-name>` for each named read and `list pods`/`list events` in the identified namespace. A `no` answer is a permission boundary, not an instruction to elevate your role. Do not capture kubeconfig contents or tokens.
+Use the [Chapter 001 authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access). Use separate named checks for the specific Operator, pool or node; collection grants are optional only with explicit scope approval. Record denials without privilege escalation.
 
 ## 3. Inspect the cluster release
 
-```bash
-oc get clusterversion version
-oc describe clusterversion version
-oc get clusterversion version -o jsonpath='{.spec.channel}{"\n"}'
-oc get clusterversion version -o jsonpath='{range .status.conditions[*]}{.type}{": "}{.status}{" | "}{.reason}{" | "}{.message}{"\n"}{end}'
-```
+Use only the [named ClusterVersion permission/read pair in Lab 014 step 2](../labs/014-upgrade-read-only-preflight.md#procedure). Compare generation and observed generation, requested target, reconciliation target, first (newest attempted) history row, verified/completed state, channel, and Available/Progressing/Failing conditions.
 
-The JSONPath examples use single quotes and work in common Bash and PowerShell sessions. Output may contain sensitive environment details; sanitize before sharing. `oc describe` includes update history and condition messages; do not assume that an available update is automatically approved or safe for this cluster.
+The desired version is not proof of completion. Recommended or conditional targets are not approval. Compare the exact image/version and risks through the authorized update owner. Do not print full condition messages, extension data or raw object output; a selected-field report can still contain sensitive image locations and identifiers. If quoting fails, record the gap rather than broadening output.
 
-**Example only — not observed output:**
-
-```text
-NAME      VERSION   AVAILABLE   PROGRESSING   SINCE   STATUS
-version   4.x.y     True        False         2d      Cluster version is 4.x.y
-```
-
-The `4.x.y` placeholder is illustrative, not a validated real version.
+**Illustrative interpretation, not observed:** a newest history row marked Partial with Progressing=True is not a completed release; compare elapsed time and rollout status to the approved maintenance window.
 
 ## 4. Inspect Cluster Operators
 
-```bash
-oc get clusteroperators
-oc get clusteroperator authentication ingress network etcd
-oc describe clusteroperator <operator-name>
-```
+Use the [named ClusterOperator pair in Lab 016](../labs/016-incident-read-only-triage.md#platform-and-compute-follow-up) for the affected component. The optional [Lab 014 Operator inventory](../labs/014-upgrade-read-only-preflight.md#procedure) has its own list check; request aggregate counts from platform if collection access is not approved. Check type/status, reason and transition time. A Degraded Operator may remain Available; correlate with update state and user-facing SLIs.
 
-Only inspect names that actually exist. Check the condition's `Reason`, `Message`, `LastTransitionTime`, reported version and related objects. If the operator is `Degraded`, determine whether it is also `Available`, whether an update is underway, and which users or services are affected.
-
-Optional, if authorized and an Operator's namespace is known:
-
-```bash
-oc get pods -n <operator-namespace>
-oc get events -n <operator-namespace> --sort-by=.lastTimestamp
-```
-
-Avoid assuming that the Operator's namespace name matches its ClusterOperator name. Use `oc describe clusteroperator` and the official component documentation to locate related namespaces. Logs may contain secrets or user data; do not gather indiscriminately.
+Related object references are clues, not a grant to inspect them. Confirm actual operand namespaces and names from the component owner and official documentation. Use [Lab 016 project workload and event projections](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) only in the separately authorized namespace; do not collect raw event text or assume the Operator name maps to a namespace. Request the minimum sanitized message/related-object evidence when necessary.
 
 ## 5. Check node configuration convergence
 
-```bash
-oc get machineconfigpools
-oc get nodes -o wide
-```
-
-During upgrades, CVO status and MachineConfigPool state must be considered together. A `Progressing=True` cluster with an updating pool can be normal. A stuck pool, unexpected node `NotReady`, or a persistent Operator `Degraded` condition requires diagnosis, not an immediate reboot or force update.
+Follow [Lab 011's named pool and node configuration pairs](../labs/011-olm-machineconfig-read-only-audit.md#selected-field-evidence-pairs) and Lab 016 Node/Lease checks. Compare generation, pause state, current/desired configuration, counts, reasons and rollout timing to the approved window. A stuck pool, unexpected node NotReady, or persistent Operator Degraded condition requires investigation, not an immediate reboot or force update.
 
 ## 6. Incident scenario: ingress Degraded, cluster Available
 
 A hypothetical alert reports `clusteroperator/ingress` with `Degraded=True` while ClusterVersion remains `Available=True`.
 
 1. Verify the current context, release and change window.
-2. Capture `oc get clusteroperators` and `oc describe clusteroperator ingress`.
-3. Inspect the exact condition message and transition time, then check related resources only with appropriate permissions.
+2. Capture the named ingress Operator conditions and the authorized release evidence from sections 3–4.
+3. Compare the selected reason and transition time; request the sanitized exact cause or related-resource evidence from the owner if required.
 4. Correlate ingress/router pod readiness and externally observed route availability; a degraded condition alone does not establish outage scope.
 5. Document business impact, cluster version, recent changes, evidence and escalation owner.
 6. Do not patch the ClusterOperator, restart router pods, or change the update channel without an approved recovery procedure.
@@ -132,3 +95,4 @@ A learner must explain CVO vs OLM, classify each relevant condition, collect san
 - [Understanding OpenShift updates — 4.22](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
 - [Cluster version and status validation — 4.22](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
 - [Troubleshooting Operator issues — 4.22](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/support/getting-support)
+- [OCP 4.22 ClusterOperator API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/clusteroperator-config-openshift-io-v1)
