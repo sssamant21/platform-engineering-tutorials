@@ -177,6 +177,59 @@ class DocumentedExamples(unittest.TestCase):
                 if resource.startswith("routes."):
                     self.assertNotRegex(command[-1], r"\.spec\.tls(?:\}|\.(?:key|certificate|caCertificate|destinationCACertificate)\})")
 
+    def test_olm_machineconfig_named_scopes_and_fields(self):
+        # Static contract only: no JSONPath renderer, oc authorization or API calls.
+        lab = ROOT / "labs/011-olm-machineconfig-read-only-audit.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "bash"]
+        self.assertEqual(len(blocks), 1)
+        lines = [shlex.split(line) for line in blocks[0].splitlines() if line.strip()]
+        conditions = {".status.conditions[*]", ".type", ".status", ".reason"}
+        v1_conditions = conditions | {".observedGeneration"}
+        expected = [
+            ("subscriptions.operators.coreos.com", "subscription-name", "operator-namespace",
+             {".spec.name", ".spec.channel", ".spec.installPlanApproval", ".status.currentCSV",
+              ".status.installedCSV", ".status.installPlanRef.name", ".status.installPlanRef.namespace",
+              ".spec.source", ".spec.sourceNamespace"} | conditions),
+            ("clusterserviceversions.operators.coreos.com", "csv-name", "operator-namespace",
+             {".spec.version", ".status.phase", ".status.reason", r".metadata.annotations.olm\.targetNamespaces"}),
+            ("installplans.operators.coreos.com", "installplan-name", "plan-namespace",
+             {".spec.approval", ".spec.approved", ".spec.clusterServiceVersionNames",
+              ".status.phase"} | conditions),
+            ("catalogsources.operators.coreos.com", "catalog-source-name", "catalog-namespace",
+             {".status.connectionState.lastObservedState"}),
+            ("clusterextensions.olm.operatorframework.io", "extension-name", None,
+             {".metadata.generation", ".spec.namespace", ".spec.serviceAccount.name",
+              ".spec.source.sourceType", ".spec.source.catalog.packageName",
+              ".spec.source.catalog.channels", ".spec.source.catalog.version",
+              ".spec.source.catalog.upgradeConstraintPolicy", ".status.install.bundle.version"} | v1_conditions),
+            ("clustercatalogs.olm.operatorframework.io", "cluster-catalog-name", None,
+             {".metadata.generation", ".spec.availabilityMode"} | v1_conditions),
+            ("machineconfigpools.machineconfiguration.openshift.io", "pool-name", None,
+             {".metadata.generation", ".status.observedGeneration", ".spec.paused",
+              ".spec.maxUnavailable", ".spec.configuration.name", ".status.configuration.name",
+              ".status.machineCount", ".status.updatedMachineCount", ".status.readyMachineCount",
+              ".status.unavailableMachineCount", ".status.degradedMachineCount"} | conditions),
+            ("nodes", "node-name", None,
+             {r".metadata.annotations.machineconfiguration\.openshift\.io/currentConfig",
+              r".metadata.annotations.machineconfiguration\.openshift\.io/desiredConfig",
+              r".metadata.annotations.machineconfiguration\.openshift\.io/state",
+              ".spec.unschedulable"} | conditions),
+        ]
+        self.assertEqual(len(lines), 2 * len(expected))
+        for i, (resource, name, namespace, fields) in enumerate(expected):
+            with self.subTest(resource=resource):
+                scope = ["-n", "<" + namespace + ">"] if namespace else []
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", "get",
+                                             resource + "/<" + name + ">", *scope])
+                query = lines[2*i+1]
+                self.assertEqual(query[:-1], ["oc", "get", resource, "<" + name + ">", *scope, "-o"])
+                self.assertTrue(query[-1].startswith("jsonpath="))
+                # Exact allowlisted field references, avoiding whole CRs, raw
+                # condition messages, embedded manifests, and credentials.
+                self.assertEqual(set(re.findall(r"\{(?:range )?(\.[^{}]+)\}", query[-1])), fields)
+                self.assertEqual(query[-1].count("{range "), query[-1].count("{end}"))
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
