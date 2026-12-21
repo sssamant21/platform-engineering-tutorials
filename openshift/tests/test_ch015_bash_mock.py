@@ -29,7 +29,7 @@ if any(os.environ.get(name) for name in ("KUBECONFIG", "AWS_SECRET_ACCESS_KEY", 
 with Path(os.environ["MOCK_LOG"]).open("a", encoding="utf-8") as f:
     f.write(" ".join(args) + "\\n")
 if args == ["whoami"]: print("synthetic-user"); sys.exit(0)
-if args == ["config", "current-context"]: print("synthetic-context"); sys.exit(0)
+if args == ["config", "current-context"]: print(os.environ.get("MOCK_CONTEXT", "synthetic-context")); sys.exit(0)
 if args[:3] == ["config", "view", "--minify"]:
     print(os.environ.get("MOCK_SERVER", "https://approved.invalid:6443")); sys.exit(0)
 if args == ["version"]: print("synthetic version"); sys.exit(0)
@@ -109,11 +109,22 @@ class Lab015BashMock(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertEqual(sum(x.startswith("get ") for x in calls), 5)
+        self.assertEqual(calls[:4], ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami", "version"])
 
     def test_missing_expected_server_stops_before_reads(self):
         result, calls = self.run_case(EXPECTED_API_SERVER="")
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
+        self.assertEqual(calls, [])
+
+    def test_non_https_endpoint_stops_without_invocations(self):
+        result, calls = self.run_case(EXPECTED_API_SERVER="http://approved.invalid:6443", MOCK_SERVER="http://approved.invalid:6443")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_empty_context_stops_before_any_api_request(self):
+        result, calls = self.run_case(MOCK_CONTEXT="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["config current-context"])
 
     def test_all_authorizations_denied_never_reads(self):
         result, calls = self.run_case(MOCK_DENY=" ", MOCK_AUTH_ANSWER="no", MOCK_AUTH_EXIT="1")
@@ -126,7 +137,19 @@ class Lab015BashMock(unittest.TestCase):
     def test_m02_wrong_api_identity_stops_before_reads(self):
         result, calls = self.run_case(MOCK_SERVER="https://other.invalid:6443")
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_multiline_server_stops_before_any_api_request(self):
+        result, calls = self.run_case(MOCK_SERVER="https://approved.invalid:6443\nhttps://other.invalid:6443")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_multiline_authorization_does_not_allow_read(self):
+        result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="yes\nno", MOCK_AUTH_EXIT="0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("SKIP: MachineConfigPools", result.stdout)
+        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+        self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
 
     def test_m05_denied_mcp_skips_read(self):
         result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_EXIT="1")
