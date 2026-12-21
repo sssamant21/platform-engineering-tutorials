@@ -1,7 +1,8 @@
 """Offline syntax and selected manifest-contract checks, never cluster execution.
 
-Bash/sh are invoked only in parse mode with an empty environment and disposable
-home. Named placeholder substitution happens in memory, not in the docs. YAML
+Bash/sh syntax checks run in parse mode with an allowlisted environment and disposable
+home. One named Chapter 010 runbook block is executed against a synthetic oc only.
+Named placeholder substitution happens in memory, not in the docs. YAML
 requires PyYAML; absence is an explicit skip, not an admission result.
 """
 import json
@@ -177,13 +178,102 @@ class DocumentedExamples(unittest.TestCase):
                     self.assertNotRegex(command[-1], r"\.spec\.tls(?:\}|\.(?:key|certificate|caCertificate|destinationCACertificate)\})")
 
     def test_rbac_powershell_interpolation_and_scope(self):
-        # Targeted source guard, not a substitute for the PowerShell parser.
+        # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
                       if path.name == "rbac-scc-serviceaccount-access-triage.md" and lang == "powershell")
-        self.assertNotIn('$Resource:', source)
-        self.assertIn('${Resource}:', source)
+        self.assertIn("$ErrorActionPreference = 'Stop'", source)
+        self.assertIn('$AuthExit = $LASTEXITCODE', source)
+        self.assertIn('$Allowed -isnot [string] -or $Allowed -cne "yes"', source)
+        self.assertIn('oc auth can-i get "pods/$Pod" -n $Ns', source)
+        self.assertIn('oc get pod $Pod -n $Ns', source)
         self.assertNotIn('oc describe pod', source)
-        self.assertIn('oc get pod $Pod', source)
+        self.assertNotIn('$Resource:', source)
+
+    def test_rbac_named_evidence_pairs(self):
+        # Match scopes and selected fields in both published shell variants.
+        lab = ROOT / "labs/010-security-rbac-scc-read-only-audit.md"
+        blocks = {language: body for path, _, language, body in examples()
+                  if path == lab and language in ("bash", "powershell")}
+        self.assertEqual(set(blocks), {"bash", "powershell"})
+        projections = {}
+        for language, body in blocks.items():
+            ns, dep, pod, sa = (("$NS", "$DEPLOY", "$POD", "$SA") if language == "bash"
+                                else ("$Namespace", "$Deployment", "$Pod", "$ServiceAccount"))
+            expected = [
+                ("get", "deployments.apps/" + dep, ["deployment", dep, "-n", ns],
+                 (".spec.template.spec.serviceAccountName", ".spec.template.spec.automountServiceAccountToken",
+                  "openshift\\.io/required-scc", ".spec.template.spec.hostUsers")),
+                ("get", "pods/" + pod, ["pod", pod, "-n", ns],
+                 (".spec.serviceAccountName", ".spec.automountServiceAccountToken",
+                  "openshift\\.io/scc", "openshift\\.io/required-scc", ".spec.hostUsers",
+                  "serviceAccountToken.audience")),
+                ("get", "serviceaccounts/" + sa, ["serviceaccount", sa, "-n", ns],
+                 (".automountServiceAccountToken",)),
+                ("get", "namespaces/" + ns, ["namespace", ns],
+                 ("pod-security\\.kubernetes\\.io/enforce",
+                  "pod-security\\.kubernetes\\.io/enforce-version",
+                  "pod-security\\.kubernetes\\.io/warn", "pod-security\\.kubernetes\\.io/audit",
+                  "security\\.openshift\\.io/scc\\.podSecurityLabelSync")),
+                ("list", "rolebindings.rbac.authorization.k8s.io",
+                 ["rolebindings.rbac.authorization.k8s.io", "-n", ns], (".roleRef.kind", ".roleRef.name")),
+            ]
+            commands = [shlex.split(line) for line in body.splitlines() if line.startswith("oc ")]
+            self.assertEqual(len(commands), 2 * len(expected))
+            projections[language] = []
+            for i, (verb, resource, read, fields) in enumerate(expected):
+                scope = [] if resource.startswith("namespaces/") else ["-n", ns]
+                self.assertEqual(commands[2*i], ["oc", "auth", "can-i", verb, resource] + scope)
+                self.assertEqual(commands[2*i+1][:-1], ["oc", "get"] + read + ["-o"])
+                projection = commands[2*i+1][-1]
+                self.assertTrue(projection.startswith("custom-columns="))
+                for field in fields:
+                    self.assertIn(field, projection)
+                self.assertNotRegex(projection, r"\\.secrets|\\.env|\\.data|\\.token(?:,|$)")
+                projections[language].append(projection)
+        self.assertEqual(projections["bash"], projections["powershell"])
+
+    @unittest.skipUnless(Path("/bin/bash").is_file(), "Bash unavailable")
+    def test_rbac_named_pod_mock_gate(self):
+        # Only the pinned Bash block and a synthetic oc executable are run.
+        # No inherited environment, kubeconfig, network, or real oc in PATH.
+        source = next(body for path, _, lang, body in examples()
+                      if path.name == "rbac-scc-serviceaccount-access-triage.md" and lang == "bash")
+        mock = """#!/bin/sh
+case "$*" in
+  'auth can-i get pods/your-pod -n your-namespace')
+    printf '%s\\n' auth >> "$MOCK_LOG"
+    printf '%s\\n' "$MOCK_ANSWER"
+    exit "$MOCK_AUTH_EXIT";;
+  'get pod your-pod -n your-namespace -o custom-columns='*)
+    printf '%s\\n' read >> "$MOCK_LOG"
+    exit "$MOCK_READ_EXIT";;
+  *) printf '%s\\n' unexpected >> "$MOCK_LOG"; exit 99;;
+esac
+"""
+        cases = [
+            ("yes", 0, 0, 0, ["auth", "read"]),
+            ("no", 1, 0, 1, ["auth"]),
+            ("no", 0, 0, 1, ["auth"]),
+            ("yes", 1, 0, 1, ["auth"]),
+            ("yes extra", 0, 0, 1, ["auth"]),
+            ("yes\n", 0, 0, 1, ["auth"]),
+            ("yes\nno", 0, 0, 1, ["auth"]),
+            ("yes", 0, 1, 1, ["auth", "read"]),
+        ]
+        for answer, auth_rc, read_rc, expected_rc, expected_calls in cases:
+            with self.subTest(answer=answer, auth_rc=auth_rc, read_rc=read_rc):
+                with tempfile.TemporaryDirectory(prefix="ocp-ch010-mock-") as home:
+                    exe = Path(home) / "oc"
+                    log = Path(home) / "calls"
+                    exe.write_text(mock)
+                    exe.chmod(0o700)
+                    result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", source],
+                                            cwd=home, capture_output=True, text=True, timeout=10,
+                                            env={"PATH": home, "HOME": home, "LANG": "C",
+                                                 "MOCK_LOG": str(log), "MOCK_ANSWER": answer,
+                                                 "MOCK_AUTH_EXIT": str(auth_rc), "MOCK_READ_EXIT": str(read_rc)})
+                    self.assertEqual(result.returncode, expected_rc, result.stderr)
+                    self.assertEqual(log.read_text().splitlines(), expected_calls)
 
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 parser unavailable")
     def test_powershell_template_syntax(self):
