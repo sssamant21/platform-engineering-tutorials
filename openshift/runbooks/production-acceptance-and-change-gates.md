@@ -1,38 +1,55 @@
 # Runbook — Production Acceptance and Change Gates
 
-**Status:** Draft; requires independent review and cluster-specific approval. **Baseline:** OCP 4.22 reference, verify deployed version. **Use:** onboarding, change review, audit, or readiness triage.
+**Status:** Draft; requires independent review and environment-specific approval. **Baseline:** OCP 4.22 (verify exact installed version). **Scope:** Decision and evidence handoff only; no production changes from the learning path.
 
-## Trigger and authority
+## 1. Trigger and authority
 
-Use for new cluster/service acceptance, material configuration change, upgrade, recovery drill, or unresolved operational ownership. Incident commander owns urgent coordination; change authority approves production modifications; platform admin executes approved platform changes; DBRE/data owner controls database recovery and data integrity acceptance.
+Use for new environment/service acceptance, material configuration change, update, authorized recovery rehearsal or unresolved ownership. Record ticket, target/environment classification, service/customer impact, versions/topology, incident/change authority, platform lead, application owner, DBRE/data owner, Security and named independent reviewer. The IC coordinates urgent response, the change authority approves a specific modification, platform executes approved platform changes, and app/DBRE owners validate service/data recovery. Security approves policy/access/data-risk decisions. Follow the environment's communication, escalation and exception policy.
 
-## 1. Identify scope safely
+## 2. Scope and evidence safely
 
-Confirm `oc config current-context`, `oc whoami`, and authorized read permissions (`oc auth can-i get clusteroperators.config.openshift.io`). If approved, inspect `oc get clusterversion`, `oc get clusteroperators`, `oc get nodes`, `oc get mcp`. Compare with prior evidence and business SLO. Do not collect Secrets or raw kubeconfig. For isolated tenants, request namespace-only read permissions.
+Use the [Lab 018](../labs/018-governance-production-acceptance-read-only-audit.md) canonical manual target and exact permission/read pairs. Its live exercise is isolated non-production only; an actual audit requires independently approved target, role, scope and procedure. Local context and approved HTTPS endpoint must be checked before any API request, then principal/version confirmed. Every exact check must return yes and exit 0 before its matching query. Never broaden scope on denial. Request a protected evidence handoff if cluster-scoped views are unavailable.
 
-## 2. Classify gaps
+Collect sanitized versioned facts and links to the approved evidence system: platform availability/rollout/CVO and Operator state, node/MCP where applicable, storage/network and failure-domain headroom; app SLI targets, time window, sample volume and freshness; DBRE role/quorum, replication, backup, RPO/RTO and integrity; Security identity/access/SCC, data boundaries and accepted exceptions. Distinguish observed results from expected examples. Keep sensitive data, credentials, raw manifests and support archives out of public artifacts.
 
-- **BLOCK:** unknown production owner, unsupported upgrade path, absent change approval, unverified backups for a recovery operation, unresolved split-brain/fencing risk, active critical incident, or absent service validation owner.
-- **CONDITIONAL:** noncritical documentation or monitoring gaps with named owner, deadline and written risk acceptance.
-- **PASS:** all required acceptance evidence reviewed and signed by independent owners.
+## 3. Classify every gate and decide
 
-Missing evidence is not a PASS. For databases, validate native replication, backup and consistency independently of Kubernetes pod readiness and PVC state.
+| Status | Meaning / action |
+| --- | --- |
+| BLOCK / NO-GO | Failed or unavailable safety-critical evidence, unsupported path, unapproved target/change, unresolved incident or fencing risk, absent required review/owner, or service/data criteria not met. Stop; assign owner and due time; escalate. |
+| NOT VERIFIED | Evidence missing, stale, skipped or not applicable without justification. For a required gate this prevents a pass. For an optional gate record why it is outside scope and who accepted that conclusion. |
+| CONDITIONAL | Only a noncritical gap for which policy allows a bounded exception: documented impact, compensating control, named owner, deadline/expiry, independent risk acceptance, recheck and revocation plan. This is a recommendation, not authority to implement. |
+| PASS | Required gate has current, reviewable evidence meeting approved environment criteria and sign-offs within the exact scope. |
 
-## 3. Change go/no-go
+All mandatory gates must pass for a proceed recommendation; no averaging scores or green-cluster override. An accepted optional exception does not override a failed mandatory gate. Obtain separate formal authorization for a live change even after a proceed recommendation. Documentation release may state checked/static coverage and outstanding gates, never claim production certification based on it. Follow the readiness requirements of [Chapter 018](../chapters/018-enterprise-governance-and-production-acceptance.md).
 
-Before any write: require ticket, version-specific supported procedure, impact map, named implementer and approver, communication plan, approved window, baseline, stop thresholds, recovery options, and service-specific verification. Confirm rollback feasibility; for OCP upgrades, etcd recovery, data migration and failover, prefer vendor-supported **forward recovery** when simple rollback is unsupported. Obtain platform, security, app and DBRE signoff as relevant.
+## 4. Change go/no-go and escalation
 
-## 4. Escalation
+Before any mutation require supported version-specific procedure, approved ticket/window, ownership and communications, affected failure domains, dependency and data impact, tested or verified recovery options, baseline and step-specific acceptance/stop conditions. Predefine per-environment SLO, metrics freshness, error/latency, quorum/replication and recovery limits; validate them during the approved change. Stop additional changes on unexpected target/role, missed sign-off, stale evidence, lost quorum, storage/fencing uncertainty, unexpected impact or guardrail breach, and escalate to the IC and responsible domain owner.
 
-Escalate API/ClusterOperator/MCP issues to platform on-call; storage/network to owning infrastructure team; RBAC/SCC to security; PostgreSQL/Kafka/MongoDB/Redis consistency or failover to DBRE and application owner. Engage Red Hat Support for platform recovery or unclear vendor-supported remediation. `oc adm must-gather` is a diagnostic collection operation that may consume resources and capture sensitive data; run only with authorized elevated access and approved evidence handling, following the version-specific support guide.
+- Platform/CVO/MCP/API → platform on-call and Red Hat Support for unclear update/recovery. Rolling back an OCP version is unsupported; work through update blockers with supported recovery, not a downgrade. See [Chapter 014](../chapters/014-upgrade-planning-gates-and-post-checks.md).
+- CSI/volume/network → storage/network and DBRE/application where affected; no forced detach or deletion.
+- Access/SCC/secret or security incident → Security + platform; no broad privileges or disabled policy to bypass a blocker.
+- Database/client failures, consistency and data loss → DBRE + app/data owner; validate native service and replication before promotion/failover. See [Chapter 017](../chapters/017-stateful-services-ha-and-data-safety.md).
+- Etcd disaster recovery → platform + Red Hat Support as appropriate; exact release/topology and matched backup artifacts, separate authorization. Control-plane backup does not protect application/database contents; require separate product-appropriate tested recovery with approved RPO/RTO. See [Chapter 015](../chapters/015-etcd-backup-platform-and-application-recovery.md).
 
-## 5. Closure and acceptance
+Red Hat support collection such as `oc adm must-gather` can create diagnostic resources, consume capacity and collect sensitive information; authorize scope, access, capacity and secure transfer/retention separately. Do not use it as an ordinary read-only audit command.
 
-Record sanitized before/after evidence, exact deployed version, change/incident ID, test results, unresolved risks, named independent reviewer and date. If post-change SLO, cluster health, storage consistency or application checks fail, stop further change and invoke the approved incident/recovery decision tree. Do not declare production readiness until runtime testing, security review and owner approvals are complete.
+## 5. Closure and post-change acceptance
+
+| Required sign-off | Evidence |
+| --- | --- |
+| Platform/storage | Verified cluster/resource, network and storage state, expected release and capacity; documented residual exceptions. |
+| App | Approved service SLO, correctness and functional evidence over agreed duration/minimum sample and fresh telemetry. |
+| DBRE/data owner | Actual replication, quorum/fencing and integrity, measured recovery point/time if applicable, separate restore evidence. |
+| Security | Policy/identity/access boundaries retained; approved exceptions reviewed, emergency access revoked and evidence protected. |
+| Change authority / IC | Recorded result and impacts, independent approvals, incident/recovery decisions and follow-up owners/expiry. |
+
+If post-change acceptance fails, stop further change and invoke the authorized incident/recovery process; do not automatically reverse an unsupported or irreversible action. Retain UTC before/after and accountable sign-offs. Mark incomplete requirements not verified; distinguish service restoration, incident closure and production acceptance. No publication or claim of certification until the applicable independent review, isolated tests and production approval gates have been satisfied.
 
 ## References
 
-- [Chapter 018](../chapters/018-enterprise-governance-and-production-acceptance.md)
-- [Lab 018](../labs/018-governance-production-acceptance-read-only-audit.md)
-- [Red Hat OCP 4.22 Support](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/support/index)
-- [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
+- [OCP 4.22 support collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
+- [OCP 4.22 preparing updates](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 control-plane DR](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
+- [OCP 4.22 authorization and SCC](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index)
