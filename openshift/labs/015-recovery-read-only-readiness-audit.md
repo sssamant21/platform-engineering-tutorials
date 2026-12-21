@@ -3,16 +3,19 @@
 **Status:** Documentation-only exercise; no OCP cluster execution recorded. **Time:** 20–25 minutes. **Baseline:** OCP 4.22; confirm exact installed release before applying any recovery procedure.
 
 ## Prerequisites and safety
-Authorized `oc` CLI access, a separately approved expected API server URL (non-secret) for identity pinning, confirmed target context, read-only access to ClusterVersion, ClusterOperators, nodes, MachineConfigPools and Infrastructure where permitted, and a sanitized backup inventory supplied by the backup owner. No access to raw snapshot files is needed. Do not run `cluster-backup.sh`, `cluster-restore.sh`, `oc config view --raw`, or read Secret objects. Stop on an unexpected cluster identity. These commands do not mutate cluster resources.
+An authorized **isolated non-production** OCP 4.22 cluster only; trusted `oc` CLI, dedicated protected kubeconfig and independently approved expected HTTPS API server URL (no embedded credentials), confirmed target context/principal, normal TLS certificate validation, scoped access to ClusterVersion, ClusterOperators, nodes, MachineConfigPools and Infrastructure where permitted, and sanitized owner-supplied backup inventory. Do not switch or modify the context/kubeconfig during the procedure. The script verifies endpoint equality and lookup success, not principal equality, CA trust configuration or immutability; confirm the authorized principal and TLS trust separately before resource collection. Execute the relevant block as a standalone script, not sourced into an interactive shell. No access to raw snapshot files is needed. Do not run `cluster-backup.sh`, `cluster-restore.sh`, `oc config view --raw`, or read Secret objects. Stop on an unexpected cluster identity. These commands do not mutate cluster resources.
 
 ## Procedure — Linux/macOS (Bash)
 ```bash
 # Set EXPECTED_API_SERVER to the approved URL obtained out of band; do not guess.
 : "${EXPECTED_API_SERVER:?STOP: expected API server URL is required}"
-oc whoami >/dev/null || { echo "STOP: identity lookup failed" >&2; exit 1; }
-oc config current-context >/dev/null || { echo "STOP: context lookup failed" >&2; exit 1; }
+case "$EXPECTED_API_SERVER" in https://*) ;; *) echo 'STOP: approved HTTPS endpoint required' >&2; exit 1;; esac
+# These local kubeconfig reads must occur before any API/network-bearing oc lookup.
+actual_context="$(oc config current-context)" || { echo "STOP: context lookup failed" >&2; exit 1; }
+[ -n "$actual_context" ] || { echo "STOP: context is empty" >&2; exit 1; }
 actual_server="$(oc config view --minify -o jsonpath='{.clusters[0].cluster.server}')" || { echo "STOP: API server lookup failed" >&2; exit 1; }
 [ -n "$actual_server" ] && [ "$actual_server" = "$EXPECTED_API_SERVER" ] || { echo "STOP: API server mismatch or empty" >&2; exit 1; }
+oc whoami >/dev/null || { echo "STOP: identity lookup failed" >&2; exit 1; }
 oc version >/dev/null || { echo "STOP: version lookup failed" >&2; exit 1; }
 # Each authorization/read failure is surfaced; never infer success from a skipped check.
 check_read() {
@@ -56,15 +59,16 @@ echo 'Read-only checks completed; SKIP entries still require evidence review.'
 ## Procedure — Windows PowerShell
 ```powershell
 # Set $ExpectedApiServer to the approved non-secret URL obtained out of band.
-if ([string]::IsNullOrWhiteSpace($ExpectedApiServer)) { throw 'STOP: expected API server URL required' }
-$null = oc whoami
-if ($LASTEXITCODE -ne 0) { throw 'STOP: identity lookup failed' }
-$null = oc config current-context
-if ($LASTEXITCODE -ne 0) { throw 'STOP: context lookup failed' }
+if ($ExpectedApiServer -isnot [string] -or [string]::IsNullOrWhiteSpace($ExpectedApiServer) -or -not $ExpectedApiServer.StartsWith('https://', [StringComparison]::Ordinal)) { throw 'STOP: approved HTTPS endpoint required' }
+# Local kubeconfig inspection comes before any API/network-bearing oc lookup.
+$actualContext = oc config current-context
+if ($LASTEXITCODE -ne 0 -or $actualContext -isnot [string] -or [string]::IsNullOrWhiteSpace($actualContext)) { throw 'STOP: context lookup failed or empty' }
 $actualServer = oc config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($actualServer) -or $actualServer -cne $ExpectedApiServer) {
+if ($LASTEXITCODE -ne 0 -or $actualServer -isnot [string] -or [string]::IsNullOrWhiteSpace($actualServer) -or $actualServer -cne $ExpectedApiServer) {
   throw 'STOP: API server lookup failed or server mismatch'
 }
+$null = oc whoami
+if ($LASTEXITCODE -ne 0) { throw 'STOP: identity lookup failed' }
 $null = oc version
 if ($LASTEXITCODE -ne 0) { throw 'STOP: version lookup failed' }
 function Invoke-ReadIfAuthorized {
@@ -102,9 +106,9 @@ if ($results -contains 'ERROR') { throw 'INCOMPLETE: one or more authorization o
 Write-Output 'Read-only checks completed; SKIP entries still require evidence review.'
 ```
 
-PowerShell emits SKIP diagnostics via the host information stream so they remain visible while `$results` captures only status values. PowerShell uses explicit named array parameters to avoid positional array binding ambiguity. Both Bash and PowerShell suppress successful resource output in the status helper; capture separately only after approved sanitization. Standard error from `oc` can still contain infrastructure identifiers; do not attach raw terminal transcripts to shared evidence. The Bash helper uses a fixed, audited argument array and never evaluates a shell command string. These corrections require offline mock execution before they can be called tested. MachineConfigPool reads require collection-level `list` authorization, not merely `get` on a named pool; a denied or unsupported read is an evidence gap, never proof of health.
+PowerShell emits SKIP diagnostics via the host information stream so they remain visible while `$results` captures only status values. PowerShell uses explicit named array parameters to avoid positional array binding ambiguity. Both Bash and PowerShell suppress successful resource output in the status helper; capture separately only after approved sanitization. Standard error from `oc` can still contain infrastructure identifiers; do not attach raw terminal transcripts to shared evidence. The Bash helper uses a fixed, audited argument array and never evaluates a shell command string. The offline mock suites test the command sequence and synthetic authorization behavior, not actual API access or identity trust; PowerShell runtime parity and real-cluster tests remain separate. MachineConfigPool reads require collection-level `list` authorization, not merely `get` on a named pool; a denied or unsupported read is an evidence gap, never proof of health.
 
-The expected server must be supplied from a trusted change record, not discovered from the same kubeconfig being checked. Do not print server URLs in shared evidence. These preflights verify client context identity only; they do not establish that a backup is valid.
+The expected server must be supplied from a trusted change record, not discovered from the same kubeconfig being checked. Local context/endpoint reads intentionally precede `whoami`, `version` and all resource/API requests, so a mismatch stops before those commands. Use only a trusted executable and protected stable kubeconfig with verified TLS settings; concurrent context changes or compromised local configuration are outside this helper's protection. Do not print server URLs, user names or raw kubeconfig in shared evidence. These preflights compare configured endpoint and test lookup/authorization only; they do not establish backup validity. Exit 0 with SKIP entries remains incomplete evidence, never GO. A zero-exit malformed authorization response also skips the read; record it as an unresolved evidence gap.
 
 Authorization queries can themselves fail (API unavailable or RBAC evaluation error). Only exit 0 with a single exact `yes` authorizes a read. The OCP 4.22 client prints `no` and exits 1 on denial; that exact combination skips the read. A denial containing an additional reason or evaluation error, or any other nonzero result, marks the audit incomplete; no resource read is attempted for that check. A zero-exit non-`yes` response also skips the read. Never auto-elevate. See the [OCP 4.22 CLI reference](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc) and [release-4.22 authorization command implementation](https://github.com/openshift/oc/blob/release-4.22/vendor/k8s.io/kubectl/pkg/cmd/auth/cani.go). `get` on a named resource is different from `list` on a collection. Cluster-scoped access cannot be inferred from namespace access. The control-plane node selector may not expose nodes on hosted or managed topologies; record applicability rather than assuming a failure.
 
@@ -123,12 +127,15 @@ Authorization queries can themselves fail (API unavailable or RBAC evaluation er
 | Platform and control-plane topology | Not tested |
 | ClusterOperator health | Not tested |
 | MachineConfigPool status and applicability | Not tested |
-| Last approved snapshot + static resources age | Owner attestation pending |
-| Encrypted off-cluster retention and access review | Pending |
-| Application/database restore evidence | Pending |
+| Last approved snapshot/release + matching static resources, age and integrity | Owner attestation pending |
+| Encrypted off-cluster retention, key/archive segregation and access review | Pending |
+| Independent application/database recoverable point, restore and consistency evidence | Pending |
 | RPO/RTO targets and measured rehearsal | Pending |
 | Decision | Not certified |
 
 **Pass criteria for documentation exercise:** distinguish etcd from PV/database backup, enumerate missing evidence, and route failures to correct owners. **Runtime pass** requires actual authorized output and independent review. No snapshot or restore operation is permitted in this lab. Any recovery action needs separate incident/change approval, release-specific supported procedure, data-owner sign-off, and explicit recovery/stop plan; an etcd restore is not a reversible rollback.
 
 [Chapter 015](../chapters/015-etcd-backup-platform-and-application-recovery.md) · [Runbook](../runbooks/etcd-backup-recovery-readiness-triage.md)
+
+
+References: [OCP 4.22 etcd backup and recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/etcd/backing-up-and-restoring-etcd-data) · [OCP 4.22 control-plane recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore) · [OCP 4.22 OADP](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore).
