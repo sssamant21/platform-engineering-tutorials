@@ -3,63 +3,60 @@
 **Audience:** OCP platform administrators, SREs and DBREs. **Duration:** ~60 minutes. **Baseline:** Red Hat OpenShift Container Platform 4.22. **Status:** Documentation draft; not cluster-tested.
 
 ## Outcomes and prerequisites
-Identify an OCP incident's blast radius, preserve evidence, isolate API, ClusterOperator, node, network and workload symptoms, and establish escalation and recovery gates. Prerequisites: authorized `oc` access, known cluster identity, incident ticket, agreed severity/escalation contacts, and read-only permissions to inspect relevant resources. Cluster-wide `get` requires appropriately scoped authorization; namespace-only users should restrict queries to their projects. Kubernetes fundamentals: [existing track](../../kubernetes/README.md).
+
+Identify the blast radius, establish incident command, preserve evidence, separate failures by layer and choose an authorized escalation/recovery path. Prerequisites: approved incident ticket, known cluster endpoint and identity, compatible `oc`, access to approved monitoring, and scoped diagnostic permissions. Kubernetes fundamentals: [existing track](../../kubernetes/README.md).
 
 ## 60-minute agenda
-- 0–10 min: incident command, safety, severity and blast radius
-- 10–25 min: control-plane and Operator health
-- 25–40 min: nodes, MachineConfigPools, pods and routes
+- 0–10 min: incident command, severity and failure domains
+- 10–25 min: API, ClusterVersion and Operator health
+- 25–40 min: nodes, MachineConfigPools, storage and request paths
 - 40–50 min: hypotheses, evidence and handoffs
-- 50–60 min: tabletop decision gates and debrief
+- 50–60 min: tabletop recovery gates and debrief
 
-## First response: read-only only
-Before commands, confirm cluster and context; do not display kubeconfig files or tokens.
+## First response: establish impact before action
 
-```sh
-oc whoami
-oc config current-context
-oc version
-oc get clusterversion
-oc get clusteroperators
-oc get nodes -o wide
-oc get machineconfigpools
-```
+Start a UTC timeline and assign an incident commander (IC), platform lead and communications lead. Identify the customer journeys impaired, affected projects, regions/zones, node pools, ingress shards and shared dependencies. Compare a failing request with an unaffected control from the same client path; correlate with recent deployment, certificate, network, cloud, storage and upgrade changes. A single project failure is not evidence of a cluster outage; simultaneous failures across failure domains suggest a common dependency, not proof of one.
 
-**Interpretation:** ClusterOperators expose Available, Progressing and Degraded conditions; a Degraded condition is a symptom requiring message-level investigation, not permission to restart an Operator. An unreachable API means `oc` may not return anything; separate DNS/TCP/TLS/authentication errors before concluding etcd is down. A NotReady node is not necessarily a failed machine.
+Use the service's approved availability, latency and correctness SLIs and error-budget policy to set severity. Record the numerator, denominator, time window and data freshness. A quiet dashboard is not evidence of recovery if collection stopped. For example, in a fictional 15-minute window, 24 failed eligible requests out of 1,200 means 2% errors; against an illustrative 99.9% availability objective (0.1% allowed errors, same SLI definition), the window-specific burn rate is 20×. This alone is not a page threshold or a monthly SLO breach; apply the environment's approved multi-window burn/impact rules, minimum traffic, response and escalation targets. Do not impose these illustrative thresholds on production.
 
-Investigate one affected Operator or node at a time:
+## Fault-isolation model
 
-```sh
-oc describe clusteroperator <operator-name>
-oc describe node <node-name>
-oc get events -A --sort-by=.metadata.creationTimestamp
-oc get pods -n <affected-namespace> -o wide
-oc get events -n <affected-namespace> --sort-by=.metadata.creationTimestamp
-oc get routes -n <affected-namespace>
-oc get endpointslices -n <affected-namespace>
-```
-
-`oc get events -A` and node/Operator reads may be forbidden for project-scoped users; request a platform-admin evidence handoff instead of escalating privileges automatically. Events are transient and not an authoritative incident history. Do not export Secret resources, full environment variables, or unredacted diagnostics into tickets.
-
-## Decision matrix
-| Symptom | Read-only checks | Escalation |
+| Layer | Evidence and interpretation | Lead owner |
 | --- | --- | --- |
-| API unavailable | Validate client context, DNS, network path, TLS error and whether multiple clients are affected | Platform incident commander and control-plane team; vendor support if persistent |
-| ClusterOperator Degraded | `oc describe clusteroperator`; inspect related namespace pods/events if permitted | Owning platform Operator team |
-| Node NotReady | `oc describe node`, node conditions, MCP and Machine/Node mapping when applicable | Compute/node team; DBRE for database pods |
-| Route 503 | Route admission, Service selectors, EndpointSlices, pod readiness, ingress Operator | Networking/ingress and application owners |
-| PVC pending or mount failure | PVC events, StorageClass, CSI Operator, node topology | Storage/CSI and DBRE; do not detach or delete |
-| Stateful quorum risk | Identify primary/leader, replicas, PDB, PVC, replication health using approved application tools | DBRE/application owner before any node change |
+| API/client | Validate local target before contacting the API. Distinguish DNS resolution, TCP connectivity, TLS trust/expiry, HTTP authentication and RBAC denial. Compare independently authorized clients and API monitoring. A timeout alone does not establish etcd failure. | Platform control-plane |
+| ClusterVersion and ClusterOperators | CVO reconciles release payload; each Operator reports its component conditions. Evaluate Available, Progressing, Degraded and messages with timestamps and update history. Progressing can be expected during rollout; Degraded or prolonged non-convergence requires investigation, not deletion/restart. | Platform lifecycle / component owner |
+| Node and machine configuration | Ready=False versus Ready=Unknown indicate different heartbeat/health observations; inspect pressure conditions, MCP updated/updating/degraded state and rollout history. A node row does not establish VM failure; correlate Machine mapping where Machine API is supported and infrastructure telemetry. Never infer etcd quorum from node readiness alone. | Compute / platform; DBRE for impacted stateful pods |
+| Route / ingress / Service | Trace client DNS, load balancer, TLS termination, Route admission and target port, Service selectors and ports, EndpointSlices, endpoint readiness, network policy and application response. A 503 can originate at different layers; check router and application telemetry. | Networking + application |
+| Workload admission / scheduling | Distinguish a rejected API create (RBAC, SCC, policy, quota) from an admitted Pending pod (scheduler, affinity, taints, resources or storage). Pod Ready differs from process Running. Obtain authorized controller events and security decisions; never relax SCC or quota to make symptoms disappear. | Application + platform; Security for policy/identity |
+| PVC / stateful service | Compare claim/binding and mount events, CSI health, topology, replication lag, quorum and leader status with the database's own approved diagnostics. Pod readiness is not a database consistency or durability check. | Storage + DBRE + application |
 
-## Change-control and recovery
-No automatic drain, reboot, MachineConfig modification, Operator deletion, cluster upgrade, etcd restore or forced failover. Incident commander must document incident ID, target cluster, hypothesis, impact, authorization, maintenance/incident change approval, owners, success criteria, monitoring and stop conditions. For stateful systems obtain DBRE approval and verified recovery point; never treat an etcd snapshot as application database backup. An OCP upgrade cannot be assumed reversible; use the supported recovery procedure and Red Hat guidance for the exact installed version.
+Use the [Lab 016 diagnostic sequence](../labs/016-incident-read-only-triage.md) for scoped CLI queries and permission checks. An authorized console can also show project workloads, events, cluster conditions and monitoring; available views depend on privileges. Compare the same cluster, time range and resource scope in both interfaces. Do not request cluster-admin merely because a view is hidden.
+
+## Evidence, communications and security
+
+Collect only the fields needed for each hypothesis and document actual errors, skipped queries and alternative evidence. Events expire; correlate them with retained monitoring, audit and application logs when authorized. Avoid dumping all namespaces, Secrets, environment variables, raw Route objects (which can contain TLS material), or credentials. Record redacted evidence references, collection UTC, source identity/role, data freshness and custody in the approved incident system. Do not commit raw production diagnostics.
+
+Red Hat support collection is a separate operation: `oc adm must-gather` can create diagnostic pods and resources; `oc adm inspect` can collect sensitive data. Neither belongs in the routine project-read-only sequence. A platform owner must approve scope, resource impact, destination, access, retention and secure transfer, with Security review as required.
+
+## Tabletop: unavailable application
+
+Fictional evidence: other apps on the ingress controller are healthy; a single Route is admitted; its target Service exists; the Service has EndpointSlices but no ready endpoints, and a recent application deployment introduced readiness failures. Hypothesis: the application backend is unavailable; corroborate selector/port mapping, rollout events and app metrics. Alternative hypotheses include a selector mismatch or dependency failure. Assign the application owner; involve DBRE if readiness depends on a database. If several unrelated Routes fail together or the ingress Operator is degraded, broaden to shared ingress/network failure. No restart or rollback is authorized by this exercise.
+
+## Change control and recovery
+
+Freeze unrelated changes; require a reviewed incident change, blast-radius analysis, owner, success/stop criteria, supported remediation path and monitoring before a mutation. Coordinate platform, application, Security and DBRE owners when their dependencies or boundaries are affected. An OpenShift version downgrade is unsupported; use supported update-blocker/forward recovery and Red Hat Support for failed updates ([Chapter 014](014-upgrade-planning-gates-and-post-checks.md)). Exceptional etcd restoration is disaster recovery, not routine update rollback; verify exact release and support constraints. Etcd protects cluster object state, not application volumes, external services or database records. Obtain a separately verified application/database backup and recovery strategy, with DBRE-defined RPO/RTO ([Chapter 015](015-etcd-backup-platform-and-application-recovery.md)).
 
 ## Completion criteria
-Produce a sanitized timeline, symptom-to-layer map, affected tenants, read-only evidence, competing hypotheses, escalation ownership and a documented go/no-go decision. See [Lab 016](../labs/016-incident-read-only-triage.md) and [Incident runbook](../runbooks/cluster-incident-response-triage.md).
+
+Produce a sanitized timeline, failure-domain map, impact/SLO evidence, competing hypotheses, ownership, approved next action and explicit recovery decision. Demonstrate why a healthy Operator or Ready node alone is insufficient for closure. See [Incident runbook](../runbooks/cluster-incident-response-triage.md).
 
 ## Official references
-- [OCP 4.22 support and troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting)
-- [OCP 4.22 nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
-- [OCP 4.22 documentation index](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
+- [OCP 4.22 support data collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
+- [OCP 4.22 architecture and release reconciliation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/architecture/index)
+- [OCP 4.22 node conditions and scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
+- [OCP 4.22 Routes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)
+- [OCP 4.22 network APIs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/network_apis/network-apis)
+- [OCP 4.22 update preparation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 control-plane backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
 
-**Version gate:** Recheck command availability, role permissions and support procedures against the installed OCP release before operational use.
+**Version gate:** Recheck supported client, installed API resources and precise release-specific recovery guidance before operational use.
