@@ -1,66 +1,79 @@
 # Chapter 017 — Stateful Services on OpenShift: HA and Data Safety
 
-**Audience:** Platform administrators, SREs, DBREs | **Duration:** ~60 minutes | **Baseline:** OCP 4.22 (verify exact cluster version).  
+**Audience:** Platform administrators, SREs, DBREs | **Duration:** ~60 minutes | **Baseline:** OCP 4.22 (verify the exact deployed z-stream and product versions).  
 **Status:** Drafted; not lab-tested or production-approved.
 
 ## Objectives and prerequisites
-Understand OpenShift-specific failure domains, CSI topology, Operator ownership, StatefulSet identity, disruption controls and safe incident escalation for PostgreSQL, Kafka, MongoDB and Redis. Prerequisites: Chapters 005, 008, 013 and 016; read-only access to an authorized project, `oc` configured, known cluster/context, and application owner contact. See the existing [Kubernetes track](../../kubernetes/README.md) for generic StatefulSet and scheduling fundamentals.
+
+Understand how OpenShift scheduling, Operator reconciliation, CSI storage and security boundaries affect stateful availability; distinguish Kubernetes readiness from database consistency. Prerequisites: Chapters 005, 008, 013 and 016; approved project and cluster identity, compatible `oc`, scoped read-only access, a known deployment/Operator owner, documented database topology and RPO/RTO. See the [Kubernetes track](../../kubernetes/README.md) for generic StatefulSet concepts.
 
 ## 60-minute outline
-- 0–10 min: Identify application Operator, database architecture, replica/failover manager, RPO/RTO and backup ownership.
-- 10–25 min: Audit pods, StatefulSets, PVCs, StorageClasses and CSI attachment/topology.
-- 25–40 min: Inspect placement, topology spread, PDBs, node pressure and capacity headroom.
-- 40–50 min: Walk through a node-loss or volume-attachment incident without changing the cluster.
-- 50–60 min: Review evidence, escalation and change-control decisions.
+- 0–10 min: Identify the data service, Operator, HA and backup architecture.
+- 10–25 min: Audit placement, storage and disruption controls.
+- 25–40 min: Interpret database-native health and security constraints.
+- 40–50 min: Work through a node/zone loss and maintenance decision.
+- 50–60 min: Review evidence, recovery boundaries and sign-offs.
 
-## Architecture and operational boundaries
-OpenShift manages infrastructure primitives; **a StatefulSet alone does not implement database replication, quorum or safe leader election**. The application/database Operator or designated failover controller owns database-specific HA. Platform team owns node/cluster health, CSI availability, placement and authorized maintenance; DBRE/data owners own replication consistency, backups and recovery acceptance; application owners own user impact and SLOs.
+## Architecture and responsibility
 
-| Workload | Critical checks | Do not assume |
-| --- | --- | --- |
-| PostgreSQL | primary/standby identity, WAL lag, synchronous policy, fencing and backup restore evidence | pod restart equals safe failover |
-| Kafka | broker/controller quorum, ISR, partitions, rack awareness and storage | healthy pods imply healthy partition replication |
-| MongoDB | replica set majority, election state, replication lag and storage | Kubernetes readiness proves replica-set consistency |
-| Redis | Sentinel/Cluster mode, quorum, persistence, replication offset and client redirection | a replica is automatically promoted safely |
+A StatefulSet provides stable pod identity and claim associations; it does not implement database replication, a safe promotion algorithm or backups. Some supported Operators use other workload controllers. Determine the deployed Operator/product/version and its compatibility with OCP 4.22 and the CSI driver before choosing procedures. Operator-managed custom resources are the intended configuration interface; direct generated StatefulSet edits may be overwritten or violate the vendor's reconciliation design.
 
-**Do not use** generic pod restarts, forced PVC detach, node drains, scaling, PDB changes, or storage deletion as first-line remediation. A PDB limits eligible voluntary evictions through the eviction API; it does not prevent node failures, direct pod deletion or all forms of disruption. Availability must be verified at the database protocol level.
+| Layer | Responsibility |
+| --- | --- |
+| Platform / storage | Cluster/node/zone health and headroom, scheduling, CSI capability/attachment, storage encryption integration, supported maintenance. |
+| DBRE / data service owner | Database topology, replication, durability, leader election/fencing, database-native monitoring, backup/PITR and restore validation, safe recovery. |
+| Application | Request latency/errors/correctness, client reconnect and retry/idempotency behavior, dependency impact, service SLO. |
+| Security | Workload identity, SCC/RBAC, secret lifecycle, network policy and TLS, data protection and approved exceptions. |
+| Incident/change authority | Coordination, explicit outage/data-loss risk acceptance and authorization of controlled changes. |
 
-## Read-only investigation (replace placeholder)
-```sh
-oc whoami
-oc config current-context
-oc version
-NS=approved-project
-oc auth can-i list pods -n "$NS"
-oc get pods,statefulsets,pdb -n "$NS" -o wide
-oc get pvc -n "$NS"
-oc get events -n "$NS" --sort-by=.lastTimestamp
-oc get nodes -o wide             # requires cluster-scoped permission
-oc get storageclass              # requires cluster-scoped permission
-```
-PowerShell:
-```powershell
-$Ns = "approved-project"
-oc whoami
-oc config current-context
-oc auth can-i list pods -n $Ns
-oc get pods,statefulsets,pdb -n $Ns -o wide
-oc get pvc -n $Ns
-oc get events -n $Ns --sort-by=.lastTimestamp
-```
-**RBAC precision:** `oc get pods -n "$NS"` without an object name performs a collection LIST operation; `oc auth can-i list pods` is the matching preflight, not `get pods`. The combined `oc get pods,statefulsets,pdb` additionally requires `list` on StatefulSets and PodDisruptionBudgets. Cluster-scoped nodes and StorageClasses require separate cluster-scoped `list` permissions; omit those queries if access is not approved.\n\n**Expected:** workload objects show names/status; Bound PVCs only establish provisioning, not database integrity. `Forbidden` indicates insufficient RBAC—request scoped read access, not cluster-admin. `No resources found` may mean wrong namespace. `Pending` PVC, `Multi-Attach` events, `NotReady` pods or PDB `ALLOWED DISRUPTIONS=0` require diagnosis, not immediate mutation. `oc top` requires metrics availability and permission.
+### Database-specific availability checks
 
-## Placement and storage interpretation
-Check pod node/zone, topology constraints, anti-affinity and tolerations; inspect StorageClass `volumeBindingMode`, reclaim policy and `allowVolumeExpansion`. Distinguish RWO access mode from guaranteed single-pod exclusivity; RWOP is distinct and depends on CSI support. Verify CSI driver capabilities and zone affinity before planning rescheduling. A healthy PVC and pod are not evidence of application-level consistency.
+| Workload | DBRE evidence and failure implications |
+| --- | --- |
+| PostgreSQL | Confirm primary/standby roles, WAL receive/replay positions and lag, synchronous standby policy and commit settings, promotion/fencing manager and backup/WAL archive recoverability. Asynchronous replication can lose acknowledged commits on failover; synchronous durability can trade availability/latency for protection depending on settings. A PostgreSQL primary plus replicas is not automatically an election quorum. |
+| Kafka | For KRaft, separately validate metadata controller majority and broker/partition leader and ISR health; inspect under-replicated/offline partitions, producer errors and the configured replication factor, `min.insync.replicas` and producer `acks`. Three replica pods do not prove three in-sync replicas per partition. Use the deployed distribution's supported controller/broker procedure. |
+| MongoDB | Check replica-set voting majority, elections, replication lag/oplog window, data-bearing replica health and configured read/write concern. An arbiter contributes a vote but holds no data copy. Majority election availability is distinct from majority write durability; weaker write concern can permit rollback. |
+| Redis | Identify replication + Sentinel versus Redis Cluster or another supported product. Sentinel failure-detection quorum is distinct from majority authorization of failover; Cluster needs appropriate master/slot coverage and replica availability. Replication is normally asynchronous in Redis OSS; persistence configuration and backups matter for data-bearing workloads. Distinguish disposable caches from authoritative data stores. |
 
-## Change and rollback gates
-Before node drain, rollout, volume resize or Operator upgrade: obtain platform change approval, application/DBRE owner sign-off, tested backup/recovery path, maintenance window, measured replication/quorum health, capacity in alternate failure domains, current PDB budget, defined stop conditions and post-change acceptance criteria. Determine rollback feasibility **per operation**: storage expansion and some upgrades cannot simply be reversed. If quorum is lost or split-brain suspected, freeze changes and engage vendor/DBRE incident command. Never run destructive commands in this chapter.
+Use owner-approved read-only database monitoring or sanitized evidence; this chapter does not connect to a database, assume a universal Operator CR, or supply generic failover commands. Pin each product's own version for operational use.
 
-## Validation and evidence
-Use [Lab 017](../labs/017-stateful-ha-read-only-audit.md) and [Stateful HA triage runbook](../runbooks/stateful-workload-ha-triage.md). Record sanitized timestamp, exact OCP version, cluster class, project, RBAC constraints, observed output, database-native health from authorized owner, reviewer and pending follow-ups. Do not commit credentials or raw Secrets.
+## Placement, storage and disruption controls
 
-## Authoritative references (confirm feature compatibility with deployed minor version)
-- [Red Hat OCP 4.22 storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/index)
-- [Red Hat OCP 4.22 nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/index)
-- [Red Hat OCP 4.22 Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/index)
-- [Kubernetes disruption budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- **Failure domains:** map voting members, data-bearing replicas, controller processes, nodes, zones, underlying disks and shared networks. Required anti-affinity/spread can improve isolation but block scheduling when eligible capacity is absent; preferred constraints can permit co-location. `DoNotSchedule` enforces the defined spread rule at scheduling time; `ScheduleAnyway` is a preference, not a guarantee. Inspect actual placement after every relevant change. Calculate headroom for the loss of the largest tolerated domain, including resource requests, affinity, taints, quota and available volume topology; total free CPU alone is inadequate.
+- **CSI:** `WaitForFirstConsumer` can defer dynamic provisioning/binding until the consuming pod's scheduling requirements are known. Pending before a consumer exists may be normal; persistent Pending after creation requires checking events, topology, capacity and driver health. A zonal volume does not automatically become attachable in another zone. Check actual PV topology and driver-supported cross-zone recovery, not just node labels.
+- **Access and lifecycle:** RWO constrains read-write mounting to one node (not necessarily one pod); RWOP constrains a volume to a single pod when supported by CSI. Neither proves database-level fencing. Confirm StatefulSet claim-retention policy (where supported), actual PV reclaim policy, Operator deletion behavior, and backend retention before scale-down/delete. Retaining a PV is not a backup. Expand only if the driver, StorageClass and product support it; expansion is not generally reversible by shrinking the PVC.
+- **PDB:** assess `policy/v1` selector, current/desired healthy counts, observed generation, expected pods and allowed disruptions. A PDB governs eligible voluntary eviction requests, not crashes, direct pod deletions, or the workload controller's rollout logic. Empty selector in policy/v1 selects all pods in that namespace. A positive budget is not permission or proof of quorum. Zero allowed disruptions is a signal to postpone and investigate; the unhealthy pod eviction policy can affect whether an unhealthy pod may still be evicted. Red Hat documents `AlwaysAllow` for unhealthy pods, but DBRE must evaluate that choice for stateful workloads; never bypass/change a PDB just to make maintenance succeed.
+
+Use [Lab 017](../labs/017-stateful-ha-read-only-audit.md) for the canonical gated CLI inventory. The console's workload, pod, PVC and monitoring views are an equivalent starting point when authorized; visibility depends on role. For platform failure domain or CSI evidence unavailable to the workload role, seek a sanitized platform-owner handoff.
+
+## Security and observability gates
+
+Use a vendor-supported image and Operator that work with the actual SCC and assigned UID/GID/SELinux settings; distinguish admission denial from file-permission or mount failures. Do not grant `anyuid`, privileged SCC, root, broad host access or relaxed network policy to work around a database startup issue. Security must approve narrowly scoped exceptions; do not alter default SCCs. Prefer distinct service accounts and least-privilege permissions; protect DB credentials, inter-replica TLS, client access and backup/KMS keys through the approved secret-management mechanism. See [Chapter 010](010-authentication-rbac-scc-and-serviceaccounts.md) for SCC/RBAC.
+
+Monitor both infrastructure and service signals: pod readiness/restarts, resource and filesystem saturation, CSI provisioning/attachment latency and backup failures; database-level leader transitions, quorum/ISR, replication lag, write failures, request error/latency and consistency indicators. Establish approved thresholds and durations per service class; cache miss cost, acknowledged-write durability and transaction recovery requirements are not interchangeable. Record observation window, freshness, baseline, alert responsibility and escalation path.
+
+## Tabletop: can a planned drain proceed?
+
+Fictional three-voter database with one voter per zone, majority of two, PDB `minAvailable: 2`, all three pods Ready initially. If one zone fails, only two voters remain; if the PDB reflects two healthy pods, allowed disruptions is zero. A second voter loss leaves one of three, below the assumed majority. **No-go** for the planned drain, even if total cluster capacity looks adequate. If three pods were Ready but one database member was not participating, a PDB might still report one allowed disruption: still no-go without database assurance. Do not apply this example to PostgreSQL streaming replication as if its replicas implement a generic majority protocol.
+
+Kafka example: RF=3, minimum ISR=2 and producer acknowledgments=all. With two in-sync replicas a partition with a healthy leader can meet the configured minimum; with one it cannot accept such writes. This is independent of controller quorum. Do not loosen acknowledgment or ISR policy during an incident without explicit data-durability risk approval.
+
+## Change and recovery gates
+
+For drain, Operator upgrade, promotion, resize or rollout, obtain the platform and DBRE/app change approvals, backup/restore evidence, topology/quorum and fencing proof, alternate zone capacity, current PDB plus database-native health, valid monitoring, exact supported procedure and per-operation rollback/recovery plan. Freeze further mutations on unexplained writer identity, missing replication evidence, SLO breach or failed approval. No drain, disablement of eviction checks, forced detach, deletion, scaling, failover, release update or restore in this teaching path.
+
+Etcd backup/recovery protects cluster object state, not database records, Kafka logs, persistent volumes or external dependencies. Use separately verified database-native backups/PITR or product-supported application-consistent storage recovery, independent copy and restore rehearsal ([Chapter 015](015-etcd-backup-platform-and-application-recovery.md)). Do not equate a CSI snapshot with a consistent, portable database backup. Unsupported in-place OpenShift version downgrade is not a rollback strategy; resolve update blockers through supported recovery with Red Hat Support ([Chapter 014](014-upgrade-planning-gates-and-post-checks.md)). Operator/database upgrade rollback is separately product-dependent.
+
+## Acceptance
+
+Document topology, role/identity, evidence gaps, customer SLO and service-specific thresholds, DBRE-approved RPO/RTO, failing scenarios, ownership and go/no-go. Use the [stateful HA triage runbook](../runbooks/stateful-workload-ha-triage.md) for the incident/recovery handoff. No certification from source review alone.
+
+## References
+
+- [OCP 4.22 persistent storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
+- [OCP 4.22 configuring storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage)
+- [OCP 4.22 nodes and PDBs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/nodes/index)
+- [OCP 4.22 scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
+- [OCP 4.22 security constraints](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index)
+- [Kubernetes StatefulSet claim retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/) and [disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/), [PDB selectors](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) (confirm installed API compatibility)
+- Database concepts, not an OCP support matrix: [PostgreSQL standby replication](https://www.postgresql.org/docs/current/warm-standby.html), [Kafka broker configuration (4.1 example)](https://kafka.apache.org/41/configuration/broker-configs/), [MongoDB elections](https://www.mongodb.com/docs/manual/core/replica-set-elections/) and [write concern](https://www.mongodb.com/docs/manual/core/replica-set-write-concern/), [Redis Sentinel](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/) and [Redis Cluster](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/).
