@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1] / "labs/015-recovery-read-only-readiness-audit.md"
-BLOCK = re.compile(r"## Procedure — Windows PowerShell\s*```powershell\n(.*?)\n```", re.S)
+BLOCK = re.compile(r"## Procedure — PowerShell 7 \(Windows/Linux/macOS\)\s*```powershell\n(.*?)\n```", re.S)
 # Function shadows any executable named oc; a controlled PATH and empty HOME
 # prevent accidental resolution of a real oc binary.
 MOCK = r'''
@@ -22,7 +22,7 @@ function oc {
   $argsText = ($args -join ' ')
   $script:Calls.Add($argsText)
   $global:LASTEXITCODE = 0
-  if ($argsText -eq 'whoami') { return 'mock-user' }
+  if ($argsText -eq 'whoami') { if ($env:MOCK_PRINCIPAL_MULTI -eq '1') { return @('mock-user', 'other-user') }; return $env:MOCK_PRINCIPAL }
   if ($argsText -eq 'config current-context') { return $env:MOCK_CONTEXT }
   if ($argsText -like 'config view --minify*') {
     if ($env:MOCK_SERVER_MULTI -eq '1') { return @('https://approved.invalid:6443', 'https://wrong.invalid:6443') }
@@ -75,6 +75,10 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "POWERSHELL_TELEMETRY_OPTOUT": "1",
                 "POWERSHELL_UPDATECHECK": "Off",
                 "EXPECTED_API_SERVER": "https://approved.invalid:6443",
+                "EXPECTED_CONTEXT": "mock-context",
+                "EXPECTED_PRINCIPAL": "mock-user",
+                "MOCK_PRINCIPAL": "mock-user",
+                "MOCK_PRINCIPAL_MULTI": "",
                 "MOCK_SERVER": "https://approved.invalid:6443",
                 "MOCK_CONTEXT": "mock-context",
                 "MOCK_SERVER_MULTI": "",
@@ -85,7 +89,7 @@ class Lab015PowerShellMock(unittest.TestCase):
             }
             env.update(overrides)
             # The lab references a PowerShell variable, not an environment variable.
-            bootstrap = "$ExpectedApiServer = $env:EXPECTED_API_SERVER\n"
+            bootstrap = "$ExpectedApiServer = $env:EXPECTED_API_SERVER\n$ExpectedContext = $env:EXPECTED_CONTEXT\n$ExpectedPrincipal = $env:EXPECTED_PRINCIPAL\n"
             script.write_text(bootstrap + script.read_text(encoding="utf-8"), encoding="utf-8")
             result = subprocess.run(
                 [shutil.which("pwsh"), "-NoLogo", "-NoProfile", "-NonInteractive",
@@ -190,6 +194,24 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+
+    def test_wrong_context_stops_before_api(self):
+        result, calls = self.run_case(MOCK_CONTEXT="other-context")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["config current-context"])
+
+    def test_missing_expected_principal_stops_without_invocations(self):
+        result, calls = self.run_case(EXPECTED_PRINCIPAL="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_principal_mismatch_or_multiple_outputs_stop_before_version(self):
+        for settings in ({"MOCK_PRINCIPAL": "other-user"}, {"MOCK_PRINCIPAL": ""}, {"MOCK_PRINCIPAL_MULTI": "1"}):
+            with self.subTest(settings=settings):
+                result, calls = self.run_case(**settings)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
+
 
 if __name__ == "__main__":
     unittest.main()

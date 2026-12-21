@@ -26,7 +26,7 @@ class Lab015SourceContract(unittest.TestCase):
     def test_bash_identity_precedes_resource_queries(self):
         bash, _ = blocks()
         checks = [': "${EXPECTED_API_SERVER:', 'approved HTTPS endpoint required', 'oc config current-context',
-                  'oc config view --minify', 'API server mismatch', 'oc whoami', 'oc version', 'check_read()']
+                  'oc config view --minify', 'API server mismatch', 'oc whoami', 'principal mismatch', 'oc version', 'check_read()']
         positions = [bash.index(x) for x in checks]
         self.assertEqual(positions, sorted(positions))
 
@@ -34,9 +34,17 @@ class Lab015SourceContract(unittest.TestCase):
         _, ps = blocks()
         checks = ['IsNullOrWhiteSpace($ExpectedApiServer)', 'approved HTTPS endpoint required',
                   'oc config current-context', 'oc config view --minify',
-                  'server mismatch', 'oc whoami', 'oc version', 'function Invoke-ReadIfAuthorized']
+                  'server mismatch', 'oc whoami', 'principal lookup failed or mismatch', 'oc version', 'function Invoke-ReadIfAuthorized']
         positions = [ps.index(x) for x in checks]
         self.assertEqual(positions, sorted(positions))
+
+    def test_compare_approved_context_and_principal(self):
+        bash, ps = blocks()
+        self.assertIn('[ "$actual_context" = "$EXPECTED_CONTEXT" ]', bash)
+        self.assertIn('[ "$actual_principal" = "$EXPECTED_PRINCIPAL" ]', bash)
+        self.assertIn('$actualContext -cne $ExpectedContext', ps)
+        self.assertIn('$actualPrincipal -cne $ExpectedPrincipal', ps)
+        self.assertIn('$PSNativeCommandUseErrorActionPreference = $false', ps)
 
     def test_bash_authorization_fail_closed(self):
         bash, _ = blocks()

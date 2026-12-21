@@ -25,7 +25,7 @@ with Path(os.environ["OC_TRACE"]).open("a", encoding="utf-8") as out:
 scenario = os.environ.get("OC_SCENARIO", "ok")
 if args == ["whoami"]:
     if scenario == "identity_fail": sys.exit(7)
-    print("mock-user")
+    print("wrong-user" if scenario == "wrong_principal" else "mock-user")
 elif args == ["config", "current-context"]:
     print("mock-context")
 elif args[:3] == ["config", "view", "--minify"]:
@@ -64,6 +64,8 @@ class Lab015BashMock(unittest.TestCase):
             }
             env.update({
                 "EXPECTED_API_SERVER": "https://approved.example.invalid",
+                "EXPECTED_CONTEXT": "mock-context",
+                "EXPECTED_PRINCIPAL": "mock-user",
                 "OC_SCENARIO": scenario,
                 "OC_TRACE": str(trace),
             })
@@ -163,6 +165,12 @@ class Lab015BashMock(unittest.TestCase):
             result, commands = self.run_case("ok")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sum(x.startswith("get ") for x in commands), 5)
+
+    def test_wrong_principal_stops_before_version(self):
+        result, commands = self.run_case("wrong_principal")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(commands, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
+
 
 if __name__ == "__main__":
     unittest.main()

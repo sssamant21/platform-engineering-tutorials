@@ -5,6 +5,8 @@ home. Named placeholder substitution happens in memory, not in the docs. YAML
 requires PyYAML; absence is an explicit skip, not an admission result.
 """
 import json
+import os
+import shutil
 import re
 import subprocess
 import tempfile
@@ -101,6 +103,60 @@ class DocumentedExamples(unittest.TestCase):
     def test_shell_parser_rejects_incomplete_syntax(self):
         with tempfile.TemporaryDirectory() as home:
             self.assertNotEqual(parse_shell("/bin/bash", "if true; then\n", home).returncode, 0)
+
+    def test_rbac_powershell_interpolation_and_scope(self):
+        # Targeted source guard, not a substitute for the PowerShell parser.
+        source = next(body for path, _, lang, body in examples()
+                      if path.name == "rbac-scc-serviceaccount-access-triage.md" and lang == "powershell")
+        self.assertNotIn('$Resource:', source)
+        self.assertIn('${Resource}:', source)
+        self.assertNotIn('oc describe pod', source)
+        self.assertIn('oc get pod $Pod', source)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 parser unavailable")
+    def test_powershell_template_syntax(self):
+        # The only executed script is this fixed parser driver. The Markdown
+        # examples are read as strings and NEVER invoked.
+        pwsh = shutil.which("pwsh")
+        driver = (
+            "$ErrorActionPreference = 'Stop'; "
+            "$source = [IO.File]::ReadAllText($env:EXAMPLE_SOURCE); "
+            "$tokens = $null; $errors = $null; "
+            "$null = [System.Management.Automation.Language.Parser]::ParseInput("
+            "$source,[ref]$tokens,[ref]$errors); "
+            "if ($errors.Count -gt 0) { "
+            "$errors | ForEach-Object { [Console]::Error.WriteLine($_.ErrorId) }; exit 2 }; exit 0"
+        )
+        with tempfile.TemporaryDirectory(prefix="ocp-ps-parser-") as home:
+            source_path = Path(home) / "parse-only.txt"
+            env = {
+                "PATH": str(Path(pwsh).resolve().parent) + os.pathsep + os.defpath,
+                "HOME": home, "USERPROFILE": home, "TMPDIR": home,
+                "TMP": home, "TEMP": home, "XDG_CONFIG_HOME": home,
+                "POWERSHELL_TELEMETRY_OPTOUT": "1", "POWERSHELL_UPDATECHECK": "Off",
+                "EXAMPLE_SOURCE": str(source_path),
+            }
+            if os.name == "nt" and os.environ.get("SystemRoot"):
+                env["SystemRoot"] = os.environ["SystemRoot"]
+
+            def parse(body):
+                source_path.write_text(body, encoding="utf-8")
+                return subprocess.run(
+                    [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", driver],
+                    env=env, cwd=home, capture_output=True, text=True, timeout=30,
+                    check=False,
+                )
+
+            # Both controls must pass before any template is counted as parsed.
+            self.assertEqual(parse('Write-Output "example"').returncode, 0)
+            self.assertEqual(parse('if (').returncode, 2)
+            blocks = [(p, n, body) for p, n, lang, body in examples() if lang == "powershell"]
+            self.assertTrue(blocks, "No PowerShell examples discovered")
+            for path, line, body in blocks:
+                with self.subTest(path=path.name, line=line):
+                    normalized = PLACEHOLDER.sub(lambda m: "example-" + m[1], body)
+                    result = parse(normalized)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_json_examples(self):
         found = [json.loads(body) for _, _, lang, body in examples() if lang == "json"]

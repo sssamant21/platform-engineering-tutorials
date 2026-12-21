@@ -34,7 +34,7 @@ This track deliberately does not reproduce generic Kubernetes material. It teach
 | Chapter | Topic | Hands-on objective |
 | --- | --- | --- |
 | 013 | Capacity, resource pressure and autoscaling | Estimate headroom and diagnose scheduling pressure |
-| 014 | Upgrade planning, gates and post-checks | Develop a version-specific change and rollback decision plan |
+| 014 | Upgrade planning, gates and post-checks | Develop a version-specific change and supported recovery decision plan (no in-place downgrade) |
 | 015 | etcd backups and platform/application recovery | Validate prerequisites, supported recovery paths and RPO/RTO assumptions |
 | 016 | Incident response and cluster failure triage | Investigate Degraded Operators, NotReady nodes and unavailable routes |
 | 017 | Stateful services on OCP | Explore Kafka/PostgreSQL/Redis availability, anti-affinity, PVC and disruption controls |

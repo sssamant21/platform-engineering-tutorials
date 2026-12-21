@@ -28,7 +28,7 @@ if any(os.environ.get(name) for name in ("KUBECONFIG", "AWS_SECRET_ACCESS_KEY", 
     sys.exit(97)
 with Path(os.environ["MOCK_LOG"]).open("a", encoding="utf-8") as f:
     f.write(" ".join(args) + "\\n")
-if args == ["whoami"]: print("synthetic-user"); sys.exit(0)
+if args == ["whoami"]: print(os.environ.get("MOCK_PRINCIPAL", "synthetic-user")); sys.exit(0)
 if args == ["config", "current-context"]: print(os.environ.get("MOCK_CONTEXT", "synthetic-context")); sys.exit(0)
 if args[:3] == ["config", "view", "--minify"]:
     print(os.environ.get("MOCK_SERVER", "https://approved.invalid:6443")); sys.exit(0)
@@ -75,6 +75,8 @@ class Lab015BashMock(unittest.TestCase):
                 "TMPDIR": str(path),
                 "PYTHONNOUSERSITE": "1",
                 "EXPECTED_API_SERVER": "https://approved.invalid:6443",
+                "EXPECTED_CONTEXT": "synthetic-context",
+                "EXPECTED_PRINCIPAL": "synthetic-user",
                 "MOCK_LOG": str(log),
                 "MOCK_SERVER": "https://approved.invalid:6443",
             }
@@ -179,6 +181,24 @@ class Lab015BashMock(unittest.TestCase):
         result, calls = self.run_case(MOCK_FAIL_READ="machineconfigpools")
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(any(x.startswith("get machineconfigpools") for x in calls))
+
+    def test_wrong_context_stops_before_api(self):
+        result, calls = self.run_case(MOCK_CONTEXT="other-context")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["config current-context"])
+
+    def test_missing_expected_principal_stops_without_invocations(self):
+        result, calls = self.run_case(EXPECTED_PRINCIPAL="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_principal_mismatch_or_multiline_stops_before_version(self):
+        for principal in ("other-user", "", "synthetic-user\nother-user"):
+            with self.subTest(principal=principal):
+                result, calls = self.run_case(MOCK_PRINCIPAL=principal)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,8 @@ if any(os.getenv(name) for name in ("AWS_SECRET_ACCESS_KEY","AZURE_CLIENT_SECRET
 with open(os.environ["OC_CALL_LOG"],"a",encoding="utf8") as f:
     f.write(" ".join(args)+"\n")
 if args==["whoami"]:
-    sys.exit(1 if os.getenv("FAIL_WHOAMI") else 0)
+    if os.getenv("FAIL_WHOAMI"): sys.exit(1)
+    print(os.getenv("ACTUAL_PRINCIPAL","mock-user"));sys.exit(0)
 if args==["config","current-context"]:
     if os.getenv("FAIL_CONTEXT"): sys.exit(1)
     print(os.getenv("ACTUAL_CONTEXT","isolated-test"));sys.exit(0)
@@ -61,7 +62,7 @@ class IdentityGuardTests(unittest.TestCase):
                  "HOME":str(directory),"TMPDIR":str(directory),
                  "PYTHONNOUSERSITE":"1","KUBECONFIG":str(directory/"nonexistent"),
                  "OC_CALL_LOG":str(log),
-                 "EXPECTED_CONTEXT":"isolated-test",
+                 "EXPECTED_CONTEXT":"isolated-test","EXPECTED_PRINCIPAL":"mock-user",
                  "EXPECTED_SERVER":"https://api.test.invalid:6443"}
             env.update(changes)
             result=subprocess.run(["bash",str(script)],env=env,cwd=directory,
@@ -158,6 +159,17 @@ class IdentityGuardTests(unittest.TestCase):
     def test_denied_reads(self):
         _,calls=self.run_case({"AUTH_RESULT":"no"},False)
         self.assertEqual(sum(c.startswith("auth can-i ") for c in calls),4)
+
+    def test_missing_expected_principal_stops_without_invocations(self):
+        _, calls = self.run_case({"EXPECTED_PRINCIPAL":""},False,True)
+        self.assertEqual(calls, [])
+
+    def test_principal_mismatch_or_multiline_stops_before_version(self):
+        for principal in ("other-user", "", "mock-user\nother-user"):
+            with self.subTest(principal=principal):
+                _, calls = self.run_case({"ACTUAL_PRINCIPAL":principal},False,True)
+                self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
+
 
 if __name__=="__main__":
     unittest.main()

@@ -16,7 +16,7 @@ Record incident ID, time, affected namespace, sanitized error, impact and whethe
 
 ## 3. Authorized diagnostics
 
-**Prerequisites:** Use an approved, least-privileged incident identity with access to the affected namespace. Confirm the context and namespace before querying. `oc auth can-i` evaluates the current identity unless impersonation is explicitly authorized. Each collection read requires its own `list` permission; describing a named pod requires `get` on that pod. A denied or inconclusive check means **skip that read**, document the limitation and request the appropriate owner to collect evidence—never elevate privileges for triage.
+**Prerequisites:** Use an approved, least-privileged incident identity with access to the affected namespace. Confirm the context and namespace before querying. `oc auth can-i` evaluates the current identity unless impersonation is explicitly authorized. Each collection read requires its own `list` permission; reading the named pod requires `get` on that pod. A describe can issue related event reads, so the example uses a selected-field named get instead. A denied or inconclusive check means **skip that read**, document the limitation and request the appropriate owner to collect evidence—never elevate privileges for triage.
 
 Linux/macOS Bash (replace the placeholders locally; do not paste angle brackets into a shell; complete the local target gate before running the loop):
 
@@ -25,40 +25,44 @@ NS="your-namespace"
 POD="your-pod"
 for resource in rolebindings serviceaccounts events; do
   if allowed=$(oc auth can-i list "$resource" -n "$NS" 2>/dev/null) && [ "$allowed" = "yes" ]; then
-    oc get "$resource" -n "$NS"
+    oc get "$resource" -n "$NS" || printf 'INCOMPLETE %s: read failed\n' "$resource" >&2
   else
     printf 'SKIP %s: list not authorized or check failed\n' "$resource"
   fi
 done
 if allowed=$(oc auth can-i get "pods/$POD" -n "$NS" 2>/dev/null) && [ "$allowed" = "yes" ]; then
-  oc describe pod "$POD" -n "$NS"
+  oc get pod "$POD" -n "$NS" -o custom-columns='NAME:.metadata.name,SA:.spec.serviceAccountName,PHASE:.status.phase,SCC:.metadata.annotations.openshift\.io/scc' || echo "INCOMPLETE named pod: read failed" >&2
 else
   echo "SKIP named pod: get not authorized or check failed"
 fi
 ```
 
-Windows PowerShell (complete the local target gate before running the remaining block):
+PowerShell 7 (complete the local target gate before running the remaining block as an isolated script):
 
 ```powershell
+# Classify native exit status explicitly in this isolated script.
+if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) { $PSNativeCommandUseErrorActionPreference = $false }
 $Ns = "your-namespace"
 $Pod = "your-pod"
 foreach ($Resource in @("rolebindings", "serviceaccounts", "events")) {
     $Allowed = oc auth can-i list $Resource -n $Ns 2>$null
     if ($LASTEXITCODE -eq 0 -and $Allowed -is [string] -and $Allowed -ceq "yes") {
         oc get $Resource -n $Ns
+        if ($LASTEXITCODE -ne 0) { Write-Warning "INCOMPLETE ${Resource}: read failed" }
     } else {
-        Write-Output "SKIP $Resource: list not authorized or check failed"
+        Write-Output "SKIP ${Resource}: list not authorized or check failed"
     }
 }
 $Allowed = oc auth can-i get "pods/$Pod" -n $Ns 2>$null
 if ($LASTEXITCODE -eq 0 -and $Allowed -is [string] -and $Allowed -ceq "yes") {
-    oc describe pod $Pod -n $Ns
+    oc get pod $Pod -n $Ns -o custom-columns='NAME:.metadata.name,SA:.spec.serviceAccountName,PHASE:.status.phase,SCC:.metadata.annotations.openshift\.io/scc'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "INCOMPLETE named pod: read failed" }
 } else {
     Write-Output "SKIP named pod: get not authorized or check failed"
 }
 ```
 
-Expected authorization result is `yes` or `no`; API connectivity failures, expired credentials and `Forbidden` are **not** evidence of permission. Event and pod descriptions can contain sensitive values; minimize scope and redact before sharing. A namespace-scoped RoleBinding may reference a ClusterRole, but this does not itself grant cluster-wide access.
+The loops report skipped and failed reads; neither a completed loop nor absence of output proves health. Expected authorization result is `yes` or `no`; API connectivity failures, expired credentials and `Forbidden` are **not** evidence of permission. Event and pod descriptions can contain sensitive values; minimize scope and redact before sharing. A namespace-scoped RoleBinding may reference a ClusterRole, but this does not itself grant cluster-wide access.
 
 For designated security administrators **only**, separately check cluster-scoped permissions before running the matching reads:
 

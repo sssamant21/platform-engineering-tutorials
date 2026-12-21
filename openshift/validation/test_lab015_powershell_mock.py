@@ -17,6 +17,8 @@ PWSH = shutil.which("pwsh")
 
 MOCK = r"""
 $ExpectedApiServer = 'https://approved.example.invalid'
+$ExpectedContext = 'mock-context'
+$ExpectedPrincipal = 'mock-user'
 $script:Scenario = $env:OC_SCENARIO
 $script:Trace = $env:OC_TRACE
 function global:oc {
@@ -26,6 +28,7 @@ function global:oc {
   $global:LASTEXITCODE = 0
   if ($a.Count -eq 1 -and $a[0] -eq 'whoami') {
     if ($script:Scenario -eq 'identity_fail') { $global:LASTEXITCODE = 7; return }
+    if ($script:Scenario -eq 'wrong_principal') { return 'wrong-user' }
     return 'mock-user'
   }
   if (($a -join ' ') -eq 'config current-context') { return 'mock-context' }
@@ -73,6 +76,8 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "TEMP": str(root),
                 "TMP": str(root),
                 "XDG_CONFIG_HOME": str(root),
+                "POWERSHELL_TELEMETRY_OPTOUT": "1",
+                "POWERSHELL_UPDATECHECK": "Off",
                 "OC_SCENARIO": scenario,
                 "OC_TRACE": str(trace),
             }
@@ -201,6 +206,12 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sum(x.startswith("get ") for x in commands), 5)
         self.assertIn("INCOMPLETE", result.stderr)
+
+    def test_wrong_principal_stops_before_version(self):
+        result, commands = self.run_case("wrong_principal")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(commands, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
+
 
 if __name__ == "__main__":
     unittest.main()

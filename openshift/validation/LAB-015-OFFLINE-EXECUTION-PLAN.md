@@ -26,11 +26,11 @@ py -3 -m unittest discover -s openshift/validation -p 'test_lab015_bash_mock.py'
 py -3 -m unittest discover -s openshift/validation -p 'test_lab015_powershell_mock.py' -v
 ```
 
-The harnesses currently author **10 Bash** and **9 PowerShell** scenarios. A missing Bash or `pwsh` yields **SKIP**, not PASS. Windows PowerShell 5.1 compatibility is **not** established by the PowerShell 7 suite.
+Use the discovered scenario counts at the exact SHA, not a historical count. The lab accepts independently supplied expected context, endpoint and principal; mocks supply only synthetic values. A missing Bash or `pwsh` yields **SKIP**, not PASS. Windows PowerShell 5.1 compatibility is **not** established by the PowerShell 7 suite.
 
 ## Evidence to capture
 
-Record UTC execution time, repository commit SHA, OS and architecture, Python/Bash/pwsh versions, test command, number of PASS/FAIL/ERROR/SKIP cases, process exit code, and sanitized failure tracebacks. Preserve no kubeconfig, tokens, environment dumps or actual cluster output. Capture the summary in a dated evidence file under `openshift/validation/evidence/` only after real execution. A zero exit code with skipped tests does not demonstrate those tests passed.
+Record UTC execution time, repository commit SHA, OS and architecture, Python/Bash/pwsh versions, test command, number of PASS/FAIL/ERROR/SKIP cases, process exit code, and sanitized failure tracebacks. Preserve no kubeconfig, tokens, environment dumps or actual cluster output. Capture the sanitized summary in the existing progress tracker after execution; record skipped tests separately. A zero exit code with skipped tests does not demonstrate those tests passed.
 
 ## Failure handling
 

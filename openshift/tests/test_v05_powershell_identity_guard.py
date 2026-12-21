@@ -31,6 +31,9 @@ function oc {
   $global:LASTEXITCODE = 0
   if ($argvText -eq 'whoami') {
     if ($env:MOCK_FAILURE -eq 'whoami') { $global:LASTEXITCODE = 1; return }
+    if ($env:MOCK_FAILURE -eq 'wrong-principal') { 'other-user'; return }
+    if ($env:MOCK_FAILURE -eq 'multiple-principals') { 'mock-user'; 'other-user'; return }
+    if ($env:MOCK_FAILURE -eq 'empty-principal') { return }
     'mock-user'; return
   }
   if ($argvText -eq 'config current-context') {
@@ -67,7 +70,7 @@ function oc {
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 not installed")
 class PowerShellIdentityGuardTests(unittest.TestCase):
     def run_case(self, failure="", expected_context="isolated-test",
-                 expected_server="https://api.test.invalid:6443"):
+                 expected_server="https://api.test.invalid:6443", expected_principal="mock-user"):
         with tempfile.TemporaryDirectory() as tmp:
             log = pathlib.Path(tmp) / "calls.log"
             script = pathlib.Path(tmp) / "run.ps1"
@@ -85,6 +88,7 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
                 "POWERSHELL_UPDATECHECK": "Off",
                 "MOCK_LOG": str(log), "MOCK_FAILURE": failure,
                 "EXPECTED_CONTEXT": expected_context, "EXPECTED_SERVER": expected_server,
+                "EXPECTED_PRINCIPAL": expected_principal,
                 "KUBECONFIG": str(pathlib.Path(tmp) / "nonexistent-kubeconfig"),
             }
             proc = subprocess.run(
@@ -126,9 +130,9 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                "whoami",
                 "config current-context",
                 "config view --minify -o jsonpath={.clusters[0].cluster.server}",
+                "whoami",
                 "version",
                 "auth can-i get clusterversions.config.openshift.io/version",
                 "get clusterversion version",
@@ -234,6 +238,19 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
         p, calls = self.run_case("read")
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(sum(x.startswith("get ") for x in calls), 1)
+
+
+    def test_missing_expected_principal_stops_without_invocations(self):
+        p, calls = self.run_case(expected_principal="")
+        self.assertNotEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(calls, [])
+
+    def test_principal_mismatch_or_multiple_outputs_stop_before_version(self):
+        for scenario in ("wrong-principal", "empty-principal", "multiple-principals"):
+            with self.subTest(scenario=scenario):
+                p, calls = self.run_case(scenario)
+                self.assertNotEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami"])
 
 
 if __name__ == "__main__":

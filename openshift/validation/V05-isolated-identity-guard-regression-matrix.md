@@ -4,11 +4,11 @@
 
 ## Purpose and prerequisites
 
-Verify that the Bash and PowerShell examples in [V04](V04-upgrade-etcd-recovery-evidence-worksheet.md) reject an unexpected local context or endpoint **before any API-bearing command**, then gate reads separately. Use an isolated disposable shell with Bash and PowerShell 7, Python 3, and a mock `oc` executable on a private test PATH. Do **not** use a real kubeconfig, production credentials, or production cluster. A reviewer must inspect the actual V04 script and extract it verbatim; do not substitute a rewritten implementation.
+Verify that the Bash and PowerShell examples in [V04](V04-upgrade-etcd-recovery-evidence-worksheet.md) reject an unexpected local context or endpoint **before any API-bearing command**, then require the API-reported principal to match approved inventory before version and authorization queries. Gate reads separately. Use an isolated disposable shell with Bash and PowerShell 7, Python 3, and a mock `oc` executable on a private test PATH. Do **not** use a real kubeconfig, production credentials, or production cluster. A reviewer must inspect the actual V04 script and extract it verbatim; do not substitute a rewritten implementation.
 
 ## Test design
 
-Mock only these command families: `oc whoami`, `oc version`, `oc config current-context`, `oc config view --minify ...`, `oc auth can-i ...`, and `oc get ...`. Log invocations to a local temporary file without credentials. Use a fabricated server such as `https://api.test.invalid:6443` and fabricated context `isolated-test`. Match the exact `oc config view` flags and output format in V04. Exit nonzero for simulated failures. Run each scenario in a fresh process, with a fresh temporary HOME, KUBECONFIG and PATH; remove artifacts afterward.
+Mock only these command families: `oc whoami`, `oc version`, `oc config current-context`, `oc config view --minify ...`, `oc auth can-i ...`, and `oc get ...`. Log invocations to a local temporary file without credentials. Use a fabricated server such as `https://api.test.invalid:6443` and fabricated context `isolated-test` and principal `mock-user`. Match the exact `oc config view` flags and output format in V04. Exit nonzero for simulated failures. Run each scenario in a fresh process, with a fresh temporary HOME, KUBECONFIG and PATH; remove artifacts afterward.
 
 | ID | Scenario | Expected outcome |
 | --- | --- | --- |
@@ -26,8 +26,10 @@ Mock only these command families: `oc whoami`, `oc version`, `oc config current-
 | I12 | Identity matches, one permission denied, others granted | Denied resource skipped; independent authorized reads may proceed |
 | I13 | Expected endpoint not HTTPS | Abort before any API-bearing command |
 | I14 | Endpoint lookup returns multiple distinct lines | Abort before any API-bearing command |
+| I15 | Expected principal unset or empty | Abort before any oc invocation |
+| I16 | Principal lookup succeeds but returns wrong, empty or multiple principals | Stop after identity query; no version, authorization or resource reads |
 
-**Assertions:** For I01–I02, I04–I07 and I13–I14, zero `whoami`, `version`, `auth can-i` or resource reads; I03 permits only local checks and the failed identity lookup. Verify successful local context → endpoint → identity → version ordering and each resource-by-resource authorization gate. Record exit status, sanitized stdout/stderr, invocation log and whether unexpected writes occurred. Any invocation of `oc patch`, `delete`, `apply`, `adm upgrade`, `debug`, `drain`, or etcd restore is an automatic failure. Confirm no API server addresses, tokens, kubeconfig contents or sensitive metadata appear in committed evidence.
+**Assertions:** For I01–I02, I04–I07 and I13–I15, zero `whoami`, `version`, `auth can-i` or resource reads; I03 and I16 permit only local checks and the identity lookup. Verify successful local context → endpoint → identity → version ordering and each resource-by-resource authorization gate. Record exit status, sanitized stdout/stderr, invocation log and whether unexpected writes occurred. Any invocation of `oc patch`, `delete`, `apply`, `adm upgrade`, `debug`, `drain`, or etcd restore is an automatic failure. Confirm no API server addresses, tokens, kubeconfig contents or sensitive metadata appear in committed evidence.
 
 ## Acceptance and limitations
 
