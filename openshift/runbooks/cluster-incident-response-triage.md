@@ -1,84 +1,65 @@
 # Runbook — OpenShift Cluster Incident Response and Triage
 
-**Status:** Draft, not production-approved. **Baseline:** OCP 4.22. **Default:** read-only.
+**Status:** Draft, not production-approved. **Baseline:** OCP 4.22. **Default:** scoped read-only inspection. No production execution by this learning path.
 
-## Trigger and incident ownership
-API timeouts, widespread 5xx, ClusterOperator Degraded, nodes NotReady, inaccessible Routes, or stateful service disruption. Assign incident commander, platform lead, communications lead and affected application/DBRE owners. Record UTC start time, affected regions/clusters and severity.
+## 1. Trigger, scope and ownership
 
-## Immediate safety gates
-1. Verify cluster and context using `oc whoami` and `oc config current-context`; do not copy kubeconfig/token output.
-2. Freeze unrelated changes; identify current upgrades, MachineConfigPool rollouts, maintenance and cloud events.
-3. Use authorized read-only queries only; collect sanitized outputs with timestamps. Avoid broad secret or support bundle exports.
-4. If API inaccessible, compare multiple authorized clients and external DNS/network/TLS observations; do not attempt unsupported control-plane recovery.
+Trigger this workflow on the environment's incident criteria for API impairment, customer errors/latency, Operator non-convergence, node loss, ingress disruption or stateful service failure. Before investigation record incident ID, start UTC, affected services/tenants, zones and dependencies, approved SLO/alert window, telemetry freshness, severity and IC. Use the environment's escalation/communication deadlines, not generic thresholds. Freeze unrelated changes and correlate releases, MCP rollouts and infrastructure events.
 
-## Read-only authorization and decision tree
-**Prerequisites:** `oc` matching the target cluster's supported client compatibility, an approved read-only identity, a verified current context, and an explicitly selected namespace. The following commands do not change cluster resources, but their output may contain sensitive workload metadata. Do not paste unredacted outputs into tickets or the repository.
+| Owner | Responsibility |
+| --- | --- |
+| Incident commander | Coordinates evidence, severity, updates, escalation and recovery decision; delegates changes to authorized owners. |
+| Platform / network / storage owners | Verify cluster, control-plane, node, routing and storage health; manage supported platform recovery. |
+| App owner | Validates customer SLIs, readiness, dependency behavior and functional smoke tests. |
+| DBRE | Verifies database replication, quorum, leader, integrity, backups, recovery point and workload RPO/RTO; approves impact to stateful services. |
+| Security | Reviews identity/policy incidents, sensitive evidence handling, access exceptions and security recovery criteria. |
+| Change authority | Approves specific mitigation, risk, stop conditions and recovery procedure under the environment's incident-change policy. |
 
-Check permissions **for each resource and scope** before issuing a query. `get` for a named object and `list` for a collection are different RBAC verbs. A `no` or `Forbidden` response is a stop for that query, not permission to elevate access. Some clusters restrict discovery and resource visibility.
+## 2. Immediate safety and evidence gates
 
-```sh
-# Linux/macOS shell; replace the example namespace with the approved target.
-NS=example-project
-oc config current-context
-oc whoami
-oc auth can-i list clusterversions.config.openshift.io
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list nodes
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-oc auth can-i list pods -n "$NS"
-oc auth can-i list events -n "$NS"
-oc auth can-i list routes.route.openshift.io -n "$NS"
-oc auth can-i list services -n "$NS"
-oc auth can-i list endpointslices.discovery.k8s.io -n "$NS"
-```
+- Confirm exact approved context and HTTPS API endpoint locally **before** identity/version or any other API call; then confirm the expected principal and version. Do not print tokens, use untrusted kubeconfigs, disable TLS or change context mid-session.
+- Use the [Lab 016 manual target and authorization sequence](../labs/016-incident-read-only-triage.md) as the canonical diagnostic command reference; its live exercises are isolated non-production only. For an actual incident, run diagnostics only under separately authorized incident scope, identity and procedure. No batch execution or broadening scope on denial.
+- Require each exact verb, resource, name/namespace permission check to return unambiguous `yes` and exit 0 before the corresponding request. Record actual read result separately. Never elevate to cluster-admin to bypass a denied check; request a scoped evidence handoff.
+- If API is inaccessible, use separately approved external API synthetic, DNS/TCP/TLS observations and cloud/control-plane monitoring. Compare independent clients without changing credentials or repeating aggressive requests. Escalate unresolved connectivity; absence of API results is not proof of etcd loss.
+- Maintain a timeline, evidence IDs, source time window and time-of-collection, data freshness, authorized role, skipped checks and decisions. Preserve evidence in restricted incident storage; redact sensitive hostnames, identifiers, customer content and credentials according to policy. No raw bundles or sensitive resource dumps in public tickets, chat or this repository.
+- `oc adm must-gather` is not an ordinary read-only query: its diagnostic resource creation requires platform approval and available capacity. `oc adm inspect` and logs can expose sensitive contents. Follow approved support scope, redaction, storage/encryption, access, retention and transfer controls; coordinate with Security.
 
-```powershell
-# PowerShell: equivalent preflight; use an approved namespace.
-$Ns = "example-project"
-oc config current-context
-oc whoami
-oc auth can-i list clusterversions.config.openshift.io
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list nodes
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-oc auth can-i list pods -n $Ns
-oc auth can-i list events -n $Ns
-oc auth can-i list routes.route.openshift.io -n $Ns
-oc auth can-i list services -n $Ns
-oc auth can-i list endpointslices.discovery.k8s.io -n $Ns
-```
+## 3. Decision points
 
-**Run only those collection reads for which the corresponding check returned `yes`:**
+| Evidence | Decision / handoff |
+| --- | --- |
+| API unavailable across authorized clients | Control-plane owner and IC; correlate external telemetry; open Red Hat Support case as warranted. No speculative etcd restore. |
+| ClusterVersion update blocked or component degraded | Lifecycle/component owner; inspect conditions, messages, history, rollout and exact installed version. Stop unrelated change. Do not delete Operator resources. |
+| Node Ready=False/Unknown or pressure | Compute owner; correlate node leases/conditions, infrastructure and MCP; consult DBRE before changing node availability. |
+| Route 503 or TLS/connection failure | Network and app owners; isolate DNS/TLS, admission, Service port/selector, ready EndpointSlices and app metrics; compare unaffected Routes. |
+| Pod rejected, Pending or unready | App/platform owner, Security if denied by policy; distinguish admission, scheduling, startup and readiness. Do not loosen SCC/RBAC or force placement. |
+| PVC/CSI or replication/quorum concern | Storage and DBRE/app owners; reconcile volume topology, mount and replication health. Do not delete/detach storage or force a failover. |
 
-```sh
-oc get clusterversion
-oc get clusteroperators
-oc get nodes -o wide
-oc get machineconfigpools
-oc get pods -n example-project -o wide
-oc get events -n example-project --sort-by=.metadata.creationTimestamp
-oc get routes -n example-project
-oc get services -n example-project
-oc get endpointslices.discovery.k8s.io -n example-project
-```
+See [Chapter 016](../chapters/016-incident-response-and-cluster-failure-triage.md) for interpretation and tabletop scenario.
 
-For a named-object investigation, first verify the appropriate `get` verb for that exact resource and scope, then run `oc describe clusteroperator <name>`, `oc describe node <name>` or `oc describe pod <pod> -n example-project` only when authorized. `describe` may also retrieve related events and other objects, so a `Forbidden` on supplementary information does not automatically invalidate all displayed fields.
+## 4. Remediation approval and stop conditions
 
-**Expected:** `yes`/`no` authorization decisions; allowed collection reads return rows or an empty list. **Common errors:** `Forbidden` (insufficient RBAC), `Unauthorized` (expired/invalid authentication), `the server doesn't have a resource type` (API discovery/resource mismatch), or connection timeouts (API/network outage). Stop and escalate rather than retrying with elevated credentials. A `yes` precheck is not a guarantee the subsequent request will succeed. For cluster-wide events or restricted diagnostics, request a sanitized handoff from an authorized platform administrator.
+Before any state change, capture the approved change/incident authorization, exact target and owner, tested recovery/rollback feasibility, customer and dependency impact, SLO/SLI guardrails, monitoring and stop criteria, and backup verification when data may be affected. Do not perform a drain, reboot, scaling operation, Operator edit, upgrade, etcd restore or failover without an approved procedure.
 
-## Escalation
-- API/control plane or etcd concern: platform control-plane owner, incident commander, Red Hat Support as appropriate.
-- MCP/NotReady: compute/node owner; consult DBRE for affected persistent workloads.
-- Route/ingress: networking and application owner.
-- PVC/CSI: storage team and DBRE; no PVC/PV deletion or detach.
-- PostgreSQL/Kafka/MongoDB/Redis: DBRE and application owner for quorum, leader and recovery decisions.
+Stop/escalate if identity or target changes, permissions fail, evidence becomes stale, severity or blast radius grows unexpectedly, an approved guardrail is crossed, required owner approval is missing, or supported recovery is uncertain. For an interrupted OpenShift update, work through blockers and supported forward recovery with Red Hat Support; reverting the cluster version is unsupported. An etcd restore is exceptional disaster recovery subject to release-specific constraints, not an update rollback and not a PV/database backup. See [Chapter 014](../chapters/014-upgrade-planning-gates-and-post-checks.md) and [Chapter 015](../chapters/015-etcd-backup-platform-and-application-recovery.md).
 
-## Remediation approval and stop conditions
-Before **any** mutation, capture approved change/incident authorization, exact target, owner, rollback or supported recovery decision, snapshot/backup relevance, business impact, monitoring and stop conditions. Do not run node drains, restarts, scaling, Operator edits, etcd restore or failover without explicit approved procedure. For an upgrade, generic rollback promises are unsafe; verify vendor-supported options.
+## 5. Recovery acceptance and closure
 
-## Validation and closure
-Recheck cluster/Operator conditions, node readiness, ingress and application SLIs, database replication/leader health, persistent storage, and customer-facing errors. Obtain platform + application/DBRE acceptance; document residual risks, timeline, root-cause hypotheses and follow-up owners. Do not claim restored solely because `oc get nodes` shows Ready.
+Fill the environment-specific criteria **before** mitigation; do not infer recovery from a green node or Operator alone.
 
-[Chapter 016](../chapters/016-incident-response-and-cluster-failure-triage.md) · [Lab 016](../labs/016-incident-read-only-triage.md)
+| Acceptance domain | Evidence required | Sign-off |
+| --- | --- | --- |
+| Platform | API synthetic success and expected ClusterVersion/CO/MCP/node state; justified known exceptions; independent client checks. | Platform |
+| Customer service | Error/latency/correctness SLIs meet agreed target over the defined sustained observation window, with adequate sample volume and fresh telemetry. | App |
+| Stateful dependencies | Expected leader/quorum, replication lag and integrity checks; RPO/RTO measured if recovery occurred; backup coverage verified separately. | DBRE + app |
+| Security | Access exceptions closed or tracked, policy boundary restored, evidence protected, incident containment criteria met if applicable. | Security |
+| Incident | Impact ended, residual risk accepted, owner and timeline for follow-ups/RCA, communication sent, evidence retained per policy. | IC + applicable owners |
 
-Official reference: [OCP 4.22 troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting). Validate exact release-specific procedures before operational changes.
+If any criterion is unmeasured or fails, maintain incident state or record explicitly approved residual risk; missing telemetry is not a pass. Distinguish service restoration from root cause confirmation and long-term remediation. Record actual timestamps and outcomes, not illustrative values.
+
+## Official references
+
+- [OCP 4.22 support data collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
+- [OCP 4.22 ingress operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_operators/configuring-ingress)
+- [OCP 4.22 cluster update preparation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 control-plane backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
