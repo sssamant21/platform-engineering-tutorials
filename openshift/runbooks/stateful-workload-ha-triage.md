@@ -1,31 +1,54 @@
 # Runbook — Stateful Workload HA, Quorum and Storage Triage
 
-**Draft — not production-certified.** Applies to OCP 4.22 baseline after verifying the deployed minor version. Incident commander and database/application owners must authorize any state-changing recovery.
+**Status:** Draft, not production-approved. **Baseline:** OCP 4.22, subject to exact installed version and product/Operator support. No state-changing recovery in this learning path.
 
-## Trigger and first response
-Symptoms: database pod NotReady, stuck PVC, multi-attach, node loss, reduced Kafka ISR, PostgreSQL replication lag, MongoDB majority loss or Redis failover alarms. Establish incident severity, affected applications, change freeze and ownership. Do not infer database health from pod readiness.
+## 1. Trigger and first response
 
-## Read-only triage
-1. Confirm authorized cluster/context: `oc whoami`, `oc config current-context`, `oc version`. Never expose token or kubeconfig contents.
-2. Confirm the approved namespace and **separate collection-list permissions** before collecting evidence. `get` on one named object does not authorize `list` on a collection. In Bash/Linux, use `NS=approved-project`; in PowerShell, use `$Ns = 'approved-project'` and substitute `$Ns` for `$NS` in the commands below. Check `oc auth can-i list pods -n "$NS"`, `oc auth can-i list statefulsets.apps -n "$NS"`, `oc auth can-i list persistentvolumeclaims -n "$NS"`, `oc auth can-i list poddisruptionbudgets.policy -n "$NS"`, and `oc auth can-i list events -n "$NS"`. Each must return `yes` before its matching query. Do not assume a positive pods check covers other resource types.
-3. Run **only authorized individual reads**, for example `oc get pods -n "$NS" -o wide`, `oc get sts -n "$NS" -o wide`, `oc get pvc -n "$NS"`, `oc get pdb -n "$NS"`, and `oc get events -n "$NS" --sort-by=.lastTimestamp`. Skip any query whose corresponding check returned `no`. Combined `oc get pods,sts,pvc,pdb` can fail partially and obscure the RBAC boundary. `Forbidden` is a permission boundary, not a reason to elevate incident credentials.
-4. For optional cluster-scoped reads, separately check `oc auth can-i list nodes` and `oc auth can-i list storageclasses.storage.k8s.io`; only when authorized, run `oc get nodes -L topology.kubernetes.io/zone` and `oc get sc`, respectively. For a named-object `describe`, also verify the applicable `get` permission. If cluster-level inventory is unavailable, ask the platform owner for sanitized evidence instead of broadening access.
-5. Ask DBRE/Operator owner for **database-native** replication, leader/quorum, lag, backup freshness and client-error evidence. Avoid credential-bearing logs and full dumps.
-6. Correlate timing with MachineConfigPool updates, node maintenance, Operator upgrades, CSI alerts and network incidents.
+Trigger when approved environment-specific criteria identify database read/write failures, reduced replicas/ISR, leader churn, replica lag, backup failure, volume attachment errors, capacity exhaustion or node/zone loss. Record incident ID and UTC timeline, affected database/service/tenants, user impact and severity, approved SLO/thresholds (duration, volume and freshness), incident commander, platform/storage, DBRE/app and Security contacts. Freeze unrelated changes; correlate infrastructure, MCP, Operator and application rollout history.
 
-## Decision matrix
-| Finding | Owner / safe next action |
+## 2. Scoped evidence
+
+Use the [Lab 017](../labs/017-stateful-ha-read-only-audit.md) target and individually authorized diagnostic pairs as the canonical CLI reference; hands-on lab execution is isolated non-production only. Production incident diagnostics require separately authorized identity, scope and procedure. Verify local context and approved HTTPS endpoint before any API call, then identity/version. Each permission check must return exact `yes` and exit 0; skip denied or ambiguous requests, do not elevate to cluster-admin. Avoid broad namespace/cluster inventories, raw Secrets/workload manifests, token-bearing logs and unapproved support collection. Collect timestamps and selected fields, not customer data.
+
+- Platform/storage: pod readiness, node/zone, pressure, current desired/ready workload counts, PDB selector/status generation, PVC binding and actual PV topology, CSI events, available eligible capacity in surviving domains. Compare placement and volume accessibility rather than total capacity.
+- DBRE/product owner: supported mode and versions, actual database roles, voting and data-bearing members/ISR, replication/replay lag, write acknowledgment configuration, fencing and backup/restore evidence. Obtain owner-approved native telemetry; no generic admin shell or database credentials.
+- App: request success/latency and correctness, dependent services, reconnect/retry behavior, eligible traffic and metric freshness.
+- Security: admission or access decisions, identity/SCC, encryption and evidence restrictions. Do not modify SCC, RBAC, TLS or NetworkPolicy to bypass incident symptoms.
+- Record actual missing/stale/denied evidence, competing hypotheses, handoff owner and deadline. An empty result is not health proof.
+
+## 3. Decision matrix
+
+| Finding | Safe next decision / owner |
 | --- | --- |
-| Pod Pending and PVC Pending | Platform + storage: inspect provisioning, topology, CSI; do not delete claim |
-| Multi-Attach after node loss | Storage + DBRE: verify old writer is fenced before any supported recovery |
-| PDB allowed disruptions zero | Platform + app: postpone voluntary drain; validate replicas and capacity |
-| Replica/quorum below safe threshold | DBRE + incident commander: stop automated changes and evaluate vendor-supported recovery |
-| Pod healthy but database unavailable | DBRE/app: check database protocol and client routing, not just Kubernetes probes |
+| PVC Pending and pod unscheduled | Storage/platform: assess whether WaitForFirstConsumer is expected, then topology, scheduler events, quota and provisioner. No claim deletion. |
+| Multi-Attach after node unreachable | Storage + DBRE: inability to reach a node is not proof it stopped writing. Establish supported single-writer fencing and attachment recovery sequence before any change; no force-detach shortcut. |
+| PDB allowed disruptions zero, stale or no budget | Platform + DBRE/app: postpone voluntary maintenance pending actual placement and database evidence. A positive budget still does not authorize drain or override database-specific risk. |
+| Database replica lag or quorum/ISR below approved target | DBRE + IC: suspend further disruptive actions; investigate version-specific topology, controller and replica health; do not weaken acknowledgments to conceal unavailability. |
+| Pod Ready but database inaccessible | DBRE/app: verify actual client path, leader, protocol, authentication and dependencies. |
+| Operator reconciliation or upgrade blocked | Platform + product owner: work through supported status and dependency blockers; avoid edits to generated resources. |
+| Admission or data-directory permission failure | Security + app/product: separate SCC denial from filesystem/SELinux/CSI conditions; use supported image and reviewed policy, no broad SCC grants. |
+| Backup missing, restore untested or suspected corruption | DBRE/data owner + IC: pause data-risk changes, protect existing recovery points and engage product support. |
 
-## Approval and recovery controls
-State-changing steps (drain, restart, failover, detach, scale, restore, PDB/Operator edits) require incident/change authorization, verified single-writer fencing where relevant, backup and RPO/RTO evidence, blast-radius assessment, owner sign-off, stop criteria and a tested or documented recovery/rollback decision. Not all operations are reversible. For split-brain or quorum loss, escalate to database vendor and platform incident commander before action. No generic destructive recovery command is authorized here.
+## 4. Go/no-go before any change
 
-## Post-incident acceptance
-Validate app reads/writes, database replication/quorum, no duplicate writers, PVC attachment, node/Operator health, alerts, and agreed RPO/RTO with independent DBRE/app sign-off. Record sanitized evidence, action timeline and follow-up RCA. Do not mark production-approved without independent review and an isolated rehearsal.
+Require explicit incident/change authorization and named platform, DBRE and app approvals; Security review for access/data risk. Record exact target and supported product procedure, blast radius including other services, actual quorum/replication/ISR, verified fencing when relevant, supported volume topology and sufficient eligible capacity, fresh SLO evidence, backup recoverability, agreed RPO/RTO, change window, step-specific acceptance criteria and abort/escalation plan. Coordinate affected product's operator reconciliation instead of bypassing it. For planned maintenance, account for simultaneous infrastructure changes and auto-remediation; never assume one drain equals one database member disruption.
 
-References: [OCP 4.22 storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/index), [OCP 4.22 nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/index), [Kubernetes PDB semantics](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/).
+Stop further changes if a vote or replica is unexpectedly lost, leader/fencing status is uncertain, replication or customer SLIs cross the **approved workload-specific** guardrail, telemetry becomes stale, storage/topology conflicts arise or owner approval is missing. Escalate split-brain, uncertain writer identity or unavailable quorum to DBRE, platform/IC and the applicable vendor. No forced failover, drain, delete, detach, shrink, PDB/SCC bypass or restoration is prescribed here.
+
+A database/Operator/storage change may not have an in-place rollback. Document vendor-supported reversal or recovery/rebuild separately. OpenShift version downgrade is unsupported (see [Chapter 014](../chapters/014-upgrade-planning-gates-and-post-checks.md)); supported update recovery is distinct. Etcd recovery does not restore application volume/database contents. Confirm database-native or product-supported application-consistent backups, separate protected copies, and proven restore/PITR with DBRE before claiming recoverability ([Chapter 015](../chapters/015-etcd-backup-platform-and-application-recovery.md)).
+
+## 5. Recovery acceptance
+
+Criteria must be defined for the actual environment before mitigation. No generated write probe is part of the read-only triage; any functional write test needs approval, isolation/controlled test data and ownership.
+
+| Domain | Evidence | Accepting owner |
+| --- | --- | --- |
+| Platform/storage | Expected node/Operator and workload placement; actual volume attachment/topology, absence of unexpected storage errors, viable failover capacity. | Platform/storage |
+| Database | Expected primary/leader or slot/partition roles; quorum/ISR and lag within approved bounds; no unexpected conflicting writers; consistency/durability checks; observed RPO/RTO where recovery occurred. | DBRE/data owner |
+| Application | Customer-facing success, latency, correctness and dependency metrics satisfy agreed window/traffic/freshness; owner-approved functional tests. | App |
+| Security | No unapproved privilege, network, TLS or secret-handling changes; any incident-specific containment confirmed. | Security |
+| Incident | Timeline, impact, evidence, recovery decision, residual risk, approved exceptions and RCA follow-ups retained. | IC + change authority |
+
+Do not close solely on Ready pods, a Bound claim or green dashboard with stale metrics. Unverified criteria are not passes. The [Chapter 017](../chapters/017-stateful-services-ha-and-data-safety.md) learning materials remain draft until independent review and authorized isolated rehearsal.
+
+References: [OCP 4.22 storage configuration](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage), [OCP 4.22 node/disruption guidance](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/nodes/index), [OCP 4.22 access control](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index).
