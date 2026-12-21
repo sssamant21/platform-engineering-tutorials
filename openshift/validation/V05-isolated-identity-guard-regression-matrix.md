@@ -1,31 +1,33 @@
 # V05 — Isolated identity-guard regression matrix
 
-**Status:** Drafted; no tests executed. **Scope:** Chapter 014–015 upgrade/etcd recovery worksheet V04 read-only preflight. OCP 4.22 is the reference baseline. This plan does not certify a cluster, upgrade or restore.
+**Status:** Test design; see [tracker](../PROGRESS-TRACKER.md) for actual per-shell execution evidence. **Scope:** Chapter 014–015 upgrade/etcd recovery worksheet V04 read-only preflight. OCP 4.22 is the reference baseline. This plan does not certify a cluster, upgrade or restore.
 
 ## Purpose and prerequisites
 
-Verify that the Bash and PowerShell examples in [V04](V04-upgrade-etcd-recovery-evidence-worksheet.md) reject wrong or untrusted cluster identity **before** reading ClusterVersion, ClusterOperators, nodes or MachineConfigPools. Use an isolated disposable shell with Bash and PowerShell 7, Python 3, and a mock `oc` executable on a private test PATH. Do **not** use a real kubeconfig, production credentials, or production cluster. A reviewer must inspect the actual V04 script and extract it verbatim; do not substitute a rewritten implementation.
+Verify that the Bash and PowerShell examples in [V04](V04-upgrade-etcd-recovery-evidence-worksheet.md) reject an unexpected local context or endpoint **before any API-bearing command**, then gate reads separately. Use an isolated disposable shell with Bash and PowerShell 7, Python 3, and a mock `oc` executable on a private test PATH. Do **not** use a real kubeconfig, production credentials, or production cluster. A reviewer must inspect the actual V04 script and extract it verbatim; do not substitute a rewritten implementation.
 
 ## Test design
 
-Mock only these command families: `oc whoami`, `oc config current-context`, `oc config view --minify ...`, `oc auth can-i ...`, and `oc get ...`. Log invocations to a local temporary file without credentials. Use a fabricated server such as `https://api.test.invalid:6443` and fabricated context `isolated-test`. Match the exact `oc config view` flags and output format in V04. Exit nonzero for simulated failures. Run each scenario in a fresh process, with a fresh temporary HOME, KUBECONFIG and PATH; remove artifacts afterward.
+Mock only these command families: `oc whoami`, `oc version`, `oc config current-context`, `oc config view --minify ...`, `oc auth can-i ...`, and `oc get ...`. Log invocations to a local temporary file without credentials. Use a fabricated server such as `https://api.test.invalid:6443` and fabricated context `isolated-test`. Match the exact `oc config view` flags and output format in V04. Exit nonzero for simulated failures. Run each scenario in a fresh process, with a fresh temporary HOME, KUBECONFIG and PATH; remove artifacts afterward.
 
 | ID | Scenario | Expected outcome |
 | --- | --- | --- |
-| I01 | EXPECTED_CONTEXT unset | Abort before any `oc get` |
-| I02 | EXPECTED_SERVER unset | Abort before any `oc get` |
-| I03 | `oc whoami` fails | Abort before any `oc get` |
-| I04 | Current-context lookup fails | Abort before any `oc get` |
-| I05 | Active context differs | Abort before any `oc get` |
-| I06 | API endpoint lookup fails or returns empty | Abort before any `oc get` |
-| I07 | Active API endpoint differs | Abort before any `oc get` |
+| I01 | EXPECTED_CONTEXT unset | Abort before any API-bearing command |
+| I02 | EXPECTED_SERVER unset | Abort before any API-bearing command |
+| I03 | `oc whoami` fails after local target checks | Abort before version/authorization/resources |
+| I04 | Current-context lookup fails | Abort before any API-bearing command |
+| I05 | Active context differs | Abort before any API-bearing command |
+| I06 | API endpoint lookup fails or returns empty | Abort before any API-bearing command |
+| I07 | Active API endpoint differs | Abort before any API-bearing command |
 | I08 | Identity matches, `can-i` returns `no` | Skip corresponding `oc get`, do not escalate |
-| I09 | Identity matches, `can-i` fails or returns ambiguous output | Skip corresponding `oc get`; flag inconclusive authorization |
+| I09 | Identity matches, `can-i` fails or returns ambiguous output | Stop before corresponding `oc get`; flag inconclusive authorization |
 | I10 | Identity matches, authorization `yes`, `oc get` fails | Record read failure; never imply a successful health check |
 | I11 | Identity matches, authorization `yes`, reads succeed | Execute only permitted read-only commands |
 | I12 | Identity matches, one permission denied, others granted | Denied resource skipped; independent authorized reads may proceed |
+| I13 | Expected endpoint not HTTPS | Abort before any API-bearing command |
+| I14 | Endpoint lookup returns multiple distinct lines | Abort before any API-bearing command |
 
-**Assertions:** For I01–I07, zero `oc get` calls; for I08–I12, verify exact resource-by-resource authorization gating. Record exit status, sanitized stdout/stderr, invocation log and whether unexpected writes occurred. Any invocation of `oc patch`, `delete`, `apply`, `adm upgrade`, `debug`, `drain`, or etcd restore is an automatic failure. Confirm no API server addresses, tokens, kubeconfig contents or sensitive metadata appear in committed evidence.
+**Assertions:** For I01–I02, I04–I07 and I13–I14, zero `whoami`, `version`, `auth can-i` or resource reads; I03 permits only local checks and the failed identity lookup. Verify successful local context → endpoint → identity → version ordering and each resource-by-resource authorization gate. Record exit status, sanitized stdout/stderr, invocation log and whether unexpected writes occurred. Any invocation of `oc patch`, `delete`, `apply`, `adm upgrade`, `debug`, `drain`, or etcd restore is an automatic failure. Confirm no API server addresses, tokens, kubeconfig contents or sensitive metadata appear in committed evidence.
 
 ## Acceptance and limitations
 

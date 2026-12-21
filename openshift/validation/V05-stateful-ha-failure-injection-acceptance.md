@@ -17,28 +17,11 @@ Do not perform failure injection, node drain, forced pod deletion, storage detac
 - Define application-specific RPO, RTO, availability and correctness thresholds **before** tests. Avoid inventing universal acceptable values.
 - Preflight read permissions separately: `list` pods, StatefulSets, PVCs, PDBs, events in the test namespace; `list` nodes, StorageClasses and PVs only where approved. `oc auth can-i` checks are advisory and do not replace handling `Forbidden` from the actual read.
 
-## Read-only baseline (Bash or PowerShell, authorized test namespace)
+## Read-only baseline (authorized isolated test namespace)
 
-```sh
-oc whoami
-oc config current-context
-oc version
-oc auth can-i list pods -n "$TEST_NS"
-oc auth can-i list statefulsets.apps -n "$TEST_NS"
-oc auth can-i list persistentvolumeclaims -n "$TEST_NS"
-oc auth can-i list poddisruptionbudgets.policy -n "$TEST_NS"
-```
+Use [Lab 017](../labs/017-stateful-ha-read-only-audit.md) as the canonical individually gated read-only sequence rather than duplicating the commands here. First compare the configured context and HTTPS endpoint **locally** against independently approved inventory; then verify the expected principal and version. For each exact scoped permission/read pair require exit 0 and exact yes, record individual exit/result, and skip any denied or ambiguous query. Refer to the optional named node, StorageClass and PV topology checks only with platform authorization. No real production credentials or failure injection in the lab.
 
-For PowerShell, set `$TestNs` to the approved namespace and use `-n $TestNs` instead of `-n "$TEST_NS"`. **Do not execute the following inventory until identity, context, and individual authorization checks are verified.** If any permission is denied or indeterminate, skip that read and escalate; never elevate privileges merely to complete a tutorial.
-
-```sh
-oc get pods -n "$TEST_NS" -o wide
-oc get statefulsets.apps -n "$TEST_NS"
-oc get pvc -n "$TEST_NS"
-oc get pdb -n "$TEST_NS"
-```
-
-Record the actual exit status and sanitized output for each authorized command. Expected baseline: all intended replicas ready, storage bound, workload-native cluster healthy, correct leader/replica roles, no outstanding replication lag outside the approved threshold. These are **acceptance criteria**, not observed results.
+Record the actual exit status and sanitized output for each authorized command. Expected baseline: intended replicas ready, storage bound, workload-native cluster healthy, correct leader/replica roles, replication lag within approved threshold and sufficient failure-domain headroom. These are acceptance criteria, not observed results.
 
 ## Scenario matrix (approval-only; no destructive commands supplied)
 

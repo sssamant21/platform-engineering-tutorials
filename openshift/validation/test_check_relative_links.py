@@ -105,8 +105,8 @@ class LinkAuditTests(unittest.TestCase):
             root = Path(directory)
             (root / "target.md").write_text("# target\n", encoding="utf-8")
             (root / "doc.md").write_text(
-                "`[example](missing.md)` and `[real](target.md)`\n"
-                "`[example][ref]`\n[ref]: missing.md\n", encoding="utf-8"
+                "`[example](missing.md)` and [real](target.md)\n"
+                "`[example][ref]`\n[ref]: missing.md\n`[also example](missing2.md)`\n", encoding="utf-8"
             )
             checked, failures = checker.audit(root)
             self.assertEqual(checked, 1)

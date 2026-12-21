@@ -31,19 +31,7 @@ This worksheet supplements [Chapter 015](../chapters/015-etcd-backup-platform-an
 
 ## Read-only preparation
 
-Only with authorized access and verified context, use:
-
-```sh
-oc whoami
-oc config current-context
-oc version
-oc get clusterversion
-oc get clusteroperators
-oc get nodes
-oc get machineconfigpools
-```
-
-For PowerShell, the same `oc` commands apply. Do not print kubeconfig, tokens, Secret resources, snapshot contents, raw backup paths or encryption keys. A `Forbidden` response means request approved read-only access; never escalate privileges automatically. Missing API connectivity means mark evidence unavailable rather than claiming health.
+Use the canonical [Lab 018 read-only audit](../labs/018-governance-production-acceptance-read-only-audit.md) for ClusterVersion, ClusterOperator, node and MCP evidence. First verify the independently approved local context and HTTPS endpoint, then the expected principal and version; run each exact permission/read pair separately only after authorization succeeds. Do not print kubeconfig, tokens, Secret resources, snapshot contents, raw backup paths or encryption keys. A `Forbidden` response means request approved read-only access; never escalate privileges automatically. Missing API connectivity means mark evidence unavailable rather than claiming health.
 
 ## Rehearsal measurement and independent evidence template
 

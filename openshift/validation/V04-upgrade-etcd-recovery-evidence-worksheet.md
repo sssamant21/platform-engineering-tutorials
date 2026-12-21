@@ -11,23 +11,24 @@
 
 ## Read-only evidence capture (authorized operator)
 
-Run each command only if its resource permission is granted. These are **examples for an approved diagnostic session**, not claims of execution:
+Supply single-line, independently approved context and HTTPS endpoint values. Run each command only if its resource permission is granted. These are **examples for an approved diagnostic session**, not claims of execution:
 
 ```sh
 # Linux/macOS — evaluate authorization separately for each read.
-# Abort the session if the client cannot establish authenticated identity.
-if ! oc whoami >/dev/null; then
-  echo "STOP: authentication or API connectivity failed" >&2
-  exit 1
-fi
+# Local target validation must precede any API-bearing command.
 # Verify the expected cluster/context against the approved inventory before proceeding.
 [ -n "${EXPECTED_CONTEXT:-}" ] || { echo 'STOP: EXPECTED_CONTEXT not supplied from approved inventory' >&2; exit 1; }
 actual_context=$(oc config current-context) || { echo 'STOP: unable to determine active context' >&2; exit 1; }
 [ "$actual_context" = "$EXPECTED_CONTEXT" ] || { echo 'STOP: active context does not match approved inventory' >&2; exit 1; }
 # Context names are local labels; also pin the expected API endpoint from inventory.
-[ -n "${EXPECTED_SERVER:-}" ] || { echo 'STOP: EXPECTED_SERVER not supplied from approved inventory' >&2; exit 1; }
+case "${EXPECTED_SERVER:-}" in https://?*) ;; *) echo 'STOP: approved HTTPS EXPECTED_SERVER required' >&2; exit 1;; esac
 actual_server=$(oc config view --minify -o jsonpath='{.clusters[0].cluster.server}') || { echo 'STOP: unable to determine API endpoint' >&2; exit 1; }
 [ -n "$actual_server" ] && [ "$actual_server" = "$EXPECTED_SERVER" ] || { echo 'STOP: API endpoint mismatch or empty endpoint' >&2; exit 1; }
+# Abort the session if the client cannot establish authenticated identity.
+if ! oc whoami >/dev/null; then
+  echo "STOP: authentication or API connectivity failed" >&2
+  exit 1
+fi
 oc version >/dev/null || { echo "STOP: version query failed" >&2; exit 1; }
 auth_rc=0
 authorization=$(oc auth can-i get clusterversions.config.openshift.io/version) || auth_rc=$?
@@ -81,17 +82,18 @@ esac
 
 ```powershell
 # Windows PowerShell — separate authorization gates; no privilege escalation.
-oc whoami | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'STOP: authentication or API connectivity failed' }
+# Local target validation must precede any API-bearing command.
 # Compare the active context to the approved cluster inventory before proceeding.
 if ([string]::IsNullOrWhiteSpace($env:EXPECTED_CONTEXT)) { throw 'STOP: EXPECTED_CONTEXT not supplied from approved inventory' }
 $actualContext = oc config current-context
-if ($LASTEXITCODE -ne 0) { throw 'STOP: unable to determine active context' }
-if ($actualContext.Trim() -ne $env:EXPECTED_CONTEXT) { throw 'STOP: active context does not match approved inventory' }
-if ([string]::IsNullOrWhiteSpace($env:EXPECTED_SERVER)) { throw 'STOP: EXPECTED_SERVER not supplied from approved inventory' }
+if ($LASTEXITCODE -ne 0 -or $actualContext -isnot [string] -or [string]::IsNullOrWhiteSpace($actualContext)) { throw 'STOP: unable to determine a single active context' }
+if ($actualContext -cne $env:EXPECTED_CONTEXT) { throw 'STOP: active context does not match approved inventory' }
+if ([string]::IsNullOrWhiteSpace($env:EXPECTED_SERVER) -or $env:EXPECTED_SERVER.Length -le 8 -or -not $env:EXPECTED_SERVER.StartsWith('https://', [StringComparison]::Ordinal)) { throw 'STOP: approved HTTPS EXPECTED_SERVER required' }
 $actualServer = oc config view --minify -o "jsonpath={.clusters[0].cluster.server}"
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($actualServer)) { throw 'STOP: unable to determine API endpoint' }
-if ($actualServer.Trim() -cne $env:EXPECTED_SERVER) { throw 'STOP: API endpoint mismatch' }
+if ($LASTEXITCODE -ne 0 -or $actualServer -isnot [string] -or [string]::IsNullOrWhiteSpace($actualServer)) { throw 'STOP: unable to determine API endpoint' }
+if ($actualServer -cne $env:EXPECTED_SERVER) { throw 'STOP: API endpoint mismatch' }
+oc whoami | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'STOP: authentication or API connectivity failed' }
 oc version | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'STOP: version query failed' }
 $authorization = oc auth can-i get clusterversions.config.openshift.io/version
@@ -126,7 +128,7 @@ if ($authorization -is [string] -and $authorization -ceq 'yes') {
 
 **Prerequisites:** a configured `oc` client and kubeconfig for the intended cluster, permission to perform self-authorization checks, and an approved diagnostic scope. Confirm the active context and cluster identity through an approved inventory before running these commands. Do not publish raw `oc whoami`, server addresses, or unredacted JSON. The snippets intentionally avoid `oc get ... -o json` to minimize accidental collection of sensitive metadata.
 
-**Context and endpoint gate:** The commands intentionally stop for failed authentication and require both `EXPECTED_CONTEXT` and `EXPECTED_SERVER` (exact API server URL including scheme and port, if any) from independently approved inventory. A matching local context name alone does not establish cluster identity. The examples compare the kubeconfig API endpoint without printing it; this does not cryptographically attest cluster identity and depends on trusted kubeconfig and TLS verification. Never use `--insecure-skip-tls-verify` to bypass a mismatch. Do **not** continue if the context is unknown, unexpected, or cannot be independently confirmed. `oc version` and subsequent reads also require exit-code review; a successful authorization check does not guarantee the following read succeeds. The Bash example uses `exit 1` and is intended to run as a standalone script, not pasted into a shared interactive shell without adapting that behavior.
+**Context and endpoint gate:** The commands compare local context and exact independently approved HTTPS endpoint before the first API-bearing request, then stop for failed authentication and require both `EXPECTED_CONTEXT` and `EXPECTED_SERVER` (exact API server URL including scheme and port, if any) from independently approved inventory. A matching local context name alone does not establish cluster identity. The examples compare the kubeconfig API endpoint without printing it; this does not cryptographically attest cluster identity and depends on a trusted, stable kubeconfig and TLS verification. Confirm the approved principal and exact OCP version separately before operational use; the mock-oriented helper verifies successful lookups rather than authenticating the expected principal. Use isolated non-production for hands-on learning. Never use `--insecure-skip-tls-verify` to bypass a mismatch. Do **not** continue if the context is unknown, unexpected, or cannot be independently confirmed. `oc version` and subsequent reads also require exit-code review; a successful authorization check does not guarantee the following read succeeds. The Bash example uses `exit 1` and is intended to run as a standalone script, not pasted into a shared interactive shell without adapting that behavior.
 
 **Failure handling:** `no`, `Forbidden`, an empty/failed authorization response, or an API/network error means **do not treat the read as authorized**. A failed `oc get` must also be recorded and escalated, not interpreted as an empty healthy inventory. Both Bash and PowerShell now stop on authorization API errors and ambiguous responses; only an explicit `no` skips a resource read. Do not treat a failed authorization query as a denial or as healthy evidence. An exact `no` with exit 1 (normal OCP CLI denial), or exact `no` with exit 0, is a skip; any other nonzero exit or ambiguous response stops the preflight. Only exit 0 with exact `yes` can authorize a read. An authorized read or version query that fails terminates the standalone preflight with nonzero status; do not continue to subsequent reads or mark the evidence healthy. These examples have **not been executed against an OCP cluster**.
 
@@ -142,7 +144,7 @@ Record timestamp (UTC), sanitized output path, command exit code, and reviewer f
 | Change approval | Named change authority, maintenance window, rollback/contingency plan and communications | PASS / HOLD |
 | Post-change | Cluster version, Operators, nodes, routes, storage and application SLO checks | PASS / HOLD |
 
-**Stop conditions:** degraded critical Operators, unready control-plane nodes, unresolved MCP rollout, missing restore evidence, unsupported upgrade path or absent approval. Upgrades are not assumed to support a simple downgrade; use Red Hat's release-specific recovery guidance and escalate before attempting any reversal.
+**Stop conditions:** degraded critical Operators, unready control-plane nodes, unresolved MCP rollout, missing restore evidence, unsupported upgrade path or absent approval. In-place OpenShift version downgrade is unsupported; work through update blockers and supported recovery with Red Hat Support. Exceptional etcd disaster recovery is not routine update rollback and requires the matching z-stream backup pair and topology-specific procedure. Etcd protects cluster state, not application or database/PV data; require separate workload-native recovery evidence.
 
 ## etcd backup and recovery gates (Chapter 015)
 

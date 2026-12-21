@@ -108,14 +108,25 @@ class IdentityGuardTests(unittest.TestCase):
     def test_context_lookup_failure(self):
         self.run_case({"FAIL_CONTEXT":"1"},False,True)
     def test_wrong_context(self):
-        self.run_case({"ACTUAL_CONTEXT":"other"},False,True)
+        _, calls = self.run_case({"ACTUAL_CONTEXT":"other"},False,True)
+        self.assertEqual(calls, ["config current-context"])
     def test_server_lookup_failure(self):
         self.run_case({"FAIL_SERVER":"1"},False,True)
     def test_wrong_server(self):
-        self.run_case({"ACTUAL_SERVER":"https://wrong.test.invalid:6443"},False,True)
+        _, calls = self.run_case({"ACTUAL_SERVER":"https://wrong.test.invalid:6443"},False,True)
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_non_https_server_stops_before_api(self):
+        _, calls = self.run_case({"EXPECTED_SERVER":"http://api.test.invalid:6443", "ACTUAL_SERVER":"http://api.test.invalid:6443"},False,True)
+        self.assertEqual(calls, ["config current-context"])
+
+    def test_multiline_endpoint_stops_before_api(self):
+        _, calls = self.run_case({"ACTUAL_SERVER":"https://api.test.invalid:6443\nhttps://other.invalid"},False,True)
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
     def test_authorized_reads(self):
         result,calls=self.run_case({},True)
         self.assertEqual(sum(c.startswith("get ") for c in calls),4)
+        self.assertEqual(calls[:4], ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami", "version"])
         self.assertEqual(result.returncode,0)
     def test_failed_authorization_check(self):
         result,calls=self.run_case({"FAIL_AUTH":"1"},False,True)

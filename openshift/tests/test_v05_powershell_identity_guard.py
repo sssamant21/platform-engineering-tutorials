@@ -41,6 +41,8 @@ function oc {
   if ($argvText -eq 'config view --minify -o jsonpath={.clusters[0].cluster.server}') {
     if ($env:MOCK_FAILURE -eq 'server') { $global:LASTEXITCODE = 1; return }
     if ($env:MOCK_FAILURE -eq 'wrong-server') { 'https://wrong.invalid:6443'; return }
+    if ($env:MOCK_FAILURE -eq 'multiple-server') { 'https://api.test.invalid:6443'; 'https://other.invalid'; return }
+    if ($env:MOCK_FAILURE -eq 'non-https') { 'http://api.test.invalid:6443'; return }
     'https://api.test.invalid:6443'; return
   }
   if ($argvText -eq 'version') {
@@ -94,9 +96,9 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
             # Strict allowlist: unexpected verbs must fail even when not in a
             # short denylist. All calls are intercepted by the session mock.
             allowed = {
-                "whoami",
                 "config current-context",
                 "config view --minify -o jsonpath={.clusters[0].cluster.server}",
+                "whoami",
                 "version",
                 "auth can-i get clusterversions.config.openshift.io/version",
                 "auth can-i list clusteroperators.config.openshift.io",
@@ -165,7 +167,7 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
     def test_wrong_context(self):
         p, calls = self.run_case("wrong-context")
         self.assertNotEqual(p.returncode, 0)
-        self.assertFalse(any(x.startswith("get ") for x in calls))
+        self.assertEqual(calls, ["config current-context"])
 
     def test_missing_server_expectation(self):
         p, calls = self.run_case(expected_server="")
@@ -182,7 +184,17 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
     def test_wrong_server(self):
         p, calls = self.run_case("wrong-server")
         self.assertNotEqual(p.returncode, 0)
-        self.assertFalse(any(x.startswith("get ") for x in calls))
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_multiple_server_outputs_stop_before_api(self):
+        p, calls = self.run_case("multiple-server")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_non_https_server_stops_before_api(self):
+        p, calls = self.run_case("non-https", expected_server="http://api.test.invalid:6443")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(calls, ["config current-context"])
 
     def test_authentication_failure(self):
         p, calls = self.run_case("whoami")

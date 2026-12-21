@@ -28,21 +28,7 @@ Allowed statuses: **DRAFT**, **STATIC-REVIEWED**, **ISOLATED-LAB-TESTED**, **IND
 
 ## Safe read-only baseline (requires approved access)
 
-Use only an approved, least-privilege identity and the intended context. Avoid copying raw kubeconfig, tokens or sensitive command output into reports.
-
-```bash
-oc whoami
-oc config current-context
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-# Execute each read separately ONLY if its matching can-i result is yes:
-oc get clusterversion version
-oc get clusteroperators
-oc get mcp
-```
-
-The commands above are a manual permission checklist, **not** a script that enforces authorization. Run each `oc get` only after its corresponding `can-i` result is `yes`; `no`, an error, or indeterminate output means skip that read. `get` on the named `clusterversion/version` is distinct from `list` on ClusterOperator and MachineConfigPool collections. The MCP resource is cluster-scoped and needs `list` independently. Do not blindly paste the whole block. `oc auth can-i` returning `no` is a permission finding, not permission to elevate privileges. A forbidden `oc get` is an expected possible failure under least privilege. These commands are **examples to review**, not claims of successful execution. On PowerShell, the same `oc` invocations apply; inspect `$LASTEXITCODE` for each invocation and do not print environment secrets.
+Use the canonical [Lab 018 read-only audit](../labs/018-governance-production-acceptance-read-only-audit.md) for named ClusterVersion and independent ClusterOperator and MCP collection checks. First compare the approved exact context and HTTPS endpoint locally, then identify the expected principal and version. Execute each read only after its own matching authorization query returns exit 0 and exact `yes`. Do not print kubeconfig, tokens or sensitive output. Denials, errors and unavailable evidence are findings, not an instruction to escalate or evidence of health.
 
 ## Release gate
 

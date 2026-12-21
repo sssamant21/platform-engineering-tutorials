@@ -34,25 +34,7 @@
 
 ## Read-only preflight examples
 
-Linux/Bash:
-```bash
-oc version --client
-oc whoami
-oc config current-context
-oc auth can-i list clusteroperators
-oc auth can-i list pods -n <approved-namespace>
-```
-
-PowerShell:
-```powershell
-oc version --client
-oc whoami
-oc config current-context
-oc auth can-i list clusteroperators
-oc auth can-i list pods -n <approved-namespace>
-```
-
-The ClusterOperator check uses `list` because the intended inventory is a collection query (`oc get clusteroperators`); use `get` only when reading a named object and check that permission separately. Replace the placeholder namespace before running. **Do not print kubeconfig or authentication tokens.** Authorization errors are legitimate evidence of least-privilege boundaries, not a reason to elevate access without approval.
+For either Bash or PowerShell, use the manual endpoint, context and expected-principal preflight in [Lab 018](../labs/018-governance-production-acceptance-read-only-audit.md). Check exact permission and exit status individually before each read. A named resource requires `get`; a collection requires `list`. A denial or ambiguous answer is evidence, not a reason to elevate privilege. Do not print kubeconfig or credentials.
 
 ## Next validation increment
 
