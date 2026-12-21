@@ -7,6 +7,7 @@ requires PyYAML; absence is an explicit skip, not an admission result.
 import json
 import os
 import shutil
+import shlex
 import re
 import subprocess
 import tempfile
@@ -103,6 +104,42 @@ class DocumentedExamples(unittest.TestCase):
     def test_shell_parser_rejects_incomplete_syntax(self):
         with tempfile.TemporaryDirectory() as home:
             self.assertNotEqual(parse_shell("/bin/bash", "if true; then\n", home).returncode, 0)
+
+    def test_storage_named_evidence_pairs_and_resize_schema(self):
+        # Source contract only. No oc invocation, API discovery or admission.
+        lab = ROOT / "labs/008-persistent-storage-read-only-audit.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "bash"]
+        self.assertEqual(len(blocks), 1, "Expected one canonical storage evidence block")
+        lines = [shlex.split(line) for line in blocks[0].splitlines() if line.strip()]
+        expected = [
+            ("persistentvolumeclaims", "persistentvolumeclaim", "claim-name", True),
+            ("persistentvolumes", "persistentvolume", "pv-name", False),
+            ("storageclasses.storage.k8s.io", "storageclass", "storageclass-name", False),
+            ("pods", "pod", "pod-name", True),
+            ("volumeattachments.storage.k8s.io", "volumeattachment", "attachment-name", False),
+            ("volumesnapshots.snapshot.storage.k8s.io", "volumesnapshot", "snapshot-name", True),
+            ("volumesnapshotcontents.snapshot.storage.k8s.io", "volumesnapshotcontent", "content-name", False),
+        ]
+        self.assertEqual(len(lines), 2 * len(expected))
+        projections = {}
+        for i, (resource, alias, name, namespaced) in enumerate(expected):
+            with self.subTest(resource=resource):
+                scope = ["-n", "<namespace>"] if namespaced else []
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", "get", resource + "/<" + name + ">", *scope])
+                read = lines[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", alias, "<" + name + ">", *scope, "-o"])
+                self.assertTrue(read[-1].startswith("custom-columns="))
+                fields = set(read[-1].removeprefix("custom-columns=").split(","))
+                self.assertFalse(any("volumeHandle" in field or "snapshotHandle" in field for field in fields))
+                projections[resource] = fields
+        pvc = projections["persistentvolumeclaims"]
+        self.assertTrue({"REQUEST:.spec.resources.requests.storage",
+                         "CAPACITY:.status.capacity.storage",
+                         "RESIZE:.status.allocatedResourceStatuses.storage",
+                         "MODE:.spec.volumeMode"}.issubset(pvc))
+        self.assertIn("READY:.status.readyToUse", projections["volumesnapshots.snapshot.storage.k8s.io"])
+        self.assertIn("POLICY:.spec.deletionPolicy", projections["volumesnapshotcontents.snapshot.storage.k8s.io"])
 
     def test_rbac_powershell_interpolation_and_scope(self):
         # Targeted source guard, not a substitute for the PowerShell parser.

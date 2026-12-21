@@ -42,13 +42,20 @@ oc get clusteroperators
 | Pending PVC + WaitForFirstConsumer | Verify consumer pod, scheduler events, topology; do not provision blindly |
 | Pending PVC + provisioner failure | Check StorageClass, CSI Operator/driver availability, backend capacity |
 | Bound PVC + pod mount failure | Check pod events, node/zone, CSI driver and backend telemetry |
-| Multi-attach or stale attachment | Escalate to storage and workload owners; assess fencing and data corruption risk |
-| Expansion blocked | Check class support, PVC conditions and filesystem state; do not attempt shrink |
+| Multi-attach or stale attachment | Escalate to storage and workload owners; establish old-node writer/fencing state before considering detachment |
+| Expansion blocked | Compare requested and observed capacity and controller/node resize state; check class/driver support and volume mode; do not attempt shrink |
+| Snapshot exists but readiness/restore evidence missing | Check named snapshot and bound content under approved access; route driver readiness to storage, data consistency/restore to DBRE |
 | Data loss or accidental deletion | Preserve evidence; invoke approved application-consistent restore plan |
+
+Use the [Lab 008 named, selected-field evidence](../labs/008-persistent-storage-read-only-audit.md#named-selected-field-evidence-optional-by-authorization) for bounded PVC resize, attachment and snapshot inspection instead of copying raw object dumps. Interpret the indicators and failed-expansion recovery boundary in [Chapter 008](../chapters/008-persistent-storage-pv-pvc-storageclass-and-csi.md#expansion-distinguish-the-requested-size-from-usable-capacity).
+
+### Non-graceful node failure: stop and prove writer isolation
+
+A NotReady/Unknown node or API communication loss is not proof that the physical/virtual machine is powered off or that the old writer cannot access storage. Platform and storage owners must independently establish the machine power/fencing state and current backend attachment; DBRE must establish database writer identity, quorum and durability. If any is unknown, **HOLD**. Red Hat's 4.22 storage guide describes an out-of-service taint for eligible non-graceful shutdowns to trigger automatic detachment; it is a separate, approved recovery action, not a diagnostic step or a substitute for fencing. Do not apply the taint to a merely unreachable or restarting node and do not manually delete VolumeAttachment objects. Where applicable, verify driver/topology support and rehearse recovery in isolation; require post-action single-writer, attachment, mount, data-consistency and application SLO evidence.
 
 ## Production guardrails
 
-Do not execute `oc delete pvc`, `oc delete pv`, `oc patch pv`, force detach, manual VolumeAttachment deletion, node drain or database restart as an initial response. Those operations can cause irreversible loss or split-brain. Coordinate with platform, storage and DBRE owners. Confirm the environment-specific RPO/RTO and latency/free-space/replication thresholds, quorum, application replication, backend snapshots and independently tested restore. Never rely on a volume snapshot as proof of a consistent database backup. etcd recovery alone does not recover underlying PV or database contents.
+Do not execute `oc delete pvc`, `oc delete pv`, `oc patch pv`, force detach, manual VolumeAttachment deletion, node drain or database restart as an initial response. Those operations can cause irreversible loss or split-brain. Coordinate with platform/storage, DBRE and application owners; security approves access/encryption or key-management exceptions and the change authority approves the bounded action. Confirm the environment-specific RPO/RTO and latency/free-space/replication thresholds, quorum, application replication, backend snapshots and independently tested restore. Never rely on a volume snapshot as proof of a consistent database backup. etcd recovery alone does not recover underlying PV or database contents.
 
 ## Escalation package
 
@@ -62,3 +69,4 @@ This runbook makes no changes, so rollback is not applicable. A separate approve
 
 - [Red Hat OpenShift 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
 - [Kubernetes persistent volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
+- [OCP 4.22 Storage guide, chapter 10 (non-graceful node shutdown)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/storage/index)

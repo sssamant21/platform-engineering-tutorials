@@ -10,7 +10,7 @@ Understand the distinction between PV, PVC, StorageClass and CSI; audit storage 
 
 ## 1. Storage control path
 
-A workload requests storage through a PersistentVolumeClaim (PVC). The StorageClass describes a provisioner and parameters; the CSI driver and backend provision a PersistentVolume (PV) when supported. The PV is cluster-scoped; the PVC is namespaced. Binding is not the same as successful node attachment, mounting, filesystem health or application consistency.
+A workload requests storage through a PersistentVolumeClaim (PVC). A matching pre-provisioned PV can satisfy the claim, or the StorageClass can select a provisioner to create storage dynamically. For CSI-backed dynamic provisioning, the driver and backend create the storage asset and a PersistentVolume (PV) represents it. The PV is cluster-scoped; the PVC is namespaced. Binding is not the same as successful node attachment, mounting, filesystem health or application consistency.
 
 - **PV:** PersistentVolume object representing a storage resource, with capacity, access modes, reclaim policy and claim reference.
 - **PVC:** Namespaced request for storage; status typically Pending, Bound or Lost.
@@ -83,7 +83,26 @@ The PV name may be empty while the claim is Pending. Treat `oc describe pv` as a
 | PVC expansion not complete | Unsupported expansion, backend resize failure, filesystem resize pending | PVC conditions, StorageClass allowVolumeExpansion, CSI events |
 | Data unavailable after recovery | Missing backup consistency, reclaim/delete, backend fault, wrong claim | Stop mutation and engage storage/database owners |
 
-**WaitForFirstConsumer:** `Pending` can be expected until the scheduler evaluates a consumer pod; do not treat it as an automatic incident.
+**WaitForFirstConsumer:** `Pending` can be expected before the scheduler evaluates a consumer. A pod may remain unschedulable due to incompatible topology, taints, requests, or unavailable CSI capacity. Setting `spec.nodeName` directly bypasses normal scheduler volume binding; use approved scheduling constraints instead. Do not force a bind or force a pod onto a node. Compare the actual StorageClass, allowed topology, PV node affinity, scheduler events and consumer placement.
+
+### Expansion: distinguish the requested size from usable capacity
+
+Inspect the PVC request (`spec.resources.requests.storage`), observed PVC capacity (`status.capacity.storage`), PV capacity, volume mode and resize status separately. Red Hat's 4.22 PVC API defines the JSON field `status.allocatedResourceStatuses.storage` (plural **Statuses**). A missing value means no resize is reported in progress, not proof that the filesystem or database has adopted the new capacity.
+
+| Evidence | Meaning and next owner |
+| --- | --- |
+| `ControllerResizeInProgress` / `ControllerResizeFailed` | Backend/controller expansion underway or failed; storage owner checks capacity, quotas, driver and backend limits. |
+| `NodeResizePending` / `NodeResizeInProgress` / `NodeResizeFailed` | Node-side resize pending, in progress or failed; platform/storage owner checks kubelet and CSI node driver. |
+| `FileSystemResizePending` condition | For filesystem volumes, the backend can have expanded before the filesystem reflects new capacity. Check driver/filesystem online expansion support; do not restart a stateful pod just to clear the condition. Raw block volumes have no mounted filesystem to resize. |
+| Target capacity reported | DBRE and application owner still confirm usable capacity, service health, replication and application-level consistency under the approved validation plan. |
+
+Use the selected-field commands in [Lab 008](../labs/008-persistent-storage-read-only-audit.md) to compare these values. In the web console's Administrator perspective, use the storage inventory and authorized PVC/PV/StorageClass detail views where available. Confirm the selected project and compare the same fields; navigation and visibility depend on the installed console and role.
+
+A failed expansion is not a rollback by shrinking the volume. The 4.22 storage guide describes retrying a failed request with a feasible smaller requested target still larger than the original capacity. This is **failed-request recovery**, not reduction of an already expanded backend volume. Only the platform/storage owner may assess feasibility against actual backend state, driver support, quota and an approved recovery change. If recovery needs manual rebinding under Retain or deletion/recreation, treat that as a separate high-risk procedure with independent backup and DBRE fencing/consistency approval; never perform it from this lab.
+
+### Snapshot readiness is not restore evidence
+
+A namespaced VolumeSnapshot references a cluster-scoped VolumeSnapshotContent. Check source, creation time, restore size, binding and `status.readyToUse`. A ready snapshot can be used to provision a new claim when supported by the driver; it does not show that buffered writes were flushed, multiple disks are consistent, or that the database can recover. Check the bound content's actual `spec.deletionPolicy`, not just the class default: Delete can remove the underlying snapshot on deletion of the snapshot object, while Retain leaves content and the backend snapshot for controlled lifecycle management. The generic 4.22 snapshot procedure assumes no pod is using the source claim; a supported database-aware online backup workflow may have its own quiescence and consistency contract. Review that contract, key access, separate failure-domain retention, and a proven restore with DBRE and storage owners. Do not stop a database or create/delete snapshots on the basis of this read-only exercise.
 
 ## 5. Storage and database reliability
 
@@ -115,3 +134,7 @@ Pass criteria: identify at least one namespace PVC, distinguish Bound from mount
 
 - [OCP 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
 - [OCP 4.22 expansion](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/expanding-persistent-volumes)
+- [OCP 4.22 PVC API and resize status](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage_apis/persistentvolumeclaim-v1)
+- [OCP 4.22 CSI and volume snapshots](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/using-container-storage-interface-csi)
+- [OCP 4.22 dynamic provisioning](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/dynamic-provisioning)
+- [Kubernetes StorageClass binding behavior](https://kubernetes.io/docs/concepts/storage/storage-classes/)
