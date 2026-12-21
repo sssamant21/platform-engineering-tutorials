@@ -23,8 +23,11 @@ function oc {
   $script:Calls.Add($argsText)
   $global:LASTEXITCODE = 0
   if ($argsText -eq 'whoami') { return 'mock-user' }
-  if ($argsText -eq 'config current-context') { return 'mock-context' }
-  if ($argsText -like 'config view --minify*') { return $env:MOCK_SERVER }
+  if ($argsText -eq 'config current-context') { return $env:MOCK_CONTEXT }
+  if ($argsText -like 'config view --minify*') {
+    if ($env:MOCK_SERVER_MULTI -eq '1') { return @('https://approved.invalid:6443', 'https://wrong.invalid:6443') }
+    return $env:MOCK_SERVER
+  }
   if ($argsText -eq 'version') { return 'mock-version' }
   if ($argsText -like 'auth can-i *') {
     if ($env:MOCK_DENY -eq 'all' -or ($env:MOCK_DENY -and $argsText.Contains($env:MOCK_DENY))) {
@@ -73,6 +76,8 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "POWERSHELL_UPDATECHECK": "Off",
                 "EXPECTED_API_SERVER": "https://approved.invalid:6443",
                 "MOCK_SERVER": "https://approved.invalid:6443",
+                "MOCK_CONTEXT": "mock-context",
+                "MOCK_SERVER_MULTI": "",
                 "MOCK_AUTH_ANSWER": "no",
                 "MOCK_AUTH_EXIT": "0",
                 "MOCK_DENY": "",
@@ -108,16 +113,38 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertEqual(sum(x.startswith("get ") for x in calls), 5)
+        self.assertEqual(calls[:4], ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}", "whoami", "version"])
 
     def test_server_mismatch_blocks_reads(self):
         result, calls = self.run_case(MOCK_SERVER="https://wrong.invalid:6443")
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_multiple_server_outputs_stop_before_api_requests(self):
+        result, calls = self.run_case(MOCK_SERVER_MULTI="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
+
+    def test_empty_context_stops_before_api_requests(self):
+        result, calls = self.run_case(MOCK_CONTEXT="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["config current-context"])
+
+    def test_non_https_endpoint_stops_without_invocations(self):
+        result, calls = self.run_case(EXPECTED_API_SERVER="http://approved.invalid:6443", MOCK_SERVER="http://approved.invalid:6443")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_multiline_authorization_does_not_allow_read(self):
+        result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="yes\nno", MOCK_AUTH_EXIT="0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+        self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
 
     def test_missing_approved_server_blocks_reads(self):
         result, calls = self.run_case(EXPECTED_API_SERVER="")
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(any(x.startswith(("auth can-i ", "get ")) for x in calls))
+        self.assertEqual(calls, [])
 
     def test_all_denied_skips_reads(self):
         result, calls = self.run_case(MOCK_DENY="all", MOCK_AUTH_EXIT="1")
