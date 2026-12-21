@@ -135,7 +135,9 @@ class Lab015BashMock(unittest.TestCase):
 
     def test_denial_skips_all_resource_reads(self):
         result, commands = self.run_case("denied")
-        self.assertEqual(result.returncode, 0)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
         self.assertFalse(any(x.startswith("get ") for x in commands))
         self.assertEqual(result.stdout.count("SKIP:"), 5)

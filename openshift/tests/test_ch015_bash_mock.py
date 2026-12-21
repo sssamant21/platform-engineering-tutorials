@@ -131,7 +131,9 @@ class Lab015BashMock(unittest.TestCase):
     def test_all_authorizations_denied_never_reads(self):
         result, calls = self.run_case(MOCK_DENY=" ", MOCK_AUTH_ANSWER="no", MOCK_AUTH_EXIT="1")
         # Each authorization request includes a fully qualified API group.
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertFalse(any(x.startswith("get ") for x in calls))
         self.assertEqual(result.stdout.count("SKIP:"), 5)
@@ -147,7 +149,7 @@ class Lab015BashMock(unittest.TestCase):
         self.assertEqual(calls, ["config current-context", "config view --minify -o jsonpath={.clusters[0].cluster.server}"])
 
     def test_malformed_zero_exit_authorization_is_incomplete(self):
-        for answer in ("yes\nno", "maybe", "", "no", "YES", "yes "):
+        for answer in ("yes\nno", "yes\n", "maybe", "", "no", "YES", "yes "):
             with self.subTest(answer=answer):
                 result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER=answer, MOCK_AUTH_EXIT="0")
                 self.assertNotEqual(result.returncode, 0, result.stderr)
@@ -158,7 +160,9 @@ class Lab015BashMock(unittest.TestCase):
 
     def test_m05_denied_mcp_skips_read(self):
         result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_EXIT="1")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertIn("SKIP: MachineConfigPools", result.stdout)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)

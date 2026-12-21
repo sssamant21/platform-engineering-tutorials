@@ -17,15 +17,15 @@
 | Correct approved API endpoint and explicit `yes` for all five resources | Five authorized read attempts; no state-changing calls |
 | Missing or mismatched approved API endpoint | Nonzero failure before resource reads |
 | Authorization command exits nonzero even if it prints `yes` | No corresponding resource read |
-| Authorization prints exact `no` and exits 1 | Corresponding read skipped; never treated as authorized |
+| Authorization prints exact `no` and exits 1 | Corresponding read skipped; final audit nonzero even if all other reads succeed |
 | Authorization prints `maybe`, empty/multiline text or `no` with exit 0 | No corresponding read; final nonzero audit status |
 | PowerShell invocation reports an engine error | Nonzero exit; no subsequent reads |
-| MachineConfigPool permission denied | MCP read skipped; other independently authorized resources may still be read |
+| MachineConfigPool permission denied | MCP read skipped; other independently authorized resources may still be read; final audit nonzero |
 | Authorized resource read fails | Nonzero/incomplete result, not a healthy-readiness claim |
 | Synthetic credentials present in parent environment | Fake `oc` rejects inherited sensitive values; harness demonstrates isolation |
 | Unexpected command or argument | Fake `oc` rejects it; no fallthrough to real executable |
 
-For each case, record actual exit code, sanitized stdout/stderr, fake-`oc` call count and the assertion outcome. Distinguish a deliberate `SKIP` from an actual `PASS`: a skipped resource remains an evidence gap. Ensure the harness tests **the current lab procedure**, not a duplicated implementation that can drift.
+For each case, record actual exit code, sanitized stdout/stderr, fake-`oc` call count and the assertion outcome. Distinguish a deliberate `SKIP` from an actual `PASS`: a skipped resource remains an evidence gap and Lab 015 returns nonzero. Exit 0 of the unittest process means the executed assertions passed, not that the simulated audit necessarily exited 0. Ensure the harness tests **the current lab procedure**, not a duplicated implementation that can drift.
 
 ## Execution record template
 

@@ -67,8 +67,16 @@ class Lab015SourceContract(unittest.TestCase):
         _, ps = blocks()
         for required in ['$authExit = $LASTEXITCODE', 'if ($authExit -ne 0)',
                          "-cne 'yes'", "return 'SKIP'", '$readExit = $LASTEXITCODE',
-                         "return 'ERROR'", "if ($results -contains 'ERROR')"]:
+                         "return 'ERROR'", "if ($results -contains 'ERROR' -or $results -contains 'SKIP')"]:
             self.assertIn(required, ps)
+
+    def test_denial_forces_nonzero_overall_audit_and_preserves_authorization_boundaries(self):
+        bash, ps = blocks()
+        self.assertEqual(bash.count("|| failures=1"), 5)
+        self.assertIn('printf \'\\036\'', bash)
+        self.assertIn(r"%$'\n'", bash)
+        self.assertIn("if ($results -contains 'ERROR' -or $results -contains 'SKIP')", ps)
+        self.assertNotIn("SKIP entries still require evidence review", bash + ps)
 
     def test_five_read_operations_match_permissions(self):
         bash, ps = blocks()

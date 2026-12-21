@@ -32,7 +32,7 @@ function oc {
   if ($argsText -like 'auth can-i *') {
     if ($env:MOCK_DENY -eq 'all' -or ($env:MOCK_DENY -and $argsText.Contains($env:MOCK_DENY))) {
       $global:LASTEXITCODE = [int]$env:MOCK_AUTH_EXIT
-      return $env:MOCK_AUTH_ANSWER
+      if ($env:MOCK_AUTH_MULTI -eq '1') { return @('yes', '') }; return $env:MOCK_AUTH_ANSWER
     }
     return 'yes'
   }
@@ -83,6 +83,7 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "MOCK_CONTEXT": "mock-context",
                 "MOCK_SERVER_MULTI": "",
                 "MOCK_AUTH_ANSWER": "no",
+                "MOCK_AUTH_MULTI": "",
                 "MOCK_AUTH_EXIT": "0",
                 "MOCK_DENY": "",
                 "MOCK_FAIL_READ": "",
@@ -149,6 +150,12 @@ class Lab015PowerShellMock(unittest.TestCase):
                 self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
                 self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
 
+    def test_multiple_native_output_records_are_incomplete(self):
+        result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_MULTI="1", MOCK_AUTH_EXIT="0")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+
     def test_missing_approved_server_blocks_reads(self):
         result, calls = self.run_case(EXPECTED_API_SERVER="")
         self.assertNotEqual(result.returncode, 0)
@@ -156,7 +163,9 @@ class Lab015PowerShellMock(unittest.TestCase):
 
     def test_all_denied_skips_reads(self):
         result, calls = self.run_case(MOCK_DENY="all", MOCK_AUTH_EXIT="1")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertFalse(any(x.startswith("get ") for x in calls))
 
@@ -185,7 +194,9 @@ class Lab015PowerShellMock(unittest.TestCase):
         result, calls = self.run_case(
             MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="no", MOCK_AUTH_EXIT="1"
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
         self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))

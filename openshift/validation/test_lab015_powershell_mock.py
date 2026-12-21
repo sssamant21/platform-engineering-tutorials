@@ -167,7 +167,9 @@ class Lab015PowerShellMock(unittest.TestCase):
 
     def test_denied_skips_reads(self):
         result, commands = self.run_case("denied")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
         self.assertFalse(any(x.startswith("get ") for x in commands))
         self.assertEqual(result.stdout.count("SKIP:"), 5)
@@ -196,7 +198,9 @@ class Lab015PowerShellMock(unittest.TestCase):
         # The mock's 'denied' scenario denies every resource; use a targeted
         # scenario so the remaining four authorized resources still execute.
         result, commands = self.run_case("mcp_denied")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertNotIn("Read-only checks completed", result.stdout)
         self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
         self.assertEqual(sum(x.startswith("get ") for x in commands), 4)
         self.assertNotIn("get machineconfigpools", commands)
