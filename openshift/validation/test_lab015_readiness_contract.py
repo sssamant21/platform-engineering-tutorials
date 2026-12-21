@@ -25,16 +25,16 @@ class Lab015SourceContract(unittest.TestCase):
 
     def test_bash_identity_precedes_resource_queries(self):
         bash, _ = blocks()
-        checks = [': "${EXPECTED_API_SERVER:', 'oc whoami', 'oc config current-context',
-                  'oc config view --minify', 'API server mismatch', 'oc version', 'check_read()']
+        checks = [': "${EXPECTED_API_SERVER:', 'approved HTTPS endpoint required', 'oc config current-context',
+                  'oc config view --minify', 'API server mismatch', 'oc whoami', 'oc version', 'check_read()']
         positions = [bash.index(x) for x in checks]
         self.assertEqual(positions, sorted(positions))
 
     def test_powershell_identity_precedes_reads(self):
         _, ps = blocks()
-        checks = ['IsNullOrWhiteSpace($ExpectedApiServer)', 'oc whoami',
+        checks = ['IsNullOrWhiteSpace($ExpectedApiServer)', 'approved HTTPS endpoint required',
                   'oc config current-context', 'oc config view --minify',
-                  'server mismatch', 'oc version', 'function Invoke-ReadIfAuthorized']
+                  'server mismatch', 'oc whoami', 'oc version', 'function Invoke-ReadIfAuthorized']
         positions = [ps.index(x) for x in checks]
         self.assertEqual(positions, sorted(positions))
 
