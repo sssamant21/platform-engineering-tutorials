@@ -6,12 +6,15 @@ Run from repository root:
   py -3 openshift/validation/check_relative_links.py   # Windows PowerShell
 
 No dependencies, network requests, credentials, or cluster access. Exit 1 on
-missing local targets, 0 on success. External URLs and fragment identifiers
-are not validated; this is not a complete Markdown parser.
+missing local targets, 0 on success. Optional --check-fragments checks local
+Markdown ATX-heading slugs using a documented static approximation. External
+URLs and rendered HTML/Pages anchors are not validated; this is not a complete
+Markdown parser.
 """
 from __future__ import annotations
 
 import argparse
+import html
 import re
 import sys
 from pathlib import Path
@@ -59,12 +62,76 @@ def strip_inline_code_spans(line: str) -> str:
     return "".join(result)
 
 
-def audit(root: Path) -> tuple[int, list[str]]:
+ATX_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)\s*$")
+
+
+def atx_heading_slugs(file: Path) -> set[str]:
+    """Approximate GitHub slugs for the track's ordinary ATX headings.
+
+    Preserve inline code text, remove Markdown formatting/punctuation, replace
+    spaces with hyphens, lowercase, and suffix duplicates. No renderer is used;
+    HTML/custom anchors, Setext headings and complex inline/nested markup are
+    outside this check. A missing approximation needs manual verification.
+    """
+    anchors: set[str] = set()
+    fence_char = None
+    fence_length = 0
+    for line in file.read_text(encoding="utf-8").splitlines():
+        match = FENCE.match(line)
+        if match:
+            marker = match.group(1)
+            if fence_char is None:
+                if marker[0] == "`" and "`" in match.group(2):
+                    continue
+                fence_char, fence_length = marker[0], len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_length and not match.group(2).strip():
+                fence_char, fence_length = None, 0
+            continue
+        if fence_char is not None or line.startswith(("    ", "\t")):
+            continue
+        heading = ATX_HEADING.match(line)
+        if not heading:
+            continue
+        title = re.sub(r"[ \t]+#+[ \t]*$", "", heading.group(1)).strip()
+        title = html.unescape(re.sub(r"!?\[([^]]+)\]\([^)]*\)", r"\1", title))
+        # Ordinary inline emphasis and code delimiters are markup, while
+        # hyphens and literal underscores inside words survive slugging.
+        title = re.sub(r"(?<!\w)(_+)([^_]+)\1(?!\w)", r"\2", title)
+        base = "".join(
+            "-" if ch.isspace() else ch
+            for ch in title.lower()
+            if ch.isalnum() or ch.isspace() or ch in "-_"
+        )
+        slug, suffix = base, 1
+        while slug in anchors:
+            slug = f"{base}-{suffix}"
+            suffix += 1
+        anchors.add(slug)
+    return anchors
+
+
+def audit(root: Path, check_fragments: bool = False) -> tuple[int, list[str]]:
     files = sorted(root.rglob("*.md"))
     failures: list[str] = []
     if not files:
         failures.append("No Markdown files found under audit root; refusing an empty-scan PASS")
     checked = 0
+    fragments_checked = 0
+    slug_cache: dict[Path, set[str]] = {}
+
+    def audit_fragment(file: Path, line_no: int, raw: str, resolved: Path) -> None:
+        nonlocal fragments_checked
+        if not check_fragments or resolved.suffix.lower() != ".md" or not resolved.is_file():
+            return
+        fragment = unquote(urlsplit(raw).fragment)
+        if not fragment:
+            return
+        fragments_checked += 1
+        if resolved not in slug_cache:
+            slug_cache[resolved] = atx_heading_slugs(resolved)
+        if fragment not in slug_cache[resolved]:
+            failures.append(f"{file.relative_to(root)}:{line_no}: {raw} -> unresolved static Markdown heading fragment (manual render review may be needed)")
+
     for file in files:
         definitions: dict[str, str] = {}
         lines = file.read_text(encoding="utf-8").splitlines()
@@ -128,7 +195,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
                     checked += 1
                     failures.append(f"{file.relative_to(root)}:{line_no}: {raw} -> unsafe URI scheme is not allowed")
                     continue
-                if raw.startswith(("#", "//")) or (SCHEME.match(raw) and not re.match(r"^[A-Za-z]:[/\\\\]", raw)):
+                if raw.startswith("#"):
+                    audit_fragment(file, line_no, raw, file)
+                    continue
+                if raw.startswith("//") or (SCHEME.match(raw) and not re.match(r"^[A-Za-z]:[/\\\\]", raw)):
                     continue
                 # urlsplit also strips query strings and fragment identifiers.
                 target = unquote(urlsplit(raw).path)
@@ -150,19 +220,24 @@ def audit(root: Path) -> tuple[int, list[str]]:
                     continue
                 if not resolved.exists():
                     failures.append(f"{file.relative_to(root)}:{line_no}: {raw} -> missing {resolved}")
+                    continue
+                audit_fragment(file, line_no, raw, resolved)
     print(f"Markdown files scanned: {len(files)}; local links checked: {checked}; missing: {len(failures)}")
+    if check_fragments:
+        print(f"Local Markdown heading fragments checked (static approximation): {fragments_checked}")
     return checked, failures
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--check-fragments", action="store_true", help="also check ordinary local Markdown heading fragments (static approximation, not rendered anchors)")
     args = parser.parse_args()
     root = args.root.resolve()
     if not root.is_dir():
         print(f"Missing directory: {root}", file=sys.stderr)
         return 2
-    _, failures = audit(root)
+    _, failures = audit(root, check_fragments=args.check_fragments)
     for issue in failures:
         print(issue)
     return 1 if failures else 0

@@ -433,5 +433,60 @@ class LinkAuditTests(unittest.TestCase):
                 self.assertEqual(len(failures), 1)
                 self.assertIn("unsafe URI scheme", failures[0])
 
+    def test_heading_fragments_same_file_cross_file_and_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "target.md").write_text(
+                "# 1. Local target — before\n## Duplicate\n## Duplicate\n"
+                "## Café\n## `code_name`\n", encoding="utf-8"
+            )
+            (root / "doc.md").write_text(
+                "# Local section\n[local](#local-section)\n"
+                "[target](target.md#1-local-target--before)\n"
+                "[second][second-target]\n[second-target]: target.md#duplicate-1\n"
+                "[encoded](target.md#caf%C3%A9)\n"
+                "[code](target.md#code_name)\n", encoding="utf-8"
+            )
+            checked, failures = checker.audit(root, check_fragments=True)
+            self.assertEqual(checked, 4)
+            self.assertEqual(failures, [])
+
+    def test_missing_heading_fails_only_when_opted_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "doc.md").write_text(
+                "# Actual\n[missing](#gone)\n[also missing](doc.md#gone)\n",
+                encoding="utf-8"
+            )
+            self.assertEqual(checker.audit(root), (1, []))
+            checked, failures = checker.audit(root, check_fragments=True)
+            self.assertEqual(checked, 1)
+            self.assertEqual(len(failures), 2)
+            self.assertTrue(all("unresolved static Markdown heading fragment" in f for f in failures))
+
+    def test_code_blocks_do_not_create_heading_anchors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            doc = root / "doc.md"
+            doc.write_text(
+                "# Real\n```bash\n# Fake fenced\n```\n"
+                "    # Fake indented\n[real](#real)\n"
+                "[fake](#fake-fenced)\n[fake](#fake-indented)\n",
+                encoding="utf-8"
+            )
+            self.assertEqual(checker.atx_heading_slugs(doc), {"real"})
+            self.assertEqual(len(checker.audit(root, check_fragments=True)[1]), 2)
+
+    def test_external_and_non_markdown_fragments_are_out_of_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "script.py").write_text("print('example')\n", encoding="utf-8")
+            (root / "doc.md").write_text(
+                "[remote](https://example.invalid/doc#heading)\n"
+                "[line](script.py#L1)\n", encoding="utf-8"
+            )
+            self.assertEqual(checker.audit(root, check_fragments=True), (1, []))
+
+
 if __name__ == "__main__":
     unittest.main()

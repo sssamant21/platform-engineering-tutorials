@@ -150,4 +150,4 @@ Authorization queries can themselves fail (API unavailable or RBAC evaluation er
 [Chapter 015](../chapters/015-etcd-backup-platform-and-application-recovery.md) · [Runbook](../runbooks/etcd-backup-recovery-readiness-triage.md)
 
 
-References: [OCP 4.22 etcd backup and recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore) · [OCP 4.22 OADP](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore).
+References: [OCP 4.22 etcd backup and recovery](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore) · [OCP 4.22 OADP](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore).

@@ -56,7 +56,7 @@ Produce a sanitized timeline, failure-domain map, impact/SLO evidence, competing
 - [OCP 4.22 node conditions and scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
 - [OCP 4.22 Routes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)
 - [OCP 4.22 network APIs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/network_apis/network-apis)
-- [OCP 4.22 update preparation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
-- [OCP 4.22 control-plane backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
+- [OCP 4.22 update preparation](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 control-plane backup and restore](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
 
 **Version gate:** Recheck supported client, installed API resources and precise release-specific recovery guidance before operational use.

@@ -70,9 +70,9 @@ After an approved recovery, independently validate API availability, ClusterVers
 
 ## Further reading
 - [OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [OCP 4.22 etcd backup, member replacement and recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
-- [OCP 4.22 OADP application backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore)
-- [OCP 4.22 update preparation and last-resort recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 etcd backup, member replacement and recovery](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
+- [OCP 4.22 OADP application backup and restore](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore)
+- [OCP 4.22 update preparation and last-resort recovery](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
 - [OCP 4.22 cluster update (SNO recovery limitation)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/updating_clusters/index)
 - [Kubernetes fundamentals in this repository](../../kubernetes/README.md)
 

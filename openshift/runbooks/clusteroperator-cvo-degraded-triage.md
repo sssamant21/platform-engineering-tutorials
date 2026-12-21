@@ -62,11 +62,11 @@ Do not directly patch `ClusterVersion`, change channel, force an upgrade, delete
 
 ## Recovery decision / rollback
 
-This runbook makes no state changes, so no rollback is needed. If a corrective change is required, obtain a separate supported version-specific remediation runbook with approvals, prerequisites, failure-domain/quorum and PVC checks, backup/recovery readiness, maintenance window, expected conditions, and post-change acceptance. An in-place version downgrade is unsupported; pursue supported update recovery or forward remediation with the platform owner/Red Hat support. The [OCP 4.22 update preparation guide](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster) allows consideration of etcd restoration only as a last-resort response to an unrecoverable catastrophic update failure; involve Red Hat support and verify the topology, matching z-stream backup and documented recovery procedure. This is distinct from a supported routine version rollback and does not restore PV data or external databases.
+This runbook makes no state changes, so no rollback is needed. If a corrective change is required, obtain a separate supported version-specific remediation runbook with approvals, prerequisites, failure-domain/quorum and PVC checks, backup/recovery readiness, maintenance window, expected conditions, and post-change acceptance. An in-place version downgrade is unsupported; pursue supported update recovery or forward remediation with the platform owner/Red Hat support. The [OCP 4.22 update preparation guide](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster) allows consideration of etcd restoration only as a last-resort response to an unrecoverable catastrophic update failure; involve Red Hat support and verify the topology, matching z-stream backup and documented recovery procedure. This is distinct from a supported routine version rollback and does not restore PV data or external databases.
 
 ## References
 
-- [Understanding OpenShift updates](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
+- [Understanding OpenShift updates](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
 - [Installation validation and cluster version](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
 - [Red Hat Operator troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/support/getting-support)
 

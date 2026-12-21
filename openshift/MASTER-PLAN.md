@@ -42,7 +42,7 @@ This track deliberately does not reproduce generic Kubernetes material. It teach
 
 ## Chapter acceptance gates
 
-1. **Content QA:** verified Markdown links, command syntax, prerequisites and version scope.
+1. **Content QA:** local Markdown paths and ordinary heading fragments (static approximation), command syntax, prerequisites and version scope. Review external references and actual rendered GitHub/Pages navigation separately; static checking does not establish publication readiness.
 2. **Lab QA:** isolated runtime or authorized read-only test with actual output recorded.
 3. **Failure QA:** expected and failure conditions documented, including permission-denied cases.
 4. **Safety QA:** no secrets, destructive examples fenced off, operational risk and recovery recorded.

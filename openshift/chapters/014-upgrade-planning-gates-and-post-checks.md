@@ -91,12 +91,12 @@ In this fictional snapshot the observed generation matches, and version 4.22.2 h
 Complete [Lab 014](../labs/014-upgrade-read-only-preflight.md) with sanitized evidence, a go/no-go decision and failure scenarios. Lab pass requires commands and interpretation recorded in an authorized isolated cluster; documentation review alone is not a runtime pass.
 
 ## Authoritative baseline
-- [OCP 4.22 — Understanding OpenShift updates](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
-- [OCP 4.22 — Preparing to update (risk recommendations and recovery)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
-- [OCP 4.22 — Performing a cluster update (CLI/console and staged pools)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update)
+- [OCP 4.22 — Understanding OpenShift updates](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
+- [OCP 4.22 — Preparing to update (risk recommendations and recovery)](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 — Performing a cluster update (CLI/console and staged pools)](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update)
 - [OCP 4.22 — ClusterVersion API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/config_apis/clusterversion-config-openshift-io-v1)
 - [OCP 4.22 — Machine configuration and pool status](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/index)
 - [OCP 4.22 — Updating a disconnected cluster](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/disconnected_environments/updating-a-cluster-in-a-disconnected-environment)
-- [OCP 4.22 — Control plane backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
+- [OCP 4.22 — Control plane backup and restore](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
 
 **Validation status:** Scoped version-specific source and offline syntax/structure review; live execution and independent approval remain pending. Check current official support guidance at change time; this draft is not an upgrade authorization.

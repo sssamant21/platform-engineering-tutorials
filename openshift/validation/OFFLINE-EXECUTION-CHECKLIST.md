@@ -46,19 +46,19 @@ python -m unittest discover -s openshift/validation -p 'test_*.py' -v
 Write-Output "python_exit=$LASTEXITCODE"
 ```
 
-Inspect `openshift/validation/` and the Chapter 015 lab for their exact current mock-suite entry points before invoking them. Do not assume test filenames or a PASS count from documentation. Execute each supported Bash/PowerShell suite with its documented offline mock setup; record the command, exit code, scenario count and any SKIP reason separately. Run the OpenShift Markdown link checker using its verified documented entry point (below). It scans `openshift/` by default and permits existing relative links to the sibling `kubernetes/` track without modifying those files. This is a local-file audit, **not** a remote URL or fragment check.
+Inspect `openshift/validation/` and the Chapter 015 lab for their exact current mock-suite entry points before invoking them. Do not assume test filenames or a PASS count from documentation. Execute each supported Bash/PowerShell suite with its documented offline mock setup; record the command, exit code, scenario count and any SKIP reason separately. Run the OpenShift Markdown link checker using its verified documented entry point (below). It scans `openshift/` by default and permits existing relative links to the sibling `kubernetes/` track without modifying those files. With the optional `--check-fragments` flag, it also approximates ordinary local Markdown ATX-heading slugs, including duplicate-heading suffixes. This is not remote URL validation or proof of rendered anchors; complex inline markup, Setext headings and custom HTML anchors require manual verification. The default remains a local-file audit. See [GitHub section-link rules](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links).
 
 Bash:
 
 ```bash
-python openshift/validation/check_relative_links.py
+python openshift/validation/check_relative_links.py --check-fragments
 printf 'link_audit_exit=%s\n' "$?"
 ```
 
 PowerShell:
 
 ```powershell
-python openshift/validation/check_relative_links.py
+python openshift/validation/check_relative_links.py --check-fragments
 Write-Output "link_audit_exit=$LASTEXITCODE"
 ```
 

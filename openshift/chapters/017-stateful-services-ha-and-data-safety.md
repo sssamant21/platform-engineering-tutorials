@@ -71,7 +71,7 @@ Document topology, role/identity, evidence gaps, customer SLO and service-specif
 ## References
 
 - [OCP 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
-- [OCP 4.22 configuring storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage)
+- [OCP 4.22 configuring storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage)
 - [OCP 4.22 nodes and PDBs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
 - [OCP 4.22 scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
 - [OCP 4.22 security constraints](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies)

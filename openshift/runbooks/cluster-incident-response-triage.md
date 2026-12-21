@@ -60,6 +60,6 @@ If any criterion is unmeasured or fails, maintain incident state or record expli
 ## Official references
 
 - [OCP 4.22 support data collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
-- [OCP 4.22 ingress operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_operators/configuring-ingress)
-- [OCP 4.22 cluster update preparation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
-- [OCP 4.22 control-plane backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
+- [OCP 4.22 ingress operator](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/networking_operators/configuring-ingress)
+- [OCP 4.22 cluster update preparation](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
+- [OCP 4.22 control-plane backup and restore](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
