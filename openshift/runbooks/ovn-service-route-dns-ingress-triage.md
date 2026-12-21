@@ -2,15 +2,16 @@
 
 **Trigger:** HTTP 503/timeout, Service unreachable, DNS failure, degraded network/dns/ingress Operator.  
 **Scope:** Read-only first response on OCP 4.x. **Status:** Draft; not runtime validated.  
-**Ownership:** Application team owns workload readiness and Service/Route configuration; Platform/SRE owns cluster networking, Operators and ingress; infrastructure/network team owns external DNS, LB and firewalls. Ownership may vary by organization.
+**Ownership:** Application team owns workload readiness and Service/Route configuration; Platform/SRE owns cluster networking, Operators and ingress; infrastructure/network team owns external DNS, LB and firewalls; security owns TLS/policy requirements and DBRE owns database protocol, replication and client-failover validation. Ownership may vary by organization.
 
 ## 1. Declare impact and verify target
 
 Record incident start, affected applications, user regions, recent deploy/upgrade/change, and on-call owners.
 
-Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap. Each pair below is an individual check followed by its conditionally authorized read.
 
 ```bash
+oc auth can-i get clusterversions.config.openshift.io/version
 oc get clusterversion version
 ```
 
@@ -20,31 +21,13 @@ Run commands individually after confirming the approved API endpoint, current id
 
 ## 2. Follow the request path
 
-```bash
-oc get routes.route.openshift.io -n <project>
-oc get route <route-name> -n <project> -o custom-columns='HOST:.spec.host,SERVICE:.spec.to.name,PORT:.spec.port.targetPort,TLS:.spec.tls.termination'
-oc get route <route-name> -n <project> -o jsonpath='{.status.ingress}{"\n"}'
-oc describe service <service-name> -n <project>
-oc get endpointslices.discovery.k8s.io -n <project> -l kubernetes.io/service-name=<service-name> -o wide
-oc get pods -n <project> -o wide --show-labels
-oc get networkpolicies.networking.k8s.io -n <project>
-oc get events -n <project> --sort-by=.lastTimestamp
-```
+Use the [Lab 009 selected-field evidence pairs](../labs/009-network-service-route-read-only-audit.md#selected-field-evidence-pairs) under the incident's approved read permissions; skip any unapproved probe. If Route is not used, begin with the Service and relevant client protocol. Trace each Service port and named/numeric target to the resolved endpoint port. Compare readiness, serving, termination and publishNotReadyAddresses with workload health; never equate an advertised stateful endpoint with a healthy database. For weighted routes inspect every traffic-bearing backend, and correlate admission with the router actually serving the impacted client. Empty endpoints, a missing status, or a 503 are not independently proof of an OVN fault.
 
-If Route is not used, begin with the Service and relevant client protocol. Compare the Service selector and targetPort with pod labels and readiness; inspect EndpointSlice ready conditions. Do not treat empty endpoints as proof of a networking plugin fault.
+Inspect approved policy and event evidence as in Lab 009; ask the platform/security owner to evaluate ingress/egress across namespaces, administrative policy, and the reserved ingress namespace label. Never relax a policy or disable TLS checks just to make the symptom disappear. Separate DNS resolution, connection, TLS verification, HTTP status and application protocol errors; correlate with router and backend observations from the same approved time window and client region.
 
 ## 3. Inspect platform conditions (cluster-wide RBAC required)
 
-```bash
-oc get clusteroperator network dns ingress
-oc describe clusteroperator network
-oc describe clusteroperator dns
-oc describe clusteroperator ingress
-oc get network.config.openshift.io cluster
-oc get pods -n openshift-ovn-kubernetes
-oc get pods -n openshift-dns
-oc get pods -n openshift-ingress
-```
+Follow [Chapter 009 cluster health evidence pairs](../chapters/009-ovn-kubernetes-services-routes-and-ingress.md#3-cluster-networking-and-operator-health-if-authorized), assessing network, DNS and ingress Operators separately. If more detail is necessary, obtain the exact authorized named Operator read and separately approved access for any additional resources or logs.
 
 Interpret Available/Progressing/Degraded in the context of upgrades. For external DNS, compare the approved hostname against Route admission and the expected ingress endpoint; network-team DNS checks may be necessary. Use operator logs only with appropriate access and sanitize them.
 
@@ -53,7 +36,8 @@ Interpret Available/Progressing/Degraded in the context of upgrades. For externa
 | Evidence | Primary escalation |
 | --- | --- |
 | Service selector mismatch, unready pods, bad targetPort | Application/deployment owner |
-| Route admission or ingress router degradation | Platform/SRE Ingress owner |
+| Route admission or ingress router degradation | Platform/SRE Ingress owner + application owner for Route configuration |
+| Weighted backend unavailable, or TLS hostname/trust mismatch | Application + platform + security (DBRE for database protocols) |
 | DNS Operator unhealthy, internal DNS issue | Platform/SRE DNS owner |
 | Network Operator/OVN unhealthy or policy issue | Platform/SRE network owner |
 | External DNS/LB/firewall path failure | Infrastructure/network owner |

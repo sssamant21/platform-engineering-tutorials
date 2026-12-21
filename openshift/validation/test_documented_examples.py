@@ -141,6 +141,41 @@ class DocumentedExamples(unittest.TestCase):
         self.assertIn("READY:.status.readyToUse", projections["volumesnapshots.snapshot.storage.k8s.io"])
         self.assertIn("POLICY:.spec.deletionPolicy", projections["volumesnapshotcontents.snapshot.storage.k8s.io"])
 
+    def test_network_selected_evidence_pairs_and_fields(self):
+        # Source contract only: neither JSONPath execution nor oc authorization.
+        lab = ROOT / "labs/009-network-service-route-read-only-audit.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "bash"]
+        self.assertEqual(len(blocks), 1)
+        lines = [shlex.split(line) for line in blocks[0].splitlines() if line.strip()]
+        scope = ["-n", "<project>"]
+        expected = [
+            ("get", "services/<service-name>", ["service", "<service-name>"], [],
+             (".spec.selector", ".spec.publishNotReadyAddresses", ".spec.ports[*]",
+              ".protocol", ".port", ".targetPort")),
+            ("list", "endpointslices.discovery.k8s.io", ["endpointslices.discovery.k8s.io"],
+             ["-l", "kubernetes.io/service-name=<service-name>"],
+             (".items[*]", ".ports[*]", ".protocol", ".port", ".endpoints[*]",
+              ".addresses", ".conditions.ready", ".conditions.serving", ".conditions.terminating")),
+            ("get", "routes.route.openshift.io/<route-name>", ["routes.route.openshift.io", "<route-name>"], [],
+             (".spec.host", ".spec.port.targetPort", ".spec.tls.termination",
+              ".spec.tls.insecureEdgeTerminationPolicy", ".spec.to.name", ".spec.to.weight",
+              ".spec.alternateBackends[*]", ".status.ingress[*]", ".routerName",
+              ".routerCanonicalHostname", ".conditions[*]", ".type", ".status", ".reason")),
+        ]
+        self.assertEqual(len(lines), 2 * len(expected))
+        for i, (verb, resource, read, filters, fields) in enumerate(expected):
+            with self.subTest(resource=resource):
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", verb, resource, *scope])
+                command = lines[2*i+1]
+                self.assertEqual(command[:-1], ["oc", "get", *read, *scope, *filters, "-o"])
+                self.assertTrue(command[-1].startswith("jsonpath="))
+                for field in fields:
+                    self.assertIn("{" + field + "}" if "[*]" not in field else "{range " + field + "}", command[-1])
+                self.assertEqual(command[-1].count("{range "), command[-1].count("{end}"))
+                if resource.startswith("routes."):
+                    self.assertNotRegex(command[-1], r"\.spec\.tls(?:\}|\.(?:key|certificate|caCertificate|destinationCACertificate)\})")
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Targeted source guard, not a substitute for the PowerShell parser.
         source = next(body for path, _, lang, body in examples()

@@ -21,7 +21,7 @@ Client -> external DNS -> load balancer / ingress VIP
 
 For in-cluster traffic, pods typically resolve a Service name using cluster DNS and reach a Service VIP or endpoints through the configured network implementation. Router backend traffic need not traverse the Service ClusterIP; the Service/EndpointSlice relationship is diagnostic control-plane evidence, not a mandatory packet-forwarding sequence. A **Route** is an OpenShift API object for exposing supported HTTP(S)/TLS applications; it is not a general-purpose TCP load balancer. An **IngressController** is managed by the OpenShift Ingress Operator and runs router workloads. OVN-Kubernetes provides the cluster pod/service network and policy enforcement, using OVN/OVS; it does not itself own external DNS records or the external load balancer.
 
-Before assuming OVN-Kubernetes is in use, inspect the configured provider. OpenShift 4.22 defaults to OVN-Kubernetes, but actual cluster configuration is authoritative. The Cluster Network Operator reconciles networking; its status and network configuration must be interpreted separately from the DNS and Ingress Operators.
+Before assuming OVN-Kubernetes is in use, inspect the configured provider. The OCP 4.22 Network configuration API lists OVNKubernetes as the only supported primary network type; the field is immutable after installation. Additional network attachments are a separate design concern. Verify the observed deployed configuration; do not attempt a plugin migration as incident remediation. The Cluster Network Operator reconciles networking; its status and network configuration must be interpreted separately from the DNS and Ingress Operators.
 
 ## 2. Confirm cluster and authorization
 
@@ -29,55 +29,45 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc version
-oc auth can-i list services -n <project>
-oc auth can-i get services/<service-name> -n <project>
-oc auth can-i get routes.route.openshift.io/<route-name> -n <project>
-oc auth can-i list endpointslices.discovery.k8s.io -n <project>
-oc auth can-i list routes.route.openshift.io -n <project>
-oc auth can-i get network.config.openshift.io/cluster
-oc auth can-i get clusteroperators.config.openshift.io/network
-oc auth can-i get clusteroperators.config.openshift.io/dns
-oc auth can-i get clusteroperators.config.openshift.io/ingress
-oc auth can-i list ingresscontrollers.operator.openshift.io -n openshift-ingress-operator
-```
-
-Use a project approved for inspection; do not substitute a production namespace without authorization. An RBAC denial is a finding, not permission to grant yourself elevated rights.
+Use the paired project queries in Lab 009 for named Service/Route and EndpointSlice inspection. No broader list of Routes or Services is required. A tenant RBAC denial is a finding, not permission to grant elevated rights.
 
 ## 3. Cluster networking and Operator health (if authorized)
 
+The following optional pairs are individual commands. For each pair, run the access check first, then the read only on exact yes and exit 0. For the Operator pair, substitute network, dns or ingress separately.
+
 ```bash
-oc get network.config.openshift.io cluster -o yaml
-oc get clusteroperator network dns ingress
-oc describe clusteroperator network
+oc auth can-i get network.config.openshift.io/cluster
+oc get network.config.openshift.io cluster -o custom-columns='CONFIGURED:.spec.networkType,OBSERVED:.status.networkType'
+
+oc auth can-i get clusteroperators.config.openshift.io/<operator-name>
+oc get clusteroperator <operator-name>
+
+oc auth can-i list ingresscontrollers.operator.openshift.io -n openshift-ingress-operator
 oc get ingresscontrollers.operator.openshift.io -n openshift-ingress-operator
+
+oc auth can-i list pods -n openshift-ovn-kubernetes
 oc get pods -n openshift-ovn-kubernetes
+
+oc auth can-i list pods -n openshift-dns
 oc get pods -n openshift-dns
+
+oc auth can-i list pods -n openshift-ingress
 oc get pods -n openshift-ingress
 ```
 
-Check `spec.networkType` and status in the Network configuration, then inspect the relevant Operator conditions. Some cluster-scoped and platform namespaces are not visible to project-only readers. Do not infer a network outage solely from an inability to list resources.
+Check configured and observed network type, then relevant Operator conditions. If they differ, assess reconciliation/maintenance with the platform owner, not a configuration change. Platform namespace reads may be unavailable to project readers; do not infer an outage from missing permission.
 
 ## 4. Follow a Service and Route through to a workload
 
-```bash
-oc get services -n <project>
-oc describe service <service-name> -n <project>
-oc get endpointslices.discovery.k8s.io -n <project> -l kubernetes.io/service-name=<service-name> -o wide
-oc get pods -n <project> -o wide --show-labels
-oc get routes.route.openshift.io -n <project>
-oc get route <route-name> -n <project> -o custom-columns='HOST:.spec.host,SERVICE:.spec.to.name,PORT:.spec.port.targetPort,TLS:.spec.tls.termination'
-oc get route <route-name> -n <project> -o jsonpath='{.status.ingress}{"\n"}'
-oc get networkpolicies.networking.k8s.io -n <project>
-oc get events -n <project> --sort-by=.lastTimestamp
-```
+Use the [selected-field evidence pairs in Lab 009](../labs/009-network-service-route-read-only-audit.md#selected-field-evidence-pairs) to inspect the Service, EndpointSlices and Route. Start with a named Service/Route from the application owner; a tenant does not need collection-wide Route access for a named audit.
 
-Correlate the Service selector to pod labels; check readiness, targetPort, EndpointSlice addresses and ready conditions. EndpointSlices are the primary modern discovery resource; do not depend on legacy Endpoints alone. For a selectorless Service, endpoints may be managed separately and the selector check is not applicable.
+- **Service:** match the Service selector to intended pod labels (selectorless Services may use separately managed endpoints). Trace each protocol and Service port to its numerical or named targetPort and the resolved EndpointSlice port. A Route's targetPort selects a backend endpoint port; do not assume it equals the Service's client-facing port.
+- **EndpointSlice:** examine every slice selected by the Service-name label, including its ports and individual endpoint conditions. The API treats an omitted ready or serving condition as true and an omitted terminating condition as false; preserve raw missing fields rather than requiring literal true everywhere. A Service with publishNotReadyAddresses can advertise endpoints despite pod readiness, which is common in stateful discovery. Compare actual workload readiness and termination state before inferring traffic suitability. These API conditions do not establish application-level or consumer-specific forwarding behavior.
+- **Route:** inspect the primary and any alternate backend Services, weights, target port and admission per router. A zero weight disables traffic to that backend; the API default is 100 when omitted. All zero weights can produce a router 503 even with healthy pods. For a weighted deployment, compare endpoint health for every traffic-bearing Service, not only the primary. Correlate the affected hostname and ingress endpoint to the intended router (its optional canonical hostname is a useful DNS clue, not proof of reachability); one router's admission does not prove another router serves the Route. Missing admission, false, or unknown is not positive evidence.
 
-**TLS termination:** edge terminates TLS at the router (backend typically plaintext); re-encrypt terminates and establishes a second TLS connection with the backend (validate destination trust); passthrough preserves TLS to the backend and uses SNI rather than HTTP path routing. Verify the selected mode against security requirements. Inspect only selected fields and admission status, not full Route YAML, embedded private keys or TLS Secrets. Even filtered output requires permission to read the Route object and is not a field-level RBAC boundary.
+**TLS termination:** edge terminates TLS at the router (backend typically plaintext); re-encrypt terminates and establishes a second TLS connection with the backend (validate destination trust); passthrough preserves TLS to the backend and uses SNI rather than HTTP path routing. Verify the intended hostname, certificate chain and expiry, client trust, and HTTP redirect/allow policy where applicable. Re-encryption does not remove the need to verify the client-facing certificate. For passthrough the application owns the presented certificate and TLS handshake. Never bypass certificate verification to establish health. Inspect only selected Route fields, not key material or TLS Secrets; filtered output is not field-level RBAC.
 
-A Route may be admitted but still fail due to unhealthy backend endpoints, TLS configuration, ingress router availability, external DNS or load balancer problems. Inspect `status.ingress` and conditions, not just the existence of a Route.
+**Policy and failure domains:** network policy may isolate the destination pod and the source's egress independently; assess both relevant namespaces and any applicable administrative network policies through the platform/security owner. A project-local policy list alone cannot establish end-to-end reachability. For router traffic verify the actual ingress topology and applicable policy; never copy or modify the operator-managed `network.openshift.io/policy-group: ingress` label on custom or system namespaces. For multi-zone ingress/worker placement, compare router replicas, backend distribution and affected client regions; a healthy router or endpoint in one zone does not prove all paths work.
 
 ## 5. Failure patterns and evidence
 
@@ -94,7 +84,7 @@ A 503 is not proof of an OVN failure. A DNS resolution problem is not necessaril
 
 ## 6. Windows PowerShell and Linux examples
 
-All `oc` commands above work in either a compatible Linux shell or PowerShell with `oc` on PATH. For external DNS verification use `Resolve-DnsName <approved-hostname>` in PowerShell or `dig <approved-hostname>` on Linux where available. Do not run unapproved active network probes against production applications.
+The examples use Bash-style quoting; use approved concrete names, and validate native argument handling on Windows before relying on the JSONPath projections. PowerShell execution of these examples is not verified. For external DNS verification use `Resolve-DnsName <approved-hostname>` in PowerShell or `dig <approved-hostname>` on Linux where available. Do not run unapproved active network probes against production applications.
 
 ## 7. Incident exercise (read-only)
 
@@ -107,6 +97,13 @@ For databases and Kafka, ordinary HTTP Routes are not appropriate for arbitrary 
 Complete [Lab 009](../labs/009-network-service-route-read-only-audit.md). Use the [Network/Route triage runbook](../runbooks/ovn-service-route-dns-ingress-triage.md) for incidents. Record environment-specific SLO measurements (success rate, latency, affected clients and probe interval), distinguish router/backend failures using correlated timestamps, and record sanitized cluster/version, exact commands, permissions, observations and escalation. **Drafting is not live validation.** Any edit to Network/IngressController/DNS, Route TLS, NetworkPolicy, firewall, load balancer or node configuration requires impact assessment, approved change window, staged test and explicit rollback or recovery plan.
 
 ## References
+
+- [OCP 4.22 — Network configuration API (English API text, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/network-config-openshift-io-v1)
+
+- [OCP 4.22 — EndpointSlice API (English API text, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/endpointslice-discovery-k8s-io-v1)
+- [OCP 4.22 — Route API (English API text, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/route-route-openshift-io-v1)
+- [OCP 4.22 — Network policy (English topic, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_security/network-policy)
+- [OCP 4.22 — Weighted deployments](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/deployments)
 
 - [Red Hat OCP 4.22 — OVN-Kubernetes network plugin](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/ovn-kubernetes_network_plugin/index)
 - [Red Hat OCP 4.22 — Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index)
