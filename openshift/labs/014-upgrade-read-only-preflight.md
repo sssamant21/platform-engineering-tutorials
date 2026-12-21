@@ -6,12 +6,7 @@
 A least-privilege cluster reader with `get` on the named `clusterversion/version` object and `list` on ClusterOperators, MachineConfigPools and nodes; approved cluster identifier; compatible `oc`; ticket/reference; no secrets in evidence. If a check is forbidden, record the missing permission and ask a designated administrator to collect only that output. Do not grant cluster-admin for the lab.
 
 ## Procedure
-1. Verify cluster and identity without exposing tokens; stop if identity, context or server differ from the approved isolated target:
-   ```sh
-   oc whoami
-   oc config current-context
-   oc version
-   ```
+1. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 2. Check each authorization separately before making its corresponding read. The following are manual gates for Bash/PowerShell, not a script: run each check and then its paired read one at a time, only on exact `yes` with exit status 0. Check immediately with `echo $?` (Bash) or `$LASTEXITCODE` (PowerShell). Skip denied, malformed or failed checks; they are not authorization. A later read can still be denied.
    ```sh
    oc auth can-i get clusterversions.config.openshift.io/version

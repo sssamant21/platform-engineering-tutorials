@@ -6,7 +6,7 @@ Run commands individually after confirming identity/API against inventory. For e
 
 ## Exercise
 
-1. Run `oc whoami`, `oc whoami --show-server` and `oc config current-context`. Confirm the intended cluster and user before continuing.
+1. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 2. Run `oc get clusterversion version` and `oc get clusteroperators`.
 3. Run `oc get nodes -o wide` and `oc get machineconfigpools`.
 4. Run `oc get pods -A` and classify pods needing investigation. Do not count successful Job pods as failures.

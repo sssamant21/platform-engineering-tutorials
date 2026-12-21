@@ -11,11 +11,9 @@ Confirm approved context and incident ticket. Require scoped `get/list` for Oper
 Run commands individually after confirming the approved API endpoint, current identity and target against inventory. Require `oc auth can-i` exit 0 and exact `yes` for every matching read: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional related-object/event reads. Denied or inconclusive checks are evidence gaps; skip them. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ## Read-only sequence
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc config current-context
-oc whoami --show-server
-# Confirm approved target before proceeding.
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i get clusteroperators.config.openshift.io/monitoring
 oc auth can-i list events -n openshift-monitoring

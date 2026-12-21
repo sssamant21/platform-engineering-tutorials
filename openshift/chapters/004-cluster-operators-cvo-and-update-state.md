@@ -45,10 +45,9 @@ The CVO monitors the singleton `ClusterVersion` object, reconciles the desired r
 
 All `oc` operations below are read-only and require the corresponding RBAC grants. Use the approved cluster inventory to confirm the endpoint.
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc whoami --show-server
-oc config current-context
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
@@ -120,7 +119,7 @@ Use [the Cluster Operator triage runbook](../runbooks/clusteroperator-cvo-degrad
 
 ## 7. Production change boundary
 
-**No update or configuration mutation is performed here.** Updating the cluster, changing `ClusterVersion.spec`, bypassing `Upgradeable=False`, modifying release channels, deleting Operator resources or restarting platform pods requires separate supported procedures and change approval. Before any such change, record compatibility, upgrade path, control-plane health, etcd recovery readiness, storage and stateful-workload risks, rollback/forward-recovery strategy and validation owners. Red Hat does not support reverting an updated cluster to an earlier OCP version as an in-place rollback. For failed/stalled updates, diagnose the blocking condition and use the supported recovery/forward-update procedure with Red Hat support when needed. The [OCP 4.22 update preparation guide](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster) allows consideration of etcd restoration only as a last-resort response to an unrecoverable catastrophic update failure; involve Red Hat support and verify the topology, matching z-stream backup and documented recovery procedure. This is distinct from a supported routine version rollback and does not restore PV data or external databases. See [OCP 4.22 etcd recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/etcd/backing-up-and-restoring-etcd-data).
+**No update or configuration mutation is performed here.** Updating the cluster, changing `ClusterVersion.spec`, bypassing `Upgradeable=False`, modifying release channels, deleting Operator resources or restarting platform pods requires separate supported procedures and change approval. Before any such change, record compatibility, upgrade path, control-plane health, etcd recovery readiness, storage and stateful-workload risks, rollback/forward-recovery strategy and validation owners. Red Hat does not support reverting an updated cluster to an earlier OCP version as an in-place rollback. For failed/stalled updates, diagnose the blocking condition and use the supported recovery/forward-update procedure with Red Hat support when needed. The [OCP 4.22 update preparation guide](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster) allows consideration of etcd restoration only as a last-resort response to an unrecoverable catastrophic update failure; involve Red Hat support and verify the topology, matching z-stream backup and documented recovery procedure. This is distinct from a supported routine version rollback and does not restore PV data or external databases. See [OCP 4.22 etcd recovery](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore).
 
 ## Acceptance
 

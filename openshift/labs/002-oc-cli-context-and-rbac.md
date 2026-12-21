@@ -5,14 +5,14 @@
 ## Procedure (Windows PowerShell or Bash)
 
 1. Verify trusted CLI installation: `oc version --client`. Before logging in, record the existing context (if any) and its inventory mapping.
-2. Log in interactively to the approved API: `oc login https://api.example.com:6443` (replace with the approved endpoint; do not supply a password or token on the command line).
-3. Confirm identity and destination: `oc whoami`, `oc whoami --show-server`, `oc config current-context`, `oc project -q`.
+2. Independently verify the approved HTTPS API endpoint and certificate trust before login. Log in interactively to that endpoint: `oc login https://api.example.com:6443` (replace with the approved endpoint; do not supply a password or token on the command line).
+3. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap. Then check `oc project -q` separately and verify the approved project.
 4. Confirm version: `oc version` and compare the client/server minor versions against your supported policy.
 5. For an approved namespace, execute `oc auth can-i list pods -n <approved-project>` and `oc auth can-i list deployments -n <approved-project>`.
 6. Check cluster-scoped authorization: `oc auth can-i list nodes`. A result of `no` is acceptable for a namespace-only identity.
 7. Only if the pod-list permission check returned `yes` and exit code 0, execute `oc get pods -n <approved-project>`. Do not modify any objects.
 8. Open the organization's approved console and confirm the same user and project. Optionally use `oc whoami --show-console`.
-9. If a previous context was recorded and changed, restore it with `oc config use-context <previous-context>` after verifying the intended mapping.
+9. If a previous context was recorded and changed, restore it with `oc config use-context <previous-context>` after verifying the intended mapping; repeat the local target gate before further API calls.
 
 ## Expected observations
 

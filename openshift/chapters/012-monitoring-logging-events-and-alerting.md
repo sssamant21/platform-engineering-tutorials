@@ -23,12 +23,10 @@ Cluster events are short-lived diagnostic records, not a durable audit trail. Po
 Run commands individually after confirming the approved API endpoint, current identity and target against inventory. Require `oc auth can-i` exit 0 and exact `yes` for every matching read: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional related-object/event reads. Denied or inconclusive checks are evidence gaps; skip them. See [Chapter 001 authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ## Safe baseline commands
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc version
-# Confirm independently before proceeding.
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list pods -n <approved-namespace>
@@ -80,7 +78,7 @@ Do not modify monitoring ConfigMaps, retention, scrape configuration, Operator s
 Capture sanitized timestamps, cluster version, context alias, namespace, command results, alert identifiers and correlated impact. Escalate platform monitoring failures to platform SRE; application alerts to application owner; persistent data service signals to DBRE; log pipeline and retention to observability/security owners. Never declare production readiness without independent review and real cluster evidence.
 
 ## References
-- [Red Hat OCP 4.22 Observability](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/observability/index)
+- [Red Hat OCP 4.22 Observability](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/observability_overview/index)
 - [Red Hat OCP 4.22 Monitoring](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/monitoring/index)
 - [Kubernetes fundamentals in this repository](../../kubernetes/README.md)
 

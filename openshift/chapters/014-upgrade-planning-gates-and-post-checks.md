@@ -95,7 +95,7 @@ Complete [Lab 014](../labs/014-upgrade-read-only-preflight.md) with sanitized ev
 - [OCP 4.22 — Preparing to update (risk recommendations and recovery)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
 - [OCP 4.22 — Performing a cluster update (CLI/console and staged pools)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update)
 - [OCP 4.22 — ClusterVersion API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/config_apis/clusterversion-config-openshift-io-v1)
-- [OCP 4.22 — Machine configuration and pool status](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/machine_configuration/machine-config-creating-custom-mcp)
+- [OCP 4.22 — Machine configuration and pool status](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/index)
 - [OCP 4.22 — Updating a disconnected cluster](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/disconnected_environments/updating-a-cluster-in-a-disconnected-environment)
 - [OCP 4.22 — Control plane backup and restore](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
 

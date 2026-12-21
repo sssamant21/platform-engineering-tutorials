@@ -18,11 +18,7 @@ Run commands individually after confirming identity/API against inventory. For e
 
 Identify affected business services, alert start time, ongoing maintenance/change ID, cluster and incident commander. Verify the active target:
 
-```bash
-oc whoami
-oc whoami --show-server
-oc config current-context
-```
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
 ### 2. Capture release and Operator conditions
 

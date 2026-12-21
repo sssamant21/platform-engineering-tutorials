@@ -30,10 +30,9 @@ MachineSet availability, autoscaling support and provider details are platform-s
 
 Verify your cluster identity, access and recent change window. These commands do not mutate cluster state:
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i get clusteroperators.config.openshift.io/machine-api
 oc auth can-i list machines.machine.openshift.io -n openshift-machine-api

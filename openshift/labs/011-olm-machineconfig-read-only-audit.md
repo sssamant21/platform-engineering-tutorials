@@ -1,10 +1,10 @@
 # Lab 011 — Read-only OLM and MachineConfig Audit
 
-**Duration:** 25–30 minutes. **Environment:** approved OCP 4.22 test or authorized production read-only account. **Execution status:** NOT RUN.
+**Duration:** 25–30 minutes. **Environment:** approved isolated non-production OCP 4.22 cluster and read-only account. **Execution status:** NOT RUN.
 
 ## Preconditions
 
-Record the approved cluster identifier, OCP version, timestamp and account role in a private evidence system; do not commit identity tokens. Verify context using `oc whoami`, `oc config current-context` and `oc whoami --show-server`; compare with approved inventory before any query. Check `oc auth can-i get clusterversions.config.openshift.io/version` then run `oc get clusterversion version` only when authorized. Confirm authorization with `oc auth can-i list subscriptions.operators.coreos.com -n <namespace>` and `oc auth can-i list machineconfigpools`; denied access is an expected safe outcome.
+Record the approved cluster identifier, OCP version, timestamp and account role in a private evidence system; do not commit identity tokens. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap. Check `oc auth can-i get clusterversions.config.openshift.io/version` then run `oc get clusterversion version` only when authorized. Confirm authorization with `oc auth can-i list subscriptions.operators.coreos.com -n <namespace>` and `oc auth can-i list machineconfigpools`; denied access is an expected safe outcome.
 
 Run commands individually after confirming the approved API endpoint, current identity and target against inventory. Require `oc auth can-i` exit 0 and exact `yes` for every matching read: `list` for collections, `get resource/name` for named objects, and independent checks for extra namespaces or subresources. A `describe` may attempt additional related-object/event reads. Denied or inconclusive checks are evidence gaps; skip them. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 

@@ -8,10 +8,10 @@ Trigger: CVO Progressing unexpectedly long, Degraded ClusterOperator, degraded M
 ## Read-only triage and least-privilege preflight
 **Prerequisites:** approved incident/change scope, a known cluster context, a compatible `oc` client, and an identity authorized for each requested resource. `oc auth can-i` checks are advisory; a subsequent request can still fail. A denied permission is a stop for that specific query, not a reason to elevate privileges. Use the per-resource manual checks in [Lab 014](../labs/014-upgrade-read-only-preflight.md); production incident reads require a separate approved scope and do not constitute lab execution. Cluster-wide events can expose other tenants and are optional; prefer the affected project or Operator namespace.
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```sh
 # Linux/macOS; each collection query needs its own list permission.
-oc config current-context
-oc whoami
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
@@ -21,8 +21,6 @@ oc auth can-i list events -n <approved-project>
 
 ```powershell
 # PowerShell; identical checks, no shell-specific variable interpolation.
-oc config current-context
-oc whoami
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list machineconfigpools.machineconfiguration.openshift.io

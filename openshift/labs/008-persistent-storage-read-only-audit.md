@@ -10,7 +10,7 @@ Run commands individually after confirming the approved API endpoint, current id
 
 ## Steps
 
-1. Verify context: `oc whoami`, `oc config current-context`, `oc whoami --show-server`.
+1. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 2. Confirm namespace permission: `oc auth can-i list pvc -n <namespace>`.
 3. Inventory claims: `oc get pvc -n <namespace> -o wide`.
 4. If permitted, inspect `oc get sc`, `oc get pv`, `oc get csidriver`.

@@ -36,14 +36,10 @@ In a conventional three-member etcd deployment, writes require a majority (two m
 
 ## 2. Privileges and safe access
 
-Use a workstation with the version-compatible `oc` CLI and a legitimate cluster login. Do not paste credentials into history or screenshots. Login changes local kubeconfig; record any prior context before login. Subsequent examples are read-only at cluster scope. Run individually, only after independently confirming target identity and API endpoint.
+Use a workstation with the version-compatible `oc` CLI and a legitimate cluster login. Do not paste credentials into history or screenshots. Login changes local kubeconfig; record any prior context before login. Subsequent examples are read-only at cluster scope. For authentication, follow [Chapter 002](002-ocp-cli-console-and-access.md#2-authenticate-without-exposing-secrets). Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
 ```bash
 oc version --client
-oc login https://api.example.com:6443
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list nodes
 oc auth can-i list clusteroperators.config.openshift.io
@@ -53,7 +49,7 @@ oc auth can-i list events --all-namespaces
 oc auth can-i list nodes.metrics.k8s.io
 ```
 
-`oc login` should be interactive and should use an endpoint supplied by your platform team; never disable TLS verification casually. Verify the context before running *any* operational command.
+Use interactive login only against an independently approved HTTPS endpoint; never disable TLS verification.
 
 For each operation, require exit code 0 and output `yes` from the matching `oc auth can-i` check; `no`, an error, or missing API access means skip that read and record the limitation. `get` applies to named objects (`oc auth can-i get nodes/<node-name>`); `list` applies to collections; `watch` is separate. Named `describe` needs named `get` and may attempt additional event or related-object reads. An all-namespace list requires permission across namespaces; otherwise use an approved namespace explicitly. Metrics require the metrics API and separate authorization.
 
@@ -129,6 +125,6 @@ This chapter contains no state-changing cluster administration commands. Later c
 ## Official references
 
 - [OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [Cluster Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/operators/index)
+- [Cluster Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/operator-reference)
 - [Node health troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting)
 - [Overview of nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)

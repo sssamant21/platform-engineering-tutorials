@@ -6,7 +6,7 @@
 A user receives `Forbidden`, an Operator/workload cannot access the API, or a pod is rejected for an SCC/securityContext violation.
 
 ## 1. Contain and identify
-Record incident ID, time, affected namespace, sanitized error, impact and whether the failure began after a deployment or RBAC/SCC change. Confirm current cluster and context with `oc whoami`, `oc config current-context` and `oc whoami --show-server`, comparing all three to approved inventory. Never share bearer tokens, kubeconfig, Secret data or full admission logs containing credentials.
+Record incident ID, time, affected namespace, sanitized error, impact and whether the failure began after a deployment or RBAC/SCC change. Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap. Never share bearer tokens, kubeconfig, Secret data or full admission logs containing credentials.
 
 ## 2. Classify
 - **401 Unauthorized:** authentication/credential/identity provider problem; engage identity platform.
@@ -18,15 +18,11 @@ Record incident ID, time, affected namespace, sanitized error, impact and whethe
 
 **Prerequisites:** Use an approved, least-privileged incident identity with access to the affected namespace. Confirm the context and namespace before querying. `oc auth can-i` evaluates the current identity unless impersonation is explicitly authorized. Each collection read requires its own `list` permission; describing a named pod requires `get` on that pod. A denied or inconclusive check means **skip that read**, document the limitation and request the appropriate owner to collect evidence—never elevate privileges for triage.
 
-Linux/macOS Bash (replace the placeholders locally; do not paste angle brackets into a shell; execute identity lines and confirm independently before running the loop):
+Linux/macOS Bash (replace the placeholders locally; do not paste angle brackets into a shell; complete the local target gate before running the loop):
 
 ```bash
 NS="your-namespace"
 POD="your-pod"
-oc whoami
-oc config current-context
-oc whoami --show-server
-# Stop here unless the output matches approved inventory. Run below separately.
 for resource in rolebindings serviceaccounts events; do
   if allowed=$(oc auth can-i list "$resource" -n "$NS" 2>/dev/null) && [ "$allowed" = "yes" ]; then
     oc get "$resource" -n "$NS"
@@ -41,15 +37,11 @@ else
 fi
 ```
 
-Windows PowerShell (run identity checks first, then the remaining blocks only after confirming target):
+Windows PowerShell (complete the local target gate before running the remaining block):
 
 ```powershell
 $Ns = "your-namespace"
 $Pod = "your-pod"
-oc whoami
-oc config current-context
-oc whoami --show-server
-# Stop here unless the output matches approved inventory. Run below separately.
 foreach ($Resource in @("rolebindings", "serviceaccounts", "events")) {
     $Allowed = oc auth can-i list $Resource -n $Ns 2>$null
     if ($LASTEXITCODE -eq 0 -and $Allowed -is [string] -and $Allowed -ceq "yes") {

@@ -12,10 +12,9 @@ Run commands individually after confirming the approved API endpoint, current id
 
 ## Read-only triage
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc get pvc -n <namespace> -o wide
 oc describe pvc <claim-name> -n <namespace>
 oc get pods -n <namespace> -o wide

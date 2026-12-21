@@ -2,16 +2,15 @@
 
 **Type:** Read-only administration exercise. **Duration:** 30–40 minutes.  
 **Environment:** Authorized OCP 4.x cluster, compatible `oc`, cluster-level read access as granted.  
-**Status:** Not executed. Use a non-production cluster when available.
+**Status:** Not executed. Use an authorized isolated non-production cluster; otherwise complete the tabletop only.
 
 ## Safety preflight
 
 Record a sanitized cluster name, environment, exact OCP version and change/incident context. Never commit kubeconfig, credentials, full sensitive node metadata or raw logs. All commands below are reads; login may update local kubeconfig.
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc whoami --show-server
-oc config current-context
 oc auth can-i get clusterversions.config.openshift.io/version
 oc get clusterversion version
 ```

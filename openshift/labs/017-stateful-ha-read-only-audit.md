@@ -100,4 +100,4 @@ Capture UTC, exact OCP and database/Operator versions (or clearly label fictiona
 
 **Pass criteria:** Reviewer can explain a safe go/no-go based on both platform and DBRE evidence, and identify the responsible owners. Mark actual lab execution separately, never infer it from documentation or synthetic examples. See [stateful HA runbook](../runbooks/stateful-workload-ha-triage.md).
 
-References: [OCP 4.22 persistent storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage), [OCP 4.22 node/disruption guidance](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/nodes/index).
+References: [OCP 4.22 persistent storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage), [OCP 4.22 node/disruption guidance](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling).

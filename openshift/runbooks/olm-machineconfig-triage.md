@@ -10,11 +10,9 @@ Run commands individually after confirming the approved API endpoint, current id
 
 ## Initial read-only checks
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```sh
-oc whoami
-oc config current-context
-oc whoami --show-server
-# Confirm identity and individual authorization before proceeding.
 oc get clusterversion version
 oc get clusteroperators
 oc get subscriptions.operators.coreos.com -n <namespace>

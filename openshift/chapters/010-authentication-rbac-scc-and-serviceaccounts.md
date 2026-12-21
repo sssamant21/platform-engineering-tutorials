@@ -22,10 +22,9 @@ Distinguish authentication from authorization and SCC admission; inventory effec
 ## Safe inspection (no mutation)
 Prerequisites: approved read access to a test namespace, `oc` compatible with cluster, confirmed identity and context. Some commands below need additional permissions; a Forbidden response is a finding, not a reason to escalate credentials.
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```sh
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc version
 oc auth can-i list rolebindings -n <namespace>
 oc auth can-i list serviceaccounts -n <namespace>

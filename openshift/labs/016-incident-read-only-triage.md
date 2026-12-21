@@ -4,7 +4,7 @@
 
 ## 1. Local target gate — before any API call
 
-Use a stable, dedicated, trusted lab kubeconfig with approved TLS settings and authentication configuration. Obtain the expected HTTPS API URL and context independently from the lab owner, not from the current kubeconfig. Do not switch contexts, follow a supplied untrusted kubeconfig, bypass TLS validation, print credentials or export the kubeconfig. If no approved lab is available, do the tabletop only.
+Use a stable, dedicated, trusted lab kubeconfig with approved TLS settings and authentication configuration. Obtain the expected HTTPS API URL, context, principal, permitted version and project independently from the lab owner, not from the current kubeconfig. Do not switch contexts, follow a supplied untrusted kubeconfig, bypass TLS validation, print credentials or export the kubeconfig. If no approved lab is available, do the tabletop only.
 
 The two local inspection commands below are common to Bash and PowerShell. Run each separately; check its exit status immediately (`$?` in Bash, `$LASTEXITCODE` in PowerShell for the native `oc` process; zero means success). Do not run further commands on failure.
 
@@ -20,7 +20,7 @@ oc whoami
 oc version
 ```
 
-Stop if identity, connection or version is unexpected. See [Lab 015](015-recovery-read-only-readiness-audit.md) for a separately maintained guarded Bash/PowerShell readiness example. Never use real cluster credentials for mock testing.
+Check exit status and compare the principal to the independently approved identity before running the server version query. Stop if either query fails or the principal, connection or expected version is unexpected. Repeat the local gate after any approved context or credential change. See [Lab 015](015-recovery-read-only-readiness-audit.md) for a separately maintained guarded Bash/PowerShell readiness example. Never use real cluster credentials for mock testing.
 
 ## 2. Scoped reads (Bash or PowerShell)
 

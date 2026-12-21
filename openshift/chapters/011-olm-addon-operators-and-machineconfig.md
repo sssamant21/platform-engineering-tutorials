@@ -6,7 +6,7 @@
 
 Distinguish cluster-managed Operators from OLM-managed add-ons; trace classic OLM (OLM v0) CatalogSource → Subscription → InstallPlan → ClusterServiceVersion (CSV) → deployed Operator; diagnose an unhealthy Operator without forcing an upgrade; identify MachineConfig and MachineConfigPool (MCP) rollout state.
 
-Prerequisites: authenticated `oc` CLI, approved read-only access to namespaces containing OLM resources, and cluster-scope read permissions where granted. Confirm `oc whoami`, `oc config current-context` and the intended cluster identity; do not expose kubeconfig contents or tokens.
+Prerequisites: authenticated `oc` CLI, approved read-only access to namespaces containing OLM resources, and cluster-scope read permissions where granted. Use the approved target gate below; do not expose kubeconfig contents or tokens.
 
 ## Concepts
 
@@ -22,11 +22,9 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Prefer inventory in the approved Operator namespace over all namespaces. All-namespace requests require separate cluster-wide list permission for each resource; no access is not an outage.
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```sh
-oc whoami
-oc config current-context
-oc whoami --show-server
-# Confirm independently before proceeding.
 oc auth can-i get clusterversions.config.openshift.io/version
 oc auth can-i list clusteroperators.config.openshift.io
 oc auth can-i list subscriptions.operators.coreos.com -n <operator-namespace>

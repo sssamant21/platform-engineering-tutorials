@@ -13,14 +13,13 @@
 
 Set the approved namespace locally (`export LAB_NS=my-disposable-project` is an example, not a real target).
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc whoami --show-server
-oc config current-context
 oc project -q
 ```
 
-Compare all four with your approved inventory; stop on mismatch, empty namespace or uncertainty. Run these checks only after that confirmation:
+After the target gate, compare the current project and the nonempty `LAB_NS` variable with the same independently approved disposable project; check the command exit status. Stop on mismatch, empty namespace or uncertainty. Run these checks only after that confirmation:
 
 ```bash
 oc auth can-i create deployments.apps -n "$LAB_NS"

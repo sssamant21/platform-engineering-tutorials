@@ -3,15 +3,14 @@
 **Duration:** 20–25 minutes | **Environment:** authorized non-production namespace | **Mutation:** none | **Status:** draft, not executed.
 
 ## Preconditions
-Obtain approved read access; identify a non-sensitive sample deployment and namespace. Confirm the cluster is non-production or that read-only production diagnostics are authorized. Do not run `oc login --token` in shared terminals, do not print tokens, Secrets or kubeconfig, and do not attempt impersonation without explicit rights.
+Obtain approved read access; identify a non-sensitive sample deployment and namespace. Confirm the lab cluster is isolated non-production; production diagnostics require separate incident authorization. Do not run `oc login --token` in shared terminals, do not print tokens, Secrets or kubeconfig, and do not attempt impersonation without explicit rights.
 
 ### Linux/macOS
+Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```sh
 NS=training-project
 DEPLOY=sample-app
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc version
 
 # Check each resource and verb separately. Run the matching read ONLY after 'yes'.
@@ -31,9 +30,6 @@ oc get pods -n "$NS" -o custom-columns='NAME:.metadata.name,SA:.spec.serviceAcco
 ```powershell
 $Namespace = 'training-project'
 $Deployment = 'sample-app'
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc version
 
 # Check each resource and verb separately. Run the matching read ONLY after 'yes'.

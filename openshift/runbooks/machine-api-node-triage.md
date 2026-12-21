@@ -12,12 +12,9 @@ Run commands individually after confirming identity/API against inventory. For e
 Machine provisioning stalled, MachineSet below desired capacity, node NotReady, unexpected MachineHealthCheck remediation or worker failure.
 
 1. Establish business impact, incident severity, on-call owners and any recent maintenance/upgrade.
-2. Verify the active cluster and current user:
+2. Verify the active cluster and current user. Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
 ```bash
-oc whoami
-oc whoami --show-server
-oc config current-context
 oc get clusterversion version
 oc get clusteroperators
 ```

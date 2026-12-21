@@ -14,12 +14,7 @@ Run commands individually after confirming identity/API against inventory. For e
 ## Triage
 
 1. Validate incident severity and business impact; identify owner and escalation bridge.
-2. Verify intended cluster and credential scope:
-   ```bash
-   oc whoami
-   oc config current-context
-   oc whoami --show-server
-   ```
+2. Verify intended cluster and credential scope. Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 3. Capture high-level platform signals:
    ```bash
    oc get clusterversion version

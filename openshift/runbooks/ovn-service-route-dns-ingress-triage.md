@@ -8,10 +8,9 @@
 
 Record incident start, affected applications, user regions, recent deploy/upgrade/change, and on-call owners.
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-oc whoami
-oc config current-context
-oc whoami --show-server
 oc get clusterversion version
 ```
 
@@ -73,5 +72,5 @@ Confirm service-level recovery against environment-specific success-rate/latency
 ## Official documentation
 
 - [OCP 4.22 OVN-Kubernetes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/ovn-kubernetes_network_plugin/index)
-- [OCP 4.22 Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/)
+- [OCP 4.22 Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index)
 - [OCP 4.22 Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_overview/index)

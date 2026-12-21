@@ -5,12 +5,7 @@
 ## Access and scope
 Use an authenticated `oc` client in the isolated cluster. Record sanitized cluster ID, OCP version (if permitted), UTC timestamp, namespace and reviewer. Never save kubeconfig, token or Secret objects.
 
-Run these first and stop if the identity or context differs from the approved target:
-
-```sh
-oc whoami
-oc config current-context
-```
+Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
 ### 1. Inventory and scheduling
 

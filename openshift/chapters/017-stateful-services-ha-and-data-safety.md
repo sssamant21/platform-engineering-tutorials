@@ -72,7 +72,7 @@ Document topology, role/identity, evidence gaps, customer SLO and service-specif
 
 - [OCP 4.22 persistent storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
 - [OCP 4.22 configuring storage](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage)
-- [OCP 4.22 nodes and PDBs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/nodes/index)
+- [OCP 4.22 nodes and PDBs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
 - [OCP 4.22 scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
 - [OCP 4.22 security constraints](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/authentication_and_authorization/index)
 - [Kubernetes StatefulSet claim retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/) and [disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/), [PDB selectors](https://kubernetes.io/docs/tasks/run-application/configure-pdb/) (confirm installed API compatibility)

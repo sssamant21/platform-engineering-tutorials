@@ -34,7 +34,7 @@ A missing command means the client is not installed or is absent from PATH. An o
 
 ## 2. Authenticate without exposing secrets
 
-Prefer the organization's interactive SSO login. Use an API endpoint supplied by the platform team, not a guessed hostname:
+Prefer the organization's interactive SSO login. Before login, independently verify the exact approved HTTPS API endpoint, expected identity and certificate trust. Login is itself a network request, so do not use a guessed hostname or stale context:
 
 ```bash
 oc login https://api.example.com:6443
@@ -46,13 +46,11 @@ Login may change the active context and write credentials to the local kubeconfi
 
 ## 3. Identify the active cluster before inspection
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap. For local context inventory, use the first command below. Inspect the selected project only after the target gate succeeds; check its exit status and match the approved namespace.
+
 ```bash
-oc whoami
-oc whoami --show-server
-oc config current-context
 oc config get-contexts
 oc project -q
-oc version
 ```
 
 `oc version` may fail to query the server when network access or authentication is unavailable; `oc version --client` checks the local binary only.
@@ -63,8 +61,9 @@ To inspect a different existing context, record the prior context before login o
 
 ```bash
 oc config use-context <approved-context-name>
-oc whoami --show-server
 ```
+
+After switching, repeat the full [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) before any API-bearing command.
 
 Switching the default project with `oc project <approved-project>` also changes local context state. For an unambiguous read-only query, prefer `-n <namespace>` rather than relying on the default project.
 
@@ -115,4 +114,4 @@ Complete [Lab 002](../labs/002-oc-cli-context-and-rbac.md). Demonstrate an insta
 ## Official references
 
 - [OCP 4.22 CLI tools](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc)
-- [OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/index)
+- [OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/web_console/index)

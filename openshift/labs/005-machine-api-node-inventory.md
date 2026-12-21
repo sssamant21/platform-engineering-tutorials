@@ -14,11 +14,9 @@ Run commands individually after confirming identity/API against inventory. For e
 
 ## Procedure
 
+Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+
 ```bash
-# Identify the target cluster and effective access
-oc whoami
-oc whoami --show-server
-oc config current-context
 oc auth can-i list nodes
 oc auth can-i list machines.machine.openshift.io -n openshift-machine-api
 
