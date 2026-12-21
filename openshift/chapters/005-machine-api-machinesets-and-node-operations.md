@@ -1,10 +1,13 @@
 # Chapter 005 — Machine API, MachineSets and Safe Node Operations
 
-**Audience:** OCP administrators, platform SREs and DBREs  
-**Duration:** ~60 minutes | **Baseline:** Red Hat OpenShift Container Platform 4.22  
-**Status:** Drafted; not runtime validated
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Learning outcomes
+[Lab 005](../labs/005-machine-api-node-inventory.md) · [Runbook](../runbooks/machine-api-node-triage.md) · [Learning path](../README.md)
+
+## Learning objectives
 
 Explain the relationship between Machines, MachineSets and Nodes; distinguish installer-provisioned from user-provisioned infrastructure; inventory worker capacity; diagnose an unhealthy Machine without changing cluster state; and design a safe maintenance plan that protects stateful workloads.
 
@@ -32,46 +35,22 @@ Verify your cluster identity, access and recent change window. These commands do
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i get clusteroperators.config.openshift.io/machine-api
-oc auth can-i list machines.machine.openshift.io -n openshift-machine-api
-oc auth can-i list machinesets.machine.openshift.io -n openshift-machine-api
-oc auth can-i list nodes
-oc auth can-i list machinehealthchecks.machine.openshift.io -n openshift-machine-api
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-oc auth can-i list events -n openshift-machine-api
-oc get clusterversion version
-oc get clusteroperator machine-api
-```
-
-Follow [the authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access) for each collection and named read. Check `list pods --all-namespaces` separately. The Machine API Operator or resources may be absent on a topology where they are not supported; verify the installation model with the owner before marking **not applicable**. Absence where expected, or authorization failure, is an unresolved finding. `oc auth can-i` evaluates effective permissions but does not grant them.
+Follow the [authorization pattern](001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access) for each named read. The Machine API Operator or resources may be absent on a topology where they are not supported; verify the installation model with the owner before marking **not applicable**. Absence where expected, or authorization failure, is an unresolved finding. Do not request cluster-admin just to make the exercise pass.
 
 ## 3. Read-only inventory
 
-```bash
-oc get nodes -o wide
-oc get machines -n openshift-machine-api -o wide
-oc get machinesets -n openshift-machine-api
-oc get machinehealthchecks -n openshift-machine-api
-oc get machineconfigpools
-oc get events -n openshift-machine-api --sort-by=.lastTimestamp
+Start with the version, named Machine API ClusterOperator and approved Node/Lease and pool evidence from [Lab 016](../labs/016-incident-read-only-triage.md#platform-and-compute-follow-up) and [Lab 014 step 2](../labs/014-upgrade-read-only-preflight.md#procedure). Use the [named MachineSet replica fields](../labs/013-capacity-pressure-read-only-audit.md#3-usage-and-machine-scaling-optional) where supported. Ask the platform owner for sanitized aggregate inventory and MachineHealthCheck policy/remediation evidence when necessary.
+
+For one approved Machine, substitute its name in both commands. Execute the second only after exit 0 and `yes` from the first.
+
+```sh
+oc auth can-i get machines.machine.openshift.io/example-machine -n openshift-machine-api
+oc get machines.machine.openshift.io example-machine -n openshift-machine-api -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,PHASE:.status.phase,NODE:.status.nodeRef.name'
 ```
 
-If `machines` or `machinesets` is unsupported or forbidden, capture the exact error and verify infrastructure model and RBAC with the platform owner. Do not use cluster-admin credentials just to make the exercise pass.
+Map the Machine's node reference to a separately authorized Node read; resource names need not match. A missing reference can mean the Node is not yet associated; correlate phase, timing and owner/provider evidence before concluding failure. If the API is absent or forbidden, distinguish topology applicability from an evidence gap. Use the approved-project pod and event evidence in [Lab 016](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) to assess workload impact instead of all-namespace queries.
 
-To inspect a specific Machine without modifying it:
-
-```bash
-oc describe machine <machine-name> -n openshift-machine-api
-oc get machine <machine-name> -n openshift-machine-api -o yaml
-oc describe node <node-name>
-oc get pods -A --field-selector spec.nodeName=<node-name>
-```
-
-Map the Machine’s `.status.nodeRef.name` (when populated) to its Node; compare provider IDs if available. Machine and Node names need not match.
-
-**Security:** Machine YAML may contain provider IDs, infrastructure identifiers or other sensitive metadata. Sanitize evidence before sharing. Never collect Secrets as part of this lab.
+**Security:** Do not collect raw Machine YAML, provider configuration or unrestricted event messages. Selected fields still contain infrastructure identifiers: store them privately and sanitize conclusions. Request any more sensitive provider or remediation evidence through its accountable owner.
 
 ## 4. Diagnose discrepancies
 
@@ -113,7 +92,7 @@ Complete [Lab 005 — Machine and Node Inventory](../labs/005-machine-api-node-i
 
 **Acceptance:** Identify topology, match Machines to Nodes where supported, explain any discrepancy, document one simulated node failure, and produce a maintenance go/no-go assessment without executing changes. Runtime evidence and independent review remain pending.
 
-## Official references
+## References
 
 - [OpenShift 4.22: Machine management](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/index)
 - [OpenShift 4.22: Nodes](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)

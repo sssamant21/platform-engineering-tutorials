@@ -1,8 +1,13 @@
-# Chapter 012 — Monitoring, Logs, Events and Alerting (60 minutes)
+# Chapter 012 — Monitoring, Logs, Events and Alerting
 
-**Audience:** OCP platform administrators, SREs, DBREs. **Baseline:** Red Hat OCP 4.22; check installed version and supported observability components before applying guidance. **Status:** Draft; not cluster-tested.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and timing
+[Lab 012](../labs/012-observability-read-only-evidence.md) · [Runbook](../runbooks/monitoring-alert-logging-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and timing
 - 0–10 min: OpenShift platform monitoring versus optional user-workload monitoring
 - 10–20 min: Prometheus, Alertmanager, monitoring Operators, dashboards
 - 20–35 min: read-only cluster and namespace health diagnostics

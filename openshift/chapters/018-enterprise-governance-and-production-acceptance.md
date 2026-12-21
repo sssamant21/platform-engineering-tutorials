@@ -1,6 +1,11 @@
 # Chapter 018 — Enterprise Governance and Production Acceptance
 
-**Audience:** OpenShift platform admins, SREs and DBREs | **Duration:** ~60 minutes | **Baseline:** Red Hat OCP 4.22 | **Status:** Drafted; not lab-tested or production-approved.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
+
+[Lab 018](../labs/018-governance-production-acceptance-read-only-audit.md) · [Runbook](../runbooks/production-acceptance-and-change-gates.md) · [Learning path](../README.md)
 
 ## Learning objectives and prerequisites (10 minutes)
 

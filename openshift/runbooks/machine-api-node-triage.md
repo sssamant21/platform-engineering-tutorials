@@ -14,32 +14,8 @@ Machine provisioning stalled, MachineSet below desired capacity, node NotReady, 
 1. Establish business impact, incident severity, on-call owners and any recent maintenance/upgrade.
 2. Verify the active cluster and current user. Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```bash
-oc get clusterversion version
-oc get clusteroperators
-```
-
-3. Inspect node and Machine API status (where available and authorized):
-
-```bash
-oc get nodes -o wide
-oc get machines -n openshift-machine-api -o wide
-oc get machinesets -n openshift-machine-api
-oc get machinehealthchecks -n openshift-machine-api
-oc get machineconfigpools
-oc get events -n openshift-machine-api --sort-by=.lastTimestamp
-```
-
-4. Drill into the affected resources:
-
-```bash
-oc describe node <node-name>
-oc describe machine <machine-name> -n openshift-machine-api
-oc describe machineset <machineset-name> -n openshift-machine-api
-oc get pods -A --field-selector spec.nodeName=<node-name>
-```
-
-Run Machine-specific commands only on supported installations with the correct permissions. Match Machine `.status.nodeRef.name` to Node when available; check provider IDs when populated. Check node conditions, provisioning errors, MachineSet availability, provider quotas, MachineHealthCheck behavior and current upgrades.
+3. Follow the [Chapter 005 selected-field inventory](../chapters/005-machine-api-machinesets-and-node-operations.md#3-read-only-inventory), only for supported and separately authorized resources. Compare release, Operator, pool, Node/Lease and MachineSet state.
+4. Inspect the approved Machine name/reference and phase; correlate with separately authorized Node evidence. Request sanitized provider, quota, MachineHealthCheck and aggregate cross-project evidence from accountable owners. Do not collect full Machine objects, provider specs or raw event messages. Use the scoped project checks linked in Chapter 005 for workload impact.
 
 ## Workload and data-safety assessment
 

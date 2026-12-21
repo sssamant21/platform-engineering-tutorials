@@ -1,8 +1,13 @@
 # Chapter 008 — OpenShift Persistent Storage: PV, PVC, StorageClass and CSI
 
-**Audience:** OCP platform administrators, SREs and DBREs · **Duration:** 60 minutes · **Scope:** OpenShift 4.x (reference baseline: Red Hat 4.22) · **Status:** Draft, not runtime validated.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Learning outcomes
+[Lab 008](../labs/008-persistent-storage-read-only-audit.md) · [Runbook](../runbooks/pvc-csi-storage-triage.md) · [Learning path](../README.md)
+
+## Learning objectives
 
 Understand the distinction between PV, PVC, StorageClass and CSI; audit storage provisioning without mutations; diagnose Pending claims, attach/mount errors and stateful workload impact; and design a safe change request.
 
@@ -127,7 +132,7 @@ Perform [Lab 008 — Read-only storage audit](../labs/008-persistent-storage-rea
 
 Pass criteria: identify at least one namespace PVC, distinguish Bound from mounted, record binding mode/reclaim policy, classify one expected versus anomalous Pending condition, and produce an owner/escalation decision. No live execution has been performed for this draft.
 
-## Official references
+## References
 
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes CSI volumes](https://kubernetes.io/docs/concepts/storage/volumes/#csi)

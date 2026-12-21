@@ -1,8 +1,13 @@
 # Chapter 010 — Authentication, RBAC, SCC and ServiceAccounts
 
-**Audience:** Platform admins, SREs, DBREs | **Duration:** 60 minutes | **Reference:** OCP 4.22 | **Status:** Draft; not cluster-validated.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Learning outcomes
+[Lab 010](../labs/010-security-rbac-scc-read-only-audit.md) · [Runbook](../runbooks/rbac-scc-serviceaccount-access-triage.md) · [Learning path](../README.md)
+
+## Learning objectives
 Distinguish authentication from authorization and SCC admission; inventory effective namespace permissions; trace a workload's service account; recognize privilege escalation; and prepare an auditable access change.
 
 ## 60-minute agenda
@@ -73,7 +78,7 @@ A PostgreSQL pod requests a fixed UID, hostPath or elevated capabilities and adm
 ## Acceptance and evidence
 Pass documentation review only after command syntax, OCP minor-version behavior, scope and RBAC caveats are checked. Lab evidence requires timestamp, sanitized cluster version, namespace, actor role, expected/actual result and reviewer; no tokens or Secrets. No live test or independent production approval has been performed.
 
-## Authoritative references
+## References
 - [OCP 4.22 — Pod Security Admission (English body, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/understanding-and-managing-pod-security-admission)
 - [OCP 4.22 — Bound service account tokens (English body, localized navigation)](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/bound-service-account-tokens)
 - [OCP 4.22 — ServiceAccount API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_apis/serviceaccount-v1)

@@ -1,8 +1,13 @@
 # Chapter 002 — OpenShift CLI, Web Console, Kubeconfig and Access
 
-**Audience:** OCP administrators, SREs and DBREs · **Duration:** 60 minutes · **Version baseline:** OCP 4.22 · **Status:** Draft, not runtime-tested
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and prerequisites
+[Lab 002](../labs/002-oc-cli-context-and-rbac.md) · [Runbook](../runbooks/cli-login-context-rbac-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Install a version-matched `oc` client, authenticate safely, identify the exact cluster and namespace, inspect effective RBAC permissions, and navigate the console without changing cluster resources.
 
@@ -111,7 +116,7 @@ Complete [Lab 002](../labs/002-oc-cli-context-and-rbac.md). Demonstrate an insta
 
 **Production change/rollback:** The lab makes no cluster resource changes. If login or context selection changed local kubeconfig, restore the previously documented context using `oc config use-context <prior-context>`. Do not delete or overwrite kubeconfig files as a generic rollback. For authentication compromise, follow organizational credential revocation procedures.
 
-## Official references
+## References
 
 - [OCP 4.22 CLI tools](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc)
 - [OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/web_console/index)

@@ -1,8 +1,13 @@
 # Chapter 011 — Operator Lifecycle Manager, Add-on Operators and MachineConfig
 
-**Audience:** OCP administrators, SREs, DBREs. **Duration:** ~60 minutes. **Baseline:** Red Hat OCP 4.22; verify the actual cluster version before applying guidance. **Status:** Documentation draft; no cluster execution.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and prerequisites
+[Lab 011](../labs/011-olm-machineconfig-read-only-audit.md) · [Runbook](../runbooks/olm-machineconfig-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Distinguish cluster-managed Operators from OLM-managed add-ons; trace classic OLM (OLM v0) CatalogSource → Subscription → InstallPlan → ClusterServiceVersion (CSV) → deployed Operator; diagnose an unhealthy Operator without forcing an upgrade; identify MachineConfig and MachineConfigPool (MCP) rollout state.
 

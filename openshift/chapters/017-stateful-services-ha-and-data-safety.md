@@ -1,9 +1,13 @@
 # Chapter 017 — Stateful Services on OpenShift: HA and Data Safety
 
-**Audience:** Platform administrators, SREs, DBREs | **Duration:** ~60 minutes | **Baseline:** OCP 4.22 (verify the exact deployed z-stream and product versions).  
-**Status:** Drafted; not lab-tested or production-approved.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and prerequisites
+[Lab 017](../labs/017-stateful-ha-read-only-audit.md) · [Runbook](../runbooks/stateful-workload-ha-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Understand how OpenShift scheduling, Operator reconciliation, CSI storage and security boundaries affect stateful availability; distinguish Kubernetes readiness from database consistency. Prerequisites: Chapters 005, 008, 013 and 016; approved project and cluster identity, compatible `oc`, scoped read-only access, a known deployment/Operator owner, documented database topology and RPO/RTO. See the [Kubernetes track](../../kubernetes/README.md) for generic StatefulSet concepts.
 

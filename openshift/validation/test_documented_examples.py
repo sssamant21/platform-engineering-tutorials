@@ -594,6 +594,64 @@ class DocumentedExamples(unittest.TestCase):
         ):
             self.assertIn(target, lab.read_text(encoding="utf-8"))
 
+    def test_canonical_chapter_editorial_navigation(self):
+        # README is the canonical chapter/lab/runbook mapping.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        mapping = re.findall(
+            r"\]\((chapters/(\d{3})-[^)]+\.md)\) \| "
+            r"\[[^\]]+\]\((labs/[^)]+\.md)\) \| "
+            r"\[[^\]]+\]\((runbooks/[^)]+\.md)\)", readme)
+        self.assertEqual([item[1] for item in mapping],
+                         [f"{n:03}" for n in range(1, 19)])
+        self.assertEqual({chapter for chapter, _, _, _ in mapping},
+                         {str(p.relative_to(ROOT)) for p in (ROOT / "chapters").glob("*.md")})
+        self.assertEqual(len({lab for _, _, lab, _ in mapping}), 18)
+        self.assertEqual(len({runbook for _, _, _, runbook in mapping}), 18)
+        for chapter, number, lab, runbook in mapping:
+            with self.subTest(chapter=chapter):
+                source = (ROOT / chapter).read_text(encoding="utf-8")
+                header = source.split("\n## ", 1)[0]
+                self.assertTrue(header.startswith(f"# Chapter {number} — "))
+                self.assertEqual(re.findall(r"^\*\*([^*]+):\*\* .+$", header, re.M),
+                                 ["Audience", "Duration", "Baseline", "Status"])
+                self.assertIn("OpenShift Container Platform 4.22", header)
+                self.assertIn("Draft;", header)
+                self.assertIn("real-cluster validation, independent review and production approval pending", header)
+                self.assertIn(f"[Lab {number}](../{lab}) · [Runbook](../{runbook}) · "
+                              "[Learning path](../README.md)", header)
+                self.assertTrue((ROOT / lab).is_file())
+                self.assertTrue((ROOT / runbook).is_file())
+                self.assertEqual(len(re.findall(r"^## Learning objectives.*$", source, re.M)), 1)
+                self.assertEqual(len(re.findall(r"^## References$", source, re.M)), 1)
+                self.assertIn("https://docs.redhat.com/en/documentation/openshift_container_platform/4.22",
+                              source.split("## References\n", 1)[1])
+
+    def test_foundational_health_and_machine_scoped_examples(self):
+        # Source-only: never run oc, and prohibit broad output in the repaired sets.
+        for number, runbook, resource, name, namespace, fields in (
+            ("001", "cluster-health-triage.md", "clusterversions.config.openshift.io",
+             "version", [], "GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.status.desired.version"),
+            ("005", "machine-api-node-triage.md", "machines.machine.openshift.io",
+             "example-machine", ["-n", "openshift-machine-api"],
+             "NAME:.metadata.name,UID:.metadata.uid,PHASE:.status.phase,NODE:.status.nodeRef.name"),
+        ):
+            chapter, = (ROOT / "chapters").glob(f"{number}-*.md")
+            lab, = (ROOT / "labs").glob(f"{number}-*.md")
+            paths = {chapter, lab, ROOT / "runbooks" / runbook}
+            blocks = [body for path, _, lang, body in examples()
+                      if path == chapter and lang == "sh"]
+            self.assertEqual(len(blocks), 1)
+            self.assertEqual([shlex.split(line) for line in blocks[0].splitlines() if line.strip()],
+                             [["oc", "auth", "can-i", "get", f"{resource}/{name}", *namespace],
+                              ["oc", "get", resource, name, *namespace,
+                               "-o", f"custom-columns={fields}"]])
+            for path in paths:
+                source = path.read_text(encoding="utf-8")
+                self.assertNotRegex(source, r"oc get [^\n`]*(?: --all-namespaces| -A\b| -o (?:wide|yaml|json)\b)")
+                self.assertNotRegex(source, r"oc describe [A-Za-z]")
+            self.assertIn("#3-read-only-", lab.read_text(encoding="utf-8"))
+            self.assertIn("#3-read-only-", (ROOT / "runbooks" / runbook).read_text(encoding="utf-8"))
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()

@@ -1,8 +1,13 @@
 # Chapter 014 — OpenShift Upgrade Planning, Gates and Post-Checks
 
-**Audience:** Platform administrators, SREs, DBREs | **Duration:** ~60 minutes | **Baseline:** OCP 4.22 | **Status:** Drafted; not cluster-tested or production-approved.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Outcomes and prerequisites
+[Lab 014](../labs/014-upgrade-read-only-preflight.md) · [Runbook](../runbooks/upgrade-cvo-mcp-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 Understand CVO-managed updates, distinguish recommended/available updates from supported paths, build a change plan, and interpret upgrade health without changing the cluster. Prerequisites: approved read-only access to ClusterVersion, ClusterOperators, nodes and MachineConfigPools; installed compatible `oc`; identified cluster, platform type, maintenance owner, change ticket, SLOs and support contacts. Start with [Kubernetes fundamentals](../../kubernetes/README.md), [Chapter 004](004-cluster-operators-cvo-and-update-state.md) and [Chapter 013](013-capacity-resource-pressure-and-autoscaling.md).
 
 ## Update model and safety boundaries
@@ -90,7 +95,7 @@ In this fictional snapshot the observed generation matches, and the newest entry
 ## Practice and validation
 Complete [Lab 014](../labs/014-upgrade-read-only-preflight.md) with sanitized evidence, a go/no-go decision and failure scenarios. Lab pass requires commands and interpretation recorded in an authorized isolated cluster; documentation review alone is not a runtime pass.
 
-## Authoritative baseline
+## References
 - [OCP 4.22 — Understanding OpenShift updates](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
 - [OCP 4.22 — Preparing to update (risk recommendations and recovery)](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster)
 - [OCP 4.22 — Performing a cluster update (CLI/console and staged pools)](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update)

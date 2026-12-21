@@ -1,8 +1,13 @@
-# 013 — Capacity, Resource Pressure and Autoscaling (OCP 4.22)
+# Chapter 013 — Capacity, Resource Pressure and Autoscaling
 
-**Audience:** Platform administrators, SREs and DBREs. **Duration:** ~60 minutes (15 theory, 30 read-only lab, 15 review). **Status:** Draft; not cluster-tested or production-approved.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** 60 minutes (15 min theory, 30 min read-only lab, 15 min review)  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Outcomes and prerequisites
+[Lab 013](../labs/013-capacity-pressure-read-only-audit.md) · [Runbook](../runbooks/capacity-scheduling-autoscaling-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Distinguish CPU/memory requests from actual usage, calculate schedulable headroom, interpret node pressure and Pending pods, and identify whether Cluster Autoscaler/MachineAutoscaler and workload HPA are applicable. Prerequisites: authorized `oc` session; known cluster identity and topology; read permissions for nodes, pods, events and namespaces; optional permission to inspect autoscaler APIs. Follow [Kubernetes fundamentals](../../kubernetes/README.md) for generic scheduler/HPA theory.
 
@@ -67,9 +72,11 @@ For PostgreSQL/Kafka/Redis and other stateful services, preserve topology constr
 
 Read-only audit requires approved access. State changes (MachineAutoscaler limits, node scaling, requests/limits, HPA settings, taints, drain) require owner approval, change window, capacity/cost estimate, workload and storage impact assessment, baseline SLOs, rollback owner and explicit stop conditions. Set environment-specific limits from observed peaks, provisioning time, failure-domain reserve and error budget; e.g., a team may alert when Pending duration exceeds its approved workload-start SLO, not a universal CPU percentage. Security approves changes to isolation/taint policy, application owners validate latency/error-budget impact, and DBRE approves stateful safety including platform-independent database recovery evidence. A rollback to old replica counts or MachineSet sizes is **not** guaranteed to restore evicted stateful data; validate recoverability before any action. Escalate scheduling policy to platform, application demand to application owners, data replication/quorum to DBRE, and cloud quota to infrastructure.
 
-## Validation and references
+## Validation
 
 Review [Lab 013](../labs/013-capacity-pressure-read-only-audit.md) and [capacity triage runbook](../runbooks/capacity-scheduling-autoscaling-triage.md). Content is drafted only: no live cluster execution, independent review or production certification.
+
+## References
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [OCP 4.22 — Applying autoscaling to a cluster](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling)

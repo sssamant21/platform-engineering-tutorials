@@ -1,8 +1,13 @@
 # Chapter 016 — Incident Response and Cluster Failure Triage
 
-**Audience:** OCP platform administrators, SREs and DBREs. **Duration:** ~60 minutes. **Baseline:** Red Hat OpenShift Container Platform 4.22. **Status:** Documentation draft; not cluster-tested.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Outcomes and prerequisites
+[Lab 016](../labs/016-incident-read-only-triage.md) · [Runbook](../runbooks/cluster-incident-response-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Identify the blast radius, establish incident command, preserve evidence, separate failures by layer and choose an authorized escalation/recovery path. Prerequisites: approved incident ticket, known cluster endpoint and identity, compatible `oc`, access to approved monitoring, and scoped diagnostic permissions. Kubernetes fundamentals: [existing track](../../kubernetes/README.md).
 
@@ -50,7 +55,7 @@ Freeze unrelated changes; require a reviewed incident change, blast-radius analy
 
 Produce a sanitized timeline, failure-domain map, impact/SLO evidence, competing hypotheses, ownership, approved next action and explicit recovery decision. Demonstrate why a healthy Operator or Ready node alone is insufficient for closure. See [Incident runbook](../runbooks/cluster-incident-response-triage.md).
 
-## Official references
+## References
 - [OCP 4.22 support data collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
 - [OCP 4.22 architecture and release reconciliation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/architecture/index)
 - [OCP 4.22 node conditions and scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)

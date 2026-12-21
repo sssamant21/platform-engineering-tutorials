@@ -2,7 +2,8 @@
 
 **Purpose:** Initial read-only assessment when cluster health warnings or application availability incidents occur.
 
-**Applicability:** OCP 4.x; adjust for topology and product version.  
+**Applicability:** OCP 4.22 baseline; verify deployed release and topology.  
+**Status:** Draft, not runtime-validated.  
 **Risk:** Read-only inspection. Do not perform recovery changes based on this checklist alone.
 
 ## Trigger
@@ -15,23 +16,9 @@ Run commands individually after confirming identity/API against inventory. For e
 
 1. Validate incident severity and business impact; identify owner and escalation bridge.
 2. Verify intended cluster and credential scope. Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
-3. Capture high-level platform signals:
-   ```bash
-   oc get clusterversion version
-   oc get clusteroperators
-   oc get nodes -o wide
-   oc get machineconfigpools
-   ```
-4. Find workload impact:
-   ```bash
-   oc get pods -A
-   oc get events -A --sort-by=.lastTimestamp
-   ```
-5. Inspect the affected object:
-   ```bash
-   oc describe node <node-name>
-   oc describe clusteroperator <operator-name>
-   ```
+3. Follow [Chapter 001's version and health evidence](../chapters/001-ocp-architecture-and-cluster-health.md#3-read-only-cluster-audit) and the named platform evidence in [Lab 016](../labs/016-incident-read-only-triage.md#platform-and-compute-follow-up). Compare conditions with expected topology/release and maintenance state.
+4. Use the [approved-project selected fields](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) to assess workload impact and correlate events by object UID. Request aggregate cross-tenant evidence from the platform owner.
+5. Check named object conditions, timestamps, permissions and relevant infrastructure evidence. Do not substitute unrestricted object dumps or raw events when the scoped query is denied.
 6. Assess whether a recent deployment, upgrade, maintenance change or resource pressure explains the condition.
 7. Escalate with sanitized evidence: environment, start time, customer impact, condition transitions, symptoms, suspected change, proposed next step and accountable owner.
 

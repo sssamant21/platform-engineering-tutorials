@@ -1,8 +1,13 @@
 # Chapter 006 — OpenShift Projects, Pods, Deployments and Workload Lifecycle
 
-**Track:** Platform Engineering / OpenShift Administration | **Duration:** 60 minutes | **Reference:** Red Hat OCP 4.22 | **Status:** Draft; runtime not tested.
+**Audience:** OpenShift platform administrators, application engineers, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and prerequisites
+[Lab 006](../labs/006-disposable-deployment-lifecycle.md) · [Runbook](../runbooks/workload-deployment-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Understand the relationship between OpenShift Projects and Kubernetes namespaces, Deployment → ReplicaSet → Pod reconciliation, readiness, events and rollouts. Learn the distinction between a read-only production inspection and a controlled disposable lab deployment.
 
@@ -74,7 +79,7 @@ Before a production rollout: agree application availability/error-rate/latency S
 
 Record sanitized OCP version, target project, RBAC checks, manifest review, admission results, Deployment/ReplicaSet/Pod observations, rollout status, failure scenario and cleanup evidence. **Documentation drafted only; no live cluster execution, review or production approval.**
 
-## Official references
+## References
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [Applications and deployments](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/deployments)

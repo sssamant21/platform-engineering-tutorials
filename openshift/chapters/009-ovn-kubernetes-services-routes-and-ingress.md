@@ -1,10 +1,15 @@
 # Chapter 009 — OVN-Kubernetes, Services, Routes, DNS and Ingress
 
-**Track:** Platform Engineering > OpenShift Administration  
-**Duration:** ~60 minutes | **Baseline:** Red Hat OCP 4.22 | **Status:** Draft; runtime not executed  
-**Prerequisites:** Chapters 001–008, an authorized `oc` login, and read permissions for the chosen project. Cluster-wide inventory requires additional RBAC. No changes are required.
+**Audience:** OpenShift platform administrators, network engineers, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Outcomes
+[Lab 009](../labs/009-network-service-route-read-only-audit.md) · [Runbook](../runbooks/ovn-service-route-dns-ingress-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
+
+Prerequisites: Chapters 001–008, an authorized `oc` login, and read permissions for the chosen project. Cluster-wide inventory requires additional RBAC. No changes are required.
 
 Explain the OpenShift network request path; distinguish OVN-Kubernetes, Service/EndpointSlice, DNS, Route and Ingress Controller failures; collect evidence without altering cluster networking; identify when application, platform or network teams own remediation.
 

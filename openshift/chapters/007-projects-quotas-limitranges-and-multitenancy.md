@@ -1,8 +1,13 @@
 # Chapter 007 — OpenShift Projects, ResourceQuotas, LimitRanges and Multitenancy
 
-**Track:** Platform Engineering / OCP Administration · **Duration:** 60 minutes · **Baseline:** Red Hat OCP 4.22 · **Status:** Draft; no live cluster validation.
+**Audience:** OpenShift platform administrators, SREs, application engineers and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and prerequisites
+[Lab 007](../labs/007-project-quota-and-limitrange-audit.md) · [Runbook](../runbooks/project-quota-limitrange-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites
 
 Understand project governance, the difference between ResourceQuota and LimitRange, how admission affects workload creation, and why project membership does not by itself establish tenant isolation. Requires a compatible `oc` CLI, an authorized read-only cluster/project account, and optionally a separately approved disposable non-production project. Confirm exact cluster version, target, and RBAC before every exercise.
 
@@ -140,7 +145,7 @@ For any policy change: quantify quota headroom against environment-specific burs
 
 Record sanitized cluster ID, OCP version, project, read-only command results, quota Used/Hard, LimitRange constraints, identified governance gaps, incident scenarios and accountable owners. Note any permission-denied results. **No live runtime validation or independent production approval has occurred.**
 
-## Official references
+## References
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [Kubernetes Resource Quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)

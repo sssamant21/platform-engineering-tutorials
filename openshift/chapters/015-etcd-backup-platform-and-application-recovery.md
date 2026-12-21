@@ -1,8 +1,13 @@
 # Chapter 015 — etcd Backup, Platform Recovery and Application Data Protection
 
-**Audience:** Platform administrators, SREs and DBREs · **Duration:** ~60 minutes · **Baseline:** OpenShift Container Platform 4.22 · **Status:** Drafted; not runtime-tested or production-approved.
+**Audience:** OpenShift platform administrators, SREs and DBREs  
+**Duration:** Approximately 60 minutes  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives and prerequisites (10 minutes)
+[Lab 015](../labs/015-recovery-read-only-readiness-audit.md) · [Runbook](../runbooks/etcd-backup-recovery-readiness-triage.md) · [Learning path](../README.md)
+
+## Learning objectives and prerequisites (10 minutes)
 Explain the boundary between an etcd control-plane snapshot and workload data protection; identify supported recovery choices; build an auditable RPO/RTO decision. Prerequisites: approved read-only access to cluster status, nodes and ClusterOperators; knowledge of cluster installation type and control-plane topology; a documented backup owner and protected storage destination. Recovery execution requires separate elevated privileges, change approval and a Red Hat-supported procedure for the **exact installed release**.
 
 **Safety:** An etcd snapshot is not a backup of persistent volume contents, external databases, container registries or application secrets stored outside etcd. A snapshot can contain sensitive Kubernetes resources, including Secrets: treat snapshot archives and accompanying static resources as highly confidential. Do not download, print, commit, or attach snapshots to tickets. Never execute `cluster-backup.sh`, `cluster-restore.sh`, force-quorum recovery, node deletion, or etcd member operations as part of this read-only chapter.
@@ -82,7 +87,7 @@ After an approved recovery, independently validate API availability, ClusterVers
 - No backup inventory: **backup assurance unknown**, not “backup passed”.
 - Snapshot exists but no restore rehearsal: **restore not validated**.
 
-## Further reading
+## References
 - [OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [OCP 4.22 etcd backup, member replacement and recovery](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore)
 - [OCP 4.22 OADP application backup and restore](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore)

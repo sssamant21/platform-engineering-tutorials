@@ -1,12 +1,13 @@
 # Chapter 003 — OpenShift Control Plane, RHCOS, CRI-O and Node Architecture
 
-**Track:** Platform Engineering / OpenShift Administration  
-**Audience:** OCP administrators, SREs and DBREs  
+**Audience:** OpenShift platform administrators, SREs and DBREs  
 **Duration:** 60 minutes (15 min concepts, 30 min read-only lab, 15 min triage and evidence)  
-**Baseline:** OpenShift Container Platform 4.22; confirm the installed cluster's actual release and topology.  
-**Status:** Draft only; not executed or independently reviewed.
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Objectives
+[Lab 003](../labs/003-control-plane-rhcos-crio-node-inventory.md) · [Runbook](../runbooks/node-runtime-and-machineconfigpool-triage.md) · [Learning path](../README.md)
+
+## Learning objectives
 
 1. Identify control-plane and worker-node roles in the real cluster.
 2. Explain how the Kubernetes API, etcd, scheduler and controllers relate to OpenShift platform Operators.
@@ -140,7 +141,7 @@ This chapter performs **no cluster mutations**. Local login and context selectio
 
 Complete [Lab 003](../labs/003-control-plane-rhcos-crio-node-inventory.md) and use the [node configuration triage runbook](../runbooks/node-runtime-and-machineconfigpool-triage.md). No actual cluster validation is implied.
 
-## Official references
+## References
 
 - [Red Hat OCP 4.22 RHCOS architecture](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/architecture/architecture-rhcos)
 - [Red Hat OCP 4.22 node overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)

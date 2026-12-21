@@ -1,11 +1,13 @@
 # Chapter 004 — Cluster Operators, CVO and Update State
 
 **Audience:** OpenShift platform administrators, SREs and DBREs  
-**Duration:** 60 minutes (15 concepts, 30 read-only lab, 15 incident triage)  
-**Reference baseline:** Red Hat OCP 4.22. Validate against the actual server release before operational changes.  
-**Status:** Documentation draft; no runtime validation or independent review.
+**Duration:** 60 minutes (15 min concepts, 30 min read-only lab, 15 min incident triage)  
+**Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
+**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
 
-## Learning outcomes
+[Lab 004](../labs/004-clusteroperator-cvo-read-only-audit.md) · [Runbook](../runbooks/clusteroperator-cvo-degraded-triage.md) · [Learning path](../README.md)
+
+## Learning objectives
 
 1. Explain how the Cluster Version Operator (CVO) reconciles the cluster release payload and collects Cluster Operator status.
 2. Distinguish `ClusterVersion`, `ClusterOperator`, and OLM-installed add-on Operators.
@@ -125,7 +127,7 @@ Use [the Cluster Operator triage runbook](../runbooks/clusteroperator-cvo-degrad
 
 A learner must explain CVO vs OLM, classify each relevant condition, collect sanitized version/Operator evidence, identify a non-mutating next step, and state when to escalate. This chapter is **drafted only** until a permitted cluster lab and independent review are completed.
 
-## Official Red Hat references
+## References
 
 - [Understanding OpenShift updates — 4.22](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
 - [Cluster version and status validation — 4.22](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
