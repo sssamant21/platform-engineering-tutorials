@@ -10,39 +10,13 @@ Trigger: CVO Progressing unexpectedly long, Degraded ClusterOperator, degraded M
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-```sh
-# Linux/macOS; each collection query needs its own list permission.
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-oc auth can-i list nodes
-oc auth can-i list events -n <approved-project>
-```
+Use the exact named ClusterVersion get and paired collection list gates and selected field projections in [Lab 014, procedure steps 2–4](../labs/014-upgrade-read-only-preflight.md#procedure) (same resource and scope in Bash and PowerShell). Substitute only the approved incident project; never paste a complete block without checking each permission and exit status. Record the time and missing fields, including missing history/verification, and correlate the version **and** image/digest with the approved change. Do not switch to raw JSON or all-namespace events when a projection fails.
 
-```powershell
-# PowerShell; identical checks, no shell-specific variable interpolation.
-oc auth can-i get clusterversions.config.openshift.io/version
-oc auth can-i list clusteroperators.config.openshift.io
-oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
-oc auth can-i list nodes
-oc auth can-i list events -n <approved-project>
-```
-
-Run each command individually after its matching authorization check returns exact `yes` and exit code 0; skip `no`, malformed responses and nonzero status. Substitute an approved project before using the event commands; never paste a whole block without these manual checks.
-
-```sh
-oc get clusterversion version -o json
-oc get clusteroperators
-oc get machineconfigpools
-oc get nodes
-oc get events -n <approved-project> --sort-by=.metadata.creationTimestamp
-```
-
-The ClusterVersion JSON and events may expose infrastructure metadata; sanitize before sharing. If events are denied, omit that query and request scoped evidence from the platform owner. For a named follow-up, independently check `oc auth can-i get clusteroperators.config.openshift.io/<name>`, `oc auth can-i get machineconfigpools.machineconfiguration.openshift.io/<name>` or `oc auth can-i get nodes/<name>` respectively. Describe commands may issue secondary reads (node pod/event data across namespaces, for example); prefer scoped named `oc get` with selected fields, and use describe only when those secondary reads are explicitly approved. Do not collect unrelated tenant metadata.
+For a named follow-up, independently check `oc auth can-i get clusteroperators.config.openshift.io/<name>`, `oc auth can-i get machineconfigpools.machineconfiguration.openshift.io/<name>` or `oc auth can-i get nodes/<name>` respectively. Describe commands may issue secondary reads (node pod/event data across namespaces, for example); prefer scoped named selected-field reads, and use describe only when those secondary reads are explicitly approved. Have a designated owner inspect risk messages/links locally and share only relevant redacted conclusions.
 
 **Expected:** authorization checks return `yes` or `no`; authorized collection reads return objects or an empty result. **Errors:** `Forbidden` means insufficient RBAC, `Unauthorized` means invalid/expired authentication, missing resource types may indicate API discovery/version mismatch, and timeouts require network/API escalation. Never paste credentials, raw kubeconfig, or unsanitized JSON into tickets.
 
-Read CVO history (newest Completed/Partial), desired target, observed generation and conditions; correlate timestamps/reason/messages with MCP rollout state and node readiness. Events are short-lived; a missing event does not prove nothing happened. Examine MCP pause state, desired/current configuration and machine/ready/updated/unavailable/degraded counts under the authorized scope. Avoid exporting Secrets or sensitive full diagnostic archives.
+Read the first CVO history row (latest attempt, Completed/Partial), verification, desired target and image, observed generation and conditions; correlate timestamps/reason/messages with MCP rollout state and node readiness. Events are short-lived; a missing event does not prove nothing happened. Examine MCP pause state, desired/current configuration and machine/ready/updated/unavailable/degraded counts under the authorized scope. Avoid exporting Secrets or sensitive full diagnostic archives.
 
 ## Decision tree
 - **API unreachable:** verify network, DNS, VPN, endpoint and authorized access; escalate to control-plane/platform owners.
@@ -58,6 +32,6 @@ Incident commander and change authority authorize any intervention. Platform own
 An in-place OCP downgrade to a prior release is unsupported. Resolve update blockers with the supported recovery/forward-update procedure and Red Hat Support. Catastrophic unrecoverable update conditions may warrant consideration of a destructive last-resort etcd restoration using the supported topology-specific procedure and identical z-stream backup/static-resource pair under Support guidance. A pre-update backup from a different release is not a general rollback mechanism; it cannot restore PV contents or external databases. Use [Chapter 015](../chapters/015-etcd-backup-platform-and-application-recovery.md) for recovery boundaries and do not attempt restoration here.
 
 ## Exit criteria and evidence
-Record sanitized timestamps, exact source/target version, change ID, CVO and Operator conditions, MCP and node status, impact, database health, owner decisions, escalation ticket and post-incident actions. Exit only after current release/history and every required MCP/node converge as approved, temporarily altered health checks and pool settings are reconciled to the approved steady state, platform and application SLIs remain within the agreed observation window, database consistency/replication is accepted by DBRE, and the designated reviewers approve closure.
+Record sanitized timestamps, exact source/target version, change ID, CVO and Operator conditions, MCP and node status, impact, database health, owner decisions, escalation ticket and post-incident actions. Exit only after the intended release/image and first verified Completed history entry agree, every required MCP/node converges as approved, temporarily altered health checks and pool settings are reconciled to the approved steady state, platform and application SLIs remain within the agreed observation window, database consistency/replication is accepted by DBRE, and the designated reviewers approve closure.
 
 References: [Chapter 014](../chapters/014-upgrade-planning-gates-and-post-checks.md), [Lab 014](../labs/014-upgrade-read-only-preflight.md), [OCP 4.22 update preparation](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster), [OCP 4.22 update procedure](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update), [OCP 4.22 control plane recovery](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore).

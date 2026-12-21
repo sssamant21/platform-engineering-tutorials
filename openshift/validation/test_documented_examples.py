@@ -338,6 +338,71 @@ class DocumentedExamples(unittest.TestCase):
                     self.assertEqual(output.count("{range "), output.count("{end}"))
                 self.assertNotRegex(output, r"\.(?:message|note|providerSpec|addresses|env|volumes|annotations)\b")
 
+    def test_upgrade_scope_and_selected_evidence(self):
+        # Source-only contract; neither oc nor JSONPath rendering is executed.
+        lab = ROOT / "labs/014-upgrade-read-only-preflight.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "sh"]
+        self.assertEqual(len(blocks), 2)
+        commands = [shlex.split(line) for body in blocks
+                    for line in body.splitlines() if line.strip()]
+        ns = ["-n", "<project>"]
+        pairs = [
+            ("get", "clusterversions.config.openshift.io/version",
+             ["clusterversions.config.openshift.io", "version"], [], "jsonpath=",
+             {".metadata.generation", ".status.observedGeneration", ".spec.channel",
+              ".spec.desiredUpdate.version", ".spec.desiredUpdate.image",
+              ".status.desired.version", ".status.desired.image", ".status.history[*]",
+              ".version", ".image", ".state", ".verified", ".startedTime", ".completionTime",
+              ".status.conditions[*]", ".type", ".status", ".reason", ".lastTransitionTime",
+              ".status.availableUpdates[*]", ".status.conditionalUpdates[*]",
+              ".release.version", ".release.image", ".conditions[*]", ".risks[*]", ".name"}),
+            ("list", "clusteroperators.config.openshift.io", ["clusteroperators.config.openshift.io"],
+             [], "jsonpath=", {".items[*]", ".metadata.name", ".status.conditions[*]",
+                                 ".type", ".status", ".reason", ".lastTransitionTime"}),
+            ("list", "machineconfigpools.machineconfiguration.openshift.io",
+             ["machineconfigpools.machineconfiguration.openshift.io"], [], "jsonpath=",
+             {".items[*]", ".metadata.name", ".metadata.generation", ".status.observedGeneration",
+              ".spec.paused", ".spec.configuration.name", ".status.configuration.name",
+              ".status.machineCount", ".status.readyMachineCount", ".status.updatedMachineCount",
+              ".status.degradedMachineCount", ".status.unavailableMachineCount",
+              ".status.conditions[*]", ".type", ".status", ".reason"}),
+            ("list", "nodes", ["nodes"], [], "jsonpath=",
+             {".items[*]", ".metadata.name", ".status.nodeInfo.kubeletVersion", ".spec.unschedulable",
+              ".status.conditions[*]", ".type", ".status", ".reason"}),
+            ("list", "pods", ["pods"], ns, "custom-columns=",
+             {".metadata.name", ".spec.nodeName", ".status.phase",
+              ".status.containerStatuses[*].ready", ".status.containerStatuses[*].restartCount"}),
+            ("list", "poddisruptionbudgets.policy", ["poddisruptionbudgets.policy"], ns, "custom-columns=",
+             {".metadata.name", ".metadata.generation", ".status.observedGeneration",
+              ".status.disruptionsAllowed", ".status.currentHealthy", ".status.desiredHealthy",
+              ".status.expectedPods"}),
+            ("list", "events.events.k8s.io", ["events.events.k8s.io"], ns, "custom-columns=",
+             {".regarding.uid", ".eventTime", ".series.lastObservedTime",
+              ".deprecatedLastTimestamp", ".reason", ".type"}),
+        ]
+        self.assertEqual(len(commands), 2 * len(pairs))
+        for i, (verb, resource, target, scope, mode, fields) in enumerate(pairs):
+            with self.subTest(resource=resource):
+                self.assertEqual(commands[2*i], ["oc", "auth", "can-i", verb, resource, *scope])
+                read = commands[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", *target, *scope, "-o"])
+                output = read[-1]
+                self.assertTrue(output.startswith(mode))
+                if mode == "jsonpath=":
+                    actual = set(re.findall(r"\{(?:range )?(\.[^{}]+)\}", output))
+                    self.assertEqual(output.count("{range "), output.count("{end}"))
+                else:
+                    actual = {column.split(":", 1)[1] for column in output[len(mode):].split(",")}
+                self.assertEqual(actual, fields)
+        cv = commands[1][-1]
+        # The nested ranges must keep risk and recommendation rows attached to
+        # their parent release, not zip separate arrays from multiple reads.
+        self.assertRegex(cv, r"\{range \.status\.conditionalUpdates\[\*\]\}.*"
+                             r"\{\.release\.version\}.*\{\.release\.image\}.*"
+                             r"\{range \.conditions\[\*\]\}.*\{end\}.*"
+                             r"\{range \.risks\[\*\]\}.*\{end\}\{end\}$")
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
