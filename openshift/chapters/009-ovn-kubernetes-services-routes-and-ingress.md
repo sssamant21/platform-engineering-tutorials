@@ -38,36 +38,26 @@ Use the paired project queries in Lab 009 for named Service/Route and EndpointSl
 
 ## 3. Cluster networking and Operator health (if authorized)
 
-The following optional pairs are individual commands. For each pair, run the access check first, then the read only on exact yes and exit 0. For the Operator pair, substitute network, dns or ingress separately.
+Run only the optional named pairs required by the hypothesis, after exact authorization and independent target verification. Use the approved controller name; the IngressController API objects are in the `openshift-ingress-operator` namespace.
 
 ```bash
 oc auth can-i get network.config.openshift.io/cluster
 oc get network.config.openshift.io cluster -o custom-columns='CONFIGURED:.spec.networkType,OBSERVED:.status.networkType'
 
-oc auth can-i get clusteroperators.config.openshift.io/<operator-name>
-oc get clusteroperator <operator-name>
-
-oc auth can-i list ingresscontrollers.operator.openshift.io -n openshift-ingress-operator
-oc get ingresscontrollers.operator.openshift.io -n openshift-ingress-operator
-
-oc auth can-i list pods -n openshift-ovn-kubernetes
-oc get pods -n openshift-ovn-kubernetes
-
-oc auth can-i list pods -n openshift-dns
-oc get pods -n openshift-dns
-
-oc auth can-i list pods -n openshift-ingress
-oc get pods -n openshift-ingress
+oc auth can-i get ingresscontrollers.operator.openshift.io/<controller-name> -n openshift-ingress-operator
+oc get ingresscontrollers.operator.openshift.io <controller-name> -n openshift-ingress-operator -o 'jsonpath=NAME={.metadata.name} GEN={.metadata.generation} OBSERVED_GEN={.status.observedGeneration} DESIRED={.spec.replicas} AVAILABLE={.status.availableReplicas} REQUESTED_DOMAIN={.spec.domain} OBSERVED_DOMAIN={.status.domain} REQUESTED_PUBLISHING={.spec.endpointPublishingStrategy.type} OBSERVED_PUBLISHING={.status.endpointPublishingStrategy.type}{"\n"}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason} TRANSITION={.lastTransitionTime}{"\n"}{end}'
 ```
 
-Check configured and observed network type, then relevant Operator conditions. If they differ, assess reconciliation/maintenance with the platform owner, not a configuration change. Platform namespace reads may be unavailable to project readers; do not infer an outage from missing permission.
+Use [Lab 016 named Operator evidence](../labs/016-incident-read-only-triage.md#platform-and-compute-follow-up) for network, dns and ingress separately. If operator-managed pods or events are needed, reuse its [project evidence pairs](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) only for the specific platform namespace and resource approved by its owner; otherwise request sanitized evidence. Do not collect all system namespaces by default.
+
+Compare configured and observed network type, then reconcile the affected controller's desired and available replicas and conditions. Check observed generation against current generation before treating conditions as current. Unset spec fields can be defaulted; compare the observed publishing strategy and relevant management conditions, then confirm load balancer and DNS ownership with the platform owner. Available replicas do not establish reachability, Route admission or backend health. Do not alter configuration when observed and desired state differ. Missing permission or evidence is not an outage. Redact domains, resource names and infrastructure details; field projection minimizes disclosure but is not field-level RBAC.
 
 ## 4. Follow a Service and Route through to a workload
 
 Use the [selected-field evidence pairs in Lab 009](../labs/009-network-service-route-read-only-audit.md#selected-field-evidence-pairs) to inspect the Service, EndpointSlices and Route. Start with a named Service/Route from the application owner; a tenant does not need collection-wide Route access for a named audit.
 
 - **Service:** match the Service selector to intended pod labels (selectorless Services may use separately managed endpoints). Trace each protocol and Service port to its numerical or named targetPort and the resolved EndpointSlice port. A Route's targetPort selects a backend endpoint port; do not assume it equals the Service's client-facing port.
-- **EndpointSlice:** examine every slice selected by the Service-name label, including its ports and individual endpoint conditions. The API treats an omitted ready or serving condition as true and an omitted terminating condition as false; preserve raw missing fields rather than requiring literal true everywhere. A Service with publishNotReadyAddresses can advertise endpoints despite pod readiness, which is common in stateful discovery. Compare actual workload readiness and termination state before inferring traffic suitability. These API conditions do not establish application-level or consumer-specific forwarding behavior.
+- **EndpointSlice:** examine every slice selected by the Service-name label, including its ports and individual endpoint conditions. The API treats an omitted ready or serving condition as true and an omitted terminating condition as false; preserve raw missing fields rather than requiring literal true everywhere. A Service with publishNotReadyAddresses can advertise endpoints despite pod readiness, which is common in stateful discovery. For Pod-backed endpoints, use the target reference kind, namespace, name and UID to correlate actual workload readiness and termination state; a reused name alone is insufficient. Missing, external or non-Pod references require application-owner evidence, not guessing a Pod or expanding namespace access. These API conditions do not establish application-level or consumer-specific forwarding behavior.
 - **Route:** inspect the primary and any alternate backend Services, weights, target port and admission per router. A zero weight disables traffic to that backend; the API default is 100 when omitted. All zero weights can produce a router 503 even with healthy pods. For a weighted deployment, compare endpoint health for every traffic-bearing Service, not only the primary. Correlate the affected hostname and ingress endpoint to the intended router (its optional canonical hostname is a useful DNS clue, not proof of reachability); one router's admission does not prove another router serves the Route. Missing admission, false, or unknown is not positive evidence.
 
 **TLS termination:** edge terminates TLS at the router (backend typically plaintext); re-encrypt terminates and establishes a second TLS connection with the backend (validate destination trust); passthrough preserves TLS to the backend and uses SNI rather than HTTP path routing. Verify the intended hostname, certificate chain and expiry, client trust, and HTTP redirect/allow policy where applicable. Re-encryption does not remove the need to verify the client-facing certificate. For passthrough the application owns the presented certificate and TLS handshake. Never bypass certificate verification to establish health. Inspect only selected Route fields, not key material or TLS Secrets; filtered output is not field-level RBAC.
@@ -89,7 +79,7 @@ A 503 is not proof of an OVN failure. A DNS resolution problem is not necessaril
 
 ## 6. Windows PowerShell and Linux examples
 
-The examples use Bash-style quoting; use approved concrete names, and validate native argument handling on Windows before relying on the JSONPath projections. PowerShell execution of these examples is not verified. For external DNS verification use `Resolve-DnsName <approved-hostname>` in PowerShell or `dig <approved-hostname>` on Linux where available. Do not run unapproved active network probes against production applications.
+The examples use Bash-style quoting; use approved concrete names, and validate native argument handling on Windows before relying on the JSONPath projections. PowerShell execution of these examples is not verified. For separately approved external DNS verification use `Resolve-DnsName -Name <approved-hostname> -Server <approved-resolver>` in PowerShell or `dig @<approved-resolver> <approved-hostname>` on Linux where available. Do not run unapproved active network probes against production applications.
 
 ## 7. Incident exercise (read-only)
 
@@ -102,6 +92,8 @@ For databases and Kafka, ordinary HTTP Routes are not appropriate for arbitrary 
 Complete [Lab 009](../labs/009-network-service-route-read-only-audit.md). Use the [Network/Route triage runbook](../runbooks/ovn-service-route-dns-ingress-triage.md) for incidents. Record environment-specific SLO measurements (success rate, latency, affected clients and probe interval), distinguish router/backend failures using correlated timestamps, and record sanitized cluster/version, exact commands, permissions, observations and escalation. **Drafting is not live validation.** Any edit to Network/IngressController/DNS, Route TLS, NetworkPolicy, firewall, load balancer or node configuration requires impact assessment, approved change window, staged test and explicit rollback or recovery plan.
 
 ## References
+
+- [OCP 4.22 — IngressController API (English API text, localized navigation)](https://docs.redhat.com/pt-br/documentation/openshift_container_platform/4.22/html/operator_apis/ingresscontroller-operator-openshift-io-v1)
 
 - [OCP 4.22 — Network configuration API (English API text, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/network-config-openshift-io-v1)
 

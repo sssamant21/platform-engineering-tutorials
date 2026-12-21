@@ -2,7 +2,7 @@
 
 **Status key:** Planned · Drafted (documentation exists) · Scoped source/static reviewed (chapter-level technical, safety and applicable code review; see dated evidence) · Lab verified (real isolated cluster) · Production-approved.
 
-**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; editorial/navigation pass complete; targeted legacy diagnostic-scope findings in 003/004/007/008 and additionally discovered 006 addressed in all five chapter/lab/runbook sets. Canonical named/project evidence, exact permission checks, output minimization, owner handoffs, storage binding identity and shared-quota aggregation replace legacy broad diagnostics. A follow-up scan identified optional legacy reads in 009/010/011; final diagnostic/security clearance remains open. Canonical external references: 114 distinct targets; direct HTTP/destination and rendered checks incomplete. Local link audit: 483 links and 147 ordinary heading fragments, zero unresolved in static checking. Offline regression discovery: 149 PASS, 54 SKIP (53 PowerShell mock cases and one parser case), 0 FAIL; 62 shell templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped. Next: close newly identified optional diagnostic findings, verify external references and render/navigation before publication-readiness review.
+**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; editorial/navigation pass complete. Targeted diagnostic-scope corrections for 003/004/006/007/008/009/010/011 and introductory 002 completed. Named network/ingress evidence, EndpointSlice-to-Pod UID correlation, named security-only projections and canonical release/Operator reads replace broad optional diagnostics. A further recovery-path scan found default summaries in 015; align its credential-isolated scripts and runbook before final clearance. Canonical external references: 117 distinct targets; direct HTTP/destination and rendered checks incomplete. Local link audit: 496 links and 158 heading fragments, zero unresolved in static checking. Offline regression discovery: 150 PASS, 54 SKIP (53 PowerShell mock cases and one parser case), 0 FAIL; 61 Bash/sh templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped. Next: finish 015 recovery evidence minimization, then external references and rendering.
 
 | Chapter | Documentation | Real-cluster validation | Independent review | Production-approved |
 | --- | --- | --- | --- | --- |
@@ -1305,3 +1305,31 @@ The two discovery totals are additive (199 cases, 145 PASS, 54 SKIP), not the se
 Discovery counts add to 203 cases, 149 PASS, 54 SKIP, zero FAIL; the separate V52 repeats are not additional cases. These are mock/static checks, not actual cluster CLI rendering, permission or JSONPath execution. In particular PowerShell tests and parser skipped; actual OCP admission, deployment, update, cluster recovery or database recovery remain untested.
 
 **Next manual milestone:** review remaining optional diagnostic patterns surfaced by broader source scan: Lab 009 optional wide/full-label pod inventory and raw events/Operator/controller queries; Chapter 010 security-runbook optional clusterrolebinding/SCC descriptions containing identity information, appropriate only under explicit security owner scope; Lab 011 optional unprojected ClusterVersion/ClusterOperator reads. Preserve distinct authorization requirements and owner evidence rather than widening output by default. Then verify all 114 external references (redirect/deep-link validity), rendered navigation and publication-readiness gates. Do not infer full security clearance from the targeted source fixes or successful static checks. Independent review, native PowerShell, isolated real cluster and production approvals remain pending. No merge/publication/automation restart, and no changes outside openshift/.
+
+
+## 2026-12-21 — Manual targeted diagnostic-scope review (002/009/010/011)
+
+Pinned starting draft head: `9c56d8ba76445f4c59aff33e2b25380a00909a5d`. PR #1 already merged; main verified separately; PR #2 remains the existing draft. Connector-retrieved local source matched all 92 OpenShift blob hashes and eight untouched Kubernetes link-target blobs before edits.
+
+- Chapter/Lab 002: minimal Pod name/phase inventory; phase is not readiness, and an empty successful response is distinct from denied access.
+- Chapter/Lab/Runbook 009: selected named Network and IngressController evidence; generation, available replicas, actual domain/publishing strategy and condition reasons. Match EndpointSlice target kind, namespace, name and UID with the actual Pod; external/non-Pod/missing references require owner evidence. Reuse canonical scoped project/Operator/policy/event reads, specify approved DNS resolver explicitly, avoid raw Route fields and unapproved system-namespace inventory.
+- Chapter/Runbook 010: named ClusterRoleBinding role-reference and SCC restriction projections for designated security administrators, separate namespaced current-identity use check. Direct SCC users/groups and effective RBAC bindings require private owner review; omission does not prove absence or workload admission. Existing Lab 010 selected-field pairs preserved.
+- Chapter/Lab/Runbook 011: canonical selected release/Operator preflight, separately authorized named lifecycle resources, bounded log evidence; no change to lifecycle or upgrade gates.
+- Checked official OCP 4.22 IngressController, EndpointSlice, SCC and ClusterRoleBinding API references, including observed generation/strategy, endpoint target reference and default SCC userNamespaceLevel. Added three distinct reference targets, bringing canonical external URLs to 117. Source checks are not native JSONPath or full external-link verification.
+- Extended no-broad-read source contract to 27 chapter/lab/runbook files; added exact named network/security field and scope contract and EndpointSlice target-reference assertions. Temporary mutations (wrong controller namespace, added binding subject output, missing endpoint UID) each returned exit 1; restored source returned exit 0. Focused suite 28 cases: 27 PASS / 1 SKIP.
+- Reviewed the pinned synthetic oc mock harnesses before invoking them with an allowlisted environment, fresh HOME/TMPDIR, Python 3.13.5, Bash 5.2.37, PyYAML 6.0.2. No real oc, kubectl or pwsh on PATH; no real cluster credentials or operations.
+
+| Offline gate | Actual result | Exit |
+| --- | --- | --- |
+| V52 test_ch015_bash_mock.py | 16 PASS | 0 |
+| V52 test_ch015_powershell_mock.py | 17 SKIP (no pwsh) | 0 |
+| V52 test_v05_bash_identity_guard.py | 20 PASS | 0 |
+| V52 test_v05_powershell_identity_guard.py | 21 SKIP (no pwsh) | 0 |
+| tests discovery | 74 cases: 36 PASS, 38 SKIP | 0 |
+| validation discovery (final edited code) | 130 cases: 114 PASS, 16 SKIP | 0 |
+| check_relative_links.py --check-fragments | 77 Markdown files, 496 links, 158 heading fragments, 0 unresolved | 0 |
+| Inventory/AST | 32 Bash + 29 sh fences, 13 PowerShell fences, six YAML objects, one JSON example, 15 Python sources, 117 external URL targets | 0 |
+
+Total 204 discovery cases: 150 PASS, 54 SKIP, zero FAIL; individual V52 repeats are included in discovery. Mock/static results do not validate live API behavior, SCC admission, native PowerShell, recovery operations or production readiness.
+
+**Next manual milestone:** minimize default recovery-read summaries in Lab 015 and its runbook, preserving fail-closed permission/identity gates, matching exact mock contracts and no restore execution. Then verify external references and rendered navigation, and record independent review/isolated cluster/approval gates. Keep PR #2 draft; no publish, merge, automation restart or production operation.

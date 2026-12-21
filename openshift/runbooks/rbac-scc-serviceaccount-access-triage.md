@@ -55,16 +55,19 @@ if ($LASTEXITCODE -ne 0) {
 
 A successful read is not a health verdict. If the pod was never admitted, ask the owning team for sanitized controller events and the exact denied policy without querying all cluster events. Distinguish direct pod creation from controller-created pods, required SCC from admitted SCC, and namespace PSA enforcement from warnings. Check workload token configuration and token rotation behavior without requesting a new token or reading a mounted credential. A scope-limited RoleBinding can reference a ClusterRole; it does not thereby grant cluster-wide access.
 
-For designated security administrators **only**, separately check the cluster-scoped reads and namespace-scoped SCC use assessment:
+For designated security administrators **only**, obtain the approved SCC and binding names from the owner. Run each adjacent pair independently; proceed only on exact yes and exit 0. The named binding projection identifies the referenced role, not the subjects.
 
 ```sh
-oc auth can-i list clusterrolebindings
-oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v2
-oc auth can-i get securitycontextconstraints.security.openshift.io/restricted-v3
-oc auth can-i use securitycontextconstraints.security.openshift.io/restricted-v2 -n <namespace>
+oc auth can-i get clusterrolebindings.rbac.authorization.k8s.io/<binding-name>
+oc get clusterrolebindings.rbac.authorization.k8s.io <binding-name> -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,ROLE_KIND:.roleRef.kind,ROLE:.roleRef.name'
+
+oc auth can-i get securitycontextconstraints.security.openshift.io/<scc-name>
+oc get securitycontextconstraints.security.openshift.io <scc-name> -o 'custom-columns=NAME:.metadata.name,PRIORITY:.priority,PRIVILEGED:.allowPrivilegedContainer,HOSTNETWORK:.allowHostNetwork,HOSTPID:.allowHostPID,HOSTIPC:.allowHostIPC,HOSTDIR:.allowHostDirVolumePlugin,UID_STRATEGY:.runAsUser.type,SELINUX_STRATEGY:.seLinuxContext.type,DROP_CAPS:.requiredDropCapabilities[*],SECCOMP:.seccompProfiles[*],USERNS:.userNamespaceLevel'
+
+oc auth can-i use securitycontextconstraints.security.openshift.io/<scc-name> -n <namespace>
 ```
 
-Run `oc get clusterrolebindings` only if the first check exits 0 with exact `yes`; run `oc describe scc restricted-v2` only if its named get check exits 0 with exact `yes`; for restricted-v3, run `oc describe scc restricted-v3` only under its own matching check. The final namespace-scoped `use` result tests the current identity's RBAC authorization and is **not** proof that a particular workload will pass SCC admission. `oc adm policy who-can use scc restricted-v2 -n <namespace>` is an optional security-administrator diagnostic; its visibility and RBAC requirements must be validated on the target cluster before use. SCC RBAC grants, direct SCC users/groups and the actual workload admission outcome must be evaluated together. Do not treat a denied check as justification to add privileges.
+The SCC projection is a restriction summary, not a complete policy audit. For example, userNamespaceLevel RequirePodLevel requires a pod-level user namespace; an absent value defaults to AllowHostLevel. Neither proves which SCC admitted a workload. The separate namespace-scoped use check tests the current identity's RBAC authorization, not the workload service account, and a named SCC read grants no use permission or vice versa. Security must review effective role rules, applicable bindings and direct SCC users/groups together through approved private access; omitted subject fields here are not proof that no assignments exist. A who-can audit requires separately approved identity disclosure, target namespace and verified permissions; it is not a routine triage step. Never substitute a cluster-wide binding list for an unknown binding name. Output selection is not field-level authorization; redact identifiers. Denial or missing evidence is a handoff, not justification to add privileges.
 
 ## 4. Decision and ownership
 - Identity provider/OAuth problem: identity team + platform on-call.

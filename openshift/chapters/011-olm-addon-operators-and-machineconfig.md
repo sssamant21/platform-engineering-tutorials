@@ -60,7 +60,7 @@ Use [Lab 011 — selected-field evidence pairs](../labs/011-olm-machineconfig-re
 | CatalogSource unhealthy | Catalog connectivity, image or pod issues | Check CatalogSource status and related pods |
 | ClusterExtension retrying/blocked or stale status | Catalog resolution, install permissions or reconciliation may be blocking | Compare generation, installed bundle, desired constraints and catalog conditions |
 | MCP Updating | Configuration rollout may be underway or blocked by existing unavailability | Check pause, unavailable budget, node conditions, workload capacity and approved window |
-| MCP Degraded | Reconciliation or node configuration problem | Capture condition message, affected nodes, MCO logs through approved access |
+| MCP Degraded | Reconciliation or node configuration problem | Compare selected condition reasons and affected nodes; owner reviews details privately and uses [bounded log evidence](../labs/012-observability-read-only-evidence.md) when needed |
 
 **Expected results:** Selected reads show applicable fields, or a documented `Forbidden` if RBAC is insufficient. Some clusters have no tenant add-on Subscriptions. Do not assume all healthy CSVs are `Succeeded` without checking the Operator's documented version-specific lifecycle.
 

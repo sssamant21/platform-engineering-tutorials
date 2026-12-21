@@ -10,7 +10,7 @@
 4. Confirm version: `oc version` and compare the client/server minor versions against your supported policy.
 5. For an approved namespace, execute `oc auth can-i list pods -n <approved-project>` and `oc auth can-i list deployments -n <approved-project>`.
 6. Check cluster-scoped authorization: `oc auth can-i list nodes`. A result of `no` is acceptable for a namespace-only identity.
-7. Only if the pod-list permission check returned `yes` and exit code 0, execute `oc get pods -n <approved-project>`. Do not modify any objects.
+7. Only if the pod-list permission check returned `yes` and exit code 0, execute `oc get pods -n <approved-project> -o custom-columns='NAME:.metadata.name,PHASE:.status.phase'`. Phase is not readiness; record an empty result separately from Forbidden. Do not modify any objects.
 8. Open the organization's approved console and confirm the same user and project. Optionally use `oc whoami --show-console`.
 9. If a previous context was recorded and changed, restore it with `oc config use-context <previous-context>` after verifying the intended mapping; repeat the local target gate before further API calls.
 

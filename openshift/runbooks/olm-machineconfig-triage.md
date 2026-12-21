@@ -12,7 +12,7 @@ Run commands individually after confirming the approved API endpoint, current id
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
 
-Use the [Lab 011 selected-field evidence pairs](../labs/011-olm-machineconfig-read-only-audit.md#selected-field-evidence-pairs) for named Subscription, CSV, InstallPlan, catalog, ClusterExtension, MCP and node evidence. Use only applicable model and independently approved scope; the catalog may be in a different namespace. The lab has no executable mutation. If the named query fails, record exact exit/status and request the appropriate owner to collect sanitized evidence instead of widening access.
+For release and platform Operator evidence, follow [Lab 011 preflight](../labs/011-olm-machineconfig-read-only-audit.md#procedure) with named checks. Use the [Lab 011 selected-field evidence pairs](../labs/011-olm-machineconfig-read-only-audit.md#selected-field-evidence-pairs) for named Subscription, CSV, InstallPlan, catalog, ClusterExtension, MCP and node evidence. Use only applicable model and independently approved scope; the catalog may be in a different namespace. The lab has no executable mutation. If the named query fails, record exact exit/status and request the appropriate owner to collect sanitized evidence instead of widening access.
 
 ## Branching diagnosis
 

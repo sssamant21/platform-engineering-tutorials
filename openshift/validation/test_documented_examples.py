@@ -165,7 +165,8 @@ class DocumentedExamples(unittest.TestCase):
             ("list", "endpointslices.discovery.k8s.io", ["endpointslices.discovery.k8s.io"],
              ["-l", "kubernetes.io/service-name=<service-name>"],
              (".items[*]", ".ports[*]", ".protocol", ".port", ".endpoints[*]",
-              ".addresses", ".conditions.ready", ".conditions.serving", ".conditions.terminating")),
+              ".addresses", ".conditions.ready", ".conditions.serving", ".conditions.terminating",
+              ".targetRef.kind", ".targetRef.namespace", ".targetRef.name", ".targetRef.uid")),
             ("get", "routes.route.openshift.io/<route-name>", ["routes.route.openshift.io", "<route-name>"], [],
              (".spec.host", ".spec.port.targetPort", ".spec.tls.termination",
               ".spec.tls.insecureEdgeTerminationPolicy", ".spec.to.name", ".spec.to.weight",
@@ -184,6 +185,47 @@ class DocumentedExamples(unittest.TestCase):
                 self.assertEqual(command[-1].count("{range "), command[-1].count("{end}"))
                 if resource.startswith("routes."):
                     self.assertNotRegex(command[-1], r"\.spec\.tls(?:\}|\.(?:key|certificate|caCertificate|destinationCACertificate)\})")
+
+    def test_named_network_and_security_optional_projections(self):
+        # Static exact scope and output contracts, not native oc execution.
+        network = ROOT / "chapters/009-ovn-kubernetes-services-routes-and-ingress.md"
+        security = ROOT / "runbooks/rbac-scc-serviceaccount-access-triage.md"
+        blocks = {p: [body for path, _, lang, body in examples()
+                      if path == p and lang in {"bash", "sh"} and marker in body]
+                  for p, marker in [(network, "ingresscontrollers.operator.openshift.io"),
+                                    (security, "clusterrolebindings.rbac.authorization.k8s.io")]}
+        for p, bodies in blocks.items():
+            self.assertEqual(len(bodies), 1, str(p))
+        n = [shlex.split(row) for row in blocks[network][0].splitlines() if row.strip()]
+        self.assertEqual(n[:2], [
+            ["oc", "auth", "can-i", "get", "network.config.openshift.io/cluster"],
+            ["oc", "get", "network.config.openshift.io", "cluster", "-o",
+             "custom-columns=CONFIGURED:.spec.networkType,OBSERVED:.status.networkType"]])
+        self.assertEqual(n[2], ["oc", "auth", "can-i", "get",
+                               "ingresscontrollers.operator.openshift.io/<controller-name>",
+                               "-n", "openshift-ingress-operator"])
+        self.assertEqual(n[3][:-1], ["oc", "get", "ingresscontrollers.operator.openshift.io",
+                                    "<controller-name>", "-n", "openshift-ingress-operator", "-o"])
+        self.assertEqual(set(re.findall(r"\{(?:range )?(\.[^}]+)\}", n[3][-1])),
+                         {".metadata.name", ".metadata.generation", ".status.observedGeneration",
+                          ".spec.replicas", ".status.availableReplicas",
+                          ".spec.domain", ".status.domain", ".spec.endpointPublishingStrategy.type",
+                          ".status.endpointPublishingStrategy.type",
+                          ".status.conditions[*]", ".type", ".status", ".reason", ".lastTransitionTime"})
+        self.assertEqual(len(n), 4)
+        r = [shlex.split(row) for row in blocks[security][0].splitlines() if row.strip()]
+        self.assertEqual(r, [
+            ["oc", "auth", "can-i", "get", "clusterrolebindings.rbac.authorization.k8s.io/<binding-name>"],
+            ["oc", "get", "clusterrolebindings.rbac.authorization.k8s.io", "<binding-name>", "-o",
+             "custom-columns=NAME:.metadata.name,UID:.metadata.uid,ROLE_KIND:.roleRef.kind,ROLE:.roleRef.name"],
+            ["oc", "auth", "can-i", "get", "securitycontextconstraints.security.openshift.io/<scc-name>"],
+            ["oc", "get", "securitycontextconstraints.security.openshift.io", "<scc-name>", "-o",
+             "custom-columns=NAME:.metadata.name,PRIORITY:.priority,PRIVILEGED:.allowPrivilegedContainer,HOSTNETWORK:.allowHostNetwork,HOSTPID:.allowHostPID,HOSTIPC:.allowHostIPC,HOSTDIR:.allowHostDirVolumePlugin,UID_STRATEGY:.runAsUser.type,SELINUX_STRATEGY:.seLinuxContext.type,DROP_CAPS:.requiredDropCapabilities[*],SECCOMP:.seccompProfiles[*],USERNS:.userNamespaceLevel"],
+            ["oc", "auth", "can-i", "use", "securitycontextconstraints.security.openshift.io/<scc-name>", "-n", "<namespace>"]])
+        for number in ("009", "011"):
+            for path in (ROOT / "labs").glob(number + "-*.md"):
+                self.assertNotRegex(path.read_text(encoding="utf-8"),
+                                    r"`oc get (?:clusterversion version|clusteroperator(?:s| <operator-name>)?)`")
 
     def test_olm_machineconfig_named_scopes_and_fields(self):
         # Static contract only: no JSONPath renderer, oc authorization or API calls.
@@ -664,6 +706,10 @@ class DocumentedExamples(unittest.TestCase):
         # Source-only regression. Inspect actual command lines, not prose
         # discussing why legacy reads are prohibited. Covers -n before verbs.
         runbooks = {
+            "002": "cli-login-context-rbac-triage.md",
+            "009": "ovn-service-route-dns-ingress-triage.md",
+            "010": "rbac-scc-serviceaccount-access-triage.md",
+            "011": "olm-machineconfig-triage.md",
             "003": "node-runtime-and-machineconfigpool-triage.md",
             "004": "clusteroperator-cvo-degraded-triage.md",
             "006": "workload-deployment-triage.md",
@@ -675,7 +721,7 @@ class DocumentedExamples(unittest.TestCase):
             paths.update((ROOT / "chapters").glob(f"{number}-*.md"))
             paths.update((ROOT / "labs").glob(f"{number}-*.md"))
             paths.add(ROOT / "runbooks" / runbook)
-        self.assertEqual(len(paths), 15)
+        self.assertEqual(len(paths), 3 * len(runbooks))
         for path, offset, lang, body in examples():
             if path not in paths or lang not in {"bash", "sh", "powershell"}:
                 continue

@@ -10,10 +10,7 @@ Record incident start, affected applications, user regions, recent deploy/upgrad
 
 Before any API-bearing query, complete the [local context, endpoint and identity gate](../labs/016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Production incident reads require separate approval. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap. Each pair below is an individual check followed by its conditionally authorized read.
 
-```bash
-oc auth can-i get clusterversions.config.openshift.io/version
-oc get clusterversion version
-```
+Use only the named ClusterVersion pair in [Lab 014 step 2](../labs/014-upgrade-read-only-preflight.md#procedure) if release evidence is required.
 
 Stop if cluster identity is uncertain. Do not print tokens or kubeconfig credentials.
 
@@ -21,15 +18,15 @@ Run commands individually after confirming the approved API endpoint, current id
 
 ## 2. Follow the request path
 
-Use the [Lab 009 selected-field evidence pairs](../labs/009-network-service-route-read-only-audit.md#selected-field-evidence-pairs) under the incident's approved read permissions; skip any unapproved probe. If Route is not used, begin with the Service and relevant client protocol. Trace each Service port and named/numeric target to the resolved endpoint port. Compare readiness, serving, termination and publishNotReadyAddresses with workload health; never equate an advertised stateful endpoint with a healthy database. For weighted routes inspect every traffic-bearing backend, and correlate admission with the router actually serving the impacted client. Empty endpoints, a missing status, or a 503 are not independently proof of an OVN fault.
+Use the [Lab 009 selected-field evidence pairs](../labs/009-network-service-route-read-only-audit.md#selected-field-evidence-pairs) under the incident's approved read permissions; skip any unapproved probe. If Route is not used, begin with the Service and relevant client protocol. Trace each Service port and named/numeric target to the resolved endpoint port. Match Pod target-reference UID and approved project to the actual Pod before correlating readiness, serving, termination and publishNotReadyAddresses with workload health; never equate an advertised stateful endpoint with a healthy database. For weighted routes inspect every traffic-bearing backend, and correlate admission with the router actually serving the impacted client. Empty endpoints, a missing status, or a 503 are not independently proof of an OVN fault.
 
 Inspect approved policy and event evidence as in Lab 009; ask the platform/security owner to evaluate ingress/egress across namespaces, administrative policy, and the reserved ingress namespace label. Never relax a policy or disable TLS checks just to make the symptom disappear. Separate DNS resolution, connection, TLS verification, HTTP status and application protocol errors; correlate with router and backend observations from the same approved time window and client region.
 
-## 3. Inspect platform conditions (cluster-wide RBAC required)
+## 3. Inspect platform conditions (optional named platform permissions)
 
 Follow [Chapter 009 cluster health evidence pairs](../chapters/009-ovn-kubernetes-services-routes-and-ingress.md#3-cluster-networking-and-operator-health-if-authorized), assessing network, DNS and ingress Operators separately. If more detail is necessary, obtain the exact authorized named Operator read and separately approved access for any additional resources or logs.
 
-Interpret Available/Progressing/Degraded in the context of upgrades. For external DNS, compare the approved hostname against Route admission and the expected ingress endpoint; network-team DNS checks may be necessary. Use operator logs only with appropriate access and sanitize them.
+Interpret Available/Progressing/Degraded in the context of upgrades. For external DNS, compare the approved hostname against Route admission and the expected ingress endpoint; network-team DNS checks may be necessary. For logs use the bounded, individually authorized [Lab 012 evidence procedure](../labs/012-observability-read-only-evidence.md); redact payloads locally.
 
 ## 4. Decision and escalation
 

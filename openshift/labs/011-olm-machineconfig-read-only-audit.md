@@ -8,7 +8,7 @@ Record the approved cluster identifier, OCP version, timestamp and account role 
 
 ## Procedure
 
-1. After the target gate, independently check `oc auth can-i get clusterversions.config.openshift.io/version` before `oc get clusterversion version`. For optional platform inventory, require `oc auth can-i list clusteroperators.config.openshift.io` before `oc get clusteroperators`.
+1. After the target gate, use only the named ClusterVersion pair in [Lab 014 step 2](014-upgrade-read-only-preflight.md#procedure) and the relevant [Lab 016 named Operator evidence](016-incident-read-only-triage.md#platform-and-compute-follow-up) for the platform release and affected Operator conditions. Collection inventory is optional only when separately needed and authorized; use Lab 014 selected fields rather than default output.
 2. Obtain the approved names from the Operator owner and change inventory, not arbitrary guesses. Determine v0 or v1. For classic OLM, first inspect the named Subscription; resolve the exact CSV(s), InstallPlan and catalog name/namespace from its fields; if the plan reference namespace is omitted, confirm the actual namespace with the owner. If list discovery is required, authorize the exact collection in the relevant namespace separately; do not broaden permissions merely to complete this exercise.
 3. For v1, inspect the named extension and catalog identified by the installer owner. Do not assume the catalog is uniquely determined by the package name or expect a v0 approval object.
 4. For MCO, obtain the approved pool and a relevant MCO-managed node from the platform owner. Confirm pool membership independently; do not equate a node's role label to actual selected pool membership.

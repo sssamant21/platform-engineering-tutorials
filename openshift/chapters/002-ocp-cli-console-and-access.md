@@ -80,10 +80,10 @@ oc auth can-i list deployments -n <approved-project>
 oc auth can-i list routes.route.openshift.io -n <approved-project>
 oc auth can-i list nodes
 oc auth can-i list clusteroperators.config.openshift.io
-oc get pods -n <approved-project>
+oc get pods -n <approved-project> -o custom-columns='NAME:.metadata.name,PHASE:.status.phase'
 ```
 
-Run each check independently after identity verification; run the corresponding read only when `can-i` returns `yes` with exit code 0. A `get` check for a named pod uses `pods/<name>`; a collection needs `list`. A `no` is not an invitation to assume admin rights: request the minimum role needed from the RBAC owner. Cluster-scoped resources such as nodes and Cluster Operators commonly require broader permissions than namespace workloads. The effective permissions can depend on identity, group memberships and namespace.
+Run each check independently after identity verification; run the corresponding read only when `can-i` returns `yes` with exit code 0. A `get` check for a named pod uses `pods/<name>`; a collection needs `list`. The projection is introductory inventory, not proof of readiness or field-level RBAC; use [Lab 016](../labs/016-incident-read-only-triage.md#project-workload-and-event-follow-up) for health investigation. A `no` is not an invitation to assume admin rights: request the minimum role needed from the RBAC owner. Cluster-scoped resources such as nodes and Cluster Operators commonly require broader permissions than namespace workloads. The effective permissions can depend on identity, group memberships and namespace.
 
 Avoid `oc auth can-i --list` for blanket exports to external locations: permission inventories may reveal sensitive operational metadata.
 
