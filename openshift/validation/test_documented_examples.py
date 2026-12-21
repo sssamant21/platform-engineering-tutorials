@@ -470,6 +470,72 @@ class DocumentedExamples(unittest.TestCase):
         ):
             self.assertIn(target, lab.read_text(encoding="utf-8"))
 
+    def test_stateful_scope_and_rollout_evidence(self):
+        # Source-only: no oc invocation, JSONPath evaluation or database access.
+        lab = ROOT / "labs/017-stateful-ha-read-only-audit.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "sh"]
+        self.assertEqual(len(blocks), 4)
+        self.assertEqual([shlex.split(line) for line in blocks[0].splitlines()],
+                         [["oc", "config", "current-context"],
+                          ["oc", "config", "view", "--minify", "-o",
+                           "jsonpath={.clusters[0].cluster.server}"]])
+        self.assertEqual([shlex.split(line) for line in blocks[1].splitlines()],
+                         [["oc", "whoami"], ["oc", "version"]])
+        commands = [shlex.split(line) for body in blocks[2:]
+                    for line in body.splitlines() if line.strip()]
+        ns = ["-n", "example-project"]
+        pairs = [
+            ("statefulsets.apps", "example-statefulset", ns, "custom-columns=",
+             {".metadata.name", ".metadata.uid", ".metadata.generation", ".status.observedGeneration",
+              ".spec.replicas", ".status.replicas", ".status.readyReplicas", ".status.availableReplicas",
+              ".status.updatedReplicas", ".status.currentRevision", ".status.updateRevision",
+              ".spec.updateStrategy.type", ".spec.updateStrategy.rollingUpdate.partition",
+              ".spec.updateStrategy.rollingUpdate.maxUnavailable", ".spec.podManagementPolicy",
+              ".spec.minReadySeconds", ".spec.ordinals.start",
+              ".spec.persistentVolumeClaimRetentionPolicy.whenDeleted",
+              ".spec.persistentVolumeClaimRetentionPolicy.whenScaled"}),
+            ("poddisruptionbudgets.policy", "example-pdb", ns, "jsonpath=",
+             {".metadata.name", ".metadata.generation", ".status.observedGeneration",
+              ".status.currentHealthy", ".status.desiredHealthy", ".status.expectedPods",
+              ".status.disruptionsAllowed", ".spec.minAvailable", ".spec.maxUnavailable",
+              ".spec.unhealthyPodEvictionPolicy", ".spec.selector", ".status.conditions[*]",
+              ".type", ".status", ".reason", ".lastTransitionTime"}),
+            ("pods", "example-pod", ns, "jsonpath=",
+             {".metadata.uid", ".spec.nodeName", ".status.phase",
+              r".metadata.annotations.openshift\.io/scc", ".metadata.ownerReferences[*]",
+              ".apiVersion", ".kind", ".name", ".uid", ".controller",
+              ".status.conditions[*]", ".type", ".status", ".reason"}),
+            ("nodes", "example-node", [], "custom-columns=",
+             {".metadata.name", r".metadata.labels.topology\.kubernetes\.io/zone",
+              r".metadata.labels.topology\.kubernetes\.io/region", ".spec.unschedulable"}),
+        ]
+        self.assertEqual(len(commands), 2 * len(pairs))
+        for i, (resource, name, scope, mode, fields) in enumerate(pairs):
+            with self.subTest(resource=resource):
+                self.assertEqual(commands[2*i],
+                                 ["oc", "auth", "can-i", "get", f"{resource}/{name}", *scope])
+                read = commands[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", resource, name, *scope, "-o"])
+                output = read[-1]
+                self.assertTrue(output.startswith(mode))
+                if mode == "jsonpath=":
+                    actual = set(re.findall(r"\{(?:range )?(\.[^{}]+)\}", output))
+                    self.assertEqual(output.count("{range "), output.count("{end}"))
+                else:
+                    actual = {column.split(":", 1)[1] for column in output[len(mode):].split(",")}
+                self.assertEqual(actual, fields)
+        # Keep owner reference fields tied to the same owner row.
+        self.assertRegex(commands[5][-1], r"\{range \.metadata\.ownerReferences\[\*\]\}.*"
+                         r"\{\.apiVersion\}.*\{\.kind\}.*\{\.name\}.*\{\.uid\}.*"
+                         r"\{\.controller\}.*\{end\}")
+        for target in (
+            "016-incident-read-only-triage.md#project-workload-and-event-follow-up",
+            "008-persistent-storage-read-only-audit.md#named-selected-field-evidence-optional-by-authorization",
+            "013-capacity-pressure-read-only-audit.md",
+        ):
+            self.assertIn(target, lab.read_text(encoding="utf-8"))
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()

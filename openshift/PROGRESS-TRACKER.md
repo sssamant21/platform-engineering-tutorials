@@ -2,7 +2,7 @@
 
 **Status key:** Planned · Drafted (documentation exists) · Scoped source/static reviewed (chapter-level technical, safety and applicable code review; see dated evidence) · Lab verified (real isolated cluster) · Production-approved.
 
-**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; all chapters cite OCP 4.22. Chapter 016 hardens incident classification, exact named authorization, Lease heartbeat and UID-correlated event evidence, multi-backend request-path diagnostics and support-collection approvals, with Chapter 008/009/012/014 lab reuse. Canonical external references: 102 distinct targets; direct HTTP/rendered checks incomplete. Local link audit: 358 paths and 85 ordinary heading fragments, zero unresolved in static checking. Offline regression discovery: 141 PASS, 54 SKIP (53 PowerShell mock cases and one parser case), 0 FAIL. 104 shell templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped.
+**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; all chapters cite OCP 4.22. Chapter 017 improves stateful HA, actual controller ownership/rollout freshness, revision strategy, PDB selector and unhealthy-pod policy, claim retention versus PV reclaim, topology, DBRE fencing and distinct database durability evidence. Canonical external references: 104 distinct targets; direct HTTP/rendered checks incomplete. Local link audit: 361 paths and 87 ordinary heading fragments, zero unresolved in static checking. Offline regression discovery: 142 PASS, 54 SKIP (53 PowerShell mock cases and one parser case), 0 FAIL. 103 shell templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped.
 
 | Chapter | Documentation | Real-cluster validation | Independent review | Production-approved |
 | --- | --- | --- | --- | --- |
@@ -1187,3 +1187,36 @@ SHA-256 reviewed files (relative to openshift/):
 - `validation/test_documented_examples.py`: `058137adb1cd43b7738792a9477aac44cc40660208af79824c16a5a34b6fc851`
 
 **Next manual milestone:** Chapter 017 stateful HA/failure domains, database-native quorum/fencing, PDB and storage topology, exact read permissions, app/DBRE recovery evidence. No production operation, auto-merge, publication, certification or automation restart. Keep draft until independent review, trusted PowerShell execution, isolated actual cluster tests and production approvals.
+
+
+## Manual Chapter 017 — stateful HA, quorum and data safety review (2026-12-21)
+
+**Pinned starting evidence:** PR #1 merged; main `d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b`; existing open draft PR #2 head `ea2727357d8bd52680c998a86df3dfe69d8ccf37`, tree `5be01cde332e97ae1468fc91632d9bb4d4b1d1b7`, branch `docs/openshift-ch010-security-governance`. Verified all 92 OpenShift blobs and eight unchanged Kubernetes link targets against pinned tree hashes. No independent submitted review observed.
+
+**Technical changes:** Chapter 017 and its lab/runbook separate rollout convergence from readiness and database health: named StatefulSet generation, current/update revisions, strategy and partition, retention policy, controller UID verification, actual pod placement; separate named PDB generation, min/max, exact selector, unhealthy-pod policy, conditions, and membership evidence. Distinguish null versus deliberately empty selectors, PDB status lag/SyncFailed, and the healthy-versus-unhealthy eviction rules. Removed raw event and pod-label reads, full PDB spec and redundant broad lists; reused Chapter 016 selected diagnostics, Chapter 008 named storage pairs and Chapter 013 headroom evidence. Verify claim-template retention independently of actual PV reclaim and backend/Operator behavior. Distinguish inaccessible node and detached/blocked storage from independently verified writer fencing. Clarified PostgreSQL synchronous commit versus election, Kafka ISR versus controller majority and producer all-ISR acknowledgment (including feature-dependent ELR caveat), MongoDB voting/data-bearing distinction and Redis Sentinel quorum versus failover authorization. Keep no-go with unverified membership, fencing, durability or backup recovery evidence; version-specific forward update recovery is not downgrade and etcd is not application/database backup.
+
+**Versioned source verification:** Direct OCP 4.22 StatefulSet apps/v1 API (French locale), PDB policy/v1 API (German locale), persistent storage and configuring storage pages. Kubernetes API confirmation is not live behavior or product compatibility. Reviewed direct PostgreSQL warm standby, Kafka 4.1 broker configs (min ISR and ELR note), MongoDB elections and Redis Sentinel docs as concept references; actual deployed database/Operator/CSI release and product support remain to be verified, including other product reference links. New API links in Chapter 017.
+
+**Static contract:** Added a source-only test for exactly four named permission/read pairs, local preflight commands, scope and allowlisted fields, grouped owner references and canonical diagnostic links. Clean contract exit 0; deliberately changing PDB authorization scope, exposing the entire pod labels map and removing StatefulSet observed generation each produced a failing assertion (exit 1); restored tested source. No actual oc, JSONPath rendering, workload calculations or database operations performed.
+
+**Actual offline evidence:** Python 3.13.5, Bash 5.2.37, Git 2.47.3, PyYAML 6.0.2; reviewed unchanged, pinned credential-isolated V52 mock harnesses, allowlisted environment, disposable HOME/TMPDIR; no real oc/kubectl/pwsh/dotnet on PATH, credentials or cluster access. Re-ran each of the four V52 source suites and both full discovery suites:
+
+| Suite | PASS | SKIP | FAIL | Exit |
+| --- | ---: | ---: | ---: | ---: |
+| tests/test_ch015_bash_mock.py | 16 | 0 | 0 | 0 |
+| tests/test_ch015_powershell_mock.py | 0 | 17 | 0 | 0 |
+| tests/test_v05_bash_identity_guard.py | 20 | 0 | 0 | 0 |
+| tests/test_v05_powershell_identity_guard.py | 0 | 21 | 0 | 0 |
+| Full openshift/tests | 36 | 38 | 0 | 0 |
+| Full openshift/validation | 106 | 16 | 0 | 0 |
+
+Individual suite rows are included in the full discovery totals. Combined **196 discovered, 142 PASS, 54 SKIP, zero FAIL**. All 53 PowerShell mock cases and one native parser case remain unverified; zero exit on an all-skipped suite is not a pass. Static inventory: 77 Bash + 26 sh templates, 13 PowerShell templates (native parser skipped), five YAML fences/six selected objects, one JSON, 15 Python AST parses. Link checker exit 0: 77 Markdown files, 361 local links, 87 ordinary heading fragments, zero unresolved. 104 distinct chapter/lab/runbook external URLs enumerated, not all directly rechecked.
+
+SHA-256 reviewed files (relative to openshift/):
+
+- `chapters/017-stateful-services-ha-and-data-safety.md`: `82759b0fd8d49ca47b1a443fdd21f12df3bdb5b3425f93616392d67b53e701f1`
+- `labs/017-stateful-ha-read-only-audit.md`: `a55232d1125945234944a6ef0bc797596a2b8f87466bf907feb8f3f77489b844`
+- `runbooks/stateful-workload-ha-triage.md`: `39b4ee2cf2edd84f9b443ad22f4f74945a5b324bae68e35edaf78a727e16eaf3`
+- `validation/test_documented_examples.py`: `25af45633396fc8b54e47cf65b8a61df4ed33fb4cdc324d7ab44f12a54c25131`
+
+**Next manual milestone:** Chapter 018 governance and production acceptance; cross-check approval/evidence gates, review lab and runbook, then repository-wide editorial/navigation and external-link/rendered review. Keep PR #2 draft until independent review, trusted PowerShell execution, isolated actual cluster tests and production approvals. No auto-merge, publication, production operation, certification or automation restart.
