@@ -35,6 +35,8 @@ Before executing any harness, record a sanitized confirmation that the disposabl
 From repository root:
 
 ```bash
+python -m unittest discover -s openshift/tests -p 'test_*.py' -v
+printf 'python_tests_exit=%s\n' "$?"
 python -m unittest discover -s openshift/validation -p 'test_*.py' -v
 printf 'python_exit=%s\n' "$?"
 ```
@@ -42,6 +44,8 @@ printf 'python_exit=%s\n' "$?"
 PowerShell equivalent:
 
 ```powershell
+python -m unittest discover -s openshift/tests -p 'test_*.py' -v
+Write-Output "python_tests_exit=$LASTEXITCODE"
 python -m unittest discover -s openshift/validation -p 'test_*.py' -v
 Write-Output "python_exit=$LASTEXITCODE"
 ```
@@ -69,7 +73,7 @@ Do not treat the link audit as a substitute for checking Red Hat OCP 4.22 docume
 ## Acceptance and failure handling
 
 - Record UTC timestamp, OS, interpreter versions, commit SHA, command line, exit status and sanitized summary for each test family. Store evidence only after checking it contains no tokens, kubeconfigs, API endpoints or identifiable tenant data.
-- **PASS** requires an actual zero exit status and the expected assertions. **FAIL** requires nonzero exit or assertion failure. **SKIP** requires a specific missing dependency or unsupported environment. **NOT RUN** is distinct from PASS and SKIP.
+- **PASS** requires a nonempty discovery with actual zero exit status, all expected assertions executed, and no unexpected skips. A zero exit with skipped or undiscovered cases is not a full PASS. **FAIL** requires nonzero exit or assertion failure. **SKIP** requires a specific missing dependency or unsupported environment. **NOT RUN** is distinct from PASS and SKIP.
 - A passing offline suite validates only mock behavior and Markdown structure; it does **not** establish OCP 4.22 command semantics, live RBAC, recovery safety or production readiness.
 - On failure, stop promotion, preserve sanitized minimal reproducer, open a corrective change in the same draft PR, rerun affected and regression suites, and request independent technical review.
 - Stateful recovery, etcd restore, MachineConfig changes and upgrades require separate authorized isolated-cluster validation, documented rollback/recovery gates and platform-owner approval. Never rehearse destructive steps on production.

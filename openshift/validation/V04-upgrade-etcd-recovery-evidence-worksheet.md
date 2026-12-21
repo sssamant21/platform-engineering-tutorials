@@ -43,7 +43,7 @@ case "$authorization" in
   yes)
   oc get clusterversion version || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
   ;;
-  no) echo "SKIP: named ClusterVersion read not authorized" ;;
+  no) [ "$auth_rc" -eq 1 ] || { echo 'STOP: inconsistent authorization response' >&2; exit 1; }; echo "SKIP: named ClusterVersion read not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
 auth_rc=0
@@ -55,7 +55,7 @@ case "$authorization" in
   yes)
   oc get clusteroperators || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
   ;;
-  no) echo "SKIP: ClusterOperator inventory not authorized" ;;
+  no) [ "$auth_rc" -eq 1 ] || { echo 'STOP: inconsistent authorization response' >&2; exit 1; }; echo "SKIP: ClusterOperator inventory not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
 auth_rc=0
@@ -67,7 +67,7 @@ case "$authorization" in
   yes)
   oc get nodes || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
   ;;
-  no) echo "SKIP: node inventory not authorized" ;;
+  no) [ "$auth_rc" -eq 1 ] || { echo 'STOP: inconsistent authorization response' >&2; exit 1; }; echo "SKIP: node inventory not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
 auth_rc=0
@@ -79,14 +79,15 @@ case "$authorization" in
   yes)
   oc get machineconfigpools || { echo 'STOP: authorized diagnostic read failed' >&2; exit 1; }
   ;;
-  no) echo "SKIP: MachineConfigPool inventory not authorized" ;;
+  no) [ "$auth_rc" -eq 1 ] || { echo 'STOP: inconsistent authorization response' >&2; exit 1; }; echo "SKIP: MachineConfigPool inventory not authorized" ;;
   *) echo 'STOP: ambiguous authorization response' >&2; exit 1 ;;
 esac
 ```
 
 ```powershell
 # PowerShell 7 — separate authorization gates; no privilege escalation.
-# Standalone script: classify native exits explicitly.
+# Standalone script: stop on PowerShell errors; classify native exits explicitly.
+$ErrorActionPreference = 'Stop'
 if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) { $PSNativeCommandUseErrorActionPreference = $false }
 # Local target validation must precede any API-bearing command.
 # Compare the active context to the approved cluster inventory before proceeding.
@@ -112,35 +113,35 @@ if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] 
 if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get clusterversion version
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: named ClusterVersion read not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: named ClusterVersion read not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 $authorization = oc auth can-i list clusteroperators.config.openshift.io
 $authExit = $LASTEXITCODE
 if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
 if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get clusteroperators
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: ClusterOperator inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: ClusterOperator inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 $authorization = oc auth can-i list nodes
 $authExit = $LASTEXITCODE
 if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
 if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get nodes
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: node inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: node inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 $authorization = oc auth can-i list machineconfigpools.machineconfiguration.openshift.io
 $authExit = $LASTEXITCODE
 if ($authExit -ne 0 -and -not ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no')) { throw 'STOP: authorization check failed; evidence incomplete' }
 if ($authorization -is [string] -and $authorization -ceq 'yes') {
     oc get machineconfigpools
     if ($LASTEXITCODE -ne 0) { throw 'STOP: authorized diagnostic read failed' }
-} elseif ($authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: MachineConfigPool inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
+} elseif ($authExit -eq 1 -and $authorization -is [string] -and $authorization -ceq 'no') { Write-Output 'SKIP: MachineConfigPool inventory not authorized' } else { throw 'STOP: ambiguous authorization response; evidence incomplete' }
 ```
 
 **Prerequisites:** a configured `oc` client and kubeconfig for the intended cluster, permission to perform self-authorization checks, and an approved diagnostic scope. Confirm the active context and cluster identity through an approved inventory before running these commands. Do not publish raw `oc whoami`, server addresses, or unredacted JSON. The snippets intentionally avoid `oc get ... -o json` to minimize accidental collection of sensitive metadata.
 
-**Context and endpoint gate:** The commands compare local context and exact independently approved HTTPS endpoint before the first API-bearing request, then stop for failed authentication and require `EXPECTED_CONTEXT`, `EXPECTED_SERVER` (exact API server URL including scheme and port, if any) and `EXPECTED_PRINCIPAL` from independently approved inventory. The API-reported principal must exactly match before version or authorization queries. A matching local context name alone does not establish cluster identity. The examples compare the kubeconfig API endpoint without printing it; this does not cryptographically attest cluster identity and depends on a trusted, stable kubeconfig and TLS verification. Verify the installed OCP version separately before operational use; these mock-oriented helpers check the API-reported identity but cannot establish trust in the endpoint or prevent concurrent kubeconfig changes. Run PowerShell 7 as a standalone script; native nonzero-exit error promotion is disabled where supported so explicit exit-code handling can distinguish denial from other failures. Use isolated non-production for hands-on learning. Never use `--insecure-skip-tls-verify` to bypass a mismatch. Do **not** continue if the context is unknown, unexpected, or cannot be independently confirmed. `oc version` and subsequent reads also require exit-code review; a successful authorization check does not guarantee the following read succeeds. The Bash example uses `exit 1` and is intended to run as a standalone script, not pasted into a shared interactive shell without adapting that behavior.
+**Context and endpoint gate:** The commands compare local context and exact independently approved HTTPS endpoint before the first API-bearing request, then stop for failed authentication and require `EXPECTED_CONTEXT`, `EXPECTED_SERVER` (exact API server URL including scheme and port, if any) and `EXPECTED_PRINCIPAL` from independently approved inventory. The API-reported principal must exactly match before version or authorization queries. A matching local context name alone does not establish cluster identity. The examples compare the kubeconfig API endpoint without printing it; this does not cryptographically attest cluster identity and depends on a trusted, stable kubeconfig and TLS verification. Verify the installed OCP version separately before operational use; these mock-oriented helpers check the API-reported identity but cannot establish trust in the endpoint or prevent concurrent kubeconfig changes. Run PowerShell 7 as a standalone script; PowerShell invocation errors terminate the script; native nonzero-exit error promotion is disabled where supported so explicit exit-code handling can distinguish denial from other failures. Use isolated non-production for hands-on learning. Never use `--insecure-skip-tls-verify` to bypass a mismatch. Do **not** continue if the context is unknown, unexpected, or cannot be independently confirmed. `oc version` and subsequent reads also require exit-code review; a successful authorization check does not guarantee the following read succeeds. The Bash example uses `exit 1` and is intended to run as a standalone script, not pasted into a shared interactive shell without adapting that behavior.
 
-**Failure handling:** `no`, `Forbidden`, an empty/failed authorization response, or an API/network error means **do not treat the read as authorized**. A failed `oc get` must also be recorded and escalated, not interpreted as an empty healthy inventory. Both Bash and PowerShell now stop on authorization API errors and ambiguous responses; only an explicit `no` skips a resource read. Do not treat a failed authorization query as a denial or as healthy evidence. An exact `no` with exit 1 (normal OCP CLI denial), or exact `no` with exit 0, is a skip; any other nonzero exit or ambiguous response stops the preflight. Only exit 0 with exact `yes` can authorize a read. An authorized read or version query that fails terminates the standalone preflight with nonzero status; do not continue to subsequent reads or mark the evidence healthy. These examples have **not been executed against an OCP cluster**.
+**Failure handling:** `no`, `Forbidden`, an empty/failed authorization response, or an API/network error means **do not treat the read as authorized**. A failed `oc get` must also be recorded and escalated, not interpreted as an empty healthy inventory. Both Bash and PowerShell now stop on authorization API errors and ambiguous responses; only an explicit `no` skips a resource read. Do not treat a failed authorization query as a denial or as healthy evidence. Only exact `no` with exit 1 (normal OCP CLI denial) is a skip; a zero-exit `no`, any other nonzero exit or ambiguous response stops the preflight. Only exit 0 with exact `yes` can authorize a read. An authorized read or version query that fails terminates the standalone preflight with nonzero status; do not continue to subsequent reads or mark the evidence healthy. These examples have **not been executed against an OCP cluster**.
 
 Record timestamp (UTC), sanitized output path, command exit code, and reviewer for each observation. Expected healthy signals include stable cluster version conditions, available/non-degraded Operators and ready nodes; do not equate these broad signals with full application health. Document every anomalous condition rather than silently accepting it.
 

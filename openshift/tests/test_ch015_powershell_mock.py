@@ -139,11 +139,15 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls, [])
 
-    def test_multiline_authorization_does_not_allow_read(self):
-        result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="yes\nno", MOCK_AUTH_EXIT="0")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
-        self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
+    def test_malformed_zero_exit_authorization_is_incomplete(self):
+        for answer in ("yes\nno", "maybe", "", "no", "YES", "yes "):
+            with self.subTest(answer=answer):
+                result, calls = self.run_case(MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER=answer, MOCK_AUTH_EXIT="0")
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn("UNKNOWN: ambiguous authorization response", result.stderr)
+                self.assertIn("INCOMPLETE", result.stderr)
+                self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
+                self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
 
     def test_missing_approved_server_blocks_reads(self):
         result, calls = self.run_case(EXPECTED_API_SERVER="")
@@ -176,15 +180,6 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
         self.assertNotIn("synthetic evaluation detail", result.stdout + result.stderr)
-
-    def test_ambiguous_authorization_response_skips_read(self):
-        """Only an exact 'yes' permits a read; unexpected stdout is not approval."""
-        result, calls = self.run_case(
-            MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="maybe", MOCK_AUTH_EXIT="0"
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
-        self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
 
     def test_denied_mcp_skips_only_mcp_read(self):
         result, calls = self.run_case(

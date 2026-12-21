@@ -35,6 +35,7 @@ elif args == ["version"]:
     print("mock version")
 elif args[:2] == ["auth", "can-i"]:
     if scenario == "auth_fail": sys.exit(9)
+    if scenario == "auth_ambiguous": print("maybe"); sys.exit(0)
     if scenario == "denied": print("no"); sys.exit(1)
     print("yes")
 elif args and args[0] == "get":
@@ -145,6 +146,13 @@ class Lab015BashMock(unittest.TestCase):
         self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
         self.assertFalse(any(x.startswith("get ") for x in commands))
         self.assertIn("INCOMPLETE", result.stderr)
+
+    def test_ambiguous_authorization_marks_incomplete(self):
+        result, commands = self.run_case("auth_ambiguous")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertFalse(any(x.startswith("get ") for x in commands))
+        self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
 
     def test_read_error_marks_incomplete(self):
         result, commands = self.run_case("read_fail")

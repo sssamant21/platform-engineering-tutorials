@@ -20,15 +20,15 @@
 | E | API server differs from independently approved value | Stop; no version/auth/resource calls |
 | F | `oc version` fails | Stop; no authorization or resource reads |
 | G | All five permissions return exact `yes` with exit 0 | Exactly five expected `get` reads, in documented order |
-| H | One permission returns `no` | Skip only the corresponding resource read; do not elevate |
-| I | Authorization returns an error or ambiguous output | Skip corresponding resource read; never treat as `yes` |
+| H | One permission returns exact `no` with exit 1 | Skip only the corresponding resource read; do not elevate |
+| I | Authorization returns an error or ambiguous output | No corresponding resource read; final nonzero status, never treat as `yes` |
 | J | A permitted `get` fails | Capture failed read; **do not report overall runtime PASS** |
 | K | Mock receives an unrecognized or mutating command | Fail test; record violation; no real `oc` fallback |
 | L | PowerShell `oc` mock returns nonzero but writes `yes` | Must not treat failed authorization as valid permission |
 
 ## Acceptance rules
 
-A test suite PASS requires every intended case to be discovered and executed, no unexpected skips, no unmocked `oc` calls, and correct command ordering. An exit code of zero alone is insufficient. Explicit denial or ambiguous zero-exit output skips the resource; other nonzero authorization failures mark ERROR and cause final nonzero status. The lab attempts each independent check; failed reads also cause final nonzero status. **Record every skipped or unknown resource as an evidence gap**; a successful shell exit is not proof of full readiness.
+A test suite PASS requires every intended case to be discovered and executed, no unexpected skips, no unmocked `oc` calls, and correct command ordering. An exit code of zero alone is insufficient. Only exact `no` with exit 1 skips a resource. Ambiguous or inconsistent output (even with exit 0) and other nonzero authorization failures mark ERROR and cause final nonzero status. Unexpected PowerShell invocation errors terminate immediately. The lab attempts each independent check; failed reads also cause final nonzero status. **Record every skipped or unknown resource as an evidence gap**; a successful shell exit is not proof of full readiness.
 
 **Implementation contract:** Both example shells capture native authorization exit status and require exact `yes` with exit 0. Case L and its Bash counterpart are present in the mock suites. Actual per-shell status belongs in the tracker; a written case does not establish runtime PASS.
 

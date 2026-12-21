@@ -34,7 +34,7 @@ if args[:2]==["auth","can-i"]:
     if os.getenv("FAIL_AUTH"): sys.exit(1)
     denied=os.getenv("DENY_RESOURCE","")
     answer = "no" if denied and denied in " ".join(args[2:]) else os.getenv("AUTH_RESULT","yes")
-    print(answer);sys.exit(1 if answer == "no" else 0)
+    print(answer);sys.exit(int(os.getenv("AUTH_EXIT", "1" if answer == "no" else "0")))
 if args and args[0]=="get":
     if os.getenv("FAIL_GET_RESOURCE","") in " ".join(args[1:]) and os.getenv("FAIL_GET_RESOURCE"): sys.exit(1)
     print("mock read");sys.exit(0)
@@ -159,6 +159,12 @@ class IdentityGuardTests(unittest.TestCase):
     def test_denied_reads(self):
         _,calls=self.run_case({"AUTH_RESULT":"no"},False)
         self.assertEqual(sum(c.startswith("auth can-i ") for c in calls),4)
+
+    def test_zero_exit_no_is_inconsistent(self):
+        result, calls = self.run_case({"AUTH_RESULT":"no", "AUTH_EXIT":"0"}, False, True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(sum(c.startswith("auth can-i ") for c in calls), 1)
+        self.assertFalse(any(c.startswith("get ") for c in calls))
 
     def test_missing_expected_principal_stops_without_invocations(self):
         _, calls = self.run_case({"EXPECTED_PRINCIPAL":""},False,True)

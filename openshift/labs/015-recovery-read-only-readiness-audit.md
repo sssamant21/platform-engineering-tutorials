@@ -43,8 +43,8 @@ check_read() {
     return 1
   fi
   if [ "$answer" != "yes" ]; then
-    echo "SKIP: $description (permission not confirmed)"
-    return 2
+    echo "UNKNOWN: ambiguous authorization response for $description" >&2
+    return 1
   fi
   if ! oc "$@" >/dev/null; then
     echo "ERROR: resource read failed for $description" >&2
@@ -66,7 +66,8 @@ echo 'Read-only checks completed; SKIP entries still require evidence review.'
 ## Procedure — PowerShell 7 (Windows/Linux/macOS)
 ```powershell
 # Set $ExpectedApiServer, $ExpectedContext and $ExpectedPrincipal from independently approved inventory.
-# Run as a standalone PowerShell 7 script; classify native exits explicitly.
+# Run as a standalone PowerShell 7 script; stop on PowerShell errors, classify native exits explicitly.
+$ErrorActionPreference = 'Stop'
 if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) { $PSNativeCommandUseErrorActionPreference = $false }
 if ($ExpectedApiServer -isnot [string] -or [string]::IsNullOrWhiteSpace($ExpectedApiServer) -or $ExpectedApiServer.Length -le 8 -or -not $ExpectedApiServer.StartsWith('https://', [StringComparison]::Ordinal)) { throw 'STOP: approved HTTPS endpoint required' }
 foreach ($expected in @($ExpectedApiServer, $ExpectedContext, $ExpectedPrincipal)) {
@@ -96,8 +97,8 @@ function Invoke-ReadIfAuthorized {
     return 'ERROR'
   }
   if ($answer -isnot [string] -or $answer -cne 'yes') {
-    Write-Host "SKIP: $Description (permission not confirmed)"
-    return 'SKIP'
+    Write-Error "UNKNOWN: ambiguous authorization response for $Description" -ErrorAction Continue
+    return 'ERROR'
   }
   $null = & oc @ReadArgs
   $readExit = $LASTEXITCODE
@@ -118,11 +119,11 @@ if ($results -contains 'ERROR') { throw 'INCOMPLETE: one or more authorization o
 Write-Output 'Read-only checks completed; SKIP entries still require evidence review.'
 ```
 
-Use PowerShell 7 for the script (Windows PowerShell 5.1 is not runtime-validated). The standalone script disables native nonzero-exit error promotion where supported so the explicit exit-code checks can distinguish denial from other failures. PowerShell emits SKIP diagnostics via the host information stream so they remain visible while `$results` captures only status values. PowerShell uses explicit named array parameters to avoid positional array binding ambiguity. Both Bash and PowerShell suppress successful resource output in the status helper; capture separately only after approved sanitization. Standard error from `oc` can still contain infrastructure identifiers; do not attach raw terminal transcripts to shared evidence. The Bash helper uses a fixed, audited argument array and never evaluates a shell command string. The offline mock suites test the command sequence and synthetic authorization behavior, not actual API access or identity trust; PowerShell runtime parity and real-cluster tests remain separate. MachineConfigPool reads require collection-level `list` authorization, not merely `get` on a named pool; a denied or unsupported read is an evidence gap, never proof of health.
+Use PowerShell 7 for the script (Windows PowerShell 5.1 is not runtime-validated). The standalone script stops on PowerShell engine/command-invocation errors and disables native nonzero-exit error promotion where supported so explicit exit-code checks can distinguish denial from other failures. Explicitly reported per-resource errors use `-ErrorAction Continue` and are aggregated into a nonzero final status; an unexpected PowerShell invocation error instead terminates the script immediately. PowerShell emits SKIP diagnostics via the host information stream so they remain visible while `$results` captures only status values. PowerShell uses explicit named array parameters to avoid positional array binding ambiguity. Both Bash and PowerShell suppress successful resource output in the status helper; capture separately only after approved sanitization. Standard error from `oc` can still contain infrastructure identifiers; do not attach raw terminal transcripts to shared evidence. The Bash helper uses a fixed, audited argument array and never evaluates a shell command string. The offline mock suites test the command sequence and synthetic authorization behavior, not actual API access or identity trust; PowerShell runtime parity and real-cluster tests remain separate. MachineConfigPool reads require collection-level `list` authorization, not merely `get` on a named pool; a denied or unsupported read is an evidence gap, never proof of health.
 
-The expected context, server and principal must be supplied from a trusted change record, not discovered from the same kubeconfig being checked. Local context/endpoint reads intentionally precede `whoami`, `version` and all resource/API requests, so a mismatch stops before those commands. Use only a trusted executable and protected stable kubeconfig with verified TLS settings; concurrent context changes or compromised local configuration are outside this helper's protection. Do not print server URLs, user names or raw kubeconfig in shared evidence. These preflights compare the configured context and endpoint, then verify the API-reported principal and tested authorization; they do not establish backup validity. Exit 0 with SKIP entries remains incomplete evidence, never GO. A zero-exit malformed authorization response also skips the read; record it as an unresolved evidence gap.
+The expected context, server and principal must be supplied from a trusted change record, not discovered from the same kubeconfig being checked. Local context/endpoint reads intentionally precede `whoami`, `version` and all resource/API requests, so a mismatch stops before those commands. Use only a trusted executable and protected stable kubeconfig with verified TLS settings; concurrent context changes or compromised local configuration are outside this helper's protection. Do not print server URLs, user names or raw kubeconfig in shared evidence. These preflights compare the configured context and endpoint, then verify the API-reported principal and tested authorization; they do not establish backup validity. Exit 0 with SKIP entries remains incomplete evidence, never GO. A zero-exit malformed authorization response is an ERROR, not a normal SKIP. The helper does not execute the affected read and returns a nonzero final status; independent checks may still be attempted. A successful `oc version` invocation here only proves that the query returned successfully, not that the installed release matches 4.22. Verify the exact release in the mandatory manual gate and, if available, independently approved ClusterVersion evidence.
 
-Authorization queries can themselves fail (API unavailable or RBAC evaluation error). Only exit 0 with a single exact `yes` authorizes a read. The OCP 4.22 client prints `no` and exits 1 on denial; that exact combination skips the read. A denial containing an additional reason or evaluation error, or any other nonzero result, marks the audit incomplete; no resource read is attempted for that check. A zero-exit non-`yes` response also skips the read. Never auto-elevate. See the [OCP 4.22 CLI reference](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc) and [release-4.22 authorization command implementation](https://github.com/openshift/oc/blob/release-4.22/vendor/k8s.io/kubectl/pkg/cmd/auth/cani.go). `get` on a named resource is different from `list` on a collection. Cluster-scoped access cannot be inferred from namespace access. The control-plane node selector may not expose nodes on hosted or managed topologies; record applicability rather than assuming a failure.
+Authorization queries can themselves fail (API unavailable or RBAC evaluation error). Only exit 0 with a single exact `yes` authorizes a read. The OCP 4.22 client prints `no` and exits 1 on denial; that exact combination skips the read. A denial containing an additional reason or evaluation error, or any other nonzero result, marks the audit incomplete; no resource read is attempted for that check. A zero-exit response other than exact `yes` (including `no` with exit 0, empty or ambiguous output) is also inconsistent with the expected CLI contract and marks the audit incomplete. Never auto-elevate. See the [OCP 4.22 CLI reference](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc) and [release-4.22 authorization command implementation](https://github.com/openshift/oc/blob/release-4.22/vendor/k8s.io/kubectl/pkg/cmd/auth/cani.go). `get` on a named resource is different from `list` on a collection. Cluster-scoped access cannot be inferred from namespace access. The control-plane node selector may not expose nodes on hosted or managed topologies; record applicability rather than assuming a failure.
 
 ## Expected and failure observations
 - `yes` only confirms the tested permission for the current identity; it does **not** certify backup rights or recoverability.

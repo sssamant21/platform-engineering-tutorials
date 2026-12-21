@@ -54,11 +54,13 @@ function oc {
   }
   if ($argvText -like 'auth can-i *') {
     if ($env:MOCK_FAILURE -eq 'deny') { $global:LASTEXITCODE = 1; 'no'; return }
+    if ($env:MOCK_FAILURE -eq 'deny-zero') { 'no'; return }
     if ($env:MOCK_FAILURE -eq 'auth-error') { $global:LASTEXITCODE = 1; return }
     if ($env:MOCK_FAILURE -eq 'ambiguous-auth') { 'maybe'; return }
     'yes'; return
   }
   if ($argvText -like 'get *') {
+    if ($env:MOCK_FAILURE -eq 'read_invocation_error') { Write-Error 'synthetic PowerShell invocation error'; return }
     if ($env:MOCK_FAILURE -eq 'read') { $global:LASTEXITCODE = 1; return }
     'mock-resource'; return
   }
@@ -75,7 +77,7 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
             log = pathlib.Path(tmp) / "calls.log"
             script = pathlib.Path(tmp) / "run.ps1"
             script.write_text(
-                "$ErrorActionPreference = 'Stop'\n" + MOCK +
+                MOCK +
                 "\ntry {\n" + extract_script() +
                 "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\n",
                 encoding="utf-8",
@@ -150,6 +152,12 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
         p, calls = self.run_case("deny")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertFalse(any(x.startswith("get ") for x in calls))
+
+    def test_zero_exit_no_is_inconsistent(self):
+        p, calls = self.run_case("deny-zero")
+        self.assertNotEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(sum(c.startswith("auth can-i ") for c in calls), 1)
+        self.assertFalse(any(c.startswith("get ") for c in calls))
 
     def test_authorization_api_error_fails_closed(self):
         p, calls = self.run_case("auth-error")
@@ -233,6 +241,12 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
         self.assertFalse(any(x.startswith("config view ") for x in calls))
         self.assertFalse(any(x.startswith("auth can-i ") for x in calls))
         self.assertFalse(any(x.startswith("get ") for x in calls))
+
+    def test_powershell_invocation_error_stops_subsequent_reads(self):
+        p, calls = self.run_case("read_invocation_error")
+        self.assertNotEqual(p.returncode, 0, p.stderr)
+        self.assertIn("synthetic PowerShell invocation error", p.stderr)
+        self.assertEqual(sum(c.startswith("get ") for c in calls), 1)
 
     def test_authorized_read_failure(self):
         p, calls = self.run_case("read")

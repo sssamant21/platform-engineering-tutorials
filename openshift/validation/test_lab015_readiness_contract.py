@@ -46,6 +46,16 @@ class Lab015SourceContract(unittest.TestCase):
         self.assertIn('$actualPrincipal -cne $ExpectedPrincipal', ps)
         self.assertIn('$PSNativeCommandUseErrorActionPreference = $false', ps)
 
+    def test_powershell_stops_on_engine_errors_in_both_helpers(self):
+        _, ps = blocks()
+        worksheet = LAB.parents[1] / "validation/V04-upgrade-etcd-recovery-evidence-worksheet.md"
+        v04_ps = re.search(r"```powershell\n(.*?)\n```", worksheet.read_text(encoding="utf-8"), re.S).group(1)
+        for source in (ps, v04_ps):
+            with self.subTest(helper=source[:65]):
+                self.assertIn("$ErrorActionPreference = 'Stop'", source)
+                self.assertLess(source.index("$ErrorActionPreference = 'Stop'"), source.index("oc config current-context"))
+                self.assertIn("$PSNativeCommandUseErrorActionPreference = $false", source)
+
     def test_bash_authorization_fail_closed(self):
         bash, _ = blocks()
         for required in ['answer="$(oc auth can-i', 'if [ "$rc" -ne 0 ]',

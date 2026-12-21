@@ -17,7 +17,9 @@
 | Correct approved API endpoint and explicit `yes` for all five resources | Five authorized read attempts; no state-changing calls |
 | Missing or mismatched approved API endpoint | Nonzero failure before resource reads |
 | Authorization command exits nonzero even if it prints `yes` | No corresponding resource read |
-| Authorization prints `no`, `maybe` or empty text | Corresponding read skipped; never treated as authorized |
+| Authorization prints exact `no` and exits 1 | Corresponding read skipped; never treated as authorized |
+| Authorization prints `maybe`, empty/multiline text or `no` with exit 0 | No corresponding read; final nonzero audit status |
+| PowerShell invocation reports an engine error | Nonzero exit; no subsequent reads |
 | MachineConfigPool permission denied | MCP read skipped; other independently authorized resources may still be read |
 | Authorized resource read fails | Nonzero/incomplete result, not a healthy-readiness claim |
 | Synthetic credentials present in parent environment | Fake `oc` rejects inherited sensitive values; harness demonstrates isolation |

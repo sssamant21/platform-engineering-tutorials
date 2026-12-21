@@ -48,6 +48,7 @@ function global:oc {
     return 'yes'
   }
   if ($a.Count -gt 0 -and $a[0] -eq 'get') {
+    if ($script:Scenario -eq 'read_invocation_error') { Write-Error 'synthetic PowerShell invocation error'; return }
     if ($script:Scenario -eq 'read_fail') { $global:LASTEXITCODE = 11 }
     return 'SENTINEL_CLUSTER_RESOURCE_PAYLOAD_DO_NOT_EMIT'
   }
@@ -186,9 +187,9 @@ class Lab015PowerShellMock(unittest.TestCase):
     def test_ambiguous_authorization_never_permits_reads(self):
         result, commands = self.run_case("auth_ambiguous")
         self.assertFalse(any(x.startswith("get ") for x in commands))
-        # A non-yes response may be reported as SKIP or INCOMPLETE,
-        # but it must never be treated as permission to read.
-        self.assertTrue("SKIP:" in result.stdout or "INCOMPLETE" in result.stderr)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertEqual(sum(x.startswith("auth can-i ") for x in commands), 5)
 
     def test_denied_mcp_only_skips_mcp_read(self):
         """A denied optional MCP scope must not suppress other authorized reads."""
@@ -200,6 +201,13 @@ class Lab015PowerShellMock(unittest.TestCase):
         self.assertEqual(sum(x.startswith("get ") for x in commands), 4)
         self.assertNotIn("get machineconfigpools", commands)
         self.assertEqual(result.stdout.count("SKIP:"), 1)
+
+    def test_powershell_invocation_error_terminates_audit(self):
+        result, commands = self.run_case("read_invocation_error")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("synthetic PowerShell invocation error", result.stderr)
+        self.assertEqual(sum(x.startswith("get ") for x in commands), 1)
+        self.assertNotIn("Read-only checks completed", result.stdout)
 
     def test_resource_read_error_is_incomplete(self):
         result, commands = self.run_case("read_fail")
