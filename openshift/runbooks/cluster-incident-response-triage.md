@@ -22,7 +22,7 @@ Trigger this workflow on the environment's incident criteria for API impairment,
 - Require each exact verb, resource, name/namespace permission check to return unambiguous `yes` and exit 0 before the corresponding request. Record actual read result separately. Never elevate to cluster-admin to bypass a denied check; request a scoped evidence handoff.
 - If API is inaccessible, use separately approved external API synthetic, DNS/TCP/TLS observations and cloud/control-plane monitoring. Compare independent clients without changing credentials or repeating aggressive requests. Escalate unresolved connectivity; absence of API results is not proof of etcd loss.
 - Maintain a timeline, evidence IDs, source time window and time-of-collection, data freshness, authorized role, skipped checks and decisions. Preserve evidence in restricted incident storage; redact sensitive hostnames, identifiers, customer content and credentials according to policy. No raw bundles or sensitive resource dumps in public tickets, chat or this repository.
-- `oc adm must-gather` is not an ordinary read-only query: its diagnostic resource creation requires platform approval and available capacity. `oc adm inspect` and logs can expose sensitive contents. Follow approved support scope, redaction, storage/encryption, access, retention and transfer controls; coordinate with Security.
+- `oc adm must-gather` is not an ordinary read-only query: its diagnostic resource creation requires platform approval and available capacity. `oc adm inspect` and logs can expose sensitive contents. Follow approved support scope, redaction, storage/encryption, access, retention and transfer controls; coordinate with Security. Confirm the requested collector image/scope, capacity and destination before any collection; resource-specific inspect may still include related logs. Record completion/errors and approved support case reference. Do not blindly repeat an incomplete or expensive collection during an outage. If API access is unavailable, ask Red Hat Support for the applicable independent collection path.
 
 ## 3. Decision points
 
@@ -30,8 +30,8 @@ Trigger this workflow on the environment's incident criteria for API impairment,
 | --- | --- |
 | API unavailable across authorized clients | Control-plane owner and IC; correlate external telemetry; open Red Hat Support case as warranted. No speculative etcd restore. |
 | ClusterVersion update blocked or component degraded | Lifecycle/component owner; inspect conditions, messages, history, rollout and exact installed version. Stop unrelated change. Do not delete Operator resources. |
-| Node Ready=False/Unknown or pressure | Compute owner; correlate node leases/conditions, infrastructure and MCP; consult DBRE before changing node availability. |
-| Route 503 or TLS/connection failure | Network and app owners; isolate DNS/TLS, admission, Service port/selector, ready EndpointSlices and app metrics; compare unaffected Routes. |
+| Node Ready=False/Unknown or pressure | Compute owner; correlate named node/Lease observations, infrastructure and MCP; a stale heartbeat or NotReady is not confirmed host/fencing state. Consult DBRE before any availability change. |
+| Route 503 or TLS/connection failure | Network and app owners; isolate DNS/TLS, per-router admission, all weighted Service backends and endpoint port/serving/terminating state, then app metrics; compare unaffected Routes. Use Lab 009 selected fields instead of raw routes; no broad tenant query. |
 | Pod rejected, Pending or unready | App/platform owner, Security if denied by policy; distinguish admission, scheduling, startup and readiness. Do not loosen SCC/RBAC or force placement. |
 | PVC/CSI or replication/quorum concern | Storage and DBRE/app owners; reconcile volume topology, mount and replication health. Do not delete/detach storage or force a failover. |
 
@@ -55,7 +55,7 @@ Fill the environment-specific criteria **before** mitigation; do not infer recov
 | Security | Access exceptions closed or tracked, policy boundary restored, evidence protected, incident containment criteria met if applicable. | Security |
 | Incident | Impact ended, residual risk accepted, owner and timeline for follow-ups/RCA, communication sent, evidence retained per policy. | IC + applicable owners |
 
-If any criterion is unmeasured or fails, maintain incident state or record explicitly approved residual risk; missing telemetry is not a pass. Distinguish service restoration from root cause confirmation and long-term remediation. Record actual timestamps and outcomes, not illustrative values.
+If any criterion is unmeasured or fails, maintain incident state or separately document explicitly approved residual risk; missing telemetry is not a pass. Verify traffic returns across affected failure domains with enough fresh eligible samples (not just empty error counts); record any intentionally excluded traffic or unresolved dependencies. Distinguish service restoration from root cause confirmation and long-term remediation. Record actual timestamps and outcomes, not illustrative values.
 
 ## Official references
 

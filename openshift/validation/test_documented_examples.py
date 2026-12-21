@@ -403,6 +403,73 @@ class DocumentedExamples(unittest.TestCase):
                              r"\{range \.conditions\[\*\]\}.*\{end\}.*"
                              r"\{range \.risks\[\*\]\}.*\{end\}\{end\}$")
 
+    def test_incident_scope_and_selected_evidence(self):
+        # Source-only contract, not live authorization or JSONPath rendering.
+        lab = ROOT / "labs/016-incident-read-only-triage.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "sh"]
+        self.assertEqual(len(blocks), 4)
+        self.assertEqual([shlex.split(line) for line in blocks[0].splitlines()],
+                         [["oc", "config", "current-context"],
+                          ["oc", "config", "view", "--minify", "-o",
+                           "jsonpath={.clusters[0].cluster.server}"]])
+        self.assertEqual([shlex.split(line) for line in blocks[1].splitlines()],
+                         [["oc", "whoami"], ["oc", "version"]])
+        commands = [shlex.split(line) for body in blocks[2:]
+                    for line in body.splitlines() if line.strip()]
+        ns = ["-n", "example-project"]
+        pairs = [
+            ("get", "clusteroperators.config.openshift.io/example-operator",
+             ["clusteroperators.config.openshift.io", "example-operator"], [], "jsonpath=",
+             {".metadata.name", ".status.conditions[*]", ".type", ".status",
+              ".reason", ".lastTransitionTime"}),
+            ("get", "machineconfigpools.machineconfiguration.openshift.io/example-pool",
+             ["machineconfigpools.machineconfiguration.openshift.io", "example-pool"], [],
+             "custom-columns=", {".metadata.generation", ".status.observedGeneration",
+              ".spec.paused", ".spec.configuration.name", ".status.configuration.name",
+              ".status.machineCount", ".status.readyMachineCount", ".status.updatedMachineCount",
+              ".status.degradedMachineCount", ".status.unavailableMachineCount"}),
+            ("get", "nodes/example-node", ["nodes", "example-node"], [], "jsonpath=",
+             {".metadata.name", ".spec.unschedulable", ".status.conditions[*]", ".type",
+              ".status", ".reason", ".lastHeartbeatTime", ".lastTransitionTime"}),
+            ("get", "leases.coordination.k8s.io/example-node",
+             ["leases.coordination.k8s.io", "example-node"], ["-n", "kube-node-lease"],
+             "custom-columns=", {".metadata.name", ".spec.renewTime", ".spec.leaseDurationSeconds"}),
+            ("list", "pods", ["pods"], ns, "custom-columns=",
+             {".metadata.name", ".metadata.uid", ".spec.nodeName", ".status.phase",
+              ".status.containerStatuses[*].ready", ".status.containerStatuses[*].restartCount"}),
+            ("get", "pods/example-pod", ["pods", "example-pod"], ns, "jsonpath=",
+             {".metadata.uid", ".spec.nodeName", ".status.phase", ".status.conditions[*]",
+              ".type", ".status", ".reason", ".lastTransitionTime", ".status.initContainerStatuses[*]",
+              ".name", ".ready", ".restartCount", ".state.waiting.reason", ".state.terminated.reason",
+              ".status.containerStatuses[*]", ".lastState.terminated.exitCode",
+              ".lastState.terminated.reason"}),
+            ("list", "events.events.k8s.io", ["events.events.k8s.io"], ns, "custom-columns=",
+             {".regarding.uid", ".regarding.kind", ".eventTime", ".series.lastObservedTime",
+              ".series.count", ".deprecatedLastTimestamp", ".deprecatedCount", ".reason", ".type"}),
+        ]
+        self.assertEqual(len(commands), 2 * len(pairs))
+        for i, (verb, resource, target, scope, mode, fields) in enumerate(pairs):
+            with self.subTest(resource=resource):
+                self.assertEqual(commands[2*i], ["oc", "auth", "can-i", verb, resource, *scope])
+                read = commands[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", *target, *scope, "-o"])
+                output = read[-1]
+                self.assertTrue(output.startswith(mode))
+                if mode == "jsonpath=":
+                    actual = set(re.findall(r"\{(?:range )?(\.[^{}]+)\}", output))
+                    self.assertEqual(output.count("{range "), output.count("{end}"))
+                else:
+                    actual = {column.split(":", 1)[1] for column in output[len(mode):].split(",")}
+                self.assertEqual(actual, fields)
+        for target in (
+            "014-upgrade-read-only-preflight.md#procedure",
+            "009-network-service-route-read-only-audit.md#selected-field-evidence-pairs",
+            "008-persistent-storage-read-only-audit.md#named-selected-field-evidence-optional-by-authorization",
+            "012-observability-read-only-evidence.md",
+        ):
+            self.assertIn(target, lab.read_text(encoding="utf-8"))
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
