@@ -272,6 +272,72 @@ class DocumentedExamples(unittest.TestCase):
         self.assertEqual(lines[-1], ["oc", "logs", "pod/<pod-name>", *ns, "-c", "<container-name>",
                                      "--since=10m", "--tail=100", "--limit-bytes=32768", "--timestamps=true"])
 
+    def test_capacity_exact_scopes_and_reconciliation_fields(self):
+        # Source-only contract. No live oc, API discovery, metrics or JSONPath execution.
+        lab = ROOT / "labs/013-capacity-pressure-read-only-audit.md"
+        blocks = [body for path, _, lang, body in examples()
+                  if path == lab and lang == "sh"]
+        self.assertEqual(len(blocks), 3)
+        lines = [shlex.split(line) for body in blocks
+                 for line in body.splitlines() if line.strip()]
+        project = ["-n", "<project>"]
+        machine = ["-n", "<machine-api-project>"]
+        pairs = [
+            ("get", "nodes/<node-name>", ["node", "<node-name>"], [], [],
+             (".status.allocatable.cpu", ".status.allocatable.memory", ".status.allocatable.ephemeral-storage",
+              ".status.allocatable.pods", ".spec.unschedulable", ".status.conditions[*]")),
+            ("list", "pods", ["pods"], project, ["--field-selector=status.phase=Pending"],
+             (".spec.nodeName", ".status.phase")),
+            ("get", "pods/<pod-name>", ["pod", "<pod-name>"], project, [],
+             (".metadata.uid", ".spec.nodeName", ".spec.overhead", ".spec.resources.requests",
+              ".spec.containers[*]", ".resources.requests", ".resources.limits",
+              ".spec.initContainers[*]", ".restartPolicy", ".status.conditions[*]")),
+            ("list", "events.events.k8s.io", ["events.events.k8s.io"], project, [],
+             (".regarding.uid", ".eventTime", ".series.lastObservedTime", ".deprecatedLastTimestamp", ".reason")),
+            ("get", "poddisruptionbudgets.policy/<pdb-name>", ["poddisruptionbudgets.policy", "<pdb-name>"], project, [],
+             (".metadata.generation", ".status.observedGeneration", ".status.disruptionsAllowed",
+              ".status.currentHealthy", ".status.desiredHealthy", ".status.expectedPods")),
+            ("get", "horizontalpodautoscalers.autoscaling/<hpa-name>", ["horizontalpodautoscalers.v2.autoscaling", "<hpa-name>"], project, [],
+             (".metadata.generation", ".status.observedGeneration", ".spec.scaleTargetRef.apiVersion", ".spec.scaleTargetRef.kind",
+              ".spec.scaleTargetRef.name", ".spec.minReplicas", ".spec.maxReplicas", ".status.currentReplicas",
+              ".status.desiredReplicas", ".spec.metrics[*]", ".status.currentMetrics[*]", ".resource.target.averageUtilization",
+              ".containerResource.target.averageUtilization", ".resource.current.averageUtilization",
+              ".containerResource.current.averageUtilization", ".status.lastScaleTime",
+              ".spec.behavior.scaleDown.stabilizationWindowSeconds", ".status.conditions[*]")),
+            ("get", "deployments.apps/<deployment-name>", ["deployment", "<deployment-name>"], project, [],
+             (".metadata.generation", ".status.observedGeneration", ".spec.replicas", ".status.readyReplicas",
+              ".status.availableReplicas")),
+            ("get", "nodes.metrics.k8s.io/<node-name>", ["nodes.metrics.k8s.io", "<node-name>"], [], [],
+             (".timestamp", ".window", ".usage.cpu", ".usage.memory")),
+            ("get", "pods.metrics.k8s.io/<pod-name>", ["pods.metrics.k8s.io", "<pod-name>"], project, [],
+             (".timestamp", ".window", ".containers[*]", ".usage.cpu", ".usage.memory")),
+            ("get", "clusterautoscalers.autoscaling.openshift.io/<cluster-autoscaler>",
+             ["clusterautoscalers.autoscaling.openshift.io", "<cluster-autoscaler>"], [], [],
+             (".spec.resourceLimits.maxNodesTotal", ".spec.resourceLimits.cores.max", ".spec.resourceLimits.memory.max",
+              ".spec.podPriorityThreshold", ".spec.scaleDown.enabled", ".spec.scaleDown.cordonNodeBeforeTerminating",
+              ".spec.scaleDown.utilizationThreshold", ".spec.scaleDown.unneededTime")),
+            ("get", "machineautoscalers.autoscaling.openshift.io/<machine-autoscaler>",
+             ["machineautoscalers.autoscaling.openshift.io", "<machine-autoscaler>"], machine, [],
+             (".spec.minReplicas", ".spec.maxReplicas", ".spec.scaleTargetRef.apiVersion",
+              ".spec.scaleTargetRef.kind", ".spec.scaleTargetRef.name")),
+            ("get", "machinesets.machine.openshift.io/<machineset-name>", ["machinesets.machine.openshift.io", "<machineset-name>"], machine, [],
+             (".metadata.generation", ".status.observedGeneration", ".spec.replicas", ".status.replicas",
+              ".status.readyReplicas", ".status.availableReplicas")),
+        ]
+        self.assertEqual(len(lines), 2 * len(pairs))
+        for i, (verb, resource, target, scope, filters, fields) in enumerate(pairs):
+            with self.subTest(resource=resource):
+                self.assertEqual(lines[2*i], ["oc", "auth", "can-i", verb, resource, *scope])
+                read = lines[2*i+1]
+                self.assertEqual(read[:-1], ["oc", "get", *target, *scope, *filters, "-o"])
+                output = read[-1]
+                self.assertTrue(output.startswith(("custom-columns=", "jsonpath=")))
+                for field in fields:
+                    self.assertIn(field, output)
+                if output.startswith("jsonpath="):
+                    self.assertEqual(output.count("{range "), output.count("{end}"))
+                self.assertNotRegex(output, r"\.(?:message|note|providerSpec|addresses|env|volumes|annotations)\b")
+
     def test_rbac_powershell_interpolation_and_scope(self):
         # Source guard, not a substitute for native PowerShell execution.
         source = next(body for path, _, lang, body in examples()
