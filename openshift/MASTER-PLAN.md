@@ -48,7 +48,7 @@ This track deliberately does not reproduce generic Kubernetes material. It teach
 4. **Safety QA:** no secrets, destructive examples fenced off, operational risk and recovery recorded.
 5. **Approval:** independent technical review before calling any procedure production-ready.
 
-Do not equate written tutorials or example output with actual test success.
+Do not equate written tutorials or example output with actual test success. See the [release decision register](validation/V01-documentation-security-and-runtime-evidence-gates.md) for outstanding gates and the [independent reviewer matrix](validation/V24-technical-review-priority-matrix.md) for chapter-specific assignments.
 
 ## Source of truth
 

@@ -84,4 +84,4 @@ Do not treat the link audit as a substitute for checking Red Hat OCP 4.22 docume
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Pending | Pending | Pending | Python unittest | Unknown until execution | Not run | NOT RUN | None | Pending |
 
-**Current status:** Authored checklist only; no test execution, cluster access, independent approval or production certification is claimed.
+**Evidence boundary:** This reusable checklist is not an execution record. Consult the dated [progress tracker](../PROGRESS-TRACKER.md) and [V01 release gates](V01-documentation-security-and-runtime-evidence-gates.md) for actual mock/static results and pending independent/real-cluster gates. No live cluster or production certification is claimed by the checklist.

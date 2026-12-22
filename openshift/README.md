@@ -13,6 +13,7 @@ A dedicated, hands-on OpenShift administration track alongside [Kubernetes Admin
 
 - [Master plan — all 18 chapters](MASTER-PLAN.md)
 - [Progress and validation tracker](PROGRESS-TRACKER.md)
+- [Publication-readiness and independent acceptance gates](validation/V01-documentation-security-and-runtime-evidence-gates.md)
 - [Chapter 001 — first lesson](chapters/001-ocp-architecture-and-cluster-health.md)
 
 **Using examples safely:** Angle-bracket names such as `<project>` or `<node-name>` are non-runnable placeholders, not shell syntax. Substitute independently approved values before use; do not paste entire blocks, omit quotes, or substitute production targets. Follow each lab’s target and permission gates. YAML/JSON examples are illustrative; locally parsed manifests do not establish API admission, image compatibility or runtime behavior. Some official links use a localized Red Hat navigation page with English technical content.

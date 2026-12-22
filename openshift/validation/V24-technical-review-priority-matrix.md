@@ -1,22 +1,27 @@
 # V24 — OpenShift 4.22 independent technical review matrix
 
-**Date:** 2026-11-22. **Status:** Review plan only; no OCP cluster or offline test execution. This is not a production certification.
+**Initial date:** 2026-11-22. **Updated:** 2026-12-21. **Status:** Independent review still pending; prior scoped source/static and mock evidence is recorded in the [progress tracker](../PROGRESS-TRACKER.md). No real OCP cluster testing or production certification.
 
 ## Review scope and evidence discipline
 
-All 18 chapters are already drafted. Do **not** add duplicate chapters. Review the existing chapters and their labs/runbooks against the [Red Hat OpenShift 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22) and actual platform configuration. For every reviewed command, record the exact 4.22 documentation section, file/line, reviewer, result, and whether a lab was actually executed. Documentation inspection is not equivalent to runtime verification.
+All 18 chapters are drafted and have scoped source/static review; this matrix is a separate independent review assignment. Do **not** add duplicate chapters. Review the existing chapters and their labs/runbooks against the [Red Hat OpenShift 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22) and actual platform configuration. For every reviewed command, record the exact 4.22 documentation section, file/line, reviewer, result, and whether a lab was actually executed. Documentation inspection is not equivalent to runtime verification.
 
 Prioritize these risk-based review gates:
 
-| Priority | Existing chapter | Required review evidence | Stop / escalation trigger |
+| Priority | Existing chapter(s) | Required independent reviewers | Evidence / stop condition |
 | --- | --- | --- | --- |
-| P0 | 015 — etcd backup and recovery | Confirm documented backup/restore procedures for the exact OCP release and topology; distinguish backup collection from cluster restore; verify offline mocks and disaster recovery prerequisites | Any restore instruction lacking tested recovery plan, change approval, RPO/RTO and quorum assessment |
-| P0 | 014 — upgrades | Check CVO upgrade channels, conditional updates, Cluster Operator health, MachineConfigPool readiness and version-specific rollback limitations | Any claim that an OCP upgrade can be casually rolled back |
-| P0 | 010 — RBAC/SCC | Verify least-privilege access, SCC admission behavior, service-account scope, and no broad cluster-admin grants in routine labs | Any privilege escalation, token disclosure or undocumented SCC mutation |
-| P1 | 005/011 — Machine API/MachineConfig | Separate read-only inspection from drain, rollout, node replacement and MachineConfig changes; define blast radius and approval | Any production MCP or node change presented as a harmless diagnostic |
-| P1 | 008/017 — storage and stateful HA | Check CSI driver, access modes, volume topology, backup consistency, disruption budgets and failure-domain assumptions | Any assertion that PVCs or multiple replicas alone guarantee application HA |
-| P1 | 004/012/016 — cluster health and incidents | Confirm interpretation of Available/Progressing/Degraded, CVO state, events, alert signals and escalation paths | Any diagnostic that masks an active degraded operator or modifies cluster state |
-| P2 | 002/009 — access and networking | Validate context checks, impersonation/authorization probes, OVN-Kubernetes and Route/Ingress behavior | Any command exposing kubeconfig credentials or altering production routing |
+| P0 | 014 — upgrades | Platform + app + DBRE | Supported update path and conditional risks, available failure-domain capacity, CVO/MCP gates, approved service SLO and recovery plan; stop for unsupported downgrade, blocked Operator, unsafe disruption or unverified recovery |
+| P0 | 015 — etcd/application recovery | Platform + DBRE + storage + app | Exact z-stream artifact/release, topology and supported recovery prerequisites; separate application/PV/database backup, restore and measured RPO/RTO; stop for missing artifacts, lost quorum/fencing, unsupported recovery or unresolved consistency |
+| P0 | 010 — RBAC/SCC | Platform security + application | Exact identities/verbs/scope, authorization and admission outcomes, audited access/credential handling; stop for privilege broadening or exposed secrets |
+| P0 | 017 — stateful HA | DBRE + platform/storage + application | Actual engine role/quorum/fencing, failure domains, CSI attach, PDB and service/data acceptance; stop for unavailable replicas, unverified recovery or split-brain risk |
+| P0 | 018 — governance/acceptance | Change authority + independent platform/security + app/DBRE | Decision rights, environment-specific SLO, audit delivery, evidence freshness and approval separation; stop for incomplete sign-off or undeclared risk |
+| P1 | 003/005/011 — control plane, node/Machine lifecycle, OLM/MCP | Platform + storage + DBRE for affected workloads | Runtime and topology, Machine API applicability, safe rollout/drain/InstallPlan and capacity; stop for a mutation presented as read-only or unsupported node/config change |
+| P1 | 008/009 — CSI and networking | Storage/network + platform + app/DBRE | Actual PV/PVC identity, driver/topology, Service/EndpointSlice/Route/DNS and policy evidence; stop for unsafe attach/disruption or insecure route change |
+| P1 | 006/007 — workload lifecycle, quotas and tenancy | App + platform security | Approved disposable workload, SCC admission, quota scope and tenant isolation, expected failures and scoped cleanup; stop for wrong project/identity or unmanaged write |
+| P1 | 004/012/013/016 — cluster health, observability, capacity and incidents | Platform/SRE + app/DBRE where affected | Reconciliation interpretation, fresh telemetry, actual demand and headroom, evidence and escalation; stop for missing/ambiguous evidence or automatic mutations |
+| P2 | 001/002 — architecture, access and client prerequisites | Platform + security | Version/topology/identity and exact read permissions against approved inventory; stop for credential disclosure, TLS bypass or misleading healthy status |
+
+All 18 chapter sets are covered. Assign one named primary independent reviewer and required specialist(s) for each row; retain the source SHA and resolved finding record. A row covering multiple chapters still requires per-chapter evidence. Use the operational sign-off roles in [Chapter 018](../chapters/018-enterprise-governance-and-production-acceptance.md), not a generic approval checkbox.
 
 ## Evidence record (one row per reviewed command)
 
@@ -32,4 +37,4 @@ Use the canonical [Lab 018 read-only audit](../labs/018-governance-production-ac
 
 ## Release gate
 
-Before PR review or merge: (1) reconcile the PR branch with current `main` without changing `kubernetes/`; (2) run scope and offline tests on an actual clean checkout with recorded exit codes; (3) verify Markdown links and version-sensitive commands; (4) execute approved isolated OCP labs; (5) obtain independent platform/security sign-off. Keep PR draft until these gates are satisfied. **Never run disruptive etcd, MachineConfig, node or upgrade operations against production as part of tutorial validation.**
+Before marking PR ready or merging (reviewers may inspect the draft now): (1) reconcile the PR branch with current `main` without changing `kubernetes/`; (2) run scope and offline tests on an actual clean checkout with recorded exit codes; (3) verify Markdown links and version-sensitive commands; (4) execute approved isolated OCP labs; (5) obtain independent platform/security sign-off. Keep PR draft until these gates and the [V01 publication-readiness register](V01-documentation-security-and-runtime-evidence-gates.md) are satisfied. **Never run disruptive etcd, MachineConfig, node or upgrade operations against production as part of tutorial validation.**

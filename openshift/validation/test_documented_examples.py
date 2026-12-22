@@ -654,9 +654,19 @@ class DocumentedExamples(unittest.TestCase):
         self.assertEqual([item[1] for item in mapping],
                          [f"{n:03}" for n in range(1, 19)])
         self.assertEqual({chapter for chapter, _, _, _ in mapping},
-                         {str(p.relative_to(ROOT)) for p in (ROOT / "chapters").glob("*.md")})
-        self.assertEqual(len({lab for _, _, lab, _ in mapping}), 18)
-        self.assertEqual(len({runbook for _, _, _, runbook in mapping}), 18)
+                         {p.relative_to(ROOT).as_posix()
+                          for p in (ROOT / "chapters").rglob("*.md")})
+        for directory, mapped in (
+            ("labs", [lab for _, _, lab, _ in mapping]),
+            ("runbooks", [runbook for _, _, _, runbook in mapping]),
+        ):
+            # A unique README link is not enough: fail on unlinked duplicates
+            # or orphaned canonical files, not just missing mapped targets.
+            self.assertEqual(len(set(mapped)), 18)
+            self.assertEqual(set(mapped), {
+                p.relative_to(ROOT).as_posix()
+                for p in (ROOT / directory).rglob("*.md")
+            }, directory)
         for chapter, number, lab, runbook in mapping:
             with self.subTest(chapter=chapter):
                 source = (ROOT / chapter).read_text(encoding="utf-8")
@@ -671,6 +681,11 @@ class DocumentedExamples(unittest.TestCase):
                               "[Learning path](../README.md)", header)
                 self.assertTrue((ROOT / lab).is_file())
                 self.assertTrue((ROOT / runbook).is_file())
+                self.assertTrue(Path(lab).name.startswith(f"{number}-"))
+                self.assertTrue((ROOT / lab).read_text(encoding="utf-8")
+                                .startswith(f"# Lab {number} — "))
+                self.assertTrue((ROOT / runbook).read_text(encoding="utf-8")
+                                .startswith("# Runbook — "))
                 self.assertEqual(len(re.findall(r"^## Learning objectives.*$", source, re.M)), 1)
                 self.assertEqual(len(re.findall(r"^## References$", source, re.M)), 1)
                 self.assertIn("https://docs.redhat.com/en/documentation/openshift_container_platform/4.22",
