@@ -2,7 +2,7 @@
 
 **Audience:** Platform Engineering / SRE / DBRE.  
 **Target:** OCP 4.x, documentation reference 4.22.  
-**Delivery:** 18 chapters × approximately 60 minutes. Hands-on labs use safe, isolated environments.  
+**Delivery:** 18 chapters × approximately 60 minutes. Hands-on labs require separately authorized isolated environments. Educational release (authorized for documentation publication only): all 212 offline cases passed; real cluster lab execution and independent technical review deferred, no production approval.\
 **Prerequisite:** Familiarity with the [Kubernetes administration track](../kubernetes/README.md) or equivalent knowledge.
 
 This track deliberately does not reproduce generic Kubernetes material. It teaches how Red Hat OpenShift installs, configures, observes, secures and maintains Kubernetes clusters using its own Operators, APIs, tools and lifecycle.
@@ -34,7 +34,7 @@ This track deliberately does not reproduce generic Kubernetes material. It teach
 | Chapter | Topic | Hands-on objective |
 | --- | --- | --- |
 | 013 | Capacity, resource pressure and autoscaling | Estimate headroom and diagnose scheduling pressure |
-| 014 | Upgrade planning, gates and post-checks | Develop a version-specific change and rollback decision plan |
+| 014 | Upgrade planning, gates and post-checks | Develop a version-specific change and supported recovery decision plan (no in-place downgrade) |
 | 015 | etcd backups and platform/application recovery | Validate prerequisites, supported recovery paths and RPO/RTO assumptions |
 | 016 | Incident response and cluster failure triage | Investigate Degraded Operators, NotReady nodes and unavailable routes |
 | 017 | Stateful services on OCP | Explore Kafka/PostgreSQL/Redis availability, anti-affinity, PVC and disruption controls |
@@ -42,17 +42,17 @@ This track deliberately does not reproduce generic Kubernetes material. It teach
 
 ## Chapter acceptance gates
 
-1. **Content QA:** verified Markdown links, command syntax, prerequisites and version scope.
+1. **Content QA:** local Markdown paths and ordinary heading fragments (static approximation), command syntax, prerequisites and version scope. Review external references and actual rendered GitHub/Pages navigation separately; static checking does not establish publication readiness.
 2. **Lab QA:** isolated runtime or authorized read-only test with actual output recorded.
 3. **Failure QA:** expected and failure conditions documented, including permission-denied cases.
 4. **Safety QA:** no secrets, destructive examples fenced off, operational risk and recovery recorded.
 5. **Approval:** independent technical review before calling any procedure production-ready.
 
-Do not equate written tutorials or example output with actual test success.
+Do not equate written tutorials or example output with actual test success. See the [release decision register](validation/V01-documentation-security-and-runtime-evidence-gates.md) for outstanding gates and the [independent reviewer matrix](validation/V24-technical-review-priority-matrix.md) for chapter-specific assignments.
 
 ## Source of truth
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [Cluster Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/operators/index)
-- [Nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
+- [Cluster Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/operator-reference)
+- [Nodes](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
 - [Troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting)

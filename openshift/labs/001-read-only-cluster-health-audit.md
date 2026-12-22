@@ -1,14 +1,18 @@
 # Lab 001 — Read-Only OpenShift Cluster Health Audit
 
-**Prerequisites:** Authorized OCP login, compatible `oc` CLI, approval to inspect cluster metadata, knowledge of which cluster is safe to access. No administrative changes are part of this lab.
+**Status:** Educational reference; no live cluster validation or independent review performed; not production-approved.
+
+**Prerequisites:** Authorized isolated non-production cluster (or tabletop-only review), approved OCP login, compatible `oc` CLI, approval to inspect cluster metadata, knowledge of which cluster is safe to access. No administrative changes are part of this lab.
+
+Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).
 
 ## Exercise
 
-1. Run `oc whoami`, `oc whoami --show-server` and `oc config current-context`. Confirm the intended cluster and user before continuing.
-2. Run `oc get clusterversion` and `oc get clusteroperators`.
-3. Run `oc get nodes -o wide` and `oc get machineconfigpools`.
-4. Run `oc get pods -A` and classify pods needing investigation. Do not count successful Job pods as failures.
-5. If authorized and metrics are available, run `oc adm top nodes`.
+1. Before any API-bearing query, complete the [local context, endpoint and identity gate](016-incident-read-only-triage.md#1-local-target-gate--before-any-api-call) using independently approved context, HTTPS endpoint, principal and version. Stop on mismatch or failure. Use an authorized isolated lab target. Read only after the exact permission check returns exit 0 and `yes`. Denial or failure is an evidence gap.
+2. Execute the [named ClusterVersion permission/read pair](../chapters/001-ocp-architecture-and-cluster-health.md#3-read-only-cluster-audit), then [Lab 014 step 2](014-upgrade-read-only-preflight.md#procedure) if separately authorized. Distinguish desired from completed version.
+3. Follow the [named platform checks](016-incident-read-only-triage.md#platform-and-compute-follow-up) for approved Operator, Node and MachineConfigPool names; compare conditions with the topology and maintenance baseline.
+4. Use the [project-only selected fields](016-incident-read-only-triage.md#project-workload-and-event-follow-up) for the approved project; classify pods needing investigation. Do not count successful Job pods as failures.
+5. If applicable, obtain authorized capacity/metrics evidence using [Lab 013](013-capacity-pressure-read-only-audit.md). Record any omissions.
 6. Select one actual anomaly, or explicitly state 'no anomaly observed.' Document how you would investigate it without making changes.
 
 ## Evidence sheet
