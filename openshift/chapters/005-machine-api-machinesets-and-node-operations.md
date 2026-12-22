@@ -3,7 +3,7 @@
 **Audience:** OpenShift platform administrators, SREs and DBREs  
 **Duration:** Approximately 60 minutes  
 **Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
-**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
+**Status:** Draft; educational release candidate. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
 
 [Lab 005](../labs/005-machine-api-node-inventory.md) · [Runbook](../runbooks/machine-api-node-triage.md) · [Learning path](../README.md)
 

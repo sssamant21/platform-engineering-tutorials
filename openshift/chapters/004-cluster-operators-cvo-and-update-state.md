@@ -3,7 +3,7 @@
 **Audience:** OpenShift platform administrators, SREs and DBREs  
 **Duration:** 60 minutes (15 min concepts, 30 min read-only lab, 15 min incident triage)  
 **Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
-**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
+**Status:** Draft; educational release candidate. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
 
 [Lab 004](../labs/004-clusteroperator-cvo-read-only-audit.md) · [Runbook](../runbooks/clusteroperator-cvo-degraded-triage.md) · [Learning path](../README.md)
 

@@ -1,5 +1,7 @@
 # Lab 001 — Read-Only OpenShift Cluster Health Audit
 
+**Status:** Educational reference; no live cluster validation or independent review performed; not production-approved.
+
 **Prerequisites:** Authorized isolated non-production cluster (or tabletop-only review), approved OCP login, compatible `oc` CLI, approval to inspect cluster metadata, knowledge of which cluster is safe to access. No administrative changes are part of this lab.
 
 Run commands individually after confirming identity/API against inventory. For each read, require `oc auth can-i` exit 0 and `yes` for the exact verb, resource and namespace: `list` for collections, `get resource/name` for named objects, `watch` for watches. A denied or unavailable read is an evidence gap, not proof of health. See [Chapter 001 authorization pattern](../chapters/001-ocp-architecture-and-cluster-health.md#2-privileges-and-safe-access).

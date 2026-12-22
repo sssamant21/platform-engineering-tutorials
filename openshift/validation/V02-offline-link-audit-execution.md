@@ -1,6 +1,6 @@
 # V02 — Offline Markdown Link Audit Execution and Evidence
 
-**Scope:** `openshift/` only; no cluster connection, credentials, production changes, or Kubernetes track edits. **Status:** Executed offline; see the dated evidence in this worksheet and tracker. External direct HTTP and GitHub Pages checks remain pending.
+**Scope:** `openshift/` only; no cluster connection, credentials, production changes, or Kubernetes track edits. **Status:** Executed offline; see the dated evidence in this worksheet and tracker. Direct external HTTP audit attempted (partial); publication-shaped local preview passed; actual hosted Pages unavailable. See final dated evidence.
 
 ## Prerequisites
 
@@ -119,3 +119,19 @@ The original indexed storage guide explicitly covers non-graceful node shutdown;
 For the offline preview, Pandoc 3.1.11.1 was invoked as `pandoc --from=gfm --to=html5 <source.md>` separately for every OpenShift Markdown file and the eight pinned local Kubernetes targets. A local standard-library HTML parser collected each rendered anchor href and element ID, decoded URL paths/fragments, resolved relative targets against the source directory (directory links resolve to README.md), and checked Markdown fragments against their target's rendered IDs. Both rendering and parsing ran with an empty disposable HOME and allowlisted PATH; no network assets or actual Pages deployment were used.
 
 Final execution: 77 OpenShift Markdown pages rendered, 1265 local anchor references (including 917 fragment checks), zero unresolved targets, zero render warnings; exit 0. The separate static checker reported 511 local links and 169 approximate heading fragments, zero unresolved; exit 0. Counts differ because the renderer recognizes additional Markdown syntax, including automatic links and reference links; these are not two independent live-site tests. No actual browser layout, asset loading, published-site routing or GitHub Pages theme/Jekyll processing was tested.
+
+
+## 2026-12-21 — Educational publication preparation: direct HTTP and preview
+
+Pinned OpenShift draft source `4b09502ffdc11199c17a13b273dd1c7f453f10be`; main `d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b`. All 93 OpenShift blobs matched the tree. Inventory extracted distinct HTTPS hrefs from the rendered 77 Markdown pages, including historical validation/track references; only public documentation and GitHub URLs were requested. HTTP GET followed up to eight redirects with a 30 s timeout, checked response status and HTML title, and checked each fragment against `id`/`name` in the returned HTML. No authentication, credentials, cluster access, or external reviewer contact.
+
+| Scope | Distinct HTTPS URLs | HTTP 200 | HTTP 403 | Timeout (curl exit 28, no HTTP code) |
+| --- | ---: | ---: | ---: | ---: |
+| Chapters, labs and runbooks | 116 | 24 | 84 | 8 |
+| All rendered OpenShift pages including evidence | 165 | 33 | 108 | 24 |
+
+All 132 non-200 URLs target `docs.redhat.com`; 403 pages report `Site Unavailable`. None returned a conclusive missing-document 404; do not classify 403/timeouts as broken destinations or as a PASS. All 33 non-Red-Hat URLs returned 200, three redirects observed, all three external fragment targets verified, no empty/404 title among successful fetches. Existing version-specific topic/source evidence for all 116 canonical URLs remains intact (see previous matrix). Web retrieval independently reached the official OCP 4.22 product index and exact localized topics for update preparation, control plane backup/restore, OADP and RBAC; three English topic URLs were rewritten to the product index by retrieval. This is corroboration, not direct HTTP reachability or universal browser validation. Retain topic-exact localized canonical links; recheck on an approved network or obtain explicit educational release disposition.
+
+Public repository metadata reports `has_pages=false`, visibility public; direct GET of the expected project Pages OpenShift directory returns HTTP 404. No committed workflow; connector Pages-settings endpoint rejected (400), unauthenticated Pages API 404. No actual Pages configuration or deployment was performed. The only scoped publication candidate with no repository-wide change is GitHub Markdown via explicitly authorized PR promotion. A hosted OpenShift-only Pages site needs separate scope approval.
+
+Publication-shaped local preview: Pandoc 3.1.11.1 standalone GFM HTML, source Markdown links converted to relative `.html`, README mapped to `index.html` beneath `/platform-engineering-tutorials/openshift/`; cross-track links converted to pinned GitHub source URLs (18 links, eight read-only targets, no copied Kubernetes material); nine linked Python source files copied as inert downloads. Added an educational/not-production-certified banner to every preview page. No remote assets. Parsed all 77 pages and checked local href targets and IDs: 1263 local references, 918 fragments, zero unresolved and zero render warnings; exit 0. Temporary HTTP server bound only to loopback returned exact bytes for all 86 files (77 HTML + nine Python) and HTTP 200 for the directory landing page; exit 0. The browser executable could not start (missing Chromium binary); no browser layout/theme or deployed Pages result claimed. No generated HTML committed; existing chapters remain canonical.

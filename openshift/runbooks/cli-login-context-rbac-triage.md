@@ -1,5 +1,7 @@
 # Runbook — OpenShift CLI Login, Context and RBAC Triage
 
+**Status:** Educational reference; no live cluster validation or independent review performed; not production-approved.
+
 **Purpose:** Diagnose failed CLI/console access without granting unnecessary privileges or compromising credentials. **Risk:** Read-only diagnostics; interactive login modifies local kubeconfig state.
 
 ## Trigger and impact

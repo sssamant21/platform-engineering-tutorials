@@ -1,5 +1,7 @@
 # Runbook — OpenShift Deployment and Pod Triage
 
+**Status:** Educational reference; no live cluster validation or independent review performed; not production-approved.
+
 **Scope:** OCP 4.x, namespace-scoped workloads. **Read-only investigation only.** Do not restart, scale, delete or roll back resources without an approved change.
 
 ## Trigger and ownership

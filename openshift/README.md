@@ -18,7 +18,7 @@ A dedicated, hands-on OpenShift administration track alongside [Kubernetes Admin
 
 **Using examples safely:** Angle-bracket names such as `<project>` or `<node-name>` are non-runnable placeholders, not shell syntax. Substitute independently approved values before use; do not paste entire blocks, omit quotes, or substitute production targets. Follow each lab’s target and permission gates. YAML/JSON examples are illustrative; locally parsed manifests do not establish API admission, image compatibility or runtime behavior. Some official links use a localized Red Hat navigation page with English technical content.
 
-**Curriculum: 18/18 chapter sets received scoped source/static review.** Real isolated cluster testing, independent review and production approval are pending. The draft PR is not a production-certified runbook or a published acceptance decision.
+**Educational release candidate — not production-certified.** All 18 chapter sets received scoped source/static review; all 212 offline regression cases passed, including native Linux PowerShell 7.6.6 mocks and parser checks. Live OpenShift cluster execution (0/18 labs) and independent external technical review are explicitly deferred for educational publication. Windows/macOS native execution, actual cluster/API behavior, backup integrity, recovery timing and environment-specific production approvals remain unverified. The draft is not yet authorized for publication; use labs only on explicitly approved isolated non-production targets, or as tabletop exercises. See the release decision register for unresolved link-access and publishing limitations.
 
 ## Level 1 — Foundations and daily administration
 

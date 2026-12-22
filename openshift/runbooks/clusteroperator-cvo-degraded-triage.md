@@ -1,5 +1,7 @@
 # Runbook — Cluster Operator / CVO Degraded Triage
 
+**Status:** Educational reference; no live cluster validation or independent review performed; not production-approved.
+
 **Scope:** Read-only first response for Cluster Operator degradation or unexpected cluster update state on OCP 4.x.  
 **Reference baseline:** OCP 4.22. Verify target release and topology.  
 **Safety:** No restart, patch, upgrade, force-update, delete or rollback actions are authorized by this runbook.

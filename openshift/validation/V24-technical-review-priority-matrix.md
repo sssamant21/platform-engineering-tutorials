@@ -1,6 +1,6 @@
 # V24 — OpenShift 4.22 independent technical review matrix
 
-**Initial date:** 2026-11-22. **Updated:** 2026-12-21. **Status:** Independent review still pending; prior scoped source/static and mock evidence is recorded in the [progress tracker](../PROGRESS-TRACKER.md). No real OCP cluster testing or production certification.
+**Initial date:** 2026-11-22. **Updated:** 2026-12-21. **Status:** Independent review explicitly deferred for educational publication only; not performed, still required for production use; prior scoped source/static and mock evidence is recorded in the [progress tracker](../PROGRESS-TRACKER.md). No real OCP cluster testing or production certification.
 
 ## Review scope and evidence discipline
 

@@ -3,7 +3,7 @@
 **Audience:** OpenShift platform administrators, SREs and DBREs  
 **Duration:** 60 minutes (15 min concepts, 30 min read-only lab, 15 min triage and evidence)  
 **Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
-**Status:** Draft; scoped source/static review complete, real-cluster validation, independent review and production approval pending.
+**Status:** Draft; educational release candidate. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
 
 [Lab 003](../labs/003-control-plane-rhcos-crio-node-inventory.md) · [Runbook](../runbooks/node-runtime-and-machineconfigpool-triage.md) · [Learning path](../README.md)
 
