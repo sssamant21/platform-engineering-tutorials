@@ -22,6 +22,11 @@ BLOCK = re.compile(r"## Procedure — PowerShell 7 \(Windows/Linux/macOS\)\s*```
 # prevent accidental resolution of a real oc binary.
 MOCK = r'''
 $script:Calls = [System.Collections.Generic.List[string]]::new()
+# Map the synthetic fixture into the same variables an operator must explicitly
+# populate from independently approved inventory. No production input is used.
+$ExpectedApiServer = $env:EXPECTED_API_SERVER
+$ExpectedContext = $env:EXPECTED_CONTEXT
+$ExpectedPrincipal = $env:EXPECTED_PRINCIPAL
 function oc {
   $argsText = ($args -join ' ')
   $script:Calls.Add($argsText)
@@ -89,7 +94,7 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "MOCK_FAIL_READ": "",
             })
             env.update(overrides)
-            # The actual Lab 015 script reads the approved values from env.
+            # The mock preamble maps synthetic environment values to lab variables.
             result = subprocess.run(
                 [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
                  "-File", str(script)], cwd=directory, env=env,
@@ -191,6 +196,10 @@ class Lab015PowerShellMock(unittest.TestCase):
             MOCK_DENY="machineconfigpools", MOCK_AUTH_ANSWER="yes", MOCK_AUTH_EXIT="7"
         )
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UNKNOWN: authorization check failed", result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
+        self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
 
     def test_denial_with_evaluation_detail_is_incomplete(self):
@@ -199,6 +208,10 @@ class Lab015PowerShellMock(unittest.TestCase):
             MOCK_AUTH_EXIT="1"
         )
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UNKNOWN: authorization check failed", result.stderr)
+        self.assertIn("INCOMPLETE", result.stderr)
+        self.assertEqual(sum(x.startswith("auth can-i ") for x in calls), 5)
+        self.assertEqual(sum(x.startswith("get ") for x in calls), 4)
         self.assertFalse(any(x.startswith("get machineconfigpools") for x in calls))
         self.assertNotIn("synthetic evaluation detail", result.stdout + result.stderr)
 
