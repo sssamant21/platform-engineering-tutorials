@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import unittest
 
+from powershell_test_environment import MOCK_COMMAND_GUARD, powershell_test_environment
+
 LAB = Path(__file__).resolve().parents[1] / "labs" / "015-recovery-read-only-readiness-audit.md"
 PWSH = shutil.which("pwsh")
 
@@ -65,23 +67,13 @@ class Lab015PowerShellMock(unittest.TestCase):
             root = Path(directory)
             trace = root / "trace.txt"
             script = root / "mock.ps1"
-            script.write_text(MOCK + "\n" + match.group(1), encoding="utf-8")
-            # Never inherit the parent PATH: it may contain a real oc executable or wrappers.
-            # PWSH was resolved before constructing this controlled child environment.
-            safe_path = os.pathsep.join([str(Path(PWSH).resolve().parent), os.defpath])
-            env = {
-                "PATH": safe_path,
-                "HOME": str(root),
-                "USERPROFILE": str(root),
-                "TMPDIR": str(root),
-                "TEMP": str(root),
-                "TMP": str(root),
-                "XDG_CONFIG_HOME": str(root),
-                "POWERSHELL_TELEMETRY_OPTOUT": "1",
-                "POWERSHELL_UPDATECHECK": "Off",
+            script.write_text(MOCK + "\n" + MOCK_COMMAND_GUARD + "\n" + match.group(1), encoding="utf-8")
+            pwsh = str(Path(PWSH).resolve())
+            env = powershell_test_environment(root, pwsh)
+            env.update({
                 "OC_SCENARIO": scenario,
                 "OC_TRACE": str(trace),
-            }
+            })
             if inject_parent_secrets:
                 from unittest.mock import patch
                 with patch.dict(os.environ, {
@@ -90,13 +82,13 @@ class Lab015PowerShellMock(unittest.TestCase):
                     'AZURE_CLIENT_SECRET': 'synthetic-test-value',
                 }):
                     # The explicit subprocess env must remain free of parent secrets.
-                    result = subprocess.run([PWSH, '-NoLogo', '-NoProfile', '-NonInteractive',
+                    result = subprocess.run([pwsh, '-NoLogo', '-NoProfile', '-NonInteractive',
                                              '-File', str(script)], cwd=root, env=env,
-                                            capture_output=True, text=True, timeout=20)
+                                            capture_output=True, encoding="utf-8", timeout=20)
             else:
-                result = subprocess.run([PWSH, "-NoLogo", "-NoProfile", "-NonInteractive",
+                result = subprocess.run([pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
                                      "-File", str(script)], cwd=root, env=env,
-                                    capture_output=True, text=True, timeout=20)
+                                    capture_output=True, encoding="utf-8", timeout=20)
             commands = trace.read_text(encoding="utf-8").splitlines() if trace.exists() else []
             return result, commands
 

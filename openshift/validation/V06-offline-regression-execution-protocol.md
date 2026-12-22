@@ -5,7 +5,7 @@
 ## Preconditions
 
 - Use a clean, disposable checkout of the existing draft PR branch; verify `git status --short` and `git rev-parse HEAD` and record the commit SHA.
-- Python 3.10+; Bash available for Bash mock tests; PowerShell 7 (`pwsh`) required for PowerShell mock tests. On Windows, use Git Bash or WSL for the Bash suite, and PowerShell 7 for the PowerShell suite.
+- Python 3.10+; Bash available for Bash mock tests; PowerShell 7 (`pwsh`) required for PowerShell mock tests. On Windows, prefer WSL for the POSIX Bash suite (native Git Bash/Python interoperability is not verified), and use an isolated PowerShell 7 runner for the PowerShell suite. See the [runner boundary](V42-ch015-offline-execution-and-evidence-protocol.md#windows-and-native-powershell-runner-boundary) for the child-environment contract.
 - Run without real cluster credentials. Set `KUBECONFIG` to a nonexistent path inside a disposable test environment, and ensure no production access is needed. Merely unsetting `KUBECONFIG` is insufficient because a real `oc` may then use the default `$HOME/.kube/config`. The Bash suite uses a temporary mock executable; the PowerShell suite uses a session-local mock function. Do not execute extracted worksheet scripts directly outside these harnesses. The tests provide mock `oc` implementations and temporary credentials paths; never replace those mocks with a real client.
 - Do not paste real kubeconfig, tokens, user identities, cluster endpoints, or secrets into issue/PR evidence.
 

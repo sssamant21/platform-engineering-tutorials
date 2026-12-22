@@ -9,8 +9,12 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "validation"))
+from powershell_test_environment import MOCK_COMMAND_GUARD, powershell_test_environment
 
 LAB = Path(__file__).resolve().parents[1] / "labs/015-recovery-read-only-readiness-audit.md"
 BLOCK = re.compile(r"## Procedure — PowerShell 7 \(Windows/Linux/macOS\)\s*```powershell\n(.*?)\n```", re.S)
@@ -62,18 +66,14 @@ class Lab015PowerShellMock(unittest.TestCase):
             script = directory / "test.ps1"
             # finally records calls even when the procedure throws.
             script.write_text(
-                MOCK + "\nif ($env:KUBECONFIG -or $env:AWS_SECRET_ACCESS_KEY -or $env:AZURE_CLIENT_SECRET) { throw 'Inherited credential environment' }\ntry {\n" + self.procedure +
-                "\n} finally { $script:Calls | Set-Content -LiteralPath '" +
+                MOCK + "\nif ($env:KUBECONFIG -or $env:AWS_SECRET_ACCESS_KEY -or $env:AZURE_CLIENT_SECRET) { throw 'Inherited credential environment' }\n" + MOCK_COMMAND_GUARD + "\ntry {\n" + self.procedure +
+                "\n} finally { $script:Calls | Set-Content -Encoding utf8 -LiteralPath '" +
                 str(trace).replace("'", "''") + "' }\n",
                 encoding="utf-8",
             )
-            env = {
-                "PATH": str(directory) + os.pathsep + os.defpath,
-                "HOME": str(directory),
-                "TMPDIR": str(directory),
-                "XDG_CONFIG_HOME": str(directory),
-                "POWERSHELL_TELEMETRY_OPTOUT": "1",
-                "POWERSHELL_UPDATECHECK": "Off",
+            pwsh = str(Path(shutil.which("pwsh")).resolve())
+            env = powershell_test_environment(directory, pwsh)
+            env.update({
                 "EXPECTED_API_SERVER": "https://approved.invalid:6443",
                 "EXPECTED_CONTEXT": "mock-context",
                 "EXPECTED_PRINCIPAL": "mock-user",
@@ -87,15 +87,13 @@ class Lab015PowerShellMock(unittest.TestCase):
                 "MOCK_AUTH_EXIT": "0",
                 "MOCK_DENY": "",
                 "MOCK_FAIL_READ": "",
-            }
+            })
             env.update(overrides)
-            # The lab references a PowerShell variable, not an environment variable.
-            bootstrap = "$ExpectedApiServer = $env:EXPECTED_API_SERVER\n$ExpectedContext = $env:EXPECTED_CONTEXT\n$ExpectedPrincipal = $env:EXPECTED_PRINCIPAL\n"
-            script.write_text(bootstrap + script.read_text(encoding="utf-8"), encoding="utf-8")
+            # The actual Lab 015 script reads the approved values from env.
             result = subprocess.run(
-                [shutil.which("pwsh"), "-NoLogo", "-NoProfile", "-NonInteractive",
+                [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
                  "-File", str(script)], cwd=directory, env=env,
-                capture_output=True, text=True, timeout=20, check=False,
+                capture_output=True, encoding="utf-8", timeout=20, check=False,
             )
             calls = trace.read_text(encoding="utf-8").splitlines() if trace.exists() else []
             self.assertTrue(all(x.startswith(("whoami", "config ", "version", "auth can-i ", "get ")) for x in calls), calls)

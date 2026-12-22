@@ -1,14 +1,23 @@
 # V42 — Chapter 015 offline execution and evidence protocol
 
-**Scope:** Chapter 015 recovery-readiness Bash and PowerShell mock suites. **Status:** Execution plan only; no test result is asserted. **Baseline:** OpenShift 4.22 documentation; mocks are not a substitute for cluster or restore validation.
+**Scope:** Chapter 015 recovery-readiness Bash and PowerShell mock suites. **Status:** Reusable execution plan; see dated tracker for actual PASS/SKIP evidence. Native PowerShell execution remains pending. **Baseline:** OpenShift 4.22 documentation; mocks are not a substitute for cluster or restore validation.
 
 ## Preconditions and isolation
 
 1. Use a disposable local checkout of the **existing draft PR branch**; record the exact commit SHA, operating system, Bash version and PowerShell version. Never run the tests on a production bastion or with production kubeconfig credentials.
-2. Review each test harness and its fake `oc` executable before running it. The fake executable must be resolved before any real `oc` binary. Reject any harness that invokes real `oc`, `kubectl`, network access, or modifies cluster resources.
+2. Review each test harness and its fake `oc` executable/function before running it. The Bash fake binary and the PowerShell session mock function must resolve before any real client. Reject any harness that invokes real `oc`, `kubectl`, network access, or modifies cluster resources.
 3. Use synthetic values only for `KUBECONFIG`, `AWS_SECRET_ACCESS_KEY` and `AZURE_CLIENT_SECRET`. Do not use live cloud credentials or copy production kubeconfigs. Prefer a disposable container/VM with no credentials, mounted sockets or cloud metadata access.
-4. Run Bash suites under Bash and PowerShell suites under PowerShell 7 separately. If either interpreter is absent, record **NOT RUN**, not PASS.
+4. Run Bash suites under Bash and PowerShell suites under PowerShell 7 separately. If an invoked suite reports skips because its interpreter is absent, record **SKIP**, not PASS; if not invoked, record NOT RUN.
 5. Before executing, inventory all Chapter 015 test files in `openshift/` and their exact invocation documented by the harness. Do not guess test filenames or silently omit older suites.
+
+### Windows and native PowerShell runner boundary
+
+The three PowerShell mock harnesses and the parser-only validation case share the [allowlisted child environment](powershell_test_environment.py). Launch the trusted, absolute PowerShell 7 executable with disabled profiles and a disposable working directory; use isolated HOME, USERPROFILE, XDG, AppData and temporary paths, a restricted PATH without the parent PATH, and the runtime's module directory. On Windows the allowlist retains only the required OS installation directory variable SystemRoot from the parent (fail closed if missing/invalid); the child must never inherit actual kubeconfig, cloud credentials, proxy configuration or a real user profile. The Lab 015/V05 mock wrappers verify that unqualified oc resolves to their PowerShell function before running the extracted source. No real cluster invocation is needed to check this.
+
+This mitigates environment inheritance, not OS/network isolation. Run under a disposable unprivileged account or VM/container without credential mounts, reachable production API endpoints or untrusted modules. Function mocks set synthetic LASTEXITCODE and output records; they do not prove native executable argument quoting, native stdout/stderr handling, actual CLI API behavior or PowerShell 7 compatibility on Windows. Record exact OS, pwsh version and the runtime outcomes separately. A Python-only environment contract PASS does not clear a skipped native PowerShell suite. Windows PowerShell 5.1 is outside this baseline; use Linux/WSL for Bash if native Windows Git Bash behavior has not been tested.
+
+References: [Python 3.13 subprocess environment requirements](https://docs.python.org/3.13/library/subprocess.html#subprocess.Popen), [PowerShell automatic variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables?view=powershell-7.6), [PowerShell error handling](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_error_handling).
+
 
 ## Required negative and positive assertions
 

@@ -12,8 +12,11 @@ import shlex
 import re
 import subprocess
 import tempfile
+import sys
 import unittest
 from pathlib import Path
+
+from powershell_test_environment import powershell_test_environment
 
 try:
     import yaml
@@ -928,11 +931,59 @@ esac
                     self.assertEqual(result.returncode, expected_rc, result.stderr)
                     self.assertEqual(log.read_text().splitlines(), expected_calls)
 
+    def test_powershell_environment_windows_allowlist(self):
+        with tempfile.TemporaryDirectory() as home:
+            parent = {"systemroot": r"C:\Windows", "PATH": "unsafe-parent",
+                      "USERPROFILE": "real-user", "KUBECONFIG": "sentinel",
+                      "AWS_SECRET_ACCESS_KEY": "sentinel", "HTTP_PROXY": "sentinel"}
+            if os.name == "nt":
+                parent["systemroot"] = os.environ["SystemRoot"]
+            pwsh = Path(home) / "pwsh.exe"
+            env = powershell_test_environment(home, pwsh, windows=True, parent=parent)
+            self.assertEqual(env["SystemRoot"], parent["systemroot"])
+            self.assertEqual(env["PSModulePath"], str(pwsh.parent.resolve() / "Modules"))
+            for name in ("PATH", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP",
+                         "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME",
+                         "XDG_DATA_HOME", "XDG_CACHE_HOME"):
+                self.assertEqual(env[name], str(Path(home).resolve()))
+            self.assertTrue(set(env).isdisjoint({"KUBECONFIG", "AWS_SECRET_ACCESS_KEY",
+                                                "HTTP_PROXY"}))
+            self.assertEqual(set(env) - {"SystemRoot"},
+                             set(powershell_test_environment(home, pwsh, windows=False,
+                                                             parent=parent)))
+
+    def test_powershell_environment_rejects_missing_or_relative_systemroot(self):
+        with tempfile.TemporaryDirectory() as home:
+            for parent in ({}, {"SystemRoot": ""}, {"SystemRoot": "relative"}):
+                with self.subTest(parent=parent):
+                    with self.assertRaisesRegex(RuntimeError, "SystemRoot"):
+                        powershell_test_environment(home, Path(home) / "pwsh.exe",
+                                                    windows=True, parent=parent)
+
+    def test_powershell_environment_child_does_not_inherit_sentinels(self):
+        # This executes only a fixed local Python probe, not PowerShell or oc.
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as home:
+            with patch.dict(os.environ, {"KUBECONFIG": "synthetic",
+                                         "AZURE_CLIENT_SECRET": "synthetic",
+                                         "HTTPS_PROXY": "synthetic"}):
+                env = powershell_test_environment(home, Path(home) / "pwsh")
+                result = subprocess.run(
+                    [sys.executable, "-I", "-S", "-c",
+                     "import os; assert not any(k in os.environ for k in "
+                     "('KUBECONFIG','AZURE_CLIENT_SECRET','HTTPS_PROXY')); "
+                     "assert os.environ['HOME'] == os.environ['USERPROFILE']"],
+                    env=env, cwd=home, capture_output=True, encoding="utf-8",
+                    timeout=10, check=False,
+                )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(env["PATH"], str(Path(home).resolve()))
+
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 parser unavailable")
     def test_powershell_template_syntax(self):
         # The only executed script is this fixed parser driver. The Markdown
         # examples are read as strings and NEVER invoked.
-        pwsh = shutil.which("pwsh")
+        pwsh = str(Path(shutil.which("pwsh")).resolve())
         driver = (
             "$ErrorActionPreference = 'Stop'; "
             "$source = [IO.File]::ReadAllText($env:EXAMPLE_SOURCE); "
@@ -944,21 +995,14 @@ esac
         )
         with tempfile.TemporaryDirectory(prefix="ocp-ps-parser-") as home:
             source_path = Path(home) / "parse-only.txt"
-            env = {
-                "PATH": str(Path(pwsh).resolve().parent) + os.pathsep + os.defpath,
-                "HOME": home, "USERPROFILE": home, "TMPDIR": home,
-                "TMP": home, "TEMP": home, "XDG_CONFIG_HOME": home,
-                "POWERSHELL_TELEMETRY_OPTOUT": "1", "POWERSHELL_UPDATECHECK": "Off",
-                "EXAMPLE_SOURCE": str(source_path),
-            }
-            if os.name == "nt" and os.environ.get("SystemRoot"):
-                env["SystemRoot"] = os.environ["SystemRoot"]
+            env = powershell_test_environment(home, pwsh)
+            env["EXAMPLE_SOURCE"] = str(source_path)
 
             def parse(body):
                 source_path.write_text(body, encoding="utf-8")
                 return subprocess.run(
                     [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", driver],
-                    env=env, cwd=home, capture_output=True, text=True, timeout=30,
+                    env=env, cwd=home, capture_output=True, encoding="utf-8", timeout=30,
                     check=False,
                 )
 

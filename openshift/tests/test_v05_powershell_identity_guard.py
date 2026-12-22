@@ -9,9 +9,12 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "validation"))
+from powershell_test_environment import MOCK_COMMAND_GUARD, powershell_test_environment
 WORKSHEET = ROOT / "validation" / "V04-upgrade-etcd-recovery-evidence-worksheet.md"
 START = "```powershell"
 END = "```"
@@ -78,26 +81,23 @@ class PowerShellIdentityGuardTests(unittest.TestCase):
             log = pathlib.Path(tmp) / "calls.log"
             script = pathlib.Path(tmp) / "run.ps1"
             script.write_text(
-                MOCK +
+                MOCK + "\n" + MOCK_COMMAND_GUARD +
                 "\ntry {\n" + extract_script() +
                 "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\n",
                 encoding="utf-8",
             )
-            pwsh = shutil.which("pwsh")
-            env = {
-                "PATH": os.pathsep.join([str(pathlib.Path(pwsh).resolve().parent), os.defpath]),
-                "HOME": tmp, "USERPROFILE": tmp, "TMPDIR": tmp, "TMP": tmp, "TEMP": tmp,
-                "XDG_CONFIG_HOME": tmp, "POWERSHELL_TELEMETRY_OPTOUT": "1",
-                "POWERSHELL_UPDATECHECK": "Off",
+            pwsh = str(pathlib.Path(shutil.which("pwsh")).resolve())
+            env = powershell_test_environment(tmp, pwsh)
+            env.update({
                 "MOCK_LOG": str(log), "MOCK_FAILURE": failure,
                 "EXPECTED_CONTEXT": expected_context, "EXPECTED_SERVER": expected_server,
                 "EXPECTED_PRINCIPAL": expected_principal,
                 "KUBECONFIG": str(pathlib.Path(tmp) / "nonexistent-kubeconfig"),
-            }
+            })
             proc = subprocess.run(
                 [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
                  "-File", str(script)],
-                env=env, capture_output=True, text=True, timeout=30,
+                env=env, cwd=tmp, capture_output=True, encoding="utf-8", timeout=30,
             )
             calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
             # Strict allowlist: unexpected verbs must fail even when not in a
