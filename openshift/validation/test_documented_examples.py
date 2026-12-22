@@ -678,7 +678,7 @@ class DocumentedExamples(unittest.TestCase):
                 self.assertEqual(re.findall(r"^\*\*([^*]+):\*\* .+$", header, re.M),
                                  ["Audience", "Duration", "Baseline", "Status"])
                 self.assertIn("OpenShift Container Platform 4.22", header)
-                self.assertIn("Draft;", header)
+                self.assertIn("Educational release; authorized for documentation publication only.", header)
                 self.assertIn("real-cluster validation, independent review and production approval pending", header)
                 self.assertIn(f"[Lab {number}](../{lab}) · [Runbook](../{runbook}) · "
                               "[Learning path](../README.md)", header)

@@ -3,7 +3,7 @@
 **Audience:** OpenShift platform administrators, application engineers, SREs and DBREs  
 **Duration:** Approximately 60 minutes  
 **Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
-**Status:** Draft; educational release candidate. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
+**Status:** Educational release; authorized for documentation publication only. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
 
 [Lab 006](../labs/006-disposable-deployment-lifecycle.md) · [Runbook](../runbooks/workload-deployment-triage.md) · [Learning path](../README.md)
 

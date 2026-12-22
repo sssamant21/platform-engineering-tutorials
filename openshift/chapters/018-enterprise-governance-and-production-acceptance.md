@@ -3,7 +3,7 @@
 **Audience:** OpenShift platform administrators, SREs and DBREs  
 **Duration:** Approximately 60 minutes  
 **Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
-**Status:** Draft; educational release candidate. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
+**Status:** Educational release; authorized for documentation publication only. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
 
 [Lab 018](../labs/018-governance-production-acceptance-read-only-audit.md) · [Runbook](../runbooks/production-acceptance-and-change-gates.md) · [Learning path](../README.md)
 
@@ -56,7 +56,7 @@ Security and platform jointly approve required coverage, exemptions, retention, 
 
 Before the audit, classify each gate mandatory, optional or outside approved scope with the relevant owner and approval basis. A failed or unverified mandatory gate is NO-GO. Only optional noncritical gaps can receive a policy-permitted, independently accepted and time-limited exception with compensating control, recheck and revocation criteria; an exception cannot waive a mandatory evidence or support requirement. A readiness recommendation and actual authorized execution are separate decisions. Revalidate evidence after scope/release changes or expiry.
 
-A documentation publication decision (source and code review, navigation, references, disclosed limitations) is not approval of a live environment or change. Static checks, mocks, tabletop arithmetic and real isolated cluster tests prove different things. A skipped test or missing evidence remains unverified. The learning path must not be represented as production-certified or independently reviewed until those gates are satisfied. The educational release may disclose and defer live lab execution and independent technical review; those deferrals do not waive any production acceptance gate. Keep the draft PR until a separate human publication decision, and preserve operational approval boundaries.
+A documentation publication decision (source and code review, navigation, references, disclosed limitations) is not approval of a live environment or change. Static checks, mocks, tabletop arithmetic and real isolated cluster tests prove different things. A skipped test or missing evidence remains unverified. The learning path must not be represented as production-certified or independently reviewed until those gates are satisfied. The educational release may disclose and defer live lab execution and independent technical review; those deferrals do not waive any production acceptance gate. The repository owner authorized the educational documentation release on 2026-12-21; preserve operational approval boundaries and do not interpret publication as any approval of a cluster change.
 
 ## Change approval and recovery template (10 minutes)
 

@@ -2,7 +2,7 @@
 
 **Audience:** Platform Engineering / SRE / DBRE.  
 **Target:** OCP 4.x, documentation reference 4.22.  
-**Delivery:** 18 chapters × approximately 60 minutes. Hands-on labs require separately authorized isolated environments. Educational release candidate: all 212 offline cases passed; real cluster lab execution and independent technical review deferred, no production approval.\
+**Delivery:** 18 chapters × approximately 60 minutes. Hands-on labs require separately authorized isolated environments. Educational release (authorized for documentation publication only): all 212 offline cases passed; real cluster lab execution and independent technical review deferred, no production approval.\
 **Prerequisite:** Familiarity with the [Kubernetes administration track](../kubernetes/README.md) or equivalent knowledge.
 
 This track deliberately does not reproduce generic Kubernetes material. It teaches how Red Hat OpenShift installs, configures, observes, secures and maintains Kubernetes clusters using its own Operators, APIs, tools and lifecycle.

@@ -3,7 +3,7 @@
 **Audience:** OpenShift platform administrators, SREs and DBREs  
 **Duration:** 60 minutes (15 min theory, 30 min read-only lab, 15 min review)  
 **Baseline:** Red Hat OpenShift Container Platform 4.22; verify the exact deployed release, topology and support.  
-**Status:** Draft; educational release candidate. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
+**Status:** Educational release; authorized for documentation publication only. Scoped source/static review complete; real-cluster validation, independent review and production approval pending. Live cluster testing and independent review are deferred for educational publication only; not production-certified.
 
 [Lab 013](../labs/013-capacity-pressure-read-only-audit.md) · [Runbook](../runbooks/capacity-scheduling-autoscaling-triage.md) · [Learning path](../README.md)
 
