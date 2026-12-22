@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V05 — Stateful-workload HA failure-injection acceptance
+(draft)</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="v05--stateful-workload-ha-failure-injection-acceptance-draft">V05 —
+Stateful-workload HA failure-injection acceptance (draft)</h1>
+<p><strong>Scope:</strong> Chapter 017, platform engineering / DBRE /
+application owners. <strong>Status:</strong> Review protocol authored;
+no test executed, no independent approval. This is not a production
+failover runbook.</p>
+<h2 id="objective-and-safety-boundary">Objective and safety
+boundary</h2>
+<p>Demonstrate in an <strong>isolated, disposable, approved</strong>
+OpenShift environment that stateful workload availability and data
+correctness are preserved under controlled failure scenarios. Kubernetes
+pod readiness or successful rescheduling alone does <strong>not</strong>
+establish database quorum, single-writer safety, transaction durability,
+or acceptable RPO/RTO.</p>
+<p>Do not perform failure injection, node drain, forced pod deletion,
+storage detachment, fencing, or database promotion in production as part
+of this tutorial. Production incidents require their own incident
+commander, workload owner, approved change/incident process and
+vendor-supported recovery procedure.</p>
+<h2 id="prerequisites-and-ownership">Prerequisites and ownership</h2>
+<ul>
+<li>Record exact OpenShift release, platform/provider, topology, zones,
+MachineConfigPools, storage driver/CSI version, and whether the cluster
+is managed or self-managed. Confirm support for the exact version and
+topology before approving a scenario.</li>
+<li>Use a disposable namespace and test dataset; no production
+credentials, data, PVCs or endpoints. Confirm the identity and API
+server/context against the approved test-cluster inventory.</li>
+<li>Require named platform/SRE owner, database/application owner,
+storage owner, and observer; agree in advance on stop conditions,
+recovery authority and evidence retention.</li>
+<li>Establish a <strong>tested</strong> recovery path and clean
+baseline: workload-native backup/restore (or snapshot with verified
+consistency semantics), independent data-integrity verification,
+fencing/single-writer controls, and a measured baseline.</li>
+<li>Define application-specific RPO, RTO, availability and correctness
+thresholds <strong>before</strong> tests. Avoid inventing universal
+acceptable values.</li>
+<li>Preflight read permissions separately: <code>list</code> pods,
+StatefulSets, PVCs, PDBs, events in the test namespace;
+<code>list</code> nodes, StorageClasses and PVs only where approved.
+<code>oc auth can-i</code> checks are advisory and do not replace
+handling <code>Forbidden</code> from the actual read.</li>
+</ul>
+<h2 id="read-only-baseline-authorized-isolated-test-namespace">Read-only
+baseline (authorized isolated test namespace)</h2>
+<p>Use <a href="../labs/017-stateful-ha-read-only-audit.html">Lab 017</a>
+as the canonical individually gated read-only sequence rather than
+duplicating the commands here. First compare the configured context and
+HTTPS endpoint <strong>locally</strong> against independently approved
+inventory; then verify the expected principal and version. For each
+exact scoped permission/read pair require exit 0 and exact yes, record
+individual exit/result, and skip any denied or ambiguous query. Refer to
+the optional named node, StorageClass and PV topology checks only with
+platform authorization. No real production credentials or failure
+injection in the lab.</p>
+<p>Record the actual exit status and sanitized output for each
+authorized command. Expected baseline: intended replicas ready, storage
+bound, workload-native cluster healthy, correct leader/replica roles,
+replication lag within approved threshold and sufficient failure-domain
+headroom. These are acceptance criteria, not observed results.</p>
+<h2
+id="scenario-matrix-approval-only-no-destructive-commands-supplied">Scenario
+matrix (approval-only; no destructive commands supplied)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Scenario</th>
+<th>Preconditions</th>
+<th>Required observations</th>
+<th>Stop / reject condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Single application-pod loss</td>
+<td>Healthy redundancy; confirmed owner-approved method</td>
+<td>Client errors, leader election, write correctness, recovery
+duration</td>
+<td>Dual writer, data loss, quorum unavailable beyond approved
+limit</td>
+</tr>
+<tr class="even">
+<td>Node unavailable</td>
+<td>Test-only node, topology and scheduling headroom</td>
+<td>Placement, PVC reattachment, PDB behavior, replica quorum</td>
+<td>Storage multi-attach, zone-wide placement collapse, lost
+fencing</td>
+</tr>
+<tr class="odd">
+<td>Zone / failure-domain isolation</td>
+<td>Multi-zone test topology and owner-approved simulator</td>
+<td>Independent failure domains, application quorum, DNS/client
+recovery</td>
+<td>No surviving majority, inconsistent writes, unsupported storage
+topology</td>
+</tr>
+<tr class="even">
+<td>Storage-path interruption</td>
+<td>CSI/provider-approved isolated test</td>
+<td>Mount/attach events, write durability, recovery and consistency</td>
+<td>Split-brain, irreversible volume action, corrupted or stale
+data</td>
+</tr>
+<tr class="odd">
+<td>Application leader failover</td>
+<td>Workload-native fencing and independent observer</td>
+<td>Exactly one writer, acknowledged-write durability, replication
+catch-up</td>
+<td>Two writable primaries, unverified promotion, missing audit
+evidence</td>
+</tr>
+</tbody>
+</table>
+<p>PDBs restrict <strong>voluntary</strong> disruptions through the
+eviction API; they do not guarantee protection from involuntary node
+loss. Storage snapshots do not by themselves prove database-consistent
+recovery. OpenShift etcd backup does not replace application data
+backup.</p>
+<h2 id="evidence-and-acceptance">Evidence and acceptance</h2>
+<p>Record test ID, immutable code/config revisions, UTC start/end,
+approved change reference, actual cluster and workload versions,
+preflight results, injected fault method, precise measured RPO/RTO,
+client-visible errors, application-native replication/quorum evidence,
+integrity checks, storage events, recovery steps, operator signoffs, and
+sanitized logs. Mark each scenario <strong>PASS / FAIL / SKIP /
+BLOCKED</strong>; a skipped or blocked scenario is never PASS.</p>
+<p>After each test, verify all replicas healthy, no unauthorized writer,
+stable PVC attachment, zero unapproved data divergence, monitoring
+restored and explicit owner signoff. Revert only via the
+<strong>preapproved</strong> scenario-specific recovery plan; do not
+assume that reversing a Kubernetes manifest or restarting a pod reverses
+data loss.</p>
+<h2 id="review-gates">Review gates</h2>
+<ol type="1">
+<li>Platform reviewer checks OCP release applicability, namespace and
+cluster-scoped RBAC, topology and disruption behavior.</li>
+<li>Storage reviewer checks CSI support, reclaim policy, volume
+attachment and snapshot/restore consistency.</li>
+<li>Database owner validates quorum, fencing, durability and
+backup/recovery; application owner validates end-to-end client
+correctness.</li>
+<li>Security reviewer checks credential isolation, sanitized evidence
+and access expiry.</li>
+<li>Change authority independently approves any production adaptation.
+This worksheet <strong>never</strong> constitutes production
+approval.</li>
+</ol>
+<p><strong>Reference baseline:</strong> <a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OpenShift 4.22 documentation</a>. Consult the matching
+version-specific storage, node, monitoring and backup sections and each
+database vendor's supported HA procedure before executing any isolated
+scenario.</p>
+<p>Related: Chapter 017 stateful workload documentation (locate from the
+track index); <a href="../PROGRESS-TRACKER.html">progress tracker</a>.</p>
+</body>
+</html>

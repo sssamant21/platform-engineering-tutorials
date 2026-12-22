@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Red Hat OpenShift Container Platform (OCP)
+Administration</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="red-hat-openshift-container-platform-ocp-administration">Red Hat
+OpenShift Container Platform (OCP) Administration</h1>
+<p><strong>Enterprise Learning Path for Platform Engineers, SREs and
+DBREs</strong></p>
+<p>A dedicated, hands-on OpenShift administration track alongside <a
+href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes Administration</a>. Kubernetes
+concepts are prerequisites; these lessons focus on Red Hat OpenShift
+operational differences and production administration.</p>
+<ul>
+<li><strong>Scope:</strong> OpenShift Container Platform 4.x, with Red
+Hat OCP 4.22 documentation as the initial reference baseline.</li>
+<li><strong>Format:</strong> 18 chapters, designed for approximately 60
+minutes each, with lab work, diagnostics, and evidence.</li>
+<li><strong>Audience:</strong> Beginner-to-advanced platform
+administrators, SREs, and DBREs supporting stateful workloads.</li>
+<li><strong>Policy:</strong> No commands are certified for the reader's
+production cluster without version-specific review and environment
+validation.</li>
+</ul>
+<h2 id="start-here">Start here</h2>
+<ul>
+<li><a href="MASTER-PLAN.html">Master plan — all 18 chapters</a></li>
+<li><a href="PROGRESS-TRACKER.html">Progress and validation
+tracker</a></li>
+<li><a
+href="validation/V01-documentation-security-and-runtime-evidence-gates.html">Publication-readiness
+and independent acceptance gates</a></li>
+<li><a
+href="chapters/001-ocp-architecture-and-cluster-health.html">Chapter 001 —
+first lesson</a></li>
+</ul>
+<p><strong>Using examples safely:</strong> Angle-bracket names such as
+<code>&lt;project&gt;</code> or <code>&lt;node-name&gt;</code> are
+non-runnable placeholders, not shell syntax. Substitute independently
+approved values before use; do not paste entire blocks, omit quotes, or
+substitute production targets. Follow each lab’s target and permission
+gates. YAML/JSON examples are illustrative; locally parsed manifests do
+not establish API admission, image compatibility or runtime behavior.
+Some official links use a localized Red Hat navigation page with English
+technical content.</p>
+<p><strong>Educational release — not production-certified.</strong> All
+18 chapter sets received scoped source/static review; all 212 offline
+regression cases passed, including native Linux PowerShell 7.6.6 mocks
+and parser checks. Live OpenShift cluster execution (0/18 labs) and
+independent external technical review are explicitly deferred for
+educational publication. Windows/macOS native execution, actual
+cluster/API behavior, backup integrity, recovery timing and
+environment-specific production approvals remain unverified. The
+repository owner authorized educational publication with these
+limitations on 2026-12-21; use labs only on explicitly approved isolated
+non-production targets, or as tabletop exercises. See the release
+decision register for unresolved link-access and publishing
+limitations.</p>
+<h2 id="level-1--foundations-and-daily-administration">Level 1 —
+Foundations and daily administration</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Lab</th>
+<th>Runbook</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a
+href="chapters/001-ocp-architecture-and-cluster-health.html">Chapter 001 —
+OCP architecture and first cluster health audit</a></td>
+<td><a href="labs/001-read-only-cluster-health-audit.html">Lab 001 —
+Read-only cluster health audit</a></td>
+<td><a href="runbooks/cluster-health-triage.html">Runbook — Cluster health
+triage</a></td>
+</tr>
+<tr class="even">
+<td><a href="chapters/002-ocp-cli-console-and-access.html">Chapter 002 —
+CLI, console, kubeconfig and RBAC</a></td>
+<td><a href="labs/002-oc-cli-context-and-rbac.html">Lab 002 — Context and
+RBAC verification</a></td>
+<td><a href="runbooks/cli-login-context-rbac-triage.html">Runbook — CLI
+login, context and RBAC triage</a></td>
+</tr>
+<tr class="odd">
+<td><a
+href="chapters/003-ocp-control-plane-rhcos-crio-and-nodes.html">Chapter
+003 — Control plane, RHCOS, CRI-O and nodes</a></td>
+<td><a href="labs/003-control-plane-rhcos-crio-node-inventory.html">Lab
+003 — Control-plane and node inventory</a></td>
+<td><a
+href="runbooks/node-runtime-and-machineconfigpool-triage.html">Runbook —
+Node runtime and MachineConfigPool triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/004-cluster-operators-cvo-and-update-state.html">Chapter
+004 — Cluster Operators, CVO and update state</a></td>
+<td><a href="labs/004-clusteroperator-cvo-read-only-audit.html">Lab 004 —
+CVO and Cluster Operator read-only audit</a></td>
+<td><a href="runbooks/clusteroperator-cvo-degraded-triage.html">Runbook —
+Cluster Operator / CVO degraded triage</a></td>
+</tr>
+<tr class="odd">
+<td><a
+href="chapters/005-machine-api-machinesets-and-node-operations.html">Chapter
+005 — Machine API, MachineSets and safe node operations</a></td>
+<td><a href="labs/005-machine-api-node-inventory.html">Lab 005 — Machine
+and node inventory</a></td>
+<td><a href="runbooks/machine-api-node-triage.html">Runbook — Machine API
+and node triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/006-projects-pods-deployments-and-workload-lifecycle.html">Chapter
+006 — Projects, pods, deployments and workload lifecycle</a></td>
+<td><a href="labs/006-disposable-deployment-lifecycle.html">Lab 006 —
+Disposable deployment lifecycle</a></td>
+<td><a href="runbooks/workload-deployment-triage.html">Runbook —
+Deployment and pod triage</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="level-2--enterprise-operations">Level 2 — Enterprise
+operations</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Lab</th>
+<th>Runbook</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a
+href="chapters/007-projects-quotas-limitranges-and-multitenancy.html">Chapter
+007 — Projects, ResourceQuotas, LimitRanges and multitenancy</a></td>
+<td><a href="labs/007-project-quota-and-limitrange-audit.html">Lab 007 —
+Project quota and LimitRange audit</a></td>
+<td><a href="runbooks/project-quota-limitrange-triage.html">Runbook —
+Project quota and LimitRange triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/008-persistent-storage-pv-pvc-storageclass-and-csi.html">Chapter
+008 — Persistent storage, PV/PVC, StorageClass and CSI</a></td>
+<td><a href="labs/008-persistent-storage-read-only-audit.html">Lab 008 —
+Read-only storage audit</a></td>
+<td><a href="runbooks/pvc-csi-storage-triage.html">Runbook — PVC and CSI
+storage triage</a></td>
+</tr>
+<tr class="odd">
+<td><a
+href="chapters/009-ovn-kubernetes-services-routes-and-ingress.html">Chapter
+009 — OVN-Kubernetes, Services, Routes, DNS and ingress</a></td>
+<td><a href="labs/009-network-service-route-read-only-audit.html">Lab 009
+— Read-only Service and Route audit</a></td>
+<td><a href="runbooks/ovn-service-route-dns-ingress-triage.html">Runbook —
+Network, Route, DNS and ingress triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/010-authentication-rbac-scc-and-serviceaccounts.html">Chapter
+010 — Authentication, RBAC, SCC and ServiceAccounts</a></td>
+<td><a href="labs/010-security-rbac-scc-read-only-audit.html">Lab 010 —
+Read-only security and access audit</a></td>
+<td><a href="runbooks/rbac-scc-serviceaccount-access-triage.html">Runbook
+— RBAC, SCC and ServiceAccount access triage</a></td>
+</tr>
+<tr class="odd">
+<td><a
+href="chapters/011-olm-addon-operators-and-machineconfig.html">Chapter 011
+— OLM, add-on Operators and MachineConfig</a></td>
+<td><a href="labs/011-olm-machineconfig-read-only-audit.html">Lab 011 —
+Read-only OLM and MCP audit</a></td>
+<td><a href="runbooks/olm-machineconfig-triage.html">Runbook — OLM and
+MachineConfig triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/012-monitoring-logging-events-and-alerting.html">Chapter
+012 — Monitoring, logs, events and alerting</a></td>
+<td><a href="labs/012-observability-read-only-evidence.html">Lab 012 —
+Read-only observability evidence</a></td>
+<td><a href="runbooks/monitoring-alert-logging-triage.html">Runbook —
+Monitoring, alerts and logging triage</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="level-3--production-engineering-and-recovery">Level 3 —
+Production engineering and recovery</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Lab</th>
+<th>Runbook</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a
+href="chapters/013-capacity-resource-pressure-and-autoscaling.html">Chapter
+013 — Capacity, resource pressure and autoscaling</a></td>
+<td><a href="labs/013-capacity-pressure-read-only-audit.html">Lab 013 —
+Read-only capacity and scheduling audit</a></td>
+<td><a href="runbooks/capacity-scheduling-autoscaling-triage.html">Runbook
+— Capacity, scheduling and autoscaling triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/014-upgrade-planning-gates-and-post-checks.html">Chapter
+014 — Upgrade planning, gates and post-checks</a></td>
+<td><a href="labs/014-upgrade-read-only-preflight.html">Lab 014 —
+Read-only upgrade preflight</a></td>
+<td><a href="runbooks/upgrade-cvo-mcp-triage.html">Runbook — Upgrade, CVO
+and MCP triage</a></td>
+</tr>
+<tr class="odd">
+<td><a
+href="chapters/015-etcd-backup-platform-and-application-recovery.html">Chapter
+015 — etcd backup, platform and application recovery</a></td>
+<td><a href="labs/015-recovery-read-only-readiness-audit.html">Lab 015 —
+Read-only recovery readiness audit</a></td>
+<td><a href="runbooks/etcd-backup-recovery-readiness-triage.html">Runbook
+— etcd backup and recovery readiness triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/016-incident-response-and-cluster-failure-triage.html">Chapter
+016 — Incident response and cluster failure triage</a></td>
+<td><a href="labs/016-incident-read-only-triage.html">Lab 016 — Read-only
+incident triage</a></td>
+<td><a href="runbooks/cluster-incident-response-triage.html">Runbook —
+Cluster incident response triage</a></td>
+</tr>
+<tr class="odd">
+<td><a
+href="chapters/017-stateful-services-ha-and-data-safety.html">Chapter 017
+— Stateful services, HA and data safety</a></td>
+<td><a href="labs/017-stateful-ha-read-only-audit.html">Lab 017 —
+Read-only stateful HA audit</a></td>
+<td><a href="runbooks/stateful-workload-ha-triage.html">Runbook — Stateful
+workload HA triage</a></td>
+</tr>
+<tr class="even">
+<td><a
+href="chapters/018-enterprise-governance-and-production-acceptance.html">Chapter
+018 — Governance and production acceptance</a></td>
+<td><a
+href="labs/018-governance-production-acceptance-read-only-audit.html">Lab
+018 — Read-only governance and acceptance audit</a></td>
+<td><a href="runbooks/production-acceptance-and-change-gates.html">Runbook
+— Production acceptance and change gates</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="repository-conventions">Repository conventions</h2>
+<ul>
+<li><code>chapters/</code> — canonical numbered tutorials</li>
+<li><code>labs/</code> — runnable exercises with validation and evidence
+criteria</li>
+<li><code>runbooks/</code> — operational diagnosis, escalation and
+recovery procedures</li>
+<li><code>tests/</code> and <code>validation/</code> — offline checks,
+mock scenarios and evidence protocols</li>
+<li><code>MASTER-PLAN.md</code> — syllabus and learning sequence</li>
+<li><code>PROGRESS-TRACKER.md</code> — drafting, testing and approval
+status</li>
+</ul>
+<h2 id="operational-safety-standards">Operational safety standards</h2>
+<ul>
+<li>Labs are isolated, explicitly authorized non-production exercises;
+use a tabletop when an approved lab is unavailable. Actual
+incident/production diagnostics need their own authorized identity,
+scope and procedure. Mutations require separate approval and supported
+recovery options.</li>
+<li>Before any API-bearing request, check the locally configured context
+and HTTPS endpoint against independently approved inventory using the <a
+href="labs/016-incident-read-only-triage.html">Lab 016 safety
+preflight</a>. Only then confirm principal and server version, and check
+exact authorization for each read (success status and exact yes). Never
+bypass TLS or elevate just to complete a lab.</li>
+<li>An OCP version downgrade is unsupported. Supported update recovery
+and exceptional version-specific etcd disaster recovery are distinct;
+etcd cluster state does not restore application/PV/database data. See
+Chapters 014 and 015.</li>
+<li>Never print, commit or paste kubeconfig credentials, bearer tokens,
+passwords or Secrets.</li>
+<li>Use non-production environments for disruption, drain, scaling,
+upgrades and restore exercises.</li>
+<li>Record actual lab output separately from examples; never mark a
+runtime test passed without execution evidence.</li>
+<li>Review the exact OCP minor version, topology and supported
+configuration against Red Hat documentation.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OpenShift Container Platform 4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/operator-reference">Red
+Hat Cluster Operators reference</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting">Red
+Hat OpenShift troubleshooting</a></li>
+</ul>
+</body>
+</html>

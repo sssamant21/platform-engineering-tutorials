@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — Stateful Workload HA, Quorum and Storage
+Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--stateful-workload-ha-quorum-and-storage-triage">Runbook
+— Stateful Workload HA, Quorum and Storage Triage</h1>
+<p><strong>Status:</strong> Draft, not production-approved.
+<strong>Baseline:</strong> OCP 4.22, subject to exact installed version
+and product/Operator support. No state-changing recovery in this
+learning path.</p>
+<h2 id="1-trigger-and-first-response">1. Trigger and first response</h2>
+<p>Trigger when approved environment-specific criteria identify database
+read/write failures, reduced replicas/ISR, leader churn, replica lag,
+backup failure, volume attachment errors, capacity exhaustion or
+node/zone loss. Record incident ID and UTC timeline, affected
+database/service/tenants, user impact and severity, approved
+SLO/thresholds (duration, volume and freshness), incident commander,
+platform/storage, DBRE/app and Security contacts. Freeze unrelated
+changes; correlate infrastructure, MCP, Operator and application rollout
+history.</p>
+<h2 id="2-scoped-evidence">2. Scoped evidence</h2>
+<p>Use the <a href="../labs/017-stateful-ha-read-only-audit.html">Lab
+017</a> target and individually authorized diagnostic pairs as the
+canonical CLI reference; hands-on lab execution is isolated
+non-production only. Production incident diagnostics require separately
+authorized identity, scope and procedure. Verify local context and
+approved HTTPS endpoint before any API call, then identity/version. Each
+permission check must return exact <code>yes</code> and exit 0; skip
+denied or ambiguous requests, do not elevate to cluster-admin. Avoid
+broad namespace/cluster inventories, raw Secrets/workload manifests,
+token-bearing logs and unapproved support collection. Collect timestamps
+and selected fields, not customer data.</p>
+<ul>
+<li>Platform/storage: pod readiness, node/zone, pressure, controller
+ownership UID, generation/observed generation, intended revision/rollout
+strategy and desired/ready/updated workload counts, PDB
+membership/selector, unhealthy-pod policy and status generation, PVC
+binding and actual PV topology, CSI events, available eligible capacity
+in surviving domains. Compare placement and volume accessibility rather
+than total capacity.</li>
+<li>DBRE/product owner: supported mode and versions, actual database
+roles, voting and data-bearing members/ISR, replication/replay lag,
+write acknowledgment configuration, fencing and backup/restore evidence.
+Obtain owner-approved native telemetry; no generic admin shell or
+database credentials.</li>
+<li>App: request success/latency and correctness, dependent services,
+reconnect/retry behavior, eligible traffic and metric freshness.</li>
+<li>Security: admission or access decisions, identity/SCC, encryption
+and evidence restrictions. Do not modify SCC, RBAC, TLS or NetworkPolicy
+to bypass incident symptoms.</li>
+<li>Record actual missing/stale/denied evidence, competing hypotheses,
+handoff owner and deadline. An empty result is not health proof.</li>
+</ul>
+<h2 id="3-decision-matrix">3. Decision matrix</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Finding</th>
+<th>Safe next decision / owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>PVC Pending and pod unscheduled</td>
+<td>Storage/platform: assess whether WaitForFirstConsumer is expected,
+then topology, scheduler events, quota and provisioner. No claim
+deletion.</td>
+</tr>
+<tr class="even">
+<td>Multi-Attach after node unreachable</td>
+<td>Storage + DBRE: inability to reach a node is not proof it stopped
+writing. Establish supported single-writer fencing and attachment
+recovery sequence before any change; no force-detach shortcut.</td>
+</tr>
+<tr class="odd">
+<td>PDB allowed disruptions zero, stale, SyncFailed, ambiguous
+membership or no budget</td>
+<td>Platform + DBRE/app: postpone voluntary maintenance and reconcile
+actual selection, conditions and database membership. Zero does not rule
+out unhealthy-pod eviction; a positive budget still does not authorize
+drain or override database-specific risk.</td>
+</tr>
+<tr class="even">
+<td>StatefulSet revision or replica mismatch</td>
+<td>Platform + product owner: verify observed generation and intended
+update strategy/partition; a canary or OnDelete can intentionally retain
+old revisions. Do not edit a generated StatefulSet, delete pods to
+accelerate rollout, or change replica count until the product owner
+approves the member-by-member plan.</td>
+</tr>
+<tr class="odd">
+<td>Database replica lag or quorum/ISR below approved target</td>
+<td>DBRE + IC: suspend further disruptive actions; investigate
+version-specific topology, controller and replica health; do not weaken
+acknowledgments to conceal unavailability.</td>
+</tr>
+<tr class="even">
+<td>Pod Ready but database inaccessible</td>
+<td>DBRE/app: verify actual client path, leader, protocol,
+authentication and dependencies.</td>
+</tr>
+<tr class="odd">
+<td>Operator reconciliation or upgrade blocked</td>
+<td>Platform + product owner: work through supported status and
+dependency blockers; avoid edits to generated resources.</td>
+</tr>
+<tr class="even">
+<td>Admission or data-directory permission failure</td>
+<td>Security + app/product: separate SCC denial from
+filesystem/SELinux/CSI conditions; use supported image and reviewed
+policy, no broad SCC grants.</td>
+</tr>
+<tr class="odd">
+<td>Backup missing, restore untested or suspected corruption</td>
+<td>DBRE/data owner + IC: pause data-risk changes, protect existing
+recovery points and engage product support.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-gono-go-before-any-change">4. Go/no-go before any change</h2>
+<p>Require explicit incident/change authorization and named platform,
+DBRE and app approvals; Security review for access/data risk. Record
+exact target and supported product procedure, blast radius including
+other services, actual quorum/replication/ISR, verified fencing when
+relevant, supported volume topology and sufficient eligible capacity,
+fresh SLO evidence, backup recoverability, agreed RPO/RTO, change
+window, step-specific acceptance criteria and abort/escalation plan.
+Coordinate affected product's operator reconciliation instead of
+bypassing it. For planned maintenance, account for simultaneous
+infrastructure changes and auto-remediation; never assume one drain
+equals one database member disruption. Count votes, data-bearing copies
+and dependency processes adversely affected by the largest domain, not
+just pods. Validate storage attachment and independent evidence that the
+old writer is fenced before promotion or any attachment recovery; node
+unreachability or a PDB does not establish this. Evaluate StatefulSet
+claim deletion settings, PV reclaim policy and backend/Operator behavior
+before any deletion or scale-down.</p>
+<p>Stop further changes if a vote or replica is unexpectedly lost,
+leader/fencing status is uncertain, replication or customer SLIs cross
+the <strong>approved workload-specific</strong> guardrail, telemetry
+becomes stale, storage/topology conflicts arise or owner approval is
+missing. Escalate split-brain, uncertain writer identity or unavailable
+quorum to DBRE, platform/IC and the applicable vendor. No forced
+failover, drain, delete, detach, shrink, PDB/SCC bypass or restoration
+is prescribed here.</p>
+<p>A database/Operator/storage change may not have an in-place rollback.
+Document vendor-supported reversal or recovery/rebuild separately.
+OpenShift version downgrade is unsupported (see <a
+href="../chapters/014-upgrade-planning-gates-and-post-checks.html">Chapter
+014</a>); supported update recovery is distinct. Etcd recovery does not
+restore application volume/database contents. Confirm database-native or
+product-supported application-consistent backups, separate protected
+copies, and proven restore/PITR with DBRE before claiming recoverability
+(<a
+href="../chapters/015-etcd-backup-platform-and-application-recovery.html">Chapter
+015</a>).</p>
+<h2 id="5-recovery-acceptance">5. Recovery acceptance</h2>
+<p>Criteria must be defined for the actual environment before
+mitigation. No generated write probe is part of the read-only triage;
+any functional write test needs approval, isolation/controlled test data
+and ownership.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Evidence</th>
+<th>Accepting owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Platform/storage</td>
+<td>Expected node/Operator health and intended member
+placement/revisions, current controller and PDB evidence, actual volume
+attachment/topology, absence of unexpected storage errors, viable
+failover capacity.</td>
+<td>Platform/storage</td>
+</tr>
+<tr class="even">
+<td>Database</td>
+<td>Expected primary/leader or slot/partition roles; quorum/ISR and lag
+within approved bounds; no unexpected conflicting writers;
+consistency/durability checks; observed RPO/RTO where recovery
+occurred.</td>
+<td>DBRE/data owner</td>
+</tr>
+<tr class="odd">
+<td>Application</td>
+<td>Customer-facing success, latency, correctness and dependency metrics
+satisfy agreed window/traffic/freshness; owner-approved functional
+tests.</td>
+<td>App</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>No unapproved privilege, network, TLS or secret-handling changes;
+any incident-specific containment confirmed.</td>
+<td>Security</td>
+</tr>
+<tr class="odd">
+<td>Incident</td>
+<td>Timeline, impact, evidence, recovery decision, residual risk,
+approved exceptions and RCA follow-ups retained.</td>
+<td>IC + change authority</td>
+</tr>
+</tbody>
+</table>
+<p>Do not close solely on Ready pods, a Bound claim or green dashboard
+with stale metrics. Unverified criteria are not passes. The <a
+href="../chapters/017-stateful-services-ha-and-data-safety.html">Chapter
+017</a> learning materials remain draft until independent review and
+authorized isolated rehearsal.</p>
+<p>References: <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage">OCP
+4.22 storage configuration</a>, <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling">OCP
+4.22 node/disruption guidance</a>, <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac">OCP
+4.22 RBAC</a>, <a
+href="https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies">OCP
+4.22 SCC</a>.</p>
+</body>
+</html>

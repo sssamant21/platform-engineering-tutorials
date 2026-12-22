@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 004 — Cluster Operators, CVO and Update State</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="chapter-004--cluster-operators-cvo-and-update-state">Chapter 004
+— Cluster Operators, CVO and Update State</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> 60 minutes (15 min concepts, 30 min read-only
+lab, 15 min incident triage)<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/004-clusteroperator-cvo-read-only-audit.html">Lab
+004</a> · <a
+href="../runbooks/clusteroperator-cvo-degraded-triage.html">Runbook</a> ·
+<a href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<ol type="1">
+<li>Explain how the Cluster Version Operator (CVO) reconciles the
+cluster release payload and collects Cluster Operator status.</li>
+<li>Distinguish <code>ClusterVersion</code>,
+<code>ClusterOperator</code>, and OLM-installed add-on Operators.</li>
+<li>Interpret <code>Available</code>, <code>Progressing</code>,
+<code>Degraded</code>, <code>Upgradeable</code>, and
+<code>Failing</code> in context.</li>
+<li>Perform a safe read-only health investigation and document
+escalation evidence.</li>
+<li>Identify why update initiation, force updates and manual spec
+patches are outside this lab.</li>
+</ol>
+<p>For Kubernetes controllers and reconciliation basics, see <a
+href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/chapters/003-kubernetes-architecture-and-components.md">Kubernetes
+Chapter 003</a>. For node and MachineConfigPool relationships, see <a
+href="003-ocp-control-plane-rhcos-crio-and-nodes.html">Chapter
+003</a>.</p>
+<h2 id="1-openshift-lifecycle-model">1. OpenShift lifecycle model</h2>
+<p>The CVO monitors the singleton <code>ClusterVersion</code> object,
+reconciles the desired release and manages OpenShift platform components
+delivered with the release payload. A <code>ClusterOperator</code>
+object reports conditions for a platform capability such as
+<code>authentication</code>, <code>ingress</code>, <code>network</code>,
+<code>etcd</code>, or <code>machine-config</code>. The CVO aggregates
+health and update progress.</p>
+<p><strong>Do not confuse these with OLM add-on Operators:</strong>
+OLM-managed Operators generally use Subscriptions, InstallPlans and
+ClusterServiceVersions (CSVs). Default platform Cluster Operators are
+CVO-managed and do not have OLM Subscriptions. See Chapter 011 for OLM
+administration.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Resource</th>
+<th>What it describes</th>
+<th>Read-only inspection</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>clusterversion.config.openshift.io/version</code></td>
+<td>Desired/current release, update channel, history and conditions</td>
+<td>Lab 014 named release projection</td>
+</tr>
+<tr class="even">
+<td><code>clusteroperators.config.openshift.io</code></td>
+<td>Availability, progression and degradation of platform
+components</td>
+<td>Lab 014 selected condition inventory (when authorized)</td>
+</tr>
+<tr class="odd">
+<td><code>machineconfigpools.machineconfiguration.openshift.io</code></td>
+<td>Node configuration rollout and convergence</td>
+<td>Lab 011 named pool evidence</td>
+</tr>
+</tbody>
+</table>
+<h3 id="condition-semantics">Condition semantics</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Condition</th>
+<th>Interpretation</th>
+<th>Important nuance</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ClusterOperator <code>Available=True</code></td>
+<td>Operator's managed capability is available</td>
+<td>Does not prove every application is healthy</td>
+</tr>
+<tr class="even">
+<td>ClusterOperator <code>Progressing=True</code></td>
+<td>Component moving toward a new state</td>
+<td>May be normal during an approved update</td>
+</tr>
+<tr class="odd">
+<td>ClusterOperator <code>Degraded=True</code></td>
+<td>Persistent deviation from required state</td>
+<td>Investigate; not proof of immediate user downtime</td>
+</tr>
+<tr class="even">
+<td>ClusterOperator <code>Upgradeable=False</code></td>
+<td>An update-related safety concern</td>
+<td>Read exact reason/message; can block minor-version updates; do not
+infer a supported patch path</td>
+</tr>
+<tr class="odd">
+<td>ClusterVersion <code>Available=True</code></td>
+<td>Current release available</td>
+<td>Pair with <code>Progressing</code> and <code>Failing</code></td>
+</tr>
+<tr class="even">
+<td>ClusterVersion <code>Failing=True</code></td>
+<td>Cannot reach desired state</td>
+<td>Escalate urgently with impact and condition details</td>
+</tr>
+<tr class="odd">
+<td>ClusterVersion <code>Invalid=True</code></td>
+<td>Invalid desired state</td>
+<td>Do not manually patch the object as a shortcut</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Steady-state baseline:</strong> Typically ClusterVersion
+<code>Available=True</code>, <code>Progressing=False</code>,
+<code>Failing=False</code>; Cluster Operators
+<code>Available=True</code>, <code>Progressing=False</code>,
+<code>Degraded=False</code>. During approved updates, transient
+progression is expected. An Operator can be degraded but still
+available, so correlate with user impact and condition messages.</p>
+<h2 id="2-safe-preflight">2. Safe preflight</h2>
+<p>All <code>oc</code> operations below are read-only and require the
+corresponding RBAC grants. Use the approved cluster inventory to confirm
+the endpoint.</p>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<p>Use the <a
+href="001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>. Use separate named checks for the
+specific Operator, pool or node; collection grants are optional only
+with explicit scope approval. Record denials without privilege
+escalation.</p>
+<h2 id="3-inspect-the-cluster-release">3. Inspect the cluster
+release</h2>
+<p>Use only the <a
+href="../labs/014-upgrade-read-only-preflight.html#procedure">named
+ClusterVersion permission/read pair in Lab 014 step 2</a>. Compare
+generation and observed generation, requested target, reconciliation
+target, first (newest attempted) history row, verified/completed state,
+channel, and Available/Progressing/Failing conditions.</p>
+<p>The desired version is not proof of completion. Recommended or
+conditional targets are not approval. Compare the exact image/version
+and risks through the authorized update owner. Do not print full
+condition messages, extension data or raw object output; a
+selected-field report can still contain sensitive image locations and
+identifiers. If quoting fails, record the gap rather than broadening
+output.</p>
+<p><strong>Illustrative interpretation, not observed:</strong> a newest
+history row marked Partial with Progressing=True is not a completed
+release; compare elapsed time and rollout status to the approved
+maintenance window.</p>
+<h2 id="4-inspect-cluster-operators">4. Inspect Cluster Operators</h2>
+<p>Use the <a
+href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">named
+ClusterOperator pair in Lab 016</a> for the affected component. The
+optional <a
+href="../labs/014-upgrade-read-only-preflight.html#procedure">Lab 014
+Operator inventory</a> has its own list check; request aggregate counts
+from platform if collection access is not approved. Check type/status,
+reason and transition time. A Degraded Operator may remain Available;
+correlate with update state and user-facing SLIs.</p>
+<p>Related object references are clues, not a grant to inspect them.
+Confirm actual operand namespaces and names from the component owner and
+official documentation. Use <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016 project workload and event projections</a> only in the separately
+authorized namespace; do not collect raw event text or assume the
+Operator name maps to a namespace. Request the minimum sanitized
+message/related-object evidence when necessary.</p>
+<h2 id="5-check-node-configuration-convergence">5. Check node
+configuration convergence</h2>
+<p>Follow <a
+href="../labs/011-olm-machineconfig-read-only-audit.html#selected-field-evidence-pairs">Lab
+011's named pool and node configuration pairs</a> and Lab 016 Node/Lease
+checks. Compare generation, pause state, current/desired configuration,
+counts, reasons and rollout timing to the approved window. A stuck pool,
+unexpected node NotReady, or persistent Operator Degraded condition
+requires investigation, not an immediate reboot or force update.</p>
+<h2 id="6-incident-scenario-ingress-degraded-cluster-available">6.
+Incident scenario: ingress Degraded, cluster Available</h2>
+<p>A hypothetical alert reports <code>clusteroperator/ingress</code>
+with <code>Degraded=True</code> while ClusterVersion remains
+<code>Available=True</code>.</p>
+<ol type="1">
+<li>Verify the current context, release and change window.</li>
+<li>Capture the named ingress Operator conditions and the authorized
+release evidence from sections 3–4.</li>
+<li>Compare the selected reason and transition time; request the
+sanitized exact cause or related-resource evidence from the owner if
+required.</li>
+<li>Correlate ingress/router pod readiness and externally observed route
+availability; a degraded condition alone does not establish outage
+scope.</li>
+<li>Document business impact, cluster version, recent changes, evidence
+and escalation owner.</li>
+<li>Do not patch the ClusterOperator, restart router pods, or change the
+update channel without an approved recovery procedure.</li>
+</ol>
+<p>Use <a href="../runbooks/clusteroperator-cvo-degraded-triage.html">the
+Cluster Operator triage runbook</a> and <a
+href="../labs/004-clusteroperator-cvo-read-only-audit.html">Lab
+004</a>.</p>
+<h2 id="7-production-change-boundary">7. Production change boundary</h2>
+<p><strong>No update or configuration mutation is performed
+here.</strong> Updating the cluster, changing
+<code>ClusterVersion.spec</code>, bypassing
+<code>Upgradeable=False</code>, modifying release channels, deleting
+Operator resources or restarting platform pods requires separate
+supported procedures and change approval. Before any such change, record
+compatibility, upgrade path, control-plane health, etcd recovery
+readiness, storage and stateful-workload risks,
+rollback/forward-recovery strategy and validation owners. Red Hat does
+not support reverting an updated cluster to an earlier OCP version as an
+in-place rollback. For failed/stalled updates, diagnose the blocking
+condition and use the supported recovery/forward-update procedure with
+Red Hat support when needed. The <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 update preparation guide</a> allows consideration of etcd
+restoration only as a last-resort response to an unrecoverable
+catastrophic update failure; involve Red Hat support and verify the
+topology, matching z-stream backup and documented recovery procedure.
+This is distinct from a supported routine version rollback and does not
+restore PV data or external databases. See <a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore">OCP
+4.22 etcd recovery</a>.</p>
+<h2 id="acceptance">Acceptance</h2>
+<p>A learner must explain CVO vs OLM, classify each relevant condition,
+collect sanitized version/Operator evidence, identify a non-mutating
+next step, and state when to escalate. This chapter is <strong>drafted
+only</strong> until a permitted cluster lab and independent review are
+completed.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OCP 4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1">Understanding
+OpenShift updates — 4.22</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation">Cluster
+version and status validation — 4.22</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/getting-support">Troubleshooting
+Operator issues — 4.22</a></li>
+<li><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/clusteroperator-config-openshift-io-v1">OCP
+4.22 ClusterOperator API</a></li>
+</ul>
+</body>
+</html>

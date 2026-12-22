@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 001 — OpenShift Architecture and Cluster Health</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="chapter-001--openshift-architecture-and-cluster-health">Chapter
+001 — OpenShift Architecture and Cluster Health</h1>
+<p><strong>Audience:</strong> Beginner OpenShift administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/001-read-only-cluster-health-audit.html">Lab 001</a> ·
+<a href="../runbooks/cluster-health-triage.html">Runbook</a> · <a
+href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>By the end, you can distinguish an OpenShift control plane from
+workers, explain what Cluster Operators and Machine Config Pools do, use
+<code>oc</code> to identify the target cluster, and collect read-only
+health evidence without changing its state. Requires an explicitly
+authorized isolated non-production cluster and appropriate read-only
+permissions, or tabletop-only review.</p>
+<h2 id="1-openshift-architecture">1. OpenShift architecture</h2>
+<p>OpenShift is a supported Kubernetes distribution with a coordinated
+platform lifecycle. Core components include:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Administrator concern</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Kubernetes API server</td>
+<td>API availability, admission/authentication, control-plane
+access</td>
+</tr>
+<tr class="even">
+<td>etcd</td>
+<td>Cluster state and quorum; platform-level backup/recovery</td>
+</tr>
+<tr class="odd">
+<td>Scheduler/controllers</td>
+<td>Pod placement and workload reconciliation</td>
+</tr>
+<tr class="even">
+<td>Red Hat Enterprise Linux CoreOS (RHCOS)</td>
+<td>Node OS lifecycle and managed configuration</td>
+</tr>
+<tr class="odd">
+<td>CRI-O</td>
+<td>Container runtime on RHCOS nodes</td>
+</tr>
+<tr class="even">
+<td>Cluster Version Operator (CVO)</td>
+<td>Cluster release payload and managed Cluster Operators</td>
+</tr>
+<tr class="odd">
+<td>Cluster Operators</td>
+<td>Health and lifecycle of platform capabilities</td>
+</tr>
+<tr class="even">
+<td>Machine Config Operator / Pools</td>
+<td>Managed node configuration and rollout status</td>
+</tr>
+<tr class="odd">
+<td>Worker nodes / pods</td>
+<td>Application readiness, resources and disruption exposure</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Important distinction:</strong> Cluster Operators delivered
+with OCP and managed by the CVO are not the same thing as optional
+add-on Operators installed through Operator Lifecycle Manager (OLM).</p>
+<p><strong>Architecture path:</strong> Administrator → OpenShift API →
+control-plane reconciliation → worker-node workloads and managed cluster
+services.</p>
+<h3 id="failure-domains-and-ownership">Failure domains and
+ownership</h3>
+<p>In a conventional three-member etcd deployment, writes require a
+majority (two members). Losing two members prevents quorum; a node or
+zone failure can also affect workers, storage and ingress independently.
+Confirm the actual topology: compact clusters combine roles, single-node
+clusters lack node-level redundancy, and hosted control planes have
+different management boundaries. Platform/SRE owns API, Operators and
+node health; application teams own user-facing SLIs; DBRE owns database
+replication, backup and restore; security owns access policy and
+evidence handling. An etcd snapshot protects cluster API state, not
+persistent volume contents or external database transactions. Use
+separately tested application/database backup and restore plans.</p>
+<h2 id="2-privileges-and-safe-access">2. Privileges and safe access</h2>
+<p>Use a workstation with the version-compatible <code>oc</code> CLI and
+a legitimate cluster login. Do not paste credentials into history or
+screenshots. Login changes local kubeconfig; record any prior context
+before login. Subsequent examples are read-only at cluster scope. For
+authentication, follow <a
+href="002-ocp-cli-console-and-access.html#2-authenticate-without-exposing-secrets">Chapter
+002</a>. Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version <span class="at">--client</span></span></code></pre></div>
+<p>Use interactive login only against an independently approved HTTPS
+endpoint; never disable TLS verification. A named object needs
+<code>get</code>; a collection needs <code>list</code>, with an explicit
+namespace for namespaced resources. The permission check and read must
+match; <code>watch</code>, metrics and subresources have separate
+authorization. Avoid <code>describe</code> as a default because it can
+perform secondary reads.</p>
+<h2 id="3-read-only-cluster-audit">3. Read-only cluster audit</h2>
+<p>For a first example, enter the permission check separately; continue
+only if it returns exit 0 and <code>yes</code>.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterversions.config.openshift.io/version</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusterversions.config.openshift.io version <span class="at">-o</span> <span class="st">&#39;custom-columns=GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.status.desired.version&#39;</span></span></code></pre></div>
+<p>The desired release is the reconciliation target, not proof that an
+update completed. Compare generation and observed generation; establish
+completed/currently attempted release and conditions using <a
+href="../labs/014-upgrade-read-only-preflight.html#procedure">Lab 014 step
+2</a>.</p>
+<p>For approved operator, pool and node names, follow the <a
+href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">named
+platform and compute checks</a>. For workload readiness, use the <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">approved-project
+pod and event projections</a>; a successful Job pod is not a failed
+workload. Use <a
+href="../labs/013-capacity-pressure-read-only-audit.html">Lab 013</a> for
+separately authorized capacity and metrics evidence. Request aggregate
+cross-tenant evidence from the platform owner rather than collecting
+every namespace. A projection reduces displayed fields, not API
+privileges; retain output only in approved evidence storage. A denied or
+missing check is unknown, never healthy.</p>
+<h2 id="4-interpretation-checklist">4. Interpretation checklist</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Typical steady-state expectation</th>
+<th>Follow-up if different</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ClusterVersion</td>
+<td><code>Available=True</code>, <code>Progressing=False</code></td>
+<td>Review version conditions and planned changes</td>
+</tr>
+<tr class="even">
+<td>Cluster Operators</td>
+<td><code>AVAILABLE=True</code>, <code>PROGRESSING=False</code>,
+<code>DEGRADED=False</code></td>
+<td>Named Operator conditions; request scoped owner evidence</td>
+</tr>
+<tr class="odd">
+<td>Nodes</td>
+<td>Expected worker/control-plane nodes <code>Ready</code></td>
+<td>Named Node/Lease, conditions, pressure and scoped event
+evidence</td>
+</tr>
+<tr class="even">
+<td>MachineConfigPools</td>
+<td><code>UPDATED=True</code>, <code>UPDATING=False</code>,
+<code>DEGRADED=False</code></td>
+<td>Investigate pending configuration and node rollout</td>
+</tr>
+<tr class="odd">
+<td>Pods</td>
+<td>Expected replicas healthy; no unexplained restarts</td>
+<td>Identify namespace, owner, events and recent changes</td>
+</tr>
+<tr class="even">
+<td>Resource usage</td>
+<td>Headroom according to organization policy</td>
+<td>Correlate CPU/memory with limits, reservations and trends</td>
+</tr>
+</tbody>
+</table>
+<p>Do not treat the table as universal: updates, maintenance and cluster
+topologies alter conditions. Platform SLOs (API success/latency, ingress
+availability) and application SLOs must be evaluated against the
+environment’s agreed measurement windows, error budgets and thresholds;
+Ready/Available alone is not SLO evidence.</p>
+<h2 id="5-troubleshooting-scenario-one-worker-is-notready">5.
+Troubleshooting scenario: one worker is NotReady</h2>
+<p><strong>Do not drain, reboot, delete or restart anything during this
+initial investigation.</strong></p>
+<p>Follow the named Node and Lease checks in <a
+href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016</a>. Correlate Ready and pressure reasons, timestamps and
+infrastructure reachability with the incident window. A missing or stale
+lease is not fencing proof. For the affected project, correlate selected
+pod and event fields with the affected node and object UID. Ask platform
+owners for approved aggregate evidence of other projects; do not scan
+unrelated tenants.</p>
+<p>If stateful services may be affected, involve DBRE and storage owners
+to assess replication, PVC attachment, disruption budgets and fencing
+before proposing action.</p>
+<h2 id="6-evidence-and-acceptance">6. Evidence and acceptance</h2>
+<p>Complete the dedicated <a
+href="../labs/001-read-only-cluster-health-audit.html">Lab 001</a>.
+Capture the following in an internal evidence store:</p>
+<ul>
+<li>Sanitized cluster identifier and exact OCP version;</li>
+<li>Identity and current context (never a token);</li>
+<li>ClusterVersion and Cluster Operator health;</li>
+<li>Node and MachineConfigPool health;</li>
+<li>Count and classification of failing pods in the approved project;
+identify skipped checks separately;</li>
+<li>Findings, unknowns and escalation owner.</li>
+</ul>
+<p><strong>Completion is not assumed.</strong> This written chapter
+requires a real authorized test and technical review before being marked
+verified.</p>
+<h2 id="production-safety">Production safety</h2>
+<p>This chapter contains no state-changing cluster administration
+commands. Later chapters on MachineSets, draining, upgrades, SCC/RBAC
+changes, etcd recovery or storage mutation must use a non-production lab
+first and an approved change procedure for production.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">OCP
+4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/operator-reference">Cluster
+Operators</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/troubleshooting">Node
+health troubleshooting</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes">Overview
+of nodes</a></li>
+</ul>
+</body>
+</html>

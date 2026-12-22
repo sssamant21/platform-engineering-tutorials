@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — OpenShift Cluster Incident Response and
+Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--openshift-cluster-incident-response-and-triage">Runbook
+— OpenShift Cluster Incident Response and Triage</h1>
+<p><strong>Status:</strong> Draft, not production-approved.
+<strong>Baseline:</strong> OCP 4.22. <strong>Default:</strong> scoped
+read-only inspection. No production execution by this learning path.</p>
+<h2 id="1-trigger-scope-and-ownership">1. Trigger, scope and
+ownership</h2>
+<p>Trigger this workflow on the environment's incident criteria for API
+impairment, customer errors/latency, Operator non-convergence, node
+loss, ingress disruption or stateful service failure. Before
+investigation record incident ID, start UTC, affected services/tenants,
+zones and dependencies, approved SLO/alert window, telemetry freshness,
+severity and IC. Use the environment's escalation/communication
+deadlines, not generic thresholds. Freeze unrelated changes and
+correlate releases, MCP rollouts and infrastructure events.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Owner</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Incident commander</td>
+<td>Coordinates evidence, severity, updates, escalation and recovery
+decision; delegates changes to authorized owners.</td>
+</tr>
+<tr class="even">
+<td>Platform / network / storage owners</td>
+<td>Verify cluster, control-plane, node, routing and storage health;
+manage supported platform recovery.</td>
+</tr>
+<tr class="odd">
+<td>App owner</td>
+<td>Validates customer SLIs, readiness, dependency behavior and
+functional smoke tests.</td>
+</tr>
+<tr class="even">
+<td>DBRE</td>
+<td>Verifies database replication, quorum, leader, integrity, backups,
+recovery point and workload RPO/RTO; approves impact to stateful
+services.</td>
+</tr>
+<tr class="odd">
+<td>Security</td>
+<td>Reviews identity/policy incidents, sensitive evidence handling,
+access exceptions and security recovery criteria.</td>
+</tr>
+<tr class="even">
+<td>Change authority</td>
+<td>Approves specific mitigation, risk, stop conditions and recovery
+procedure under the environment's incident-change policy.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-immediate-safety-and-evidence-gates">2. Immediate safety and
+evidence gates</h2>
+<ul>
+<li>Confirm exact approved context and HTTPS API endpoint locally
+<strong>before</strong> identity/version or any other API call; then
+confirm the expected principal and version. Do not print tokens, use
+untrusted kubeconfigs, disable TLS or change context mid-session.</li>
+<li>Use the <a href="../labs/016-incident-read-only-triage.html">Lab 016
+manual target and authorization sequence</a> as the canonical diagnostic
+command reference; its live exercises are isolated non-production only.
+For an actual incident, run diagnostics only under separately authorized
+incident scope, identity and procedure. No batch execution or broadening
+scope on denial.</li>
+<li>Require each exact verb, resource, name/namespace permission check
+to return unambiguous <code>yes</code> and exit 0 before the
+corresponding request. Record actual read result separately. Never
+elevate to cluster-admin to bypass a denied check; request a scoped
+evidence handoff.</li>
+<li>If API is inaccessible, use separately approved external API
+synthetic, DNS/TCP/TLS observations and cloud/control-plane monitoring.
+Compare independent clients without changing credentials or repeating
+aggressive requests. Escalate unresolved connectivity; absence of API
+results is not proof of etcd loss.</li>
+<li>Maintain a timeline, evidence IDs, source time window and
+time-of-collection, data freshness, authorized role, skipped checks and
+decisions. Preserve evidence in restricted incident storage; redact
+sensitive hostnames, identifiers, customer content and credentials
+according to policy. No raw bundles or sensitive resource dumps in
+public tickets, chat or this repository.</li>
+<li><code>oc adm must-gather</code> is not an ordinary read-only query:
+its diagnostic resource creation requires platform approval and
+available capacity. <code>oc adm inspect</code> and logs can expose
+sensitive contents. Follow approved support scope, redaction,
+storage/encryption, access, retention and transfer controls; coordinate
+with Security. Confirm the requested collector image/scope, capacity and
+destination before any collection; resource-specific inspect may still
+include related logs. Record completion/errors and approved support case
+reference. Do not blindly repeat an incomplete or expensive collection
+during an outage. If API access is unavailable, ask Red Hat Support for
+the applicable independent collection path.</li>
+</ul>
+<h2 id="3-decision-points">3. Decision points</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Evidence</th>
+<th>Decision / handoff</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>API unavailable across authorized clients</td>
+<td>Control-plane owner and IC; correlate external telemetry; open Red
+Hat Support case as warranted. No speculative etcd restore.</td>
+</tr>
+<tr class="even">
+<td>ClusterVersion update blocked or component degraded</td>
+<td>Lifecycle/component owner; inspect conditions, messages, history,
+rollout and exact installed version. Stop unrelated change. Do not
+delete Operator resources.</td>
+</tr>
+<tr class="odd">
+<td>Node Ready=False/Unknown or pressure</td>
+<td>Compute owner; correlate named node/Lease observations,
+infrastructure and MCP; a stale heartbeat or NotReady is not confirmed
+host/fencing state. Consult DBRE before any availability change.</td>
+</tr>
+<tr class="even">
+<td>Route 503 or TLS/connection failure</td>
+<td>Network and app owners; isolate DNS/TLS, per-router admission, all
+weighted Service backends and endpoint port/serving/terminating state,
+then app metrics; compare unaffected Routes. Use Lab 009 selected fields
+instead of raw routes; no broad tenant query.</td>
+</tr>
+<tr class="odd">
+<td>Pod rejected, Pending or unready</td>
+<td>App/platform owner, Security if denied by policy; distinguish
+admission, scheduling, startup and readiness. Do not loosen SCC/RBAC or
+force placement.</td>
+</tr>
+<tr class="even">
+<td>PVC/CSI or replication/quorum concern</td>
+<td>Storage and DBRE/app owners; reconcile volume topology, mount and
+replication health. Do not delete/detach storage or force a
+failover.</td>
+</tr>
+</tbody>
+</table>
+<p>See <a
+href="../chapters/016-incident-response-and-cluster-failure-triage.html">Chapter
+016</a> for interpretation and tabletop scenario.</p>
+<h2 id="4-remediation-approval-and-stop-conditions">4. Remediation
+approval and stop conditions</h2>
+<p>Before any state change, capture the approved change/incident
+authorization, exact target and owner, tested recovery/rollback
+feasibility, customer and dependency impact, SLO/SLI guardrails,
+monitoring and stop criteria, and backup verification when data may be
+affected. Do not perform a drain, reboot, scaling operation, Operator
+edit, upgrade, etcd restore or failover without an approved
+procedure.</p>
+<p>Stop/escalate if identity or target changes, permissions fail,
+evidence becomes stale, severity or blast radius grows unexpectedly, an
+approved guardrail is crossed, required owner approval is missing, or
+supported recovery is uncertain. For an interrupted OpenShift update,
+work through blockers and supported forward recovery with Red Hat
+Support; reverting the cluster version is unsupported. An etcd restore
+is exceptional disaster recovery subject to release-specific
+constraints, not an update rollback and not a PV/database backup. See <a
+href="../chapters/014-upgrade-planning-gates-and-post-checks.html">Chapter
+014</a> and <a
+href="../chapters/015-etcd-backup-platform-and-application-recovery.html">Chapter
+015</a>.</p>
+<h2 id="5-recovery-acceptance-and-closure">5. Recovery acceptance and
+closure</h2>
+<p>Fill the environment-specific criteria <strong>before</strong>
+mitigation; do not infer recovery from a green node or Operator
+alone.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Acceptance domain</th>
+<th>Evidence required</th>
+<th>Sign-off</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Platform</td>
+<td>API synthetic success and expected ClusterVersion/CO/MCP/node state;
+justified known exceptions; independent client checks.</td>
+<td>Platform</td>
+</tr>
+<tr class="even">
+<td>Customer service</td>
+<td>Error/latency/correctness SLIs meet agreed target over the defined
+sustained observation window, with adequate sample volume and fresh
+telemetry.</td>
+<td>App</td>
+</tr>
+<tr class="odd">
+<td>Stateful dependencies</td>
+<td>Expected leader/quorum, replication lag and integrity checks;
+RPO/RTO measured if recovery occurred; backup coverage verified
+separately.</td>
+<td>DBRE + app</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>Access exceptions closed or tracked, policy boundary restored,
+evidence protected, incident containment criteria met if
+applicable.</td>
+<td>Security</td>
+</tr>
+<tr class="odd">
+<td>Incident</td>
+<td>Impact ended, residual risk accepted, owner and timeline for
+follow-ups/RCA, communication sent, evidence retained per policy.</td>
+<td>IC + applicable owners</td>
+</tr>
+</tbody>
+</table>
+<p>If any criterion is unmeasured or fails, maintain incident state or
+separately document explicitly approved residual risk; missing telemetry
+is not a pass. Verify traffic returns across affected failure domains
+with enough fresh eligible samples (not just empty error counts); record
+any intentionally excluded traffic or unresolved dependencies.
+Distinguish service restoration from root cause confirmation and
+long-term remediation. Record actual timestamps and outcomes, not
+illustrative values.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data">OCP
+4.22 support data collection</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/networking_operators/configuring-ingress">OCP
+4.22 ingress operator</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 cluster update preparation</a></li>
+<li><a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore">OCP
+4.22 control-plane backup and restore</a></li>
+</ul>
+</body>
+</html>

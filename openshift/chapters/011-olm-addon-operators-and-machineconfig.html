@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 011 — Operator Lifecycle Manager, Add-on Operators and
+MachineConfig</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-011--operator-lifecycle-manager-add-on-operators-and-machineconfig">Chapter
+011 — Operator Lifecycle Manager, Add-on Operators and
+MachineConfig</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/011-olm-machineconfig-read-only-audit.html">Lab
+011</a> · <a href="../runbooks/olm-machineconfig-triage.html">Runbook</a>
+· <a href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and
+prerequisites</h2>
+<p>Distinguish cluster-managed Operators from OLM-managed add-ons; trace
+classic OLM (OLM v0) CatalogSource → Subscription → InstallPlan →
+ClusterServiceVersion (CSV) → deployed Operator; diagnose an unhealthy
+Operator without forcing an upgrade; identify MachineConfig and
+MachineConfigPool (MCP) rollout state.</p>
+<p>Prerequisites: authenticated <code>oc</code> CLI, approved read-only
+access to namespaces containing OLM resources, and cluster-scope read
+permissions where granted. Use the approved target gate below; do not
+expose kubeconfig contents or tokens.</p>
+<h2 id="lifecycle-models-and-failure-domains">Lifecycle models and
+failure domains</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Desired state and reconciliation</th>
+<th>Failure boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Cluster Operators</td>
+<td>CVO-managed release and platform Operators</td>
+<td>Cluster-wide platform component; see <a
+href="004-cluster-operators-cvo-and-update-state.html">Chapter
+004</a></td>
+</tr>
+<tr class="even">
+<td>Classic OLM (v0)</td>
+<td>CatalogSource, OperatorGroup, Subscription, InstallPlan, CSV</td>
+<td>Operator installation namespace, catalog namespace and target
+namespaces; some Operators have cluster-wide rights</td>
+</tr>
+<tr class="odd">
+<td>OLM v1</td>
+<td>ClusterCatalog and ClusterExtension; Operator Controller and
+catalogd</td>
+<td>Cluster-scoped lifecycle objects, installer identity and target
+namespace(s)</td>
+</tr>
+<tr class="even">
+<td>MachineConfig Operator (MCO)</td>
+<td>MachineConfig rendering and node convergence in MachineConfigPools
+(MCPs)</td>
+<td>Pool and node failure domains, with workload disruption across pools
+possible</td>
+</tr>
+</tbody>
+</table>
+<p>A CSV phase or installed extension bundle alone does not establish
+application health; inspect the Operator deployment and its managed
+operands through their supported diagnostics. Determine the actual
+installation model and vendor-supported upgrade path; missing v0 objects
+are not evidence of an outage for a v1 extension. Do not convert an
+installation or manage the same Operator with two lifecycle systems
+during incident response.</p>
+<h3 id="classic-olm-resolve-before-approval">Classic OLM: resolve before
+approval</h3>
+<p>Use Subscription <code>spec.source</code> and
+<code>spec.sourceNamespace</code> to identify the catalog; the catalog
+may live outside the installation namespace.
+<code>status.currentCSV</code> identifies the CSV being pursued;
+<code>status.installedCSV</code> identifies the installed one. Inspect
+<code>status.installPlanRef</code> rather than guessing an InstallPlan
+name, and confirm its namespace and intended CSV set (which can include
+dependency changes). A manual plan awaiting approval can be expected; a
+previously approved plan may fail, and a completed plan is not an
+operand health test.</p>
+<p>Manual approval is a review gate, not a version pin. Automatic
+approval can install newly resolved updates; changing a channel or
+setting startingCSV is not a reliable rollback strategy. Review resolved
+artifacts, dependencies, CRD/API compatibility, supported upgrade
+sequence, catalog trust, RBAC and OperatorGroup target scope before
+approval. Red Hat warns against placing cluster-privileged Operators in
+namespaces where non-admin users can create workloads or service account
+tokens, or exercise default edit privileges. Keep the privileged
+installation boundary separate from tenants.</p>
+<h3 id="olm-v1-declare-version-intent">OLM v1: declare version
+intent</h3>
+<p>Operator Controller reconciles cluster-scoped ClusterExtension
+resources; catalogd serves cluster-scoped ClusterCatalog content. An
+exact version pins selection; a range or a channel can automatically
+select a compatible newer bundle. When both channel and version are
+specified, both constrain the resolver. There is no classic
+Subscription/InstallPlan/CSV approval chain for a v1 extension. A
+reviewed change to the declarative version constraint is the change
+control, not a bypass of vendor-defined upgrade edges. The default
+CatalogProvided policy enforces catalog upgrade edges. SelfCertified
+ignores those constraints and can cause irreversible data loss; never
+select it as an exploratory workaround or interpret it as a
+vendor-supported downgrade. Inspect the current policy and escalate
+unexpected exceptions. The installer service account in the target
+namespace requires appropriately scoped permissions; do not extract its
+credentials or grant cluster-admin to clear a resolution/install
+error.</p>
+<p>Compare <code>metadata.generation</code> with each condition's
+<code>observedGeneration</code>, and desired version/channel with
+<code>status.install.bundle.version</code>. A stale condition may
+describe the prior spec. <code>Installed=True/Succeeded</code> is
+evidence of bundle installation, not workload health.
+<code>Progressing=True/Retrying</code> indicates reconciliation is
+encountering a retryable error; <code>Progressing=False/Blocked</code>
+requires owner investigation rather than a blind retry. Catalog
+<code>Serving=True/Available</code> confirms served content; it can
+coexist with <code>Progressing=True/Retrying</code> while refreshing
+newer content. Check condition reason and timestamps rather than
+treating every True/False value as healthy/unhealthy.</p>
+<h3 id="machineconfig-desired-state-versus-safe-capacity">MachineConfig:
+desired state versus safe capacity</h3>
+<p>MachineConfig changes reconcile through rendered configs to
+MCO-managed nodes. Inspect pool desired and observed rendered names,
+generation, conditions and separate counts for total, updated, ready,
+unavailable and degraded machines. A matching rendered name or updated
+count does not prove readiness or operand availability. Compare node
+current/desired annotations and state where present, and Node Ready
+independently. Missing annotations or a node outside the pool require
+owner confirmation; do not infer pool membership from a name or assume
+every node uses the same backend.</p>
+<p><code>spec.maxUnavailable</code> limits concurrent disruption in each
+pool and accounts for already unavailable nodes (including existing
+failures/cordons). The default is one; zero falls back to one rather
+than stopping updates. Separate pools can update concurrently, so it is
+not a cluster-global failure budget. Do not increase the control-plane
+disruption budget to accelerate a rollout. A paused pool stops further
+configuration convergence and may leave versions/configuration pending;
+it is not a universal stop or rollback mechanism. Changing pause or
+unavailable settings is outside this lab.</p>
+<p>A MachineConfig change can trigger cordon/drain/reboot; supported
+node disruption policies can change actions for eligible files, systemd
+units and related settings (for example reload or restart without
+reboot). Verify the effective policy and change type; do not assume
+there is no disruption or that every change reboots. Never edit rendered
+configurations, node files or MCO state annotations by hand. PDBs guard
+voluntary eviction but do not guarantee workload recovery or quorum. For
+stateful workloads check replica placement, existing failures,
+rescheduling capacity, storage topology/attachment, lag and application
+SLOs. Use environment-specific stop thresholds and failure-domain
+headroom, not a universal timeout. See <a
+href="005-machine-api-machinesets-and-node-operations.html">Chapter
+005</a> for node maintenance.</p>
+<h2 id="read-only-investigation-bash-templates">Read-only investigation
+(Bash templates)</h2>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target.</p>
+<p>Use <a
+href="../labs/011-olm-machineconfig-read-only-audit.html#selected-field-evidence-pairs">Lab
+011 — selected-field evidence pairs</a> for precisely scoped checks.
+Inspect only applicable model resources, and authorize each named read
+or collection separately. A catalog can require a different namespace
+grant; the v1 resources, MCP and nodes are cluster-scoped. A denied or
+inconclusive check is an evidence gap; no privilege escalation. Avoid
+full CR YAML, embedded InstallPlan manifests, MachineConfig file
+contents and token-bearing logs. Selected output is not field-level
+RBAC.</p>
+<h2 id="diagnostic-decision-points">Diagnostic decision points</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Observation</th>
+<th>Interpretation</th>
+<th>Next safe check</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Subscription missing</td>
+<td>Operator may not be OLM-managed or may live elsewhere</td>
+<td>Confirm installation model and namespace</td>
+</tr>
+<tr class="even">
+<td>InstallPlan requires approval</td>
+<td>Manual approval policy may intentionally block change</td>
+<td>Obtain owner/change approval; do not approve during diagnosis</td>
+</tr>
+<tr class="odd">
+<td>CSV Pending/Failed</td>
+<td>Requirements, permissions, image retrieval or deployment may be
+blocking</td>
+<td>Named CSV phase/reason; owner-approved event evidence</td>
+</tr>
+<tr class="even">
+<td>CatalogSource unhealthy</td>
+<td>Catalog connectivity, image or pod issues</td>
+<td>Check CatalogSource status and related pods</td>
+</tr>
+<tr class="odd">
+<td>ClusterExtension retrying/blocked or stale status</td>
+<td>Catalog resolution, install permissions or reconciliation may be
+blocking</td>
+<td>Compare generation, installed bundle, desired constraints and
+catalog conditions</td>
+</tr>
+<tr class="even">
+<td>MCP Updating</td>
+<td>Configuration rollout may be underway or blocked by existing
+unavailability</td>
+<td>Check pause, unavailable budget, node conditions, workload capacity
+and approved window</td>
+</tr>
+<tr class="odd">
+<td>MCP Degraded</td>
+<td>Reconciliation or node configuration problem</td>
+<td>Compare selected condition reasons and affected nodes; owner reviews
+details privately and uses <a
+href="../labs/012-observability-read-only-evidence.html">bounded log
+evidence</a> when needed</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Expected results:</strong> Selected reads show applicable
+fields, or a documented <code>Forbidden</code> if RBAC is insufficient.
+Some clusters have no tenant add-on Subscriptions. Do not assume all
+healthy CSVs are <code>Succeeded</code> without checking the Operator's
+documented version-specific lifecycle.</p>
+<h2 id="production-safety-and-change-control">Production safety and
+change control</h2>
+<p>Read-only inspection is the default. Never approve InstallPlans,
+change Subscription channels, remove finalizers, delete CSVs, patch
+MachineConfigs/MCPs, pause pools, drain nodes, or restart Operators as
+an exploratory fix. A change requires the Operator/application owner,
+platform change owner, security review for installer privileges and
+catalog trust, DBRE review for stateful impact, compatibility matrix,
+approved maintenance window, backups and tested recovery plan. Stop
+expansion of the change if any agreed failure-domain, replication lag,
+quorum, availability or latency threshold is breached; do not improvise
+pause/reboot commands. <strong>Rollback is not automatically
+supported</strong> for Operator upgrades or node OS/config transitions;
+verify vendor-supported recovery rather than promising a downgrade. A
+failed cluster release update is not an Operator uninstall/reinstall
+procedure; supported update recovery is distinct from unsupported
+ordinary OCP version downgrade. etcd backup captures cluster objects and
+does not restore persistent volume contents or application database
+state. For PostgreSQL/Kafka/Redis Operators, check application quorum,
+PDBs, PVC topology and reconciliation behavior before any upgrade.</p>
+<h2 id="exercise-and-assessment">Exercise and assessment</h2>
+<p>Complete <a
+href="../labs/011-olm-machineconfig-read-only-audit.html">Lab 011</a>,
+then use the <a href="../runbooks/olm-machineconfig-triage.html">OLM/MCP
+triage runbook</a>. Explain why a ClusterOperator is different from a
+CSV, and why a manual InstallPlan is not automatically an incident.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/operatorhub_apis/subscription-operators-coreos-com-v1alpha1">OCP
+4.22 Subscription API (localized navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operatorhub_apis/clusterextension-olm-operatorframework-io-v1">OCP
+4.22 ClusterExtension API (localized navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operatorhub_apis/clustercatalog-olm-operatorframework-io-v1">OCP
+4.22 ClusterCatalog API (localized navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/machine_apis/machineconfigpool-machineconfiguration-openshift-io-v1">OCP
+4.22 MachineConfigPool API (localized navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-node-disruption_machine-configs-configure">OCP
+4.22 Node disruption policies</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OCP 4.22 documentation</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/understanding-operators">OLM
+concepts and workflows</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-index">Machine
+configuration</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/extensions/architecture">OCP
+4.22 OLM v1 extension architecture</a></p></li>
+</ul>
+</body>
+</html>

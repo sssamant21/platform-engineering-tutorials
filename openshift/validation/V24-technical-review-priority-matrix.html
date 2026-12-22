@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V24 — OpenShift 4.22 independent technical review
+matrix</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v24--openshift-422-independent-technical-review-matrix">V24 —
+OpenShift 4.22 independent technical review matrix</h1>
+<p><strong>Initial date:</strong> 2026-11-22. <strong>Updated:</strong>
+2026-12-21. <strong>Status:</strong> Independent review explicitly
+deferred for educational publication only; not performed, still required
+for production use; prior scoped source/static and mock evidence is
+recorded in the <a href="../PROGRESS-TRACKER.html">progress tracker</a>.
+No real OCP cluster testing or production certification.</p>
+<h2 id="review-scope-and-evidence-discipline">Review scope and evidence
+discipline</h2>
+<p>All 18 chapters are drafted and have scoped source/static review;
+this matrix is a separate independent review assignment. Do
+<strong>not</strong> add duplicate chapters. Review the existing
+chapters and their labs/runbooks against the <a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OpenShift 4.22 documentation</a> and actual platform configuration.
+For every reviewed command, record the exact 4.22 documentation section,
+file/line, reviewer, result, and whether a lab was actually executed.
+Documentation inspection is not equivalent to runtime verification.</p>
+<p>Prioritize these risk-based review gates:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Priority</th>
+<th>Existing chapter(s)</th>
+<th>Required independent reviewers</th>
+<th>Evidence / stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>P0</td>
+<td>014 — upgrades</td>
+<td>Platform + app + DBRE</td>
+<td>Supported update path and conditional risks, available
+failure-domain capacity, CVO/MCP gates, approved service SLO and
+recovery plan; stop for unsupported downgrade, blocked Operator, unsafe
+disruption or unverified recovery</td>
+</tr>
+<tr class="even">
+<td>P0</td>
+<td>015 — etcd/application recovery</td>
+<td>Platform + DBRE + storage + app</td>
+<td>Exact z-stream artifact/release, topology and supported recovery
+prerequisites; separate application/PV/database backup, restore and
+measured RPO/RTO; stop for missing artifacts, lost quorum/fencing,
+unsupported recovery or unresolved consistency</td>
+</tr>
+<tr class="odd">
+<td>P0</td>
+<td>010 — RBAC/SCC</td>
+<td>Platform security + application</td>
+<td>Exact identities/verbs/scope, authorization and admission outcomes,
+audited access/credential handling; stop for privilege broadening or
+exposed secrets</td>
+</tr>
+<tr class="even">
+<td>P0</td>
+<td>017 — stateful HA</td>
+<td>DBRE + platform/storage + application</td>
+<td>Actual engine role/quorum/fencing, failure domains, CSI attach, PDB
+and service/data acceptance; stop for unavailable replicas, unverified
+recovery or split-brain risk</td>
+</tr>
+<tr class="odd">
+<td>P0</td>
+<td>018 — governance/acceptance</td>
+<td>Change authority + independent platform/security + app/DBRE</td>
+<td>Decision rights, environment-specific SLO, audit delivery, evidence
+freshness and approval separation; stop for incomplete sign-off or
+undeclared risk</td>
+</tr>
+<tr class="even">
+<td>P1</td>
+<td>003/005/011 — control plane, node/Machine lifecycle, OLM/MCP</td>
+<td>Platform + storage + DBRE for affected workloads</td>
+<td>Runtime and topology, Machine API applicability, safe
+rollout/drain/InstallPlan and capacity; stop for a mutation presented as
+read-only or unsupported node/config change</td>
+</tr>
+<tr class="odd">
+<td>P1</td>
+<td>008/009 — CSI and networking</td>
+<td>Storage/network + platform + app/DBRE</td>
+<td>Actual PV/PVC identity, driver/topology,
+Service/EndpointSlice/Route/DNS and policy evidence; stop for unsafe
+attach/disruption or insecure route change</td>
+</tr>
+<tr class="even">
+<td>P1</td>
+<td>006/007 — workload lifecycle, quotas and tenancy</td>
+<td>App + platform security</td>
+<td>Approved disposable workload, SCC admission, quota scope and tenant
+isolation, expected failures and scoped cleanup; stop for wrong
+project/identity or unmanaged write</td>
+</tr>
+<tr class="odd">
+<td>P1</td>
+<td>004/012/013/016 — cluster health, observability, capacity and
+incidents</td>
+<td>Platform/SRE + app/DBRE where affected</td>
+<td>Reconciliation interpretation, fresh telemetry, actual demand and
+headroom, evidence and escalation; stop for missing/ambiguous evidence
+or automatic mutations</td>
+</tr>
+<tr class="even">
+<td>P2</td>
+<td>001/002 — architecture, access and client prerequisites</td>
+<td>Platform + security</td>
+<td>Version/topology/identity and exact read permissions against
+approved inventory; stop for credential disclosure, TLS bypass or
+misleading healthy status</td>
+</tr>
+</tbody>
+</table>
+<p>All 18 chapter sets are covered. Assign one named primary independent
+reviewer and required specialist(s) for each row; retain the source SHA
+and resolved finding record. A row covering multiple chapters still
+requires per-chapter evidence. Use the operational sign-off roles in <a
+href="../chapters/018-enterprise-governance-and-production-acceptance.html">Chapter
+018</a>, not a generic approval checkbox.</p>
+<h2 id="evidence-record-one-row-per-reviewed-command">Evidence record
+(one row per reviewed command)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter / file / line</th>
+<th>4.22 authoritative reference</th>
+<th>Static syntax review</th>
+<th>Isolated lab result and exit code</th>
+<th>Security / change reviewer</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pending</td>
+<td>Pending</td>
+<td>Not reviewed</td>
+<td>Not executed</td>
+<td>Not assigned</td>
+<td>DRAFT</td>
+</tr>
+</tbody>
+</table>
+<p>Allowed statuses: <strong>DRAFT</strong>,
+<strong>STATIC-REVIEWED</strong>, <strong>ISOLATED-LAB-TESTED</strong>,
+<strong>INDEPENDENTLY-APPROVED</strong>. Never infer a later status from
+an earlier one.</p>
+<h2 id="safe-read-only-baseline-requires-approved-access">Safe read-only
+baseline (requires approved access)</h2>
+<p>Use the canonical <a
+href="../labs/018-governance-production-acceptance-read-only-audit.html">Lab
+018 read-only audit</a> for named ClusterVersion and independent
+ClusterOperator and MCP collection checks. First compare the approved
+exact context and HTTPS endpoint locally, then identify the expected
+principal and version. Execute each read only after its own matching
+authorization query returns exit 0 and exact <code>yes</code>. Do not
+print kubeconfig, tokens or sensitive output. Denials, errors and
+unavailable evidence are findings, not an instruction to escalate or
+evidence of health.</p>
+<h2 id="release-gate">Release gate</h2>
+<p>Before marking PR ready or merging (reviewers may inspect the draft
+now): (1) reconcile the PR branch with current <code>main</code> without
+changing <code>kubernetes/</code>; (2) run scope and offline tests on an
+actual clean checkout with recorded exit codes; (3) verify Markdown
+links and version-sensitive commands; (4) execute approved isolated OCP
+labs; (5) obtain independent platform/security sign-off. Keep PR draft
+until these gates and the <a
+href="V01-documentation-security-and-runtime-evidence-gates.html">V01
+publication-readiness register</a> are satisfied. <strong>Never run
+disruptive etcd, MachineConfig, node or upgrade operations against
+production as part of tutorial validation.</strong></p>
+</body>
+</html>

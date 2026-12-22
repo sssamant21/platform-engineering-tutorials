@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — OVN, Service, Route, DNS and Ingress Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--ovn-service-route-dns-and-ingress-triage">Runbook —
+OVN, Service, Route, DNS and Ingress Triage</h1>
+<p><strong>Trigger:</strong> HTTP 503/timeout, Service unreachable, DNS
+failure, degraded network/dns/ingress Operator.<br />
+<strong>Scope:</strong> Read-only first response on OCP 4.x.
+<strong>Status:</strong> Draft; not runtime validated.<br />
+<strong>Ownership:</strong> Application team owns workload readiness and
+Service/Route configuration; Platform/SRE owns cluster networking,
+Operators and ingress; infrastructure/network team owns external DNS, LB
+and firewalls; security owns TLS/policy requirements and DBRE owns
+database protocol, replication and client-failover validation. Ownership
+may vary by organization.</p>
+<h2 id="1-declare-impact-and-verify-target">1. Declare impact and verify
+target</h2>
+<p>Record incident start, affected applications, user regions, recent
+deploy/upgrade/change, and on-call owners.</p>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap. Each pair below is an individual
+check followed by its conditionally authorized read.</p>
+<p>Use only the named ClusterVersion pair in <a
+href="../labs/014-upgrade-read-only-preflight.html#procedure">Lab 014 step
+2</a> if release evidence is required.</p>
+<p>Stop if cluster identity is uncertain. Do not print tokens or
+kubeconfig credentials.</p>
+<p>Run commands individually after confirming the approved API endpoint,
+current identity and target against inventory. For each read, require
+<code>oc auth can-i</code> exit 0 and exact <code>yes</code>:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, and independent checks for extra namespaces or
+subresources. A <code>describe</code> may attempt additional event or
+related-object reads. A denial, missing API or inconclusive check is an
+evidence gap; skip that operation. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="2-follow-the-request-path">2. Follow the request path</h2>
+<p>Use the <a
+href="../labs/009-network-service-route-read-only-audit.html#selected-field-evidence-pairs">Lab
+009 selected-field evidence pairs</a> under the incident's approved read
+permissions; skip any unapproved probe. If Route is not used, begin with
+the Service and relevant client protocol. Trace each Service port and
+named/numeric target to the resolved endpoint port. Match Pod
+target-reference UID and approved project to the actual Pod before
+correlating readiness, serving, termination and publishNotReadyAddresses
+with workload health; never equate an advertised stateful endpoint with
+a healthy database. For weighted routes inspect every traffic-bearing
+backend, and correlate admission with the router actually serving the
+impacted client. Empty endpoints, a missing status, or a 503 are not
+independently proof of an OVN fault.</p>
+<p>Inspect approved policy and event evidence as in Lab 009; ask the
+platform/security owner to evaluate ingress/egress across namespaces,
+administrative policy, and the reserved ingress namespace label. Never
+relax a policy or disable TLS checks just to make the symptom disappear.
+Separate DNS resolution, connection, TLS verification, HTTP status and
+application protocol errors; correlate with router and backend
+observations from the same approved time window and client region.</p>
+<h2
+id="3-inspect-platform-conditions-optional-named-platform-permissions">3.
+Inspect platform conditions (optional named platform permissions)</h2>
+<p>Follow <a
+href="../chapters/009-ovn-kubernetes-services-routes-and-ingress.html#3-cluster-networking-and-operator-health-if-authorized">Chapter
+009 cluster health evidence pairs</a>, assessing network, DNS and
+ingress Operators separately. If more detail is necessary, obtain the
+exact authorized named Operator read and separately approved access for
+any additional resources or logs.</p>
+<p>Interpret Available/Progressing/Degraded in the context of upgrades.
+For external DNS, compare the approved hostname against Route admission
+and the expected ingress endpoint; network-team DNS checks may be
+necessary. For logs use the bounded, individually authorized <a
+href="../labs/012-observability-read-only-evidence.html">Lab 012 evidence
+procedure</a>; redact payloads locally.</p>
+<h2 id="4-decision-and-escalation">4. Decision and escalation</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Evidence</th>
+<th>Primary escalation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Service selector mismatch, unready pods, bad targetPort</td>
+<td>Application/deployment owner</td>
+</tr>
+<tr class="even">
+<td>Route admission or ingress router degradation</td>
+<td>Platform/SRE Ingress owner + application owner for Route
+configuration</td>
+</tr>
+<tr class="odd">
+<td>Weighted backend unavailable, or TLS hostname/trust mismatch</td>
+<td>Application + platform + security (DBRE for database protocols)</td>
+</tr>
+<tr class="even">
+<td>DNS Operator unhealthy, internal DNS issue</td>
+<td>Platform/SRE DNS owner</td>
+</tr>
+<tr class="odd">
+<td>Network Operator/OVN unhealthy or policy issue</td>
+<td>Platform/SRE network owner</td>
+</tr>
+<tr class="even">
+<td>External DNS/LB/firewall path failure</td>
+<td>Infrastructure/network owner</td>
+</tr>
+<tr class="odd">
+<td>Stateful application protocol/connectivity issue</td>
+<td>Application + DBRE + platform jointly</td>
+</tr>
+</tbody>
+</table>
+<p>Collect exact time, sanitized context, object names, observed
+conditions, correlation to change, client error class and evidence.
+Avoid disclosing secrets, internal topology unnecessarily or private
+Route TLS keys. Use selected Route fields, not full objects; filtered
+output is not a field-level authorization boundary. Confirm edge,
+re-encrypt or passthrough expectations with security before changing
+TLS.</p>
+<h2 id="5-change-and-rollback-gate">5. Change and rollback gate</h2>
+<p>This runbook <strong>authorizes no mutations</strong>. Do not restart
+OVN/router pods, edit cluster Network/DNS/IngressController
+configuration, remove NetworkPolicies, change Route TLS, drain nodes, or
+bypass security controls as an unreviewed mitigation. Before a separate
+approved fix, establish blast radius, maintenance/change owner,
+workload/DB impact, rollback feasibility, monitoring, success criteria
+and stop conditions. Cluster-wide networking edits can be disruptive and
+may not support simple rollback; follow Red Hat version-specific support
+procedures.</p>
+<h2 id="6-closeout">6. Closeout</h2>
+<p>Confirm service-level recovery against environment-specific
+success-rate/latency SLO and affected client regions with application
+owner, capture before/after observations, document root cause and change
+reference, and schedule follow-up preventive actions.</p>
+<h2 id="official-documentation">Official documentation</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ovn-kubernetes_network_plugin/about-ovn-kubernetes">OCP
+4.22 OVN-Kubernetes</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index">OCP
+4.22 Networking Operators</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_overview/index">OCP
+4.22 Networking overview</a></li>
+</ul>
+</body>
+</html>

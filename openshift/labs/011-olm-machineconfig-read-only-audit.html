@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 011 — Read-only OLM and MachineConfig Audit</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-011--read-only-olm-and-machineconfig-audit">Lab 011 —
+Read-only OLM and MachineConfig Audit</h1>
+<p><strong>Duration:</strong> 25–30 minutes.
+<strong>Environment:</strong> approved isolated non-production OCP 4.22
+cluster and read-only account. <strong>Execution status:</strong> NOT
+RUN.</p>
+<h2 id="preconditions">Preconditions</h2>
+<p>Record the approved cluster identifier, OCP version, timestamp and
+account role in a private evidence system; do not commit identity
+tokens. Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<h2 id="procedure">Procedure</h2>
+<ol type="1">
+<li>After the target gate, use only the named ClusterVersion pair in <a
+href="014-upgrade-read-only-preflight.html#procedure">Lab 014 step 2</a>
+and the relevant <a
+href="016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016 named Operator evidence</a> for the platform release and affected
+Operator conditions. Collection inventory is optional only when
+separately needed and authorized; use Lab 014 selected fields rather
+than default output.</li>
+<li>Obtain the approved names from the Operator owner and change
+inventory, not arbitrary guesses. Determine v0 or v1. For classic OLM,
+first inspect the named Subscription; resolve the exact CSV(s),
+InstallPlan and catalog name/namespace from its fields; if the plan
+reference namespace is omitted, confirm the actual namespace with the
+owner. If list discovery is required, authorize the exact collection in
+the relevant namespace separately; do not broaden permissions merely to
+complete this exercise.</li>
+<li>For v1, inspect the named extension and catalog identified by the
+installer owner. Do not assume the catalog is uniquely determined by the
+package name or expect a v0 approval object.</li>
+<li>For MCO, obtain the approved pool and a relevant MCO-managed node
+from the platform owner. Confirm pool membership independently; do not
+equate a node's role label to actual selected pool membership.</li>
+</ol>
+<h2 id="selected-field-evidence-pairs">Selected-field evidence
+pairs</h2>
+<p>Run each permission check separately and its following query only on
+exact yes and exit 0. These are Bash templates, not a paste-and-run
+script. Replace all angle-bracket placeholders with independently
+approved names. The cluster-scoped entries have no namespace flags. A
+missing optional field is not zero, false or proof of failure. Use the
+applicable pairs only; if denied or inconclusive, record the gap.
+Condition records preserve type/status/reason together without
+collecting raw messages; owners may obtain narrowly scoped sanitized
+messages through separate approved reads. No PowerShell native argument
+execution is verified for these templates.</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get subscriptions.operators.coreos.com/<span class="op">&lt;</span>subscription-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>operator-namespace<span class="op">&gt;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get subscriptions.operators.coreos.com <span class="op">&lt;</span>subscription-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>operator-namespace<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=PACKAGE={.spec.name} CHANNEL={.spec.channel} APPROVAL={.spec.installPlanApproval} CURRENT={.status.currentCSV} INSTALLED={.status.installedCSV} PLAN={.status.installPlanRef.name} PLAN_NS={.status.installPlanRef.namespace} CATALOG={.spec.source} CATALOG_NS={.spec.sourceNamespace}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterserviceversions.operators.coreos.com/<span class="op">&lt;</span>csv-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>operator-namespace<span class="op">&gt;</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusterserviceversions.operators.coreos.com <span class="op">&lt;</span>csv-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>operator-namespace<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=VERSION={.spec.version} PHASE={.status.phase} REASON={.status.reason} TARGETS={.metadata.annotations.olm\.targetNamespaces}{&quot;\n&quot;}&#39;</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get installplans.operators.coreos.com/<span class="op">&lt;</span>installplan-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>plan-namespace<span class="op">&gt;</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get installplans.operators.coreos.com <span class="op">&lt;</span>installplan-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>plan-namespace<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=APPROVAL={.spec.approval} APPROVED={.spec.approved} CSV_NAMES={.spec.clusterServiceVersionNames} PHASE={.status.phase}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get catalogsources.operators.coreos.com/<span class="op">&lt;</span>catalog-source-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>catalog-namespace<span class="op">&gt;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get catalogsources.operators.coreos.com <span class="op">&lt;</span>catalog-source-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>catalog-namespace<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=CONNECTION={.status.connectionState.lastObservedState}{&quot;\n&quot;}&#39;</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterextensions.olm.operatorframework.io/<span class="op">&lt;</span>extension-name<span class="op">&gt;</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusterextensions.olm.operatorframework.io <span class="op">&lt;</span>extension-name<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=GEN={.metadata.generation} TARGET_NS={.spec.namespace} INSTALLER={.spec.serviceAccount.name} SOURCE_TYPE={.spec.source.sourceType} PACKAGE={.spec.source.catalog.packageName} CHANNELS={.spec.source.catalog.channels} VERSION_INTENT={.spec.source.catalog.version} UPGRADE_POLICY={.spec.source.catalog.upgradeConstraintPolicy} INSTALLED={.status.install.bundle.version}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason} OBSERVED={.observedGeneration}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clustercatalogs.olm.operatorframework.io/<span class="op">&lt;</span>cluster-catalog-name<span class="op">&gt;</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clustercatalogs.olm.operatorframework.io <span class="op">&lt;</span>cluster-catalog-name<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=GEN={.metadata.generation} AVAILABILITY={.spec.availabilityMode}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason} OBSERVED={.observedGeneration}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get machineconfigpools.machineconfiguration.openshift.io/<span class="op">&lt;</span>pool-name<span class="op">&gt;</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get machineconfigpools.machineconfiguration.openshift.io <span class="op">&lt;</span>pool-name<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=GEN={.metadata.generation} OBSERVED={.status.observedGeneration} PAUSED={.spec.paused} MAX_UNAVAILABLE={.spec.maxUnavailable} DESIRED={.spec.configuration.name} OBSERVED_CONFIG={.status.configuration.name} TOTAL={.status.machineCount} UPDATED={.status.updatedMachineCount} READY={.status.readyMachineCount} UNAVAILABLE={.status.unavailableMachineCount} DEGRADED={.status.degradedMachineCount}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes/<span class="op">&lt;</span>node-name<span class="op">&gt;</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get nodes <span class="op">&lt;</span>node-name<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath=CURRENT={.metadata.annotations.machineconfiguration\.openshift\.io/currentConfig} DESIRED={.metadata.annotations.machineconfiguration\.openshift\.io/desiredConfig} MCO_STATE={.metadata.annotations.machineconfiguration\.openshift\.io/state} UNSCHEDULABLE={.spec.unschedulable}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason}{&quot;\n&quot;}{end}&#39;</span></span></code></pre></div>
+<h2 id="expected-observations-illustrative-not-actual-output">Expected
+observations (illustrative, not actual output)</h2>
+<ul>
+<li>Classic OLM: CURRENT differs from INSTALLED, APPROVAL=Manual,
+APPROVED=false with a waiting approval phase can indicate an
+intentionally waiting upgrade. Confirm plan targets/dependencies and
+owner authorization, never approve in this exercise. CatalogSources may
+be in an independently authorized catalog namespace; a connection state
+READY does not prove a package or bundle is resolvable.</li>
+<li>A v1 extension reporting Installed=True/Succeeded for an older
+observed condition generation is not proof of convergence to the current
+desired version. A serving catalog may be retrying refresh; use both
+conditions, not just the serving state. Match desired version
+constraints and observed bundle and verify application/operand health
+with the owner. An omitted upgrade policy defaults to CatalogProvided;
+SelfCertified is an exceptional constraint bypass, not a safe upgrade or
+downgrade path.</li>
+<li>An MCP with TOTAL=5, UPDATED=4, READY=4, UNAVAILABLE=1 and
+MAX_UNAVAILABLE=1 may already have exhausted its concurrent disruption
+budget. The unavailable node need not be the node currently updating. Do
+not increase maxUnavailable, override PDBs or assume enough capacity for
+another node failure. Compare generation and desired/observed
+configuration with individual node annotations and Ready; counts can
+overlap and missing fields do not prove health.</li>
+<li>Forbidden, NotFound, an unavailable API and an authorized empty
+inventory are distinct findings. None is approval to add privileges,
+force a rollout or change management model.</li>
+</ul>
+<h2 id="evidence-worksheet">Evidence worksheet</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Check</th>
+<th>Expected observation</th>
+<th>Actual result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Cluster identity/version</td>
+<td>Approved target and version identified</td>
+<td>Not run</td>
+</tr>
+<tr class="even">
+<td>Cluster Operators</td>
+<td>Conditions visible or RBAC denial recorded</td>
+<td>Not run</td>
+</tr>
+<tr class="odd">
+<td>Classic OLM</td>
+<td>Desired vs installed CSV, catalog namespace and plan reference (if
+applicable)</td>
+<td>Not run</td>
+</tr>
+<tr class="even">
+<td>InstallPlan approval</td>
+<td>Strategy, approved flag, phase and target CSVs (if applicable)</td>
+<td>Not run</td>
+</tr>
+<tr class="odd">
+<td>OLM v1 (if applicable)</td>
+<td>Version intent, observed bundle, condition generations and catalog
+availability</td>
+<td>Not run</td>
+</tr>
+<tr class="even">
+<td>MCP and node</td>
+<td>Desired/observed config, generation, counts, conditions, budget and
+actual node readiness</td>
+<td>Not run</td>
+</tr>
+<tr class="odd">
+<td>Workload health/SLO and owner</td>
+<td>Environment-specific targets, agreed threshold and evidence
+owner</td>
+<td>Not run</td>
+</tr>
+<tr class="even">
+<td>Safety</td>
+<td>No modifications, secrets or production disruption</td>
+<td>Not run</td>
+</tr>
+</tbody>
+</table>
+<h2 id="failure-scenarios-interpretation-only">Failure scenarios
+(interpretation only)</h2>
+<ul>
+<li><code>Forbidden</code>: request least-privilege read role; do not
+elevate yourself.</li>
+<li><code>No resources found</code>: check namespace and installation
+model, not an automatic outage.</li>
+<li>CSV not Succeeded: inspect conditions and events, do not
+delete/reinstall.</li>
+<li>MCP Degraded: capture condition details and escalate to platform
+on-call; do not modify pool.</li>
+</ul>
+<p><strong>Pass criteria:</strong> evidence of correct resource
+relationships, safe failure interpretation, and no mutations.
+<strong>Not certified:</strong> runtime execution, independent review
+and production acceptance pending.</p>
+</body>
+</html>

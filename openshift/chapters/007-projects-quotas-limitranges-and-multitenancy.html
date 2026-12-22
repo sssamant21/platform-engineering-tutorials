@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 007 — OpenShift Projects, ResourceQuotas, LimitRanges
+and Multitenancy</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-007--openshift-projects-resourcequotas-limitranges-and-multitenancy">Chapter
+007 — OpenShift Projects, ResourceQuotas, LimitRanges and
+Multitenancy</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs,
+application engineers and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/007-project-quota-and-limitrange-audit.html">Lab
+007</a> · <a
+href="../runbooks/project-quota-limitrange-triage.html">Runbook</a> · <a
+href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and
+prerequisites</h2>
+<p>Understand project governance, the difference between ResourceQuota
+and LimitRange, how admission affects workload creation, and why project
+membership does not by itself establish tenant isolation. Requires a
+compatible <code>oc</code> CLI, an authorized read-only cluster/project
+account, and optionally a separately approved disposable non-production
+project. Confirm exact cluster version, target, and RBAC before every
+exercise.</p>
+<p>Review the <a
+href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/chapters/012-namespaces-labels-and-annotations.md">existing
+Kubernetes namespace chapter</a> for generic namespace concepts; this
+chapter concentrates on OpenShift project operations and governance.</p>
+<h2 id="1-openshift-project-governance">1. OpenShift project
+governance</h2>
+<p>An OpenShift <strong>Project</strong> is a Kubernetes namespace
+exposed with OpenShift project metadata and management workflows.
+Project requests and templates can standardize annotations, labels and
+policy defaults. Not all users can create projects; organizations may
+disable self-service project creation.</p>
+<p>A production project should have a named application owner, cost
+center, environment classification, support contact, data
+classification, SLO, access review schedule, approved image sources, and
+retention/backup responsibility. Project labels are useful for
+inventory, but labels alone do not enforce network or data security.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>What it limits</th>
+<th>What it does <strong>not</strong> guarantee</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>ResourceQuota</code></td>
+<td>Aggregate namespace consumption/counts and selected quota-scoped
+resources</td>
+<td>Fair scheduling, CPU throttling or security isolation</td>
+</tr>
+<tr class="even">
+<td><code>ClusterResourceQuota</code></td>
+<td>Aggregate consumption across projects selected by labels or
+annotations</td>
+<td>Capacity reservation or tenant isolation</td>
+</tr>
+<tr class="odd">
+<td><code>LimitRange</code></td>
+<td>Per-container/pod/PVC min/max and defaults, depending on configured
+type</td>
+<td>Aggregate namespace consumption</td>
+</tr>
+<tr class="even">
+<td>RBAC</td>
+<td>Who may perform API actions</td>
+<td>Network separation between tenants</td>
+</tr>
+<tr class="odd">
+<td>SCC</td>
+<td>Allowed pod security context at admission</td>
+<td>Complete runtime/data isolation</td>
+</tr>
+<tr class="even">
+<td>NetworkPolicy</td>
+<td>Permitted network flows for selected pods</td>
+<td>Access to the Kubernetes API or storage data</td>
+</tr>
+<tr class="odd">
+<td>Storage/RBAC policy</td>
+<td>Access and provisioning controls</td>
+<td>Application-level authorization</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>LimitRange</code> default may be injected into new pods at
+admission; existing pods are not retroactively changed. Quota counts
+depend on API resource type, and resource-quota usage is
+admission-controlled rather than a historical capacity forecast.</p>
+<p>OpenShift-specific multi-project quotas can be inspected through
+<code>AppliedClusterResourceQuota</code> in a selected project; a
+cluster-level <code>ClusterResourceQuota</code> can be viewed by
+authorized platform owners. An empty namespace ResourceQuota inventory
+does not exclude a shared quota. Avoid using highly privileged system
+projects as tenant sandboxes, and never set reserved
+<code>openshift.io/run-level</code> labels.</p>
+<h2 id="2-safe-read-only-project-inventory">2. Safe read-only project
+inventory</h2>
+<p>Replace all placeholders; do not type literal angle brackets into
+PowerShell or Bash.</p>
+<p>Run commands individually after confirming the approved API endpoint,
+current identity and target against inventory. For each read, require
+<code>oc auth can-i</code> exit 0 and exact <code>yes</code>:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, and independent checks for extra namespaces or
+subresources. <code>describe</code> may attempt additional
+related-object/event reads. A denial, missing API or inconclusive check
+is an evidence gap; skip that operation. See <a
+href="001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<p>Use the <a
+href="../labs/007-project-quota-and-limitrange-audit.html#selected-field-evidence-pairs">project-only
+selected-field pairs in Lab 007</a>. Obtain the approved project name
+independently; do not select a target by enumerating every accessible
+project. Namespace identity uses an optional named cluster-scoped read,
+while quota/LimitRange/policy and applied-quota inventory use separately
+authorized namespace-scoped requests. If cluster-scoped namespace access
+is denied, rely on approved project inventory and record the gap.</p>
+<p>A <code>Forbidden</code> response is not proof of absence. An empty
+ResourceQuota list does not rule out a shared quota. A projected
+NetworkPolicy inventory does not establish allowed flows or tenant
+isolation; require separate RBAC, SCC, network and storage review. Do
+not print full labels/annotations, object dumps or Secrets; use only the
+selected fields and sanitized owner handoffs.</p>
+<h2 id="3-interpret-quotas-and-limit-ranges">3. Interpret quotas and
+limit ranges</h2>
+<p>Example <em>illustrative</em> ResourceQuota for a disposable project
+(not an instruction to apply in production):</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> v1</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> ResourceQuota</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> training-compute-budget</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">spec</span><span class="kw">:</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">hard</span><span class="kw">:</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">requests.cpu</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;2&quot;</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">requests.memory</span><span class="kw">:</span><span class="at"> 4Gi</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">limits.cpu</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;4&quot;</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">limits.memory</span><span class="kw">:</span><span class="at"> 8Gi</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">pods</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;10&quot;</span></span></code></pre></div>
+<p>Example <em>illustrative</em> LimitRange:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> v1</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> LimitRange</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> training-container-bounds</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="fu">spec</span><span class="kw">:</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">limits</span><span class="kw">:</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">type</span><span class="kw">:</span><span class="at"> Container</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">min</span><span class="kw">:</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">cpu</span><span class="kw">:</span><span class="at"> 50m</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">memory</span><span class="kw">:</span><span class="at"> 64Mi</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max</span><span class="kw">:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">cpu</span><span class="kw">:</span><span class="at"> </span><span class="st">&quot;1&quot;</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">memory</span><span class="kw">:</span><span class="at"> 1Gi</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">defaultRequest</span><span class="kw">:</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">cpu</span><span class="kw">:</span><span class="at"> 100m</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">memory</span><span class="kw">:</span><span class="at"> 128Mi</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">default</span><span class="kw">:</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">cpu</span><span class="kw">:</span><span class="at"> 500m</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">memory</span><span class="kw">:</span><span class="at"> 512Mi</span></span></code></pre></div>
+<p><strong>Admission interaction:</strong> A new pod with two containers
+can receive per-container defaults. The resulting summed requests and
+limits count toward project quota. A request exceeding per-container max
+may be rejected by LimitRange; a pod whose total would exceed remaining
+quota may be rejected by ResourceQuota. Quotas do not stop existing pods
+immediately when usage rises above a changed limit; new admissions are
+affected. For an SCC-constrained cluster, ensure any test image and pod
+configuration are compatible with the default restricted SCC.</p>
+<p>Use <a
+href="../labs/007-project-quota-and-limitrange-audit.html#selected-field-evidence-pairs">Lab
+007</a> to compare observed <strong>Used</strong> and enforced
+<strong>Hard</strong> per resource, and distinguish desired spec.hard
+from status.hard. Compare Kubernetes quantity units (1000m CPU = 1 CPU,
+1024Mi = 1Gi); absent values are unknown/not tracked, not zero. Quota
+scopes and scope selectors can restrict which workloads count. Ask the
+policy owner to establish applicable selectors and any shared-quota
+headroom. Scheduling capacity and admission headroom are separate.</p>
+<h2 id="4-non-production-lab-and-governance-exercise">4. Non-production
+lab and governance exercise</h2>
+<p>Follow <a
+href="../labs/007-project-quota-and-limitrange-audit.html">Lab 007</a>.
+The core exercise is read-only. The optional exercise is server-side
+dry-run only in an isolated authorized training project; actual creation
+and cleanup are outside this lab. Use
+<code>oc create --dry-run=server</code> rather than <code>apply</code>
+to avoid updating existing objects. Never change quota or LimitRange in
+a production project merely to unblock a workload.</p>
+<p><strong>Example RBAC prechecks:</strong></p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i create resourcequotas <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i create limitranges <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get resourcequotas/training-compute-budget <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get limitranges/training-container-bounds <span class="at">-n</span> <span class="op">&lt;</span>training-project<span class="op">&gt;</span></span></code></pre></div>
+<p>Permission checks do not replace change approval.</p>
+<h2 id="5-common-incidents">5. Common incidents</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Diagnosis</th>
+<th>Escalation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>exceeded quota</code> admission failure</td>
+<td>Inspect namespace quota Used/Hard and pod resource requirements</td>
+<td>Project owner + platform capacity owner</td>
+</tr>
+<tr class="even">
+<td><code>maximum cpu/memory usage per Container</code></td>
+<td>Compare pod requests/limits with LimitRange min/max</td>
+<td>App owner + platform policy owner</td>
+</tr>
+<tr class="odd">
+<td>New pod rejected despite free node capacity</td>
+<td>Admission quota may be exhausted independent of node headroom</td>
+<td>Platform team</td>
+</tr>
+<tr class="even">
+<td>Cross-tenant access concern</td>
+<td>Inspect authorized RBAC, network policy and storage boundaries</td>
+<td>Security/platform incident response</td>
+</tr>
+<tr class="odd">
+<td>Project creation denied</td>
+<td>Inspect self-service project policy and access</td>
+<td>Platform provisioning owner</td>
+</tr>
+</tbody>
+</table>
+<p>Do not grant <code>cluster-admin</code>, disable SCC, or remove
+tenant quotas as a quick workaround. For triage use <a
+href="../runbooks/project-quota-limitrange-triage.html">Project Quota and
+LimitRange Runbook</a>.</p>
+<h2 id="6-change-approval-and-rollback">6. Change approval and
+rollback</h2>
+<p>For any policy change: quantify quota headroom against
+environment-specific burst/replica requirements and application SLOs (no
+universal utilization cutoff), distinguish project quota from actual
+schedulable node capacity, identify affected applications, quota
+baseline, expected pending admissions, peak demand, resource capacity,
+tenant boundaries, approvers and maintenance window. Review proposed
+manifests and perform a server-side dry run in the intended
+non-production namespace. Capture the previous manifest <strong>without
+sensitive fields</strong>, and have a documented backout. Restoring
+previous quotas may not evict already admitted pods and may prevent
+future workloads from starting; verify post-change admission and
+utilization. Production rollback requires explicit authorization.</p>
+<h2 id="7-acceptance-evidence">7. Acceptance evidence</h2>
+<p>Record sanitized cluster ID, OCP version, project, read-only command
+results, quota Used/Hard, LimitRange constraints, identified governance
+gaps, incident scenarios and accountable owners. Note any
+permission-denied results. <strong>No live runtime validation or
+independent production approval has occurred.</strong></p>
+<h2 id="references">References</h2>
+<ul>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OCP 4.22 documentation</a></p></li>
+<li><p><a
+href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Kubernetes
+Resource Quotas</a></p></li>
+<li><p><a
+href="https://kubernetes.io/docs/concepts/policy/limit-range/">Kubernetes
+Limit Ranges</a></p></li>
+<li><p><a
+href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes
+Network Policies</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/building_applications/quotas">OCP
+4.22 project and multi-project quotas</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/appliedclusterresourcequota-quota-openshift-io-v1">OCP
+4.22 AppliedClusterResourceQuota API</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/limitrange-v1">OCP
+4.22 LimitRange API</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/schedule-and-quota-apis">OCP
+4.22 Schedule and quota API reference</a></p></li>
+</ul>
+</body>
+</html>

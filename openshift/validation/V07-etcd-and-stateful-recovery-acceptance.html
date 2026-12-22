@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V07 — etcd and stateful recovery acceptance gates</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v07--etcd-and-stateful-recovery-acceptance-gates">V07 — etcd and
+stateful recovery acceptance gates</h1>
+<p><strong>Scope:</strong> OpenShift 4.22 baseline; apply the recovery
+procedure for the exact installed version and deployment topology.
+<strong>Status:</strong> Drafted review worksheet; no restore, backup,
+or cluster test executed.</p>
+<p>This worksheet supplements <a
+href="../chapters/015-etcd-backup-platform-and-application-recovery.html">Chapter
+015</a>, <a href="../labs/015-recovery-read-only-readiness-audit.html">Lab
+015</a>, <a
+href="../chapters/017-stateful-services-ha-and-data-safety.html">Chapter
+017</a>, and the <a
+href="../runbooks/etcd-backup-recovery-readiness-triage.html">recovery
+runbook</a>. It is not an executable restore procedure.</p>
+<h2 id="mandatory-recovery-boundaries">Mandatory recovery
+boundaries</h2>
+<ol type="1">
+<li><strong>Control-plane state is not application data.</strong> An
+etcd backup alone does not restore PostgreSQL WAL, MongoDB oplog, Kafka
+log segments, Redis persistence, PVC block data, object stores, or
+external identity/DNS systems.</li>
+<li><strong>Supported backup set.</strong> Verify the
+OpenShift-prescribed snapshot and associated static pod resources are
+paired, complete, encrypted, access-controlled and retained off cluster.
+Do not treat an arbitrary etcdctl snapshot as equivalent.</li>
+<li><strong>Topology and version.</strong> Record OCP exact release,
+installation/platform type, control-plane topology and recovery
+scenario. For hosted/managed variants, obtain provider-specific recovery
+authority. Do not apply self-managed control-plane steps blindly.</li>
+<li><strong>No routine rollback assumption.</strong> An etcd restore can
+discard API state created after the snapshot and may require
+reconciliation of external controllers and applications. Rollback is a
+separate recovery decision, not an inverse command.</li>
+<li><strong>Never perform a live rehearsal on production.</strong>
+Require an isolated authorized test environment and an independent
+reviewer.</li>
+</ol>
+<h2 id="evidence-matrix-complete-without-secrets">Evidence matrix
+(complete without secrets)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Required sanitized evidence</th>
+<th>Acceptance criterion</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Cluster identity</td>
+<td>Alias, exact release, topology, UTC time, authorized reviewer</td>
+<td>All match the change scope</td>
+</tr>
+<tr class="even">
+<td>Backup ownership</td>
+<td>Named platform owner, retention policy, latest backup UTC</td>
+<td>Ownership and retention approved</td>
+</tr>
+<tr class="odd">
+<td>Artifact integrity</td>
+<td>Approved verification method, checksum/integrity result, snapshot +
+static-resource pairing</td>
+<td>Verified complete; never attach artifacts</td>
+</tr>
+<tr class="even">
+<td>Restore compatibility</td>
+<td>Exact Red Hat release-specific procedure and support/provider
+confirmation</td>
+<td>Applicable to this topology</td>
+</tr>
+<tr class="odd">
+<td>Platform RPO/RTO</td>
+<td>Approved targets, snapshot age, timed isolated restore</td>
+<td>Measured results within approved objectives</td>
+</tr>
+<tr class="even">
+<td>App/database recovery</td>
+<td>Per-service backup owner, consistency method, log retention,
+dependency map</td>
+<td>Independent data restore verified</td>
+</tr>
+<tr class="odd">
+<td>Storage</td>
+<td>CSI driver, VolumeSnapshot support where used, topology, encryption
+key availability</td>
+<td>Supported recovery path demonstrated</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>Secret handling, encryption key custody, RBAC and break-glass
+approvals</td>
+<td>Least privilege and audit trail confirmed</td>
+</tr>
+<tr class="odd">
+<td>Post-recovery</td>
+<td>API, CVO/CO, nodes/MCP, DNS/routes, PVC, workload and data
+consistency</td>
+<td>Independent owner sign-off</td>
+</tr>
+<tr class="even">
+<td>Stop/rollback</td>
+<td>Incident commander, abort thresholds, alternate recovery plan,
+escalation</td>
+<td>Explicit decision and approvers recorded</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Record each gate as PASS / FAIL / NOT TESTED / NOT APPLICABLE
+with rationale.</strong> A documented backup is not proof of a
+successful restore. An isolated rehearsal does not certify a production
+topology without independent review.</p>
+<h2 id="read-only-preparation">Read-only preparation</h2>
+<p>Use the canonical <a
+href="../labs/018-governance-production-acceptance-read-only-audit.html">Lab
+018 read-only audit</a> for ClusterVersion, ClusterOperator, node and
+MCP evidence. First verify the independently approved local context and
+HTTPS endpoint, then the expected principal and version; run each exact
+permission/read pair separately only after authorization succeeds. Do
+not print kubeconfig, tokens, Secret resources, snapshot contents, raw
+backup paths or encryption keys. A <code>Forbidden</code> response means
+request approved read-only access; never escalate privileges
+automatically. Missing API connectivity means mark evidence unavailable
+rather than claiming health.</p>
+<h2
+id="rehearsal-measurement-and-independent-evidence-template">Rehearsal
+measurement and independent evidence template</h2>
+<p>Use this <strong>only after an approved, isolated recovery
+rehearsal</strong>; leave all values <code>NOT TESTED</code> until
+measured. Record UTC timestamps from a consistent time source and note
+clock uncertainty.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Recorded value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Change / exercise ID and reviewer</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="even">
+<td>Sanitized cluster identity, exact OCP version, topology</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="odd">
+<td>Recovery scope: platform API state versus each application's
+data</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="even">
+<td>Last recoverable consistent point (UTC)</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="odd">
+<td>Failure reference time (UTC)</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="even">
+<td>Recovery decision / start time (UTC)</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="odd">
+<td>API restored and usable (UTC)</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="even">
+<td>Critical application data validated (UTC), by service</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="odd">
+<td>Approved platform and per-service RPO/RTO targets</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="even">
+<td>Measured data-loss window and service unavailability</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="odd">
+<td>Snapshot integrity, paired resources, external dependencies</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="even">
+<td>Independent approvers and linked sanitized evidence</td>
+<td>NOT TESTED</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Measurement rules:</strong> RPO measures the difference
+between the failure reference time and the latest <em>verified
+recoverable consistent data point</em> for the specific system. RTO
+measures the interval from the agreed service-disruption start to the
+agreed restored-service acceptance point. Document these definitions in
+the change ticket before testing; do not substitute backup creation time
+for proven recoverability, or API availability for application recovery.
+Report each application separately. If a reference time or consistency
+point is missing, record <strong>NOT MEASURABLE</strong>, not PASS.</p>
+<p><strong>Failure injection and restore are state-changing
+operations.</strong> The worksheet does not authorize them. Require
+approved scope, isolated infrastructure, named incident/change
+authority, a validated backup, explicit abort criteria and an
+independent observer. If a recovery attempt exceeds the approved time
+budget, stop at the predefined decision gate and escalate rather than
+improvising a production restore.</p>
+<h2 id="approval-and-stop-conditions">Approval and stop conditions</h2>
+<p><strong>Stop</strong> when the snapshot age is unknown,
+static-resource pairing is absent, topology is unsupported, the cluster
+identity differs from the ticket, storage/database consistency is
+unverified, or required approvals are missing. Escalate to the platform
+incident commander, application/database owners, storage team and Red
+Hat/provider support as applicable. The change record must identify
+recovery order, communications, expected data loss, fallback decision
+and measurable validation criteria.</p>
+<h2 id="review-disposition">Review disposition</h2>
+<ul>
+<li>Documentation drafted: <strong>yes</strong>.</li>
+<li>Source/command review for exact installed release:
+<strong>pending</strong>.</li>
+<li>Isolated backup/restore execution and timed RPO/RTO evidence:
+<strong>not run</strong>.</li>
+<li>Independent platform, security and DBRE approval:
+<strong>pending</strong>.</li>
+<li>Production-approved: <strong>no</strong>.</li>
+</ul>
+<p>Authoritative baseline: <a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/">Red
+Hat OpenShift 4.22 Backup and restore</a>. Confirm the exact
+version-specific recovery procedure before any change.</p>
+</body>
+</html>

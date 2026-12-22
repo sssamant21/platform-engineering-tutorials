@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 005 — Machine API and Node Inventory (Read-only)</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-005--machine-api-and-node-inventory-read-only">Lab 005 —
+Machine API and Node Inventory (Read-only)</h1>
+<p><strong>Duration:</strong> ~25 minutes, within Chapter 005.<br />
+<strong>Target:</strong> Authorized isolated non-production OCP
+environment (or tabletop-only review); OCP 4.22 documentation
+baseline.<br />
+<strong>Status:</strong> Drafted; execution not performed.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li><code>oc</code> installed, an approved login, and explicit
+permission to view cluster and Machine API metadata.</li>
+<li>Know whether the installation is installer-provisioned or
+user-provisioned. Machine API may be absent; the lab remains valid as a
+Node-only inventory when the platform owner confirms Machine API is not
+applicable.</li>
+<li>Do not request elevated credentials to work around RBAC.</li>
+</ul>
+<p>Run commands individually after confirming identity/API against
+inventory. For each read, require <code>oc auth can-i</code> exit 0 and
+<code>yes</code> for the exact verb, resource and namespace:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, <code>watch</code> for watches. A denied or unavailable
+read is an evidence gap, not proof of health. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="procedure">Procedure</h2>
+<p>Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<ol type="1">
+<li>Follow the <a
+href="../chapters/005-machine-api-machinesets-and-node-operations.html#3-read-only-inventory">selected-field
+inventory in Chapter 005</a>, including the version, named Node, pool,
+MachineSet and Machine checks when applicable and authorized.</li>
+<li>Map the named Machine's node reference to its approved Node. Record
+missing references, phase and owner handoff.</li>
+<li>Use the approved-project workload evidence linked in Chapter 005.
+Obtain aggregate exposure from platform and DBRE owners, including PVC
+and replication risk, without enumerating unrelated projects.</li>
+</ol>
+<h2 id="expected-observations-not-fabricated-output">Expected
+observations (not fabricated output)</h2>
+<ul>
+<li>Named Node condition: expected Ready status during steady
+state.</li>
+<li>Named MachineSet: when applicable, desired/current/ready/available
+values can be compared.</li>
+<li>Named pool: observed/current configuration and ready, updated,
+degraded and unavailable machine counts explain rollout progress.</li>
+<li>A <code>Forbidden</code> error indicates insufficient permissions;
+<code>the server doesn't have a resource type</code> indicates API
+discovery/topology differences.</li>
+<li>Missing Machine resources on a user-provisioned topology are not
+automatically a failure.</li>
+</ul>
+<h2 id="simulated-incident-question">Simulated incident question</h2>
+<p>A worker is <code>NotReady</code>, the MachineSet shows fewer
+available than desired, and one Kafka broker has a PVC on the node.
+Write an investigation and <strong>go/no-go</strong> decision; do not
+run drain or delete. Include Kafka availability/ISR, PDBs, storage and
+capacity checks, plus escalation to DBRE and application owners.</p>
+<h2 id="evidence-template">Evidence template</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Recorded result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>UTC time and sanitized cluster</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>OCP version and infrastructure model</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Authorized user/context</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Machine API supported?</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Named Node readiness / owner-supplied aggregate counts</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>MachineSet desired/current/ready (if applicable)</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>MCP health</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Workload/PVC exposure</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Maintenance decision and owner</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Reviewer and sign-off</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<h2 id="pass-criteria">Pass criteria</h2>
+<p>Read-only collection, correct interpretation of Machine API
+applicability, no secrets in evidence, no infrastructure mutation, and a
+defensible maintenance decision. Record RBAC failures as constraints
+rather than bypassing them.</p>
+<p><strong>Actual lab result:</strong> Not run. Do not mark verified
+without recorded cluster evidence.</p>
+</body>
+</html>

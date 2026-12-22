@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — Machine API, MachineSet and Node Failure
+Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--machine-api-machineset-and-node-failure-triage">Runbook
+— Machine API, MachineSet and Node Failure Triage</h1>
+<p><strong>Scope:</strong> OCP 4.x Machine API installations and
+Node-only topologies.<br />
+<strong>Classification:</strong> Read-only diagnostics; no
+infrastructure changes.<br />
+<strong>Baseline:</strong> Red Hat OpenShift 4.22.<br />
+<strong>Status:</strong> Drafted, not runtime-validated.</p>
+<p>Run commands individually after confirming identity/API against
+inventory. For each read, require <code>oc auth can-i</code> exit 0 and
+<code>yes</code> for the exact verb, resource and namespace:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, <code>watch</code> for watches. A denied or unavailable
+read is an evidence gap, not proof of health. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="trigger-and-first-response">Trigger and first response</h2>
+<p>Machine provisioning stalled, MachineSet below desired capacity, node
+NotReady, unexpected MachineHealthCheck remediation or worker
+failure.</p>
+<ol type="1">
+<li><p>Establish business impact, incident severity, on-call owners and
+any recent maintenance/upgrade.</p></li>
+<li><p>Verify the active cluster and current user. Before any
+API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</p></li>
+<li><p>Follow the <a
+href="../chapters/005-machine-api-machinesets-and-node-operations.html#3-read-only-inventory">Chapter
+005 selected-field inventory</a>, only for supported and separately
+authorized resources. Compare release, Operator, pool, Node/Lease and
+MachineSet state.</p></li>
+<li><p>Inspect the approved Machine name/reference and phase; correlate
+with separately authorized Node evidence. Request sanitized provider,
+quota, MachineHealthCheck and aggregate cross-project evidence from
+accountable owners. Do not collect full Machine objects, provider specs
+or raw event messages. Use the scoped project checks linked in Chapter
+005 for workload impact.</p></li>
+</ol>
+<h2 id="workload-and-data-safety-assessment">Workload and data-safety
+assessment</h2>
+<ul>
+<li>Identify StatefulSets, Kafka brokers, PostgreSQL instances, Redis
+replicas, PVCs, local PVs, CSI attach/detach dependencies and data-loss
+exposure.</li>
+<li>Confirm application owners, PDB constraints (voluntary eviction
+only), node scheduling capacity and multi-zone failure domains.</li>
+<li>Record impact of a further node loss before considering any
+repair.</li>
+<li>A MachineSet below desired capacity does not automatically justify
+scaling or deleting a Machine; identify root cause first.</li>
+</ul>
+<h2 id="escalation">Escalation</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Condition</th>
+<th>Primary contact</th>
+<th>Additional stakeholders</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Cloud provisioning / quota / machine credentials</td>
+<td>Platform / infrastructure SRE</td>
+<td>Cloud provider, security</td>
+</tr>
+<tr class="even">
+<td>Node runtime / RHCOS / MachineConfigPool</td>
+<td>Platform SRE</td>
+<td>Red Hat support when appropriate</td>
+</tr>
+<tr class="odd">
+<td>Stateful pod or volume at risk</td>
+<td>DBRE / storage owner</td>
+<td>Application owner, platform SRE</td>
+</tr>
+<tr class="even">
+<td>Production change required</td>
+<td>Change owner</td>
+<td>Incident commander and affected service owners</td>
+</tr>
+</tbody>
+</table>
+<h2 id="change-approval-and-recovery">Change approval and recovery</h2>
+<p><strong>No state-changing commands are authorized by this
+runbook.</strong> If a drain, cordon, replacement, MachineSet scale,
+remediation pause or node reboot is proposed, use a separate approved
+procedure with prerequisites, quorum and data-safety checks, tested
+rollback and post-change acceptance criteria.</p>
+<p>If a change is approved elsewhere, verify restored Node readiness,
+Machine/MachineSet reconciliation, MCP status, critical pod readiness,
+storage mounts, application SLIs and database replication health.
+Document residual risk and incident timeline.</p>
+<h2 id="evidence-to-preserve">Evidence to preserve</h2>
+<p>Sanitized cluster and provider identity, UTC timestamps, affected
+Machine/Node references, Machine and Node conditions, events, relevant
+operator health, workloads at risk, change timeline and named escalation
+owners. Never include Secrets or bearer tokens.</p>
+<h2 id="reference">Reference</h2>
+<p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/overview-of-machine-management">Red
+Hat OpenShift 4.22 Machine management</a></p>
+</body>
+</html>

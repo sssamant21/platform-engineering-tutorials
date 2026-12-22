@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 013 — Read-only Capacity and Scheduling Audit</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-013--read-only-capacity-and-scheduling-audit">Lab 013 —
+Read-only Capacity and Scheduling Audit</h1>
+<p><strong>Time:</strong> 30 minutes. <strong>Environment:</strong>
+authorized isolated OCP 4.22 test/staging cluster; no production lab
+execution. <strong>Status:</strong> Draft, not executed.</p>
+<h2 id="access-and-scope">Access and scope</h2>
+<p>Use an authenticated <code>oc</code> client in the isolated cluster.
+Record sanitized cluster ID, OCP version (if permitted), UTC timestamp,
+namespace and reviewer. Never save kubeconfig, token or Secret
+objects.</p>
+<p>Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<h3 id="1-inventory-and-scheduling">1. Inventory and scheduling</h3>
+<p>Every pair below is a <strong>manual gate</strong>, not a script: run
+the authorization command first, inspect exact yes and exit status 0,
+and only then run its corresponding read. Skip no, error, malformed
+output, unknown target or missing API. Read authorization is also
+subject to the approved data scope. Replace each angle-bracket
+placeholder with an approved object name before running either Bash or
+PowerShell commands; do not paste the entire block as a script.
+<code>echo $?</code> (Bash) or <code>$LASTEXITCODE</code> (PowerShell)
+checks the preceding native command's exit code. Use the
+inventory-approved node, namespace and workload names; optional PDB,
+HPA, Deployment, metrics and Machine API reads only when applicable.
+Capture sanitized outputs privately; do not copy entire object specs,
+node addresses, event messages or provider credentials.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes/<span class="op">&lt;</span>node-name<span class="op">&gt;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get node <span class="op">&lt;</span>node-name<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath={.metadata.name}{&quot;\t&quot;}{.status.allocatable.cpu}{&quot;\t&quot;}{.status.allocatable.memory}{&quot;\t&quot;}{.status.allocatable.ephemeral-storage}{&quot;\t&quot;}{.status.allocatable.pods}{&quot;\t&quot;}{.spec.unschedulable}{&quot;\n&quot;}{range .status.conditions[*]}{.type}{&quot;\t&quot;}{.status}{&quot;\t&quot;}{.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span> --field-selector=status.phase=Pending <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,PHASE:.status.phase&#39;</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get pods/<span class="op">&lt;</span>pod-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pod <span class="op">&lt;</span>pod-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath={.metadata.uid}{&quot;\t&quot;}{.spec.nodeName}{&quot;\t&quot;}{.spec.overhead}{&quot;\t&quot;}{.spec.resources.requests}{&quot;\n&quot;}{range .spec.containers[*]}{.name}{&quot;\t&quot;}{.resources.requests}{&quot;\t&quot;}{.resources.limits}{&quot;\n&quot;}{end}{range .spec.initContainers[*]}{.name}{&quot;\t&quot;}{.restartPolicy}{&quot;\t&quot;}{.resources.requests}{&quot;\n&quot;}{end}{range .status.conditions[*]}{.type}{&quot;\t&quot;}{.status}{&quot;\t&quot;}{.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list events.events.k8s.io <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get events.events.k8s.io <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=OBJECT:.regarding.name,UID:.regarding.uid,TYPE:.type,REASON:.reason,FIRST:.eventTime,LAST:.series.lastObservedTime,LEGACY-LAST:.deprecatedLastTimestamp&#39;</span></span></code></pre></div>
+<h3 id="2-disruption-and-workload-scaling-optional">2. Disruption and
+workload scaling (optional)</h3>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get poddisruptionbudgets.policy/<span class="op">&lt;</span>pdb-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get poddisruptionbudgets.policy <span class="op">&lt;</span>pdb-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=GEN:.metadata.generation,OBSERVED:.status.observedGeneration,ALLOWED:.status.disruptionsAllowed,HEALTHY:.status.currentHealthy,DESIRED:.status.desiredHealthy,EXPECTED:.status.expectedPods&#39;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get horizontalpodautoscalers.autoscaling/<span class="op">&lt;</span>hpa-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get horizontalpodautoscalers.v2.autoscaling <span class="op">&lt;</span>hpa-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath={.metadata.generation}{&quot;\t&quot;}{.status.observedGeneration}{&quot;\t&quot;}{.spec.scaleTargetRef.apiVersion}{&quot;\t&quot;}{.spec.scaleTargetRef.kind}{&quot;\t&quot;}{.spec.scaleTargetRef.name}{&quot;\t&quot;}{.spec.minReplicas}{&quot;\t&quot;}{.spec.maxReplicas}{&quot;\t&quot;}{.status.currentReplicas}{&quot;\t&quot;}{.status.desiredReplicas}{&quot;\t&quot;}{.status.lastScaleTime}{&quot;\t&quot;}{.spec.behavior.scaleUp.stabilizationWindowSeconds}{&quot;\t&quot;}{.spec.behavior.scaleDown.stabilizationWindowSeconds}{&quot;\n&quot;}{range .spec.metrics[*]}{.type}{&quot;\t&quot;}{.resource.name}{&quot;\t&quot;}{.resource.target.type}{&quot;\t&quot;}{.resource.target.averageUtilization}{&quot;\t&quot;}{.resource.target.averageValue}{&quot;\t&quot;}{.containerResource.container}{&quot;\t&quot;}{.containerResource.name}{&quot;\t&quot;}{.containerResource.target.type}{&quot;\t&quot;}{.containerResource.target.averageUtilization}{&quot;\t&quot;}{.containerResource.target.averageValue}{&quot;\n&quot;}{end}{range .status.currentMetrics[*]}{.type}{&quot;\t&quot;}{.resource.name}{&quot;\t&quot;}{.resource.current.averageUtilization}{&quot;\t&quot;}{.resource.current.averageValue}{&quot;\t&quot;}{.containerResource.container}{&quot;\t&quot;}{.containerResource.name}{&quot;\t&quot;}{.containerResource.current.averageUtilization}{&quot;\t&quot;}{.containerResource.current.averageValue}{&quot;\n&quot;}{end}{range .status.conditions[*]}{.type}{&quot;\t&quot;}{.status}{&quot;\t&quot;}{.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get deployments.apps/<span class="op">&lt;</span>deployment-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get deployment <span class="op">&lt;</span>deployment-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.spec.replicas,CURRENT:.status.replicas,READY:.status.readyReplicas,AVAILABLE:.status.availableReplicas&#39;</span></span></code></pre></div>
+<h3 id="3-usage-and-machine-scaling-optional">3. Usage and machine
+scaling (optional)</h3>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes.metrics.k8s.io/<span class="op">&lt;</span>node-name<span class="op">&gt;</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get nodes.metrics.k8s.io <span class="op">&lt;</span>node-name<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=TIME:.timestamp,WINDOW:.window,CPU:.usage.cpu,MEMORY:.usage.memory&#39;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get pods.metrics.k8s.io/<span class="op">&lt;</span>pod-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods.metrics.k8s.io <span class="op">&lt;</span>pod-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>project<span class="op">&gt;</span> -o <span class="st">&#39;jsonpath={.timestamp}{&quot;\t&quot;}{.window}{&quot;\n&quot;}{range .containers[*]}{.name}{&quot;\t&quot;}{.usage.cpu}{&quot;\t&quot;}{.usage.memory}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterautoscalers.autoscaling.openshift.io/<span class="op">&lt;</span>cluster-autoscaler<span class="op">&gt;</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusterautoscalers.autoscaling.openshift.io <span class="op">&lt;</span>cluster-autoscaler<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=NAME:.metadata.name,NODES_MAX:.spec.resourceLimits.maxNodesTotal,CORES_MAX:.spec.resourceLimits.cores.max,MEMORY_MAX:.spec.resourceLimits.memory.max,PRIORITY:.spec.podPriorityThreshold,DOWN:.spec.scaleDown.enabled,CORDON:.spec.scaleDown.cordonNodeBeforeTerminating,THRESHOLD:.spec.scaleDown.utilizationThreshold,UNNEEDED:.spec.scaleDown.unneededTime&#39;</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get machineautoscalers.autoscaling.openshift.io/<span class="op">&lt;</span>machine-autoscaler<span class="op">&gt;</span> -n <span class="op">&lt;</span>machine-api-project<span class="op">&gt;</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get machineautoscalers.autoscaling.openshift.io <span class="op">&lt;</span>machine-autoscaler<span class="op">&gt;</span> -n <span class="op">&lt;</span>machine-api-project<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=MIN:.spec.minReplicas,MAX:.spec.maxReplicas,TARGET_API:.spec.scaleTargetRef.apiVersion,TARGET_KIND:.spec.scaleTargetRef.kind,TARGET:.spec.scaleTargetRef.name&#39;</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get machinesets.machine.openshift.io/<span class="op">&lt;</span>machineset-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>machine-api-project<span class="op">&gt;</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get machinesets.machine.openshift.io <span class="op">&lt;</span>machineset-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>machine-api-project<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.spec.replicas,CURRENT:.status.replicas,READY:.status.readyReplicas,AVAILABLE:.status.availableReplicas&#39;</span></span></code></pre></div>
+<ol type="1">
+<li>Inspect the named eligible node allocatable CPU/memory/ephemeral
+storage/pod slots, cordon state and Ready/pressure conditions. Use the
+approved platform aggregate of effective scheduled requests for that
+node and pool; it must include DaemonSets, init-container semantics and
+overhead. Do <strong>not</strong> infer headroom from the optional usage
+samples. Without approved aggregate evidence, mark requested headroom
+unknown. Compare actual taint/affinity/topology policy via the
+responsible owner rather than listing other tenants' pods or retrieving
+unrestricted describe output.</li>
+<li>Inspect Pending pod list and named affected pod: PodScheduled=False
+and no node assignment suggest scheduler placement; assigned pod Pending
+can be image/volume/startup related. Confirm admitted requests/limits
+including applicable init or pod-level requests and correlate event
+referring UID and available timestamps. A missing pod after controller
+admission failure calls for <a
+href="007-project-quota-and-limitrange-audit.html">Lab 007</a>; PVC
+binding/topology uses <a
+href="008-persistent-storage-read-only-audit.html">Lab 008</a>.</li>
+<li>Read the intended PDB only for disruption planning; compare observed
+generation and generation before interpreting disruptionsAllowed. For an
+HPA, match the actual scaleTargetRef from inventory; the Deployment read
+applies only to a Deployment target. Other scalable target kinds require
+separately approved, matching named resource checks. Compare
+current/desired vs ready/available and generation; the HPA projection
+covers Resource/ContainerResource metrics, type-only for other metrics.
+For custom/external types or additional scale rate/policy details, ask
+the owning team for approved selected configuration and metric-path
+evidence rather than assuming a resource-metric target.</li>
+<li>Optional usage samples: compare timestamps and window to an
+authorized dashboard. CPU quantity may be expressed in nanocores or
+millicores; memory is working set, not requests. Missing or stale
+metrics are unknown. Compare like units and a representative SLO
+window.</li>
+<li>Optional machine scaling: use the verified Machine API namespace and
+names (typically openshift-machine-api for machine resources).
+ClusterAutoscaler is cluster-scoped; MachineAutoscaler and its target
+MachineSet are namespaced. Verify the kind, API and name of the scale
+target before the separate MachineSet authorization and read. Absent
+optional/defaulted fields do not prove a setting is disabled; verify
+documented defaults and realized status through the platform owner. A
+desired-count increase without ready capacity can reflect provisioning
+delay/failure, quota or zone constraints. Do not change bounds or
+provisioning policy.</li>
+</ol>
+<h2 id="expected-observations-not-test-evidence">Expected observations
+(not test evidence)</h2>
+<ul>
+<li>Named node has allocatable and Ready/pressure conditions; the
+approved aggregate supplies requests. Without the aggregate, headroom is
+unknown.</li>
+<li>An unscheduled pod can have <code>FailedScheduling</code> events
+indicating insufficient requested capacity, taints, affinity or volume
+topology. Illustrative:
+<code>0/3 nodes are available: 3 Insufficient cpu</code>; calculate
+per-node fit before escalating. A <code>Forbidden</code> quota rejection
+can occur before any pod exists; inspect the owning workload's events
+with scope-approved access.</li>
+<li>A PDB observed generation mismatch is stale disruption evidence; a
+desired MachineSet count above ready count is not delivered
+capacity.</li>
+<li>An HPA may have unavailable metrics
+(<code>ScalingActive=False</code>, e.g.
+<code>FailedGetResourceMetric</code>) or be limited by its configured
+replica bounds. Distinguish missing requests/metrics from a genuine pool
+capacity problem.</li>
+<li>Named metrics may be missing, stale or Forbidden; this is a separate
+instrumentation/access gap, not measured zero.</li>
+<li><code>Forbidden</code> means insufficient RBAC; missing autoscaler
+API may mean unsupported/not installed for this topology. Neither is
+proof of cluster failure.</li>
+<li><code>NotFound</code> for a named HPA/PDB/autoscaler is possible;
+distinguish absent objects from unknown API/denied read.</li>
+</ul>
+<h2 id="evidence-checklist">Evidence checklist</h2>
+<p>Record: context and sanitized cluster ID; RBAC outcome; number of
+eligible nodes; allocatable and requested CPU/memory for one approved
+node; pod scheduling event reason; quota/PDB generation observations;
+optional metrics timestamp/window, HPA desired versus ready target and
+machine-pool requested versus delivered capacity; any permission/API
+failures; conclusion and escalation owner. Do <strong>not</strong>
+calculate a definitive cluster headroom percentage by summing
+heterogeneous pools.</p>
+<p><strong>Pass criteria:</strong> matching authorization checks applied
+(skip denied reads), one scoped node/pool comparison calculated with
+consistent units or explicitly marked unavailable, actual
+scheduling/HPA/metrics findings distinguished from illustrative output,
+read-only boundary respected, limitations and escalation owner recorded.
+<strong>Pending:</strong> actual runtime outputs, peer review, approval.
+Never execute scaling, cordon, drain or taint removal as part of this
+lab.</p>
+<p><a
+href="../chapters/013-capacity-resource-pressure-and-autoscaling.html">Chapter
+013</a> · <a
+href="../runbooks/capacity-scheduling-autoscaling-triage.html">Runbook</a></p>
+<p>References: <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/working-with-nodes">OCP
+4.22 nodes</a> · <a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/nodes/working-with-pods">OCP
+4.22 pods and HPA</a> · <a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling">OCP
+4.22 machine autoscaling</a>.</p>
+</body>
+</html>

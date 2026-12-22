@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — Upgrade, CVO and MachineConfigPool Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--upgrade-cvo-and-machineconfigpool-triage">Runbook —
+Upgrade, CVO and MachineConfigPool Triage</h1>
+<p><strong>Status:</strong> Draft / not production-certified.
+<strong>Scope:</strong> Read-only investigation of a failed, blocked or
+stalled OCP 4.22 update. <strong>Owner:</strong> Platform/SRE incident
+commander with Red Hat Support escalation as needed.</p>
+<h2 id="trigger-and-immediate-safety">Trigger and immediate safety</h2>
+<p>Trigger: CVO Progressing unexpectedly long, Degraded ClusterOperator,
+degraded MCP, NotReady nodes or application SLO breach during a planned
+update. Freeze unrelated changes and further discretionary update
+stages; do not attempt to halt the CVO reconciliation loop. <strong>Do
+not</strong> force update, edit ClusterVersion desired version, change
+MHC/MCP pause state, reboot/drain nodes or restore etcd from this
+runbook. Declare severity using actual customer impact and change
+policy.</p>
+<h2 id="read-only-triage-and-least-privilege-preflight">Read-only triage
+and least-privilege preflight</h2>
+<p><strong>Prerequisites:</strong> approved incident/change scope, a
+known cluster context, a compatible <code>oc</code> client, and an
+identity authorized for each requested resource.
+<code>oc auth can-i</code> checks are advisory; a subsequent request can
+still fail. A denied permission is a stop for that specific query, not a
+reason to elevate privileges. Use the per-resource manual checks in <a
+href="../labs/014-upgrade-read-only-preflight.html">Lab 014</a>;
+production incident reads require a separate approved scope and do not
+constitute lab execution. Cluster-wide events can expose other tenants
+and are optional; prefer the affected project or Operator namespace.</p>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</p>
+<p>Use the exact named ClusterVersion get and paired collection list
+gates and selected field projections in <a
+href="../labs/014-upgrade-read-only-preflight.html#procedure">Lab 014,
+procedure steps 2–4</a> (same resource and scope in Bash and
+PowerShell). Substitute only the approved incident project; never paste
+a complete block without checking each permission and exit status.
+Record the time and missing fields, including missing
+history/verification, and correlate the version <strong>and</strong>
+image/digest with the approved change. Do not switch to raw JSON or
+all-namespace events when a projection fails.</p>
+<p>For a named follow-up, independently check
+<code>oc auth can-i get clusteroperators.config.openshift.io/&lt;name&gt;</code>,
+<code>oc auth can-i get machineconfigpools.machineconfiguration.openshift.io/&lt;name&gt;</code>
+or <code>oc auth can-i get nodes/&lt;name&gt;</code> respectively.
+Describe commands may issue secondary reads (node pod/event data across
+namespaces, for example); prefer scoped named selected-field reads, and
+use describe only when those secondary reads are explicitly approved.
+Have a designated owner inspect risk messages/links locally and share
+only relevant redacted conclusions.</p>
+<p><strong>Expected:</strong> authorization checks return
+<code>yes</code> or <code>no</code>; authorized collection reads return
+objects or an empty result. <strong>Errors:</strong>
+<code>Forbidden</code> means insufficient RBAC,
+<code>Unauthorized</code> means invalid/expired authentication, missing
+resource types may indicate API discovery/version mismatch, and timeouts
+require network/API escalation. Never paste credentials, raw kubeconfig,
+or unsanitized JSON into tickets.</p>
+<p>Read the first CVO history row (latest attempt, Completed/Partial),
+verification, desired target and image, observed generation and
+conditions; correlate timestamps/reason/messages with MCP rollout state
+and node readiness. Events are short-lived; a missing event does not
+prove nothing happened. Examine MCP pause state, desired/current
+configuration and machine/ready/updated/unavailable/degraded counts
+under the authorized scope. Avoid exporting Secrets or sensitive full
+diagnostic archives.</p>
+<h2 id="decision-tree">Decision tree</h2>
+<ul>
+<li><strong>API unreachable:</strong> verify network, DNS, VPN, endpoint
+and authorized access; escalate to control-plane/platform owners.</li>
+<li><strong>CVO Failing / update blocked:</strong> capture exact
+condition reason, target and timestamps; distinguish stale observation,
+partial rollout, <code>Upgradeable=False</code>, missing recommendation
+data, conditional risk and payload retrieval/trust issues. Inspect the
+relevant blocking component and contact Red Hat Support for a failing
+update. Do not use force or bypass an acknowledgment/risk gate.</li>
+<li><strong>MCP degraded / node NotReady:</strong> assess rollout counts
+and current/desired config, unplanned pauses, disruption/PDB or
+storage/eviction constraints, node health and available failure-domain
+capacity. A temporarily updating node is not automatically failed.
+Involve MachineConfig and infrastructure owners; do not alter pool state
+or MHC policy to clear status.</li>
+<li><strong>Control plane updated, staged worker pool
+incomplete:</strong> compare the explicitly approved staged strategy
+with remaining pools, version and capacity constraints. Do not introduce
+workloads relying on new node features before nodes are ready. Hold
+closure until the documented rollout completes and approved steady-state
+controls are restored.</li>
+<li><strong>Operator healthy, app degraded:</strong> investigate
+application rollout, Route, storage and database quorum with owners;
+healthy Operators do not prove application recovery.</li>
+<li><strong>Forbidden:</strong> obtain a scoped read-only evidence
+request, never borrow credentials.</li>
+</ul>
+<h2 id="approval-and-recovery-boundaries">Approval and recovery
+boundaries</h2>
+<p>Incident commander and change authority authorize any intervention.
+Platform owns supported release recovery and node safety; application
+owners validate service SLOs and compatible workload rollback; security
+reviews access, advisories and backup controls; DBRE owns DB-native
+quorum, replication, fencing, backup and consistency evidence. Define
+environment-specific escalation/stop conditions before the update: phase
+duration, API error budget, user-facing availability/latency, minimum
+healthy replicas/failure domains, DB lag and storage latency. Escalate
+immediately when quorum or customer availability is threatened; do not
+wait for a universal elapsed-time threshold.</p>
+<p>An in-place OCP downgrade to a prior release is unsupported. Resolve
+update blockers with the supported recovery/forward-update procedure and
+Red Hat Support. Catastrophic unrecoverable update conditions may
+warrant consideration of a destructive last-resort etcd restoration
+using the supported topology-specific procedure and identical z-stream
+backup/static-resource pair under Support guidance. A pre-update backup
+from a different release is not a general rollback mechanism; it cannot
+restore PV contents or external databases. Use <a
+href="../chapters/015-etcd-backup-platform-and-application-recovery.html">Chapter
+015</a> for recovery boundaries and do not attempt restoration here.</p>
+<h2 id="exit-criteria-and-evidence">Exit criteria and evidence</h2>
+<p>Record sanitized timestamps, exact source/target version, change ID,
+CVO and Operator conditions, MCP and node status, impact, database
+health, owner decisions, escalation ticket and post-incident actions.
+Exit only after the intended release/image and first verified Completed
+history entry agree, every required MCP/node converges as approved,
+temporarily altered health checks and pool settings are reconciled to
+the approved steady state, platform and application SLIs remain within
+the agreed observation window, database consistency/replication is
+accepted by DBRE, and the designated reviewers approve closure.</p>
+<p>References: <a
+href="../chapters/014-upgrade-planning-gates-and-post-checks.html">Chapter
+014</a>, <a href="../labs/014-upgrade-read-only-preflight.html">Lab
+014</a>, <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 update preparation</a>, <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update">OCP
+4.22 update procedure</a>, <a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore">OCP
+4.22 control plane recovery</a>.</p>
+</body>
+</html>

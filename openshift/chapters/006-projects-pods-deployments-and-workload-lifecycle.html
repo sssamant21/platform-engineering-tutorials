@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 006 — OpenShift Projects, Pods, Deployments and
+Workload Lifecycle</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-006--openshift-projects-pods-deployments-and-workload-lifecycle">Chapter
+006 — OpenShift Projects, Pods, Deployments and Workload Lifecycle</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators,
+application engineers, SREs and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/006-disposable-deployment-lifecycle.html">Lab 006</a>
+· <a href="../runbooks/workload-deployment-triage.html">Runbook</a> · <a
+href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and
+prerequisites</h2>
+<p>Understand the relationship between OpenShift Projects and Kubernetes
+namespaces, Deployment → ReplicaSet → Pod reconciliation, readiness,
+events and rollouts. Learn the distinction between a read-only
+production inspection and a controlled disposable lab deployment.</p>
+<p>Requires a compatible <code>oc</code> CLI, an authorized account, and
+a designated <em>non-production</em> project where your account may
+create/delete the lab Deployment and Service and perform limited
+diagnostic reads. The Deployment controller creates its dependent pods;
+direct pod creation permission is not required. An administrator must
+provision this project in advance; do not assume
+<code>oc new-project</code> is permitted. Never reuse an application
+namespace or privileged service account. Review <a
+href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/chapters/018-deployments-replicasets-and-rollouts.md">Kubernetes
+workload fundamentals</a> rather than repeating generic Kubernetes
+architecture.</p>
+<h2 id="1-openshift-workload-model">1. OpenShift workload model</h2>
+<ul>
+<li><strong>Project:</strong> OpenShift-facing abstraction over a
+namespace, with project metadata and access policies.</li>
+<li><strong>Deployment:</strong> Desired state, replica count, container
+template and rollout strategy.</li>
+<li><strong>ReplicaSet:</strong> Maintains the desired number of pods
+for a Deployment revision.</li>
+<li><strong>Pod:</strong> Scheduled unit containing one or more
+containers, with lifecycle and readiness conditions.</li>
+<li><strong>Service:</strong> Stable virtual network endpoint for a
+selected set of pods.</li>
+<li><strong>Route:</strong> OpenShift ingress resource; <strong>not
+needed</strong> for this introductory internal-only lab.</li>
+<li><strong>Security Context Constraints (SCC):</strong> OpenShift
+admission constraints. Avoid fixed UID assumptions, privileged mode,
+hostPath and elevated capabilities. On a restricted workload, use
+non-root execution, RuntimeDefault seccomp, no privilege escalation, and
+drop all capabilities; disable token automount when the app does not
+need API access. Use an image compatible with arbitrary UIDs and the
+actual restricted SCC. OCP 4.22 restricted-v3 requires a pod-level Linux
+user namespace (<code>hostUsers: false</code>); the Lab 006 template
+includes this field. See Chapter 010 and stop if the approved
+environment cannot meet the reviewed security configuration.</li>
+</ul>
+<p>A pod in <code>Running</code> is not necessarily <code>Ready</code>;
+check readiness and application-level health. <code>Completed</code> may
+be normal for Jobs.</p>
+<h2 id="2-identity-namespace-and-authorization-preflight-read-only">2.
+Identity, namespace and authorization preflight (read-only)</h2>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<p>Use the approved project explicitly rather than changing the active
+project. For read-only diagnosis, check only the named or collection
+permission required by the selected read. The dedicated Lab 006
+separately gates its isolated create/delete operations; a diagnostic
+identity need not have those grants.</p>
+<h2 id="3-production-safe-workload-inventory">3. Production-safe
+workload inventory</h2>
+<p>Use the <a
+href="../labs/017-stateful-ha-read-only-audit.html#workload-rollout-ownership-and-disruption-budget">Lab
+017 named rollout/owner evidence</a> for an approved Deployment and the
+<a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016 project workload and event pairs</a> for its pods. Compare
+desired/updated/ready/available replicas, generation versus
+observedGeneration, owner UIDs and selected condition reasons. Running
+is not Ready, and replica readiness is not an application-transaction
+SLI. Match events by object UID and time; a rejected admission may leave
+no pod object. Request sanitized controller admission evidence from the
+application/platform/security owner.</p>
+<p>For further log diagnosis, use the bounded named pod/container log
+procedure in <a
+href="../labs/012-observability-read-only-evidence.html">Lab 012</a>, not
+a deployment-level log request that may select a different pod. Do not
+collect unrestricted workload object data, event free text, environment
+variables or raw logs. A rollout observation timeout is not proof of
+unavailability; compare the approved maintenance/SLO window and actual
+service telemetry.</p>
+<h2 id="4-non-production-exercise-minimal-deployment">4. Non-production
+exercise: minimal Deployment</h2>
+<p>Complete <a href="../labs/006-disposable-deployment-lifecycle.html">Lab
+006</a> in a disposable, preapproved project. Use an image approved by
+your organization, pinned to an immutable digest, compatible with
+restricted SCC and non-root execution. Avoid <code>:latest</code>. Set
+CPU/memory requests and limits and a readiness probe validated for the
+chosen image. The lab provides a manifest template requiring these
+choices before deployment.</p>
+<p>The authorized test workflow is: verify context → validate
+permissions → review manifest → <code>oc create --dry-run=server</code>
+→ <code>oc create</code> (separately per resource; fail on existing
+names) → inspect Deployment/ReplicaSet/Pods → check rollout and events →
+remove only resources demonstrably created by this run (record and
+compare UIDs) → verify cleanup.</p>
+<h2 id="5-troubleshooting">5. Troubleshooting</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Read-only diagnosis</th>
+<th>Likely area</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pending</td>
+<td>Named pod conditions/events</td>
+<td>Quota, scheduling, PVC or resource requests</td>
+</tr>
+<tr class="even">
+<td>ImagePullBackOff</td>
+<td>Named pod waiting reason/events</td>
+<td>Image reference, registry credentials or egress</td>
+</tr>
+<tr class="odd">
+<td>CrashLoopBackOff</td>
+<td>Named container restart/termination state and approved bounded
+logs</td>
+<td>Entrypoint, app configuration, probes</td>
+</tr>
+<tr class="even">
+<td>Running but not Ready</td>
+<td>Named pod/container readiness</td>
+<td>Readiness probe or app dependency</td>
+</tr>
+<tr class="odd">
+<td>Replica count mismatch</td>
+<td>Named Deployment generation, counts and conditions</td>
+<td>Admission, scheduling, rollout or quota</td>
+</tr>
+<tr class="even">
+<td>Forbidden / SCC denial</td>
+<td>Inspect events and <code>oc auth can-i</code></td>
+<td>RBAC, SCC or service-account restrictions</td>
+</tr>
+</tbody>
+</table>
+<p>Never disable SCC or grant cluster-admin merely to make a training
+pod start. See <a
+href="../runbooks/workload-deployment-triage.html">workload triage
+runbook</a>.</p>
+<h2 id="6-production-change-gates">6. Production change gates</h2>
+<p>Before a production rollout: agree application
+availability/error-rate/latency SLOs and environment-specific
+observation windows and abort thresholds with the application owner;
+confirm owner, change approval, image provenance and digest, resource
+requests, security constraints, dependency health, replicas,
+PodDisruptionBudget, service selectors, user-impact window, monitoring,
+backout strategy and who can authorize rollback.
+<code>oc rollout undo</code> is a state-changing action and may not
+reverse schema/data migrations; it is not an automatic safe
+rollback.</p>
+<h2 id="acceptance-and-evidence">Acceptance and evidence</h2>
+<p>Record sanitized OCP version, target project, RBAC checks, manifest
+review, admission results, Deployment/ReplicaSet/Pod observations,
+rollout status, failure scenario and cleanup evidence.
+<strong>Documentation drafted only; no live cluster execution, review or
+production approval.</strong></p>
+<h2 id="references">References</h2>
+<ul>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OCP 4.22 documentation</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/building_applications/deployments">Applications
+and deployments</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/building_applications/projects">Working
+with projects</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles">OCP
+4.22 seccomp profiles</a></p></li>
+</ul>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V07 — Lab 015 identity-guard regression cases</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v07--lab-015-identity-guard-regression-cases">V07 — Lab 015
+identity-guard regression cases</h1>
+<p><strong>Scope:</strong> <a
+href="../labs/015-recovery-read-only-readiness-audit.html">Lab 015</a>,
+Bash and PowerShell. This is a <strong>test design</strong>, not
+executed test evidence. No real OpenShift cluster, credentials, or
+kubeconfig may be used.</p>
+<h2 id="isolation-and-prerequisites">Isolation and prerequisites</h2>
+<ul>
+<li>Execute only in a disposable process with an empty HOME, no
+inherited KUBECONFIG (or a deliberately nonexistent synthetic path where
+the harness calls for it), and a PATH that resolves <code>oc</code> to a
+strict local mock. For PowerShell, explicitly shadow <code>oc</code>
+with a mock function in the isolated process and verify command
+resolution before execution.</li>
+<li>Mock only these commands: <code>whoami</code>,
+<code>config current-context</code>,
+<code>config view --minify -o jsonpath={.clusters[0].cluster.server}</code>,
+<code>version</code>, five <code>auth can-i</code> checks, and five
+corresponding <code>get</code> reads. Reject and log all other
+invocations.</li>
+<li>Set the approved expected server to
+<code>https://api.test.invalid:6443</code>, expected context and
+expected principal to independently supplied synthetic values; make the
+mock return exact matches for the positive case. Never obtain the
+expected value from the same mock kubeconfig.</li>
+<li>Capture ordered mock calls, exit status, stderr, and assertion
+results outside the repository; redact context and infrastructure
+identifiers before publishing.</li>
+</ul>
+<h2 id="test-matrix">Test matrix</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Case</th>
+<th>Injected condition</th>
+<th>Required observation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>Expected server, context or principal missing</td>
+<td>Nonzero exit/throw; zero <code>oc</code> calls</td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td><code>whoami</code> fails or returns wrong, empty or multiple
+principals</td>
+<td>Only local context/endpoint checks and identity lookup; no
+version/auth/resource calls</td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>Current-context lookup fails or differs</td>
+<td>Stop; no server/version/auth/resource calls</td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>API-server lookup fails or returns empty</td>
+<td>Stop; no version/auth/resource calls</td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>API server differs from independently approved value</td>
+<td>Stop; no version/auth/resource calls</td>
+</tr>
+<tr class="even">
+<td>F</td>
+<td><code>oc version</code> fails</td>
+<td>Stop; no authorization or resource reads</td>
+</tr>
+<tr class="odd">
+<td>G</td>
+<td>All five permissions return exact <code>yes</code> with exit 0</td>
+<td>Exactly five expected <code>get</code> reads, in documented
+order</td>
+</tr>
+<tr class="even">
+<td>H</td>
+<td>One permission returns exact <code>no</code> with exit 1</td>
+<td>Skip only the corresponding resource read; do not elevate</td>
+</tr>
+<tr class="odd">
+<td>I</td>
+<td>Authorization returns an error or ambiguous output</td>
+<td>No corresponding resource read; final nonzero status, never treat as
+<code>yes</code></td>
+</tr>
+<tr class="even">
+<td>J</td>
+<td>A permitted <code>get</code> fails</td>
+<td>Capture failed read; <strong>do not report overall runtime
+PASS</strong></td>
+</tr>
+<tr class="odd">
+<td>K</td>
+<td>Mock receives an unrecognized or mutating command</td>
+<td>Fail test; record violation; no real <code>oc</code> fallback</td>
+</tr>
+<tr class="even">
+<td>L</td>
+<td>PowerShell <code>oc</code> mock returns nonzero but writes
+<code>yes</code></td>
+<td>Must not treat failed authorization as valid permission</td>
+</tr>
+</tbody>
+</table>
+<h2 id="acceptance-rules">Acceptance rules</h2>
+<p>A test suite PASS requires every intended case to be discovered and
+executed, no unexpected skips, no unmocked <code>oc</code> calls, and
+correct command ordering. An exit code of zero alone is insufficient.
+Only exact <code>no</code> with exit 1 skips a resource. Ambiguous or
+inconsistent output (even with exit 0) and other nonzero authorization
+failures mark ERROR and cause final nonzero status. Unexpected
+PowerShell invocation errors terminate immediately. The lab attempts
+each independent check; failed reads also cause final nonzero status.
+<strong>Record every skipped or unknown resource as an evidence
+gap</strong>; a successful shell exit is not proof of full
+readiness.</p>
+<p><strong>Implementation contract:</strong> Both example shells capture
+native authorization exit status and require exact <code>yes</code> with
+exit 0. Case L and its Bash counterpart are present in the mock suites.
+Actual per-shell status belongs in the tracker; a written case does not
+establish runtime PASS.</p>
+<h2 id="approval-and-next-action">Approval and next action</h2>
+<p>Inspect the existing mock-based regression tests, extend uncovered
+cases and run them in a credential-isolated checkout and record actual
+PASS/FAIL/SKIP. Review against the installed OCP version and Red Hat's
+<a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">4.22
+documentation</a>. No snapshot, restore, privileged escalation, or
+production change is authorized by this document. Independent
+platform/security review and a separately approved recovery rehearsal
+remain required.</p>
+</body>
+</html>

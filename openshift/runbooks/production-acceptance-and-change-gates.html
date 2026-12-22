@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — Production Acceptance and Change Gates</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--production-acceptance-and-change-gates">Runbook —
+Production Acceptance and Change Gates</h1>
+<p><strong>Status:</strong> Draft; requires independent review and
+environment-specific approval. <strong>Baseline:</strong> OCP 4.22
+(verify exact installed version). <strong>Scope:</strong> Decision and
+evidence handoff only; no production changes from the learning path.</p>
+<h2 id="1-trigger-and-authority">1. Trigger and authority</h2>
+<p>Use for new environment/service acceptance, material configuration
+change, update, authorized recovery rehearsal or unresolved ownership.
+Record ticket, target/environment classification, service/customer
+impact, versions/topology, incident/change authority, platform lead,
+application owner, DBRE/data owner, Security and named independent
+reviewer. The IC coordinates urgent response, the change authority
+approves a specific modification, platform executes approved platform
+changes, and app/DBRE owners validate service/data recovery. Security
+approves policy/access/data-risk decisions. Follow the environment's
+communication, escalation and exception policy. Name accountable owners,
+separate implementer from independent reviewer and required change
+approver, and record authorized delegates. Business/data governance owns
+retention and approved business risk with compliance; DBRE/platform may
+stop unsafe actions. No emergency process waives support or safety
+requirements.</p>
+<h2 id="2-scope-and-evidence-safely">2. Scope and evidence safely</h2>
+<p>Use the <a
+href="../labs/018-governance-production-acceptance-read-only-audit.html">Lab
+018</a> canonical manual target and exact permission/read pairs. Its
+live exercise is isolated non-production only; an actual audit requires
+independently approved target, role, scope and procedure. Local context
+and approved HTTPS endpoint must be checked before any API request, then
+principal/version confirmed. Every exact check must return yes and exit
+0 before its matching query. Never broaden scope on denial. Request a
+protected evidence handoff if cluster-scoped views are unavailable.</p>
+<p>Record exact target and procedure revision, approved scope, evidence
+time window and freshness limit, accountable owner, and protected
+artifact identifiers. Collect sanitized versioned facts and links to the
+approved evidence system: platform availability/rollout/CVO and Operator
+state, node/MCP where applicable, storage/network and failure-domain
+headroom; app SLI targets, time window, sample volume and freshness;
+DBRE role/quorum, replication, backup, RPO/RTO and integrity; Security
+identity/access/SCC, effective audit policy (including group-rule
+precedence), API server rollout, actual audit delivery/freshness, data
+boundaries and accepted exceptions. Read-only desired audit
+configuration alone does not establish realized audit coverage; a
+missing rule mapping, audit delivery proof, or unexpected disabled audit
+is a safety/evidence gap. Use Lab 018 selected-field audit pairs or
+authorized evidence handoff, not raw audit logs. Distinguish observed
+results from expected examples. Keep sensitive data, credentials, raw
+manifests and support archives out of public artifacts.</p>
+<h2 id="3-classify-every-gate-and-decide">3. Classify every gate and
+decide</h2>
+<p>Agree mandatory versus optional applicability and review basis before
+collecting evidence; do not reclassify a failed mandatory gate to avoid
+a hold.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Status</th>
+<th>Meaning / action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>BLOCK / NO-GO</td>
+<td>Failed or unavailable safety-critical evidence, unsupported path,
+unapproved target/change, unresolved incident or fencing risk, absent
+required review/owner, or service/data criteria not met. Stop; assign
+owner and due time; escalate.</td>
+</tr>
+<tr class="even">
+<td>NOT VERIFIED</td>
+<td>Evidence missing, stale, skipped, ambiguous or failed collection.
+For a required gate this prevents a pass.</td>
+</tr>
+<tr class="odd">
+<td>OUTSIDE APPROVED SCOPE</td>
+<td>Genuinely inapplicable control, with topology/procedure-specific
+reason, evidence, named approving owner and documented decision. This is
+not a pass and cannot waive an applicable mandatory control.</td>
+</tr>
+<tr class="even">
+<td>CONDITIONAL</td>
+<td>Only an optional noncritical gap for which policy allows a bounded
+exception: documented impact, compensating control, named owner,
+deadline/expiry, independent risk acceptance, recheck and revocation
+plan. This is a recommendation, not authority to implement.</td>
+</tr>
+<tr class="odd">
+<td>PASS</td>
+<td>Required gate has current, reviewable evidence meeting approved
+environment criteria and sign-offs within the exact scope.</td>
+</tr>
+</tbody>
+</table>
+<p>Each gate must record owner, scope, applicable
+threshold/window/minimum samples, evidence link and current status, plus
+reviewer and disposition; refresh on expiry or material change. All
+mandatory gates must pass for a proceed recommendation; no averaging
+scores or green-cluster override. An accepted optional exception does
+not override a failed mandatory gate. Obtain separate formal
+authorization for a live change even after a proceed recommendation.
+Documentation release may state checked/static coverage and outstanding
+gates, never claim production certification based on it. Follow the
+readiness requirements of <a
+href="../chapters/018-enterprise-governance-and-production-acceptance.html">Chapter
+018</a>.</p>
+<h2 id="4-change-gono-go-and-escalation">4. Change go/no-go and
+escalation</h2>
+<p>Before any mutation require supported version-specific procedure,
+approved ticket/window, ownership and communications, affected failure
+domains, dependency and data impact, tested or verified recovery
+options, baseline and step-specific acceptance/stop conditions.
+Predefine per-environment SLO, eligible sample volume, observation
+window, metrics freshness, error/latency, quorum/replication and
+recovery limits with their evaluation owner and stop action; validate
+them during the approved change. Stop additional changes on unexpected
+target/role, missed sign-off, stale evidence, lost quorum,
+storage/fencing uncertainty, unexpected impact or guardrail breach, and
+escalate to the IC and responsible domain owner.</p>
+<ul>
+<li>Platform/CVO/MCP/API → platform on-call and Red Hat Support for
+unclear update/recovery. Rolling back an OCP version is unsupported;
+work through update blockers with supported recovery, not a downgrade.
+See <a
+href="../chapters/014-upgrade-planning-gates-and-post-checks.html">Chapter
+014</a>.</li>
+<li>CSI/volume/network → storage/network and DBRE/application where
+affected; no forced detach or deletion.</li>
+<li>Access/SCC/secret or security incident → Security + platform; no
+broad privileges or disabled policy to bypass a blocker.</li>
+<li>Database/client failures, consistency and data loss → DBRE +
+app/data owner; validate native service and replication before
+promotion/failover. See <a
+href="../chapters/017-stateful-services-ha-and-data-safety.html">Chapter
+017</a>.</li>
+<li>Etcd disaster recovery → platform + Red Hat Support as appropriate;
+exact release/topology and matched backup artifacts, separate
+authorization. Control-plane backup does not protect
+application/database contents; require separate product-appropriate
+tested recovery with approved RPO/RTO. See <a
+href="../chapters/015-etcd-backup-platform-and-application-recovery.html">Chapter
+015</a>.</li>
+</ul>
+<p>Red Hat support collection such as <code>oc adm must-gather</code>
+can create diagnostic resources, consume capacity and collect sensitive
+information; authorize scope, access, capacity and secure
+transfer/retention separately. Do not use it as an ordinary read-only
+audit command.</p>
+<h2 id="5-closure-and-post-change-acceptance">5. Closure and post-change
+acceptance</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Required sign-off</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Platform/storage</td>
+<td>Verified cluster/resource, network and storage state, expected
+release and capacity; documented residual exceptions.</td>
+</tr>
+<tr class="even">
+<td>App</td>
+<td>Approved service SLO, correctness and functional evidence over
+agreed duration/minimum sample and fresh telemetry.</td>
+</tr>
+<tr class="odd">
+<td>DBRE/data owner</td>
+<td>Actual replication, quorum/fencing and integrity, measured recovery
+point/time if applicable, separate restore evidence.</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>Policy/identity/access boundaries retained; applicable effective
+audit evidence current and delivered, exceptions reviewed, emergency
+access revoked and evidence protected.</td>
+</tr>
+<tr class="odd">
+<td>Change authority / IC</td>
+<td>Recorded result and impacts, independent approvals,
+incident/recovery decisions and follow-up owners/expiry.</td>
+</tr>
+</tbody>
+</table>
+<p>If post-change acceptance fails, stop further change and invoke the
+authorized incident/recovery process; do not automatically reverse an
+unsupported or irreversible action. Retain UTC before/after and
+accountable sign-offs. Mark incomplete requirements not verified;
+distinguish service restoration, incident closure and production
+acceptance. No publication or claim of certification until the
+applicable independent review, isolated tests and production approval
+gates have been satisfied.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/security_and_compliance/audit-log-policy-config">OCP
+4.22 audit policy configuration</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data">OCP
+4.22 support collection</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 preparing updates</a></li>
+<li><a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore">OCP
+4.22 control-plane DR</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac">OCP
+4.22 RBAC</a>, <a
+href="https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies">OCP
+4.22 SCC</a></li>
+</ul>
+</body>
+</html>

@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V02 — Offline Markdown Link Audit Execution and
+Evidence</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v02--offline-markdown-link-audit-execution-and-evidence">V02 —
+Offline Markdown Link Audit Execution and Evidence</h1>
+<p><strong>Scope:</strong> <code>openshift/</code> only; no cluster
+connection, credentials, production changes, or Kubernetes track edits.
+<strong>Status:</strong> Executed offline; see the dated evidence in
+this worksheet and tracker. Direct external HTTP audit attempted
+(partial); publication-shaped local preview passed; actual hosted Pages
+unavailable. See final dated evidence.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li>Checkout of the <em>existing</em> open draft PR #2 head,
+<code>docs/openshift-ch010-security-governance</code>, with the complete
+repository tree (including <code>kubernetes/README.md</code> for
+cross-track link resolution).</li>
+<li>Python 3.9 or later, Git, and read access to the repository. No pip
+packages required.</li>
+<li>Verify the current PR head SHA and save it with the evidence. Do not
+treat an older checkout as current.</li>
+</ul>
+<h2 id="linux--macos-from-repository-root">Linux / macOS (from
+repository root)</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> status <span class="at">--short</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> rev-parse HEAD</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/validation <span class="at">-p</span> <span class="st">&#39;test_*.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> openshift/validation/check_relative_links.py <span class="at">--root</span> openshift <span class="at">--check-fragments</span></span></code></pre></div>
+<h2 id="windows-powershell-from-repository-root">Windows PowerShell
+(from repository root)</h2>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>git status <span class="op">--</span>short</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>git rev-parse HEAD</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>py <span class="op">-</span><span class="dv">3</span> <span class="op">-</span>m unittest discover <span class="op">-</span>s openshift<span class="op">/</span>validation <span class="op">-</span>p <span class="st">&#39;test_*.py&#39;</span> <span class="op">-</span>v</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>py <span class="op">-</span><span class="dv">3</span> openshift<span class="op">/</span>validation<span class="op">/</span>check_relative_links<span class="op">.</span><span class="fu">py</span> <span class="op">--</span>root openshift <span class="op">--</span>check-fragments</span></code></pre></div>
+<p>The unittest discovery command must report the number of tests
+actually discovered at the checked-out commit. Do <strong>not</strong>
+use a fixed expected count: additional regression modules and cases have
+been added since this procedure was first drafted. Verify the discovered
+module list against <code>openshift/validation/test_*.py</code> at the
+same SHA, and record the actual tests run, skipped, failed and errored.
+This is an execution requirement, <strong>not</strong> a claim that any
+tests have passed. The link audit prints the number of Markdown files
+scanned, local links checked and missing targets. Exit code 0 means the
+checker found no missing local <em>file targets or approximate ATX
+heading fragments within its supported syntax</em>, not that every
+Markdown link is valid. Exit code 1 means one or more missing targets;
+exit code 2 means invalid root. For PowerShell, inspect
+<code>$LASTEXITCODE</code> immediately after each Python invocation.</p>
+<h2 id="evidence-and-failure-triage">Evidence and failure triage</h2>
+<p>Record UTC timestamp, exact PR head SHA, Python version, OS, both
+commands and exit codes, unittest summary, Markdown-file count,
+local-link count, missing-target count, and sanitized failure paths.
+Keep raw command output out of the repository until reviewed for
+internal paths or secrets. For each missing link, check whether it is a
+genuine path defect, a case-sensitive path mismatch, or a cross-track
+link that requires the repository root to be present. Correct only
+confirmed defects, then rerun both checks at the <strong>new</strong>
+commit SHA.</p>
+<p>The count is a moving baseline: compare against the test files at the
+exact checked-out SHA rather than assuming 17 forever. Capture
+<code>python3 -m unittest discover</code> (or <code>py -3</code> on
+Windows) output and ensure discovery did not silently skip either
+module. The <code>--root openshift</code> argument limits Markdown
+discovery to this track; a relative link to
+<code>../kubernetes/README.md</code> still resolves against the full
+checkout, so the sibling <code>kubernetes/</code> directory must exist,
+but it must not be edited.</p>
+<p>If checkout fails (for example DNS or GitHub connectivity), record
+the exact error. A connector snapshot may substitute for this offline
+check only when every OpenShift blob and every referenced local
+cross-track target is retrieved at the same immutable head and verified
+against its Git tree. Missing targets or mismatched hashes block that
+check. Do not infer a pass from partial source retrieval or authored
+tests.</p>
+<h2 id="known-coverage-limitations">Known coverage limitations</h2>
+<p>This lightweight checker does <strong>not</strong> certify URL
+availability, rendered fragments/headings, HTML links, shortcut
+reference links, every nested Markdown construct, or Red Hat 4.22
+command semantics. It may produce false negatives and false positives
+for unsupported Markdown. External documentation and command safety need
+separate review. A complete pass is <strong>documentation QA
+only</strong>, not lab-tested, independently reviewed, or
+production-approved.</p>
+<h2 id="acceptance">Acceptance</h2>
+<ol type="1">
+<li>Record actual PASS, FAIL and SKIP counts at a recorded SHA. Skipped
+runtime-dependent suites remain open validation gates.</li>
+<li>Complete checkout or verified scoped snapshot used; zero
+<em>confirmed</em> broken local file targets, with exceptions
+documented.</li>
+<li>Any fixes committed on the existing draft PR branch and rerun at its
+new head.</li>
+<li>Independent review of unresolved links and known parser
+limitations.</li>
+</ol>
+<p>Related: <a
+href="V01-documentation-security-and-runtime-evidence-gates.html">V01
+validation gates</a>, <a href="../PROGRESS-TRACKER.html">progress
+tracker</a>.</p>
+<h2
+id="2026-12-21--reference-destination-and-rendered-navigation-audit">2026-12-21
+— Reference destination and rendered navigation audit</h2>
+<p>Pinned source: <code>681983bd82fad4cd35e11f2abbcf129f0e5b0c2b</code>
+(existing draft PR #2); 92 OpenShift blobs and eight read-only linked
+Kubernetes blobs matched the Git tree. Only OpenShift sources are
+edited. The original 118 distinct HTTP(S) URLs were enumerated from
+actual Markdown links in chapters, labs and runbooks, excluding command
+examples and the historical tracker. Browser-independent external
+retrieval initially returned 74 topic/product pages (including one
+incorrect API label/destination), 37 product-index rewrites and seven
+errors. Direct HTTPS probing with certificate verification in this
+executor returned HTTP 403 for a Red Hat URL; this is not evidence of a
+broken public destination. Search retrieval is not equivalent to a live
+authenticated browser or HTTP status check.</p>
+<p>The audit normalizes 35 original URLs to version-specific
+destinations, consolidating two already-referenced destinations (118 →
+116 distinct). Localized Red Hat navigation is intentional where
+retrieval returned the English topic text. Six additional original URLs
+had exact 4.22 topic evidence in the official search index even though
+direct retrieval rewrote to the product index. The release-4.22
+<code>oc auth can-i</code> implementation was retrieved through the
+GitHub connector, not through a browser; the connector blob confirms the
+denied authorization exit path. The upstream Kubernetes CSI fragment has
+matching section content but its exact live browser anchor remains
+untested. Supplementary upstream and database documentation is not a
+promise of installed-version compatibility.</p>
+<p><strong>Evidence categories (116 final distinct URLs):</strong> 98
+topic retrievals (including localized fallback and verified CSI section
+text), 5 official monitoring contents clicks, 12 exact official
+search-index destinations (6 replacements and 6 retained), 1 GitHub
+source-blob retrieval. All have topic/source evidence; none has been
+asserted as fully direct-HTTP/browser-verified. The general OCP 4.22
+landing page is intentionally retained. Exact HTTP redirect/fragment
+behavior, publication-renderer differences and external URL availability
+must still be checked in an approved network environment.</p>
+<h3 id="exceptions-and-corrections">Exceptions and corrections</h3>
+<p>IDs below are the original URLs' lexically sorted positions, not
+tests or chapter numbers. This records each originally rewritten/errored
+destination and the two topic/language corrections; the remaining
+originally retrieved URLs were retained.</p>
+<table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>Initial result</th>
+<th>Follow-up evidence</th>
+<th>Final destination</th>
+<th>Topic</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>6</td>
+<td>retrieval error</td>
+<td>official 4.22 monitoring table of contents click</td>
+<td><code>https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/configure-monitoring_specifying_how_a_service_is_monitored</code></td>
+<td>Specifying how a service is monitored</td>
+</tr>
+<tr class="even">
+<td>7</td>
+<td>retrieval error</td>
+<td>official 4.22 monitoring table of contents click</td>
+<td><code>https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/discover-monitoring_understanding_the_monitoring_stack</code></td>
+<td>Understanding the monitoring stack</td>
+</tr>
+<tr class="odd">
+<td>8</td>
+<td>retrieval error</td>
+<td>official 4.22 monitoring table of contents click</td>
+<td><code>https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/observe-monitoring_querying_metrics_for_user_defined_projects_with_mon_dashboard</code></td>
+<td>Querying metrics for user-defined projects with monitoring
+dashboard</td>
+</tr>
+<tr class="even">
+<td>9</td>
+<td>retrieval error</td>
+<td>official 4.22 monitoring table of contents click</td>
+<td><code>https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/observe-monitoring_searching_alerts_silences_and_alerting_rules</code></td>
+<td>Searching alerts, silences and alerting rules</td>
+</tr>
+<tr class="odd">
+<td>10</td>
+<td>retrieval error</td>
+<td>official 4.22 monitoring table of contents click</td>
+<td><code>https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/secure-monitoring_granting_users_permission_to_configure_monitoring_for_user_defined_projects</code></td>
+<td>Granting users permission to configure monitoring for user-defined
+projects</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>index rewrite</td>
+<td>official indexed exact topic</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/architecture/architecture</code></td>
+<td>OpenShift Container Platform architecture</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>index rewrite</td>
+<td>official search index; direct retrieval rewrote to product
+index</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index</code></td>
+<td>Networking Operators (Cluster Network Operator)</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>index rewrite</td>
+<td>official indexed exact topic</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ovn-kubernetes_network_plugin/about-ovn-kubernetes</code></td>
+<td>About the OVN-Kubernetes network plugin</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>index rewrite</td>
+<td>official search index; direct retrieval rewrote to product
+index</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/storage/index</code></td>
+<td>Storage (non-graceful node shutdown / out-of-service taint)</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>index rewrite</td>
+<td>official indexed exact topic</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/web-console</code></td>
+<td>Accessing the web console</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/architecture/architecture-installation</code></td>
+<td>Chapter 3. Installation and update</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/building_applications/deployments</code></td>
+<td>Chapter 7. Deployments</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/building_applications/projects</code></td>
+<td>Chapter 2. Projects</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc</code></td>
+<td>Chapter 2. OpenShift CLI (oc)</td>
+</tr>
+<tr class="odd">
+<td>21</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/config_apis/clusterversion-config-openshift-io-v1</code></td>
+<td>Chapter 7. ClusterVersion [config.openshift.io/v1]</td>
+</tr>
+<tr class="even">
+<td>22</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/config-apis</code></td>
+<td>Chapter 1. Config APIs</td>
+</tr>
+<tr class="odd">
+<td>23</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/extensions/architecture</code></td>
+<td>Chapter 2. Architecture</td>
+</tr>
+<tr class="even">
+<td>24</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes</code></td>
+<td>Chapter 1. Routes</td>
+</tr>
+<tr class="odd">
+<td>25</td>
+<td>index rewrite</td>
+<td>official indexed exact topic</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-index</code></td>
+<td>Machine configuration overview</td>
+</tr>
+<tr class="even">
+<td>26</td>
+<td>index rewrite</td>
+<td>official search index; direct retrieval rewrote to product
+index</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-node-disruption_machine-configs-configure</code></td>
+<td>Using node disruption policies to minimize disruption from machine
+config changes</td>
+</tr>
+<tr class="odd">
+<td>27</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling</code></td>
+<td>Chapter 7. Applying autoscaling to an OpenShift Container Platform
+cluster</td>
+</tr>
+<tr class="even">
+<td>28</td>
+<td>index rewrite</td>
+<td>official indexed exact topic</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/overview-of-machine-management</code></td>
+<td>Overview of machine management</td>
+</tr>
+<tr class="odd">
+<td>29</td>
+<td>index rewrite</td>
+<td>official search index; direct retrieval rewrote to product
+index</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/metadata_apis/metadata-apis</code></td>
+<td>Metadata APIs (Event)</td>
+</tr>
+<tr class="even">
+<td>30</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/network-apis</code></td>
+<td>Chapter 1. Network APIs</td>
+</tr>
+<tr class="odd">
+<td>31</td>
+<td>index rewrite</td>
+<td>official search index; direct retrieval rewrote to product
+index</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_overview/index</code></td>
+<td>Networking overview</td>
+</tr>
+<tr class="even">
+<td>32</td>
+<td>index rewrite</td>
+<td>official search index; direct retrieval rewrote to product
+index</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/node_apis/node-v1</code></td>
+<td>Node [v1] (nodeInfo)</td>
+</tr>
+<tr class="odd">
+<td>33</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling</code></td>
+<td>Chapter 4. Controlling pod placement onto nodes (scheduling)</td>
+</tr>
+<tr class="even">
+<td>34</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes</code></td>
+<td>Chapter 1. Overview of nodes</td>
+</tr>
+<tr class="odd">
+<td>35</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/working-with-nodes</code></td>
+<td>Chapter 6. Working with nodes</td>
+</tr>
+<tr class="even">
+<td>36</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/nodes/working-with-pods</code></td>
+<td>Chapter 2. Working with pods</td>
+</tr>
+<tr class="odd">
+<td>38</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/operator-reference</code></td>
+<td>Chapter 6. Cluster Operators reference</td>
+</tr>
+<tr class="even">
+<td>39</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/understanding-operators</code></td>
+<td>Chapter 2. Understanding Operators</td>
+</tr>
+<tr class="odd">
+<td>41</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles</code></td>
+<td>Chapter 17. Configuring seccomp profiles</td>
+</tr>
+<tr class="even">
+<td>42</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/security_apis/serviceaccount-v1</code></td>
+<td>Chapter 10. ServiceAccount [v1]</td>
+</tr>
+<tr class="odd">
+<td>44</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data</code></td>
+<td>Chapter 5. Gathering data about your cluster</td>
+</tr>
+<tr class="even">
+<td>45</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/troubleshooting</code></td>
+<td>Chapter 7. Troubleshooting</td>
+</tr>
+<tr class="odd">
+<td>46</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation</code></td>
+<td>Chapter 1. Validating an installation</td>
+</tr>
+<tr class="even">
+<td>47</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/appliedclusterresourcequota-quota-openshift-io-v1</code></td>
+<td>Chapter 2. AppliedClusterResourceQuota [quota.openshift.io/v1]</td>
+</tr>
+<tr class="odd">
+<td>48</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/disconnected_environments/updating-a-cluster-in-a-disconnected-environment</code></td>
+<td>Chapter 12. Updating a cluster in a disconnected environment</td>
+</tr>
+<tr class="even">
+<td>49</td>
+<td>retrieval error</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/schedule-and-quota-apis</code></td>
+<td>Chapter 1. Schedule and quota APIs</td>
+</tr>
+<tr class="odd">
+<td>50</td>
+<td>topic mismatch / language</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage_apis/volumesnapshotcontent-snapshot-storage-k8s-io-v1</code></td>
+<td>Chapter 15. VolumeSnapshotContent [snapshot.storage.k8s.io/v1]</td>
+</tr>
+<tr class="even">
+<td>51</td>
+<td>index rewrite</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/getting-support</code></td>
+<td>Chapter 3. Getting support</td>
+</tr>
+<tr class="odd">
+<td>52</td>
+<td>index rewrite</td>
+<td>topic retrieval and SNO recovery text</td>
+<td><code>https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update</code></td>
+<td>Performing a cluster update</td>
+</tr>
+<tr class="even">
+<td>53</td>
+<td>index rewrite</td>
+<td>official indexed exact topic</td>
+<td><code>https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/using-dashboard-to-get-cluster-info</code></td>
+<td>Using the OpenShift Container Platform dashboard to get cluster
+information</td>
+</tr>
+<tr class="odd">
+<td>93</td>
+<td>topic mismatch / language</td>
+<td>topic retrieval (localized navigation)</td>
+<td><code>https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/storage_apis/persistentvolume-v1</code></td>
+<td>Chapter 5. PersistentVolume [v1]</td>
+</tr>
+<tr class="even">
+<td>95</td>
+<td>retrieval error</td>
+<td>GitHub connector; blob 3b5261c2596819c34c4913b5943975ac28aec953;
+browser retrieval unavailable</td>
+<td><code>https://github.com/openshift/oc/blob/release-4.22/vendor/k8s.io/kubectl/pkg/cmd/auth/cani.go</code></td>
+<td>release-4.22 kubectl can-i implementation</td>
+</tr>
+</tbody>
+</table>
+<p>The original indexed storage guide explicitly covers non-graceful
+node shutdown; the new single-node update citation explicitly describes
+the unsupported etcd recovery case. Neither is authorization to perform
+recovery, detach volumes or downgrade a cluster. See Chapters 008, 014
+and 015 for the respective owner and approval gates.</p>
+<h3 id="rendered-navigation-evidence">Rendered navigation evidence</h3>
+<p>For the offline preview, Pandoc 3.1.11.1 was invoked as
+<code>pandoc --from=gfm --to=html5 &lt;source.md&gt;</code> separately
+for every OpenShift Markdown file and the eight pinned local Kubernetes
+targets. A local standard-library HTML parser collected each rendered
+anchor href and element ID, decoded URL paths/fragments, resolved
+relative targets against the source directory (directory links resolve
+to README.md), and checked Markdown fragments against their target's
+rendered IDs. Both rendering and parsing ran with an empty disposable
+HOME and allowlisted PATH; no network assets or actual Pages deployment
+were used.</p>
+<p>Final execution: 77 OpenShift Markdown pages rendered, 1265 local
+anchor references (including 917 fragment checks), zero unresolved
+targets, zero render warnings; exit 0. The separate static checker
+reported 511 local links and 169 approximate heading fragments, zero
+unresolved; exit 0. Counts differ because the renderer recognizes
+additional Markdown syntax, including automatic links and reference
+links; these are not two independent live-site tests. No actual browser
+layout, asset loading, published-site routing or GitHub Pages
+theme/Jekyll processing was tested.</p>
+<h2
+id="2026-12-21--educational-publication-preparation-direct-http-and-preview">2026-12-21
+— Educational publication preparation: direct HTTP and preview</h2>
+<p>Pinned OpenShift draft source
+<code>4b09502ffdc11199c17a13b273dd1c7f453f10be</code>; main
+<code>d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b</code>. All 93 OpenShift
+blobs matched the tree. Inventory extracted distinct HTTPS hrefs from
+the rendered 77 Markdown pages, including historical validation/track
+references; only public documentation and GitHub URLs were requested.
+HTTP GET followed up to eight redirects with a 30 s timeout, checked
+response status and HTML title, and checked each fragment against
+<code>id</code>/<code>name</code> in the returned HTML. No
+authentication, credentials, cluster access, or external reviewer
+contact.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Scope</th>
+<th style="text-align: right;">Distinct HTTPS URLs</th>
+<th style="text-align: right;">HTTP 200</th>
+<th style="text-align: right;">HTTP 403</th>
+<th style="text-align: right;">Timeout (curl exit 28, no HTTP code)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chapters, labs and runbooks</td>
+<td style="text-align: right;">116</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr class="even">
+<td>All rendered OpenShift pages including evidence</td>
+<td style="text-align: right;">165</td>
+<td style="text-align: right;">33</td>
+<td style="text-align: right;">108</td>
+<td style="text-align: right;">24</td>
+</tr>
+</tbody>
+</table>
+<p>All 132 non-200 URLs target <code>docs.redhat.com</code>; 403 pages
+report <code>Site Unavailable</code>. None returned a conclusive
+missing-document 404; do not classify 403/timeouts as broken
+destinations or as a PASS. All 33 non-Red-Hat URLs returned 200, three
+redirects observed, all three external fragment targets verified, no
+empty/404 title among successful fetches. Existing version-specific
+topic/source evidence for all 116 canonical URLs remains intact (see
+previous matrix). Web retrieval independently reached the official OCP
+4.22 product index and exact localized topics for update preparation,
+control plane backup/restore, OADP and RBAC; three English topic URLs
+were rewritten to the product index by retrieval. This is corroboration,
+not direct HTTP reachability or universal browser validation. Retain
+topic-exact localized canonical links; recheck on an approved network or
+obtain explicit educational release disposition.</p>
+<p>Public repository metadata reports <code>has_pages=false</code>,
+visibility public; direct GET of the expected project Pages OpenShift
+directory returns HTTP 404. No committed workflow; connector
+Pages-settings endpoint rejected (400), unauthenticated Pages API 404.
+No actual Pages configuration or deployment was performed. The only
+scoped publication candidate with no repository-wide change is GitHub
+Markdown via explicitly authorized PR promotion. A hosted OpenShift-only
+Pages site needs separate scope approval.</p>
+<p>Publication-shaped local preview: Pandoc 3.1.11.1 standalone GFM
+HTML, source Markdown links converted to relative <code>.html</code>,
+README mapped to <code>index.html</code> beneath
+<code>/platform-engineering-tutorials/openshift/</code>; cross-track
+links converted to pinned GitHub source URLs (18 links, eight read-only
+targets, no copied Kubernetes material); nine linked Python source files
+copied as inert downloads. Added an educational/not-production-certified
+banner to every preview page. No remote assets. Parsed all 77 pages and
+checked local href targets and IDs: 1263 local references, 918
+fragments, zero unresolved and zero render warnings; exit 0. Temporary
+HTTP server bound only to loopback returned exact bytes for all 86 files
+(77 HTML + nine Python) and HTTP 200 for the directory landing page;
+exit 0. The browser executable could not start (missing Chromium
+binary); no browser layout/theme or deployed Pages result claimed. No
+generated HTML committed; existing chapters remain canonical.</p>
+<h2
+id="2026-12-21--openshift-only-publishing-source-authorization">2026-12-21
+— OpenShift-only publishing source authorization</h2>
+<p>After the candidate checks, the owner explicitly authorized
+educational publication with the recorded limitations (live cluster labs
+and independent review deferred; direct Red Hat HTTP limitation
+accepted) and an OpenShift-only Pages site. The generated site branch
+<code>openshift-pages</code> is the approved source; publish its root
+with <code>.nojekyll</code>, a minimal root entry and only the rendered
+OpenShift pages plus linked inert source files. Retain
+<code>main/openshift/</code> as the canonical source only; do not
+include or copy sibling track content. Cross-track hyperlinks reference
+immutable GitHub source paths. A local build and a published website are
+separate; verify the branch, Pages configuration and live HTTP response
+before making a hosted-availability claim. No ongoing workflow or
+source-root deployment is authorized.</p>
+</body>
+</html>

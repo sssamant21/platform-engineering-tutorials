@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 006 — Disposable Deployment Lifecycle</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-006--disposable-deployment-lifecycle">Lab 006 — Disposable
+Deployment Lifecycle</h1>
+<p><strong>Safety:</strong> Non-production only. Use a preapproved,
+exclusively assigned disposable project and approved image. No
+cluster-wide writes. Estimated 25–30 minutes. This lab is a template,
+<strong>not an executed test</strong>.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li>Version-compatible <code>oc</code>, an approved login, and exact API
+endpoint, identity, context and project supplied independently by the
+platform owner.</li>
+<li>The project must be dedicated to this run, with no shared workloads
+and no concurrent writers using these names. Never use production, a
+platform namespace, or a privileged service account.</li>
+<li>The image owner supplies an approved immutable digest,
+arbitrary-UID/non-root compatibility, container port and readiness path.
+The platform owner authorizes creation and deletion of the two named
+resources.</li>
+<li>Shell: Bash (Linux or an approved Windows WSL/Git Bash environment).
+Execute each command individually, stop on errors and replace
+placeholders before running. Do not paste the whole lab as an unattended
+script.</li>
+</ul>
+<h2 id="preflight-read-only">Preflight (read-only)</h2>
+<p>Set the approved namespace locally
+(<code>export LAB_NS=my-disposable-project</code> is an example, not a
+real target).</p>
+<p>Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> project <span class="at">-q</span></span></code></pre></div>
+<p>After the target gate, compare the current project and the nonempty
+<code>LAB_NS</code> variable with the same independently approved
+disposable project; check the command exit status. Stop on mismatch,
+empty namespace or uncertainty. Run these checks only after that
+confirmation:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i create deployments.apps <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i create services <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get deployments.apps/ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get services/ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i delete deployments.apps/ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i delete services/ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list replicasets.apps <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list events.events.k8s.io <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span></code></pre></div>
+<p>Require <code>yes</code> and exit 0 for each; stop on denial or
+error. Next verify both names are absent. The following commands must
+each exit 0 with empty stdout. Any existing object, other error or
+ambiguous result means stop; never adopt or overwrite a resource from a
+previous run.</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> get deployment ocp-lab-006 <span class="at">--ignore-not-found</span> <span class="at">-o</span> name</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> get service ocp-lab-006 <span class="at">--ignore-not-found</span> <span class="at">-o</span> name</span></code></pre></div>
+<h2 id="manifest-preparation-offline">Manifest preparation
+(offline)</h2>
+<p>Save the following as <strong>two separate</strong> local files.
+Replace the image digest, port and readiness path with approved values.
+The digest placeholder is intentionally non-deployable.</p>
+<p><code>ocp-lab-006-deployment.yaml</code>:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> apps/v1</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> Deployment</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">labels</span><span class="kw">:</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">app.kubernetes.io/name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">training.example.com/scope</span><span class="kw">:</span><span class="at"> disposable</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="fu">spec</span><span class="kw">:</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">replicas</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">selector</span><span class="kw">:</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">matchLabels</span><span class="kw">:</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">app.kubernetes.io/name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">labels</span><span class="kw">:</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">app.kubernetes.io/name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">spec</span><span class="kw">:</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">automountServiceAccountToken</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">hostUsers</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">securityContext</span><span class="kw">:</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">runAsNonRoot</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">seccompProfile</span><span class="kw">:</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">type</span><span class="kw">:</span><span class="at"> RuntimeDefault</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">containers</span><span class="kw">:</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> web</span></span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">securityContext</span><span class="kw">:</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">allowPrivilegeEscalation</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">capabilities</span><span class="kw">:</span></span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">drop</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">ALL</span><span class="kw">]</span></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">image</span><span class="kw">:</span><span class="at"> REGISTRY/APP@sha256:REPLACE_WITH_APPROVED_DIGEST</span></span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">ports</span><span class="kw">:</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="kw">-</span><span class="at"> </span><span class="fu">containerPort</span><span class="kw">:</span><span class="at"> </span><span class="dv">8080</span></span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">resources</span><span class="kw">:</span></span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">requests</span><span class="kw">:</span></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">cpu</span><span class="kw">:</span><span class="at"> 50m</span></span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">memory</span><span class="kw">:</span><span class="at"> 64Mi</span></span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">limits</span><span class="kw">:</span></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">cpu</span><span class="kw">:</span><span class="at"> 250m</span></span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">memory</span><span class="kw">:</span><span class="at"> 256Mi</span></span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">readinessProbe</span><span class="kw">:</span></span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">httpGet</span><span class="kw">:</span></span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">path</span><span class="kw">:</span><span class="at"> /healthz</span></span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a><span class="at">              </span><span class="fu">port</span><span class="kw">:</span><span class="at"> </span><span class="dv">8080</span></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">initialDelaySeconds</span><span class="kw">:</span><span class="at"> </span><span class="dv">5</span></span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">periodSeconds</span><span class="kw">:</span><span class="at"> </span><span class="dv">10</span></span></code></pre></div>
+<p><code>ocp-lab-006-service.yaml</code>:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">apiVersion</span><span class="kw">:</span><span class="at"> v1</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kind</span><span class="kw">:</span><span class="at"> Service</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="fu">metadata</span><span class="kw">:</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">labels</span><span class="kw">:</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">app.kubernetes.io/name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="fu">spec</span><span class="kw">:</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">type</span><span class="kw">:</span><span class="at"> ClusterIP</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">selector</span><span class="kw">:</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">app.kubernetes.io/name</span><span class="kw">:</span><span class="at"> ocp-lab-006</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">ports</span><span class="kw">:</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="fu">port</span><span class="kw">:</span><span class="at"> </span><span class="dv">8080</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">targetPort</span><span class="kw">:</span><span class="at"> </span><span class="dv">8080</span></span></code></pre></div>
+<p>The sample explicitly requests a pod-level Linux user namespace
+(<code>spec.template.spec.hostUsers: false</code>), as required by
+restricted-v3. Before dry-run, the platform/security owner must confirm
+actual SCC eligibility, runtime and namespace UID/GID compatibility; the
+image owner must verify application compatibility. Installation and
+upgrade history can affect available SCCs. Stop if the reviewed cluster
+cannot support this template; do not remove the user-namespace
+requirement or request a less restrictive SCC to work around denial. See
+<a
+href="../chapters/010-authentication-rbac-scc-and-serviceaccounts.html">Chapter
+010 — SCC and ServiceAccounts</a>. The image must support OpenShift's
+assigned UID and restricted SCC; the template drops capabilities,
+prevents privilege escalation, uses RuntimeDefault seccomp and disables
+automatic API token mounting. The Service is internal only. Resource
+sizes and readiness settings are teaching examples, not production
+defaults. The app label is not an ownership or security boundary.</p>
+<h2 id="execute-approved-disposable-project-only">Execute (approved
+disposable project only)</h2>
+<p>Repeat the local target gate and approved project comparison before
+requests in this section; stop if any value changes. Repeat the exact
+create and named-get permission checks from preflight immediately before
+dry runs and again before actual creates; require exit 0 and
+<code>yes</code> for each. Recheck that both names remain absent
+immediately before the create phase. Ensure no unexpected labels or
+namespace fields were added to the manifests. Verify the two dry runs
+succeed before proceeding. Server dry-run sends requests to the API and
+runs admission; Deployment dry-run alone does not prove that its future
+pods will be admitted or become Ready.</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> create <span class="at">--dry-run</span><span class="op">=</span>server <span class="at">-f</span> ocp-lab-006-deployment.yaml</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> create <span class="at">--dry-run</span><span class="op">=</span>server <span class="at">-f</span> ocp-lab-006-service.yaml</span></code></pre></div>
+<p>Create each separately using <strong>create</strong>, not apply.
+After each successful creation, before rollout or inventory queries,
+recheck each exact named get/list permission used by the selected
+observations below. Record the UID shown after each successful request
+in your own evidence record. If a create returns AlreadyExists,
+Forbidden or an ambiguous result, stop; do not retry as apply or assume
+ownership. If only the Deployment was successfully created, only its
+recorded UID is eligible for approved cleanup.</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> create <span class="at">-f</span> ocp-lab-006-deployment.yaml <span class="at">-o</span> jsonpath=<span class="st">&#39;{.metadata.uid}{&quot;\n&quot;}&#39;</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> create <span class="at">-f</span> ocp-lab-006-service.yaml <span class="at">-o</span> jsonpath=<span class="st">&#39;{.metadata.uid}{&quot;\n&quot;}&#39;</span></span></code></pre></div>
+<p>After both creates return nonempty recorded UIDs, run the following
+permission/read pairs separately only on exact <code>yes</code> and exit
+0. A denied or failed read is an evidence gap. The dedicated lab project
+and label filter reduce the output scope, not list authorization.</p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get deployments.apps/ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get deployments.apps ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> <span class="at">-o</span> <span class="st">&#39;custom-columns=UID:.metadata.uid,GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.spec.replicas,UPDATED:.status.updatedReplicas,READY:.status.readyReplicas,AVAILABLE:.status.availableReplicas&#39;</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list replicasets.apps <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get replicasets.apps <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> <span class="at">-l</span> app.kubernetes.io/name=ocp-lab-006 <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNERS:.metadata.ownerReferences[*].uid,READY:.status.readyReplicas&#39;</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> <span class="at">-l</span> app.kubernetes.io/name=ocp-lab-006 <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNERS:.metadata.ownerReferences[*].uid,PHASE:.status.phase,READY:.status.containerStatuses[*].ready,APP:.metadata.labels.app\.kubernetes\.io/name&#39;</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get services/ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get services ocp-lab-006 <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> <span class="at">-o</span> <span class="st">&#39;custom-columns=UID:.metadata.uid,TYPE:.spec.type,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort,SELECTOR:.spec.selector&#39;</span></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list events.events.k8s.io <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span></span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get events.events.k8s.io <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> <span class="at">-o</span> <span class="st">&#39;custom-columns=UID:.regarding.uid,REASON:.reason,TYPE:.type,EVENT:.eventTime,LAST:.series.lastObservedTime,LEGACY_LAST:.deprecatedLastTimestamp&#39;</span></span></code></pre></div>
+<p>Compare Deployment/Service UIDs with recorded creates, generation
+with observedGeneration, and expected controller ownership. Repeat
+permitted named/selected reads during the approved 120-second
+observation window; if it expires without matching generation and
+available replica count, record incomplete rollout rather than
+proceeding as a success. Check the Service selector with the actual
+approved pod label and the named Pod Ready condition using Lab 016, not
+just container readiness. Correlate events by UID. Never broaden
+evidence to raw workload or event output.</p>
+<p><strong>Expected, not observed:</strong> non-empty UIDs, Deployment
+available replicas = 1, Pod Ready and Service selector matches the pod
+labels. To validate actual Service reachability requires a separately
+authorized connectivity test; selectors alone do not prove it.</p>
+<h2 id="failure-investigation-no-induced-outage">Failure investigation
+(no induced outage)</h2>
+<p>If the observation window expires or admission fails, correlate
+selected events with Deployment/ReplicaSet UIDs and use the <a
+href="016-incident-read-only-triage.html#project-workload-and-event-follow-up">named
+pod/selected event pairs in Lab 016</a> for an existing approved lab
+pod. If admission rejected creation, request sanitized controller
+evidence; the Pod may not exist. SCC denial calls for compatible
+configuration/image, not privileged access. Verify the actual readiness
+path/port. A timeout is not a pass.</p>
+<h2 id="cleanup-state-changing-only-after-owner-approval">Cleanup
+(state-changing; only after owner approval)</h2>
+<p>Repeat the local target gate and approved project comparison; keep
+the exclusive namespace reserved until cleanup completes. Repeat the
+named get and delete authorization checks for each owned resource
+immediately before its UID check and deletion; require exit 0 and
+<code>yes</code>. Recheck the named get and ReplicaSet/Pod list
+permissions before final verification. For each resource successfully
+created by this run, retrieve its current UID and compare it with the
+recorded UID. If the object is absent, record this; if UID differs,
+ownership is unknown, or there may be concurrent changes,
+<strong>stop</strong> and hand off to the platform owner. A UID
+comparison followed by deletion is not atomic; without exclusive
+namespace ownership this procedure is unsafe.</p>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> get service ocp-lab-006 <span class="at">-o</span> jsonpath=<span class="st">&#39;{.metadata.uid}{&quot;\n&quot;}&#39;</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> get deployment ocp-lab-006 <span class="at">-o</span> jsonpath=<span class="st">&#39;{.metadata.uid}{&quot;\n&quot;}&#39;</span></span></code></pre></div>
+<p>Only for resources that passed that individual ownership check and
+were authorized for deletion:</p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> delete service ocp-lab-006 <span class="at">--timeout</span><span class="op">=</span>120s</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> <span class="at">-n</span> <span class="st">&quot;</span><span class="va">$LAB_NS</span><span class="st">&quot;</span> delete deployment ocp-lab-006 <span class="at">--cascade</span><span class="op">=</span>foreground <span class="at">--timeout</span><span class="op">=</span>120s</span></code></pre></div>
+<p>Skip either delete if that resource was not created by this run. Do
+not delete the project, delete by label, or remove finalizers to force
+completion. Verify both exact names are absent using the earlier
+<code>--ignore-not-found</code> checks and repeat the selected
+lab-labeled ReplicaSet and Pod pairs above for remaining dependents.
+Record any unexpected residual objects and escalate; do not delete them
+indiscriminately.</p>
+<h2 id="evidence-record">Evidence record</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>UTC timestamp</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Sanitized cluster / OCP version</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Namespace and permissions</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Approved image digest / probe verified</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Server-side admission</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Replica and readiness state</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Failure observations</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Created resource UIDs and exact cleanup confirmation</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Independent reviewer</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Status:</strong> Drafted; no runtime test or production
+approval.</p>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "source_repository": "sssamant21/platform-engineering-tutorials",
+  "source_commit": "382917e7ed9c0646e0c3f028105b03bf81a847da",
+  "source_path": "openshift/",
+  "generator": "pandoc 3.1.11.1",
+  "generated_utc": "2026-12-22T02:21:06.013731+00:00",
+  "validation": {
+    "offline_pass": 212,
+    "skips": 0,
+    "fails": 0,
+    "live_cluster_labs_run": 0,
+    "independent_review": "deferred",
+    "production_approval": "not granted",
+    "direct_external_link_access": "partial; see tracker"
+  },
+  "scope": "OpenShift only; cross-track links go to GitHub source; no automatic rebuilds"
+}

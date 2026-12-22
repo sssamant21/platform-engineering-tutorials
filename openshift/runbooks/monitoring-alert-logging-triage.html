@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — Monitoring, Alerts, Logs and Events Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--monitoring-alerts-logs-and-events-triage">Runbook —
+Monitoring, Alerts, Logs and Events Triage</h1>
+<p><strong>Status:</strong> Draft only. <strong>Scope:</strong>
+read-only first response on OCP 4.22-compatible deployments.
+<strong>Owners:</strong> Platform SRE; application/DBRE/observability
+teams according to impact.</p>
+<h2 id="trigger-and-severity">Trigger and severity</h2>
+<p>Use for missing metrics, firing platform alerts, monitoring Operator
+degradation, log gaps, or absent dashboard data. Prioritize customer
+impact, failed availability SLOs, and data durability alerts over
+cosmetic dashboard errors.</p>
+<h2 id="safety-and-access">Safety and access</h2>
+<p>Confirm approved context and incident ticket. Require scoped
+<code>get/list</code> for Operator, pod and event diagnostics; log
+access only with explicit authorization. Do not expose Secrets, raw
+kubeconfigs, personal data, log payloads or bearer tokens.</p>
+<p>Run commands individually after confirming the approved API endpoint,
+current identity and target against inventory. Require
+<code>oc auth can-i</code> exit 0 and exact <code>yes</code> for every
+matching read: <code>list</code> for collections,
+<code>get resource/name</code> for named objects, and independent checks
+for extra namespaces or subresources. A <code>describe</code> may
+attempt additional related-object/event reads. Denied or inconclusive
+checks are evidence gaps; skip them. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="read-only-sequence">Read-only sequence</h2>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</p>
+<p>Use the paired commands and projections in <a
+href="../labs/012-observability-read-only-evidence.html#procedure">Lab
+012</a>, adapting scope only to the separately authorized incident
+target. Do not collect raw event messages or full pod inventories beyond
+the affected scope. Compare UTC times and object UID; check cluster
+version, recent updates, node pressure, storage, DNS and workload
+symptoms using the linked chapter-specific runbooks. Confirm UWM
+configuration/project inclusion and logging components before diagnosing
+missing telemetry. For live incidents the incident owner must authorize
+any additional diagnostic scope.</p>
+<h2 id="decision-guide">Decision guide</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Check</th>
+<th>Escalation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Monitoring Operator Degraded</td>
+<td>Operator conditions, monitoring pod states, recent updates</td>
+<td>Platform SRE and vendor support</td>
+</tr>
+<tr class="even">
+<td>Target down / metrics gap</td>
+<td>Discovery/selector/port and scrape freshness, permissions, network
+and certificates (metadata only); missing series is not zero</td>
+<td>Platform + workload owner</td>
+</tr>
+<tr class="odd">
+<td>Pending/firing alert or missing page</td>
+<td>Rule condition, waiting period, source/project scope; separate
+receiver routing, suppression and delivery from measured application
+impact</td>
+<td>Alert owner + observability/on-call</td>
+</tr>
+<tr class="even">
+<td>Log gap</td>
+<td>Verify exact named pod/container and previous-instance availability;
+collection/forwarding, backend, retention and authorized visibility</td>
+<td>Observability and security owners</td>
+</tr>
+<tr class="odd">
+<td>Forbidden</td>
+<td><code>oc auth can-i</code>, role scope</td>
+<td>IAM/platform owner</td>
+</tr>
+<tr class="even">
+<td>Stateful database alert</td>
+<td>DB health, PVC and node correlation without disruptive probes</td>
+<td>DBRE and app owner</td>
+</tr>
+</tbody>
+</table>
+<h2 id="changerollback-decision">Change/rollback decision</h2>
+<p>No <code>oc patch</code>, <code>oc delete</code>, rollout restart,
+Alertmanager silence, retention adjustment or Operator reconfiguration
+as first response. For approved changes: capture baseline configuration
+safely, verify vendor-supported procedure and dependency impact, obtain
+change, platform/security and affected application/DBRE owner approval,
+define rollback to known-good configuration (which may not restore lost
+telemetry), schedule a window, and validate metrics freshness, alert
+delivery and application SLOs. Escalate urgent unapproved changes
+through incident command.</p>
+<h2 id="closure">Closure</h2>
+<p>Record UTC timeline, sanitized evidence, affected scope, alert
+identifiers, operator conditions, customer impact, remediation approval,
+and post-change monitoring. A cleared alert is not sufficient evidence
+of recovery. Validate expected measurement freshness and alert delivery,
+application SLOs and DBRE data-durability signals against agreed
+environment-specific thresholds.</p>
+<p><a
+href="../chapters/012-monitoring-logging-events-and-alerting.html">Chapter</a>
+· <a href="../labs/012-observability-read-only-evidence.html">Lab</a></p>
+</body>
+</html>

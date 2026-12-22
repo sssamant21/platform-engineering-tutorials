@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V03 — High-Risk OpenShift Administration Change Review
+Matrix</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="v03--high-risk-openshift-administration-change-review-matrix">V03 —
+High-Risk OpenShift Administration Change Review Matrix</h1>
+<p><strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22
+(verify against the actual installed minor and patch release before any
+change). <strong>Scope:</strong> chapters 005, 008, 010, 011, 014, 015
+and 017, associated labs/runbooks. <strong>Status:</strong>
+documentation review checklist only; not executed, approved or
+production-certified.</p>
+<h2
+id="mandatory-evidence-for-each-proposed-state-changing-exercise">Mandatory
+evidence for each proposed state-changing exercise</h2>
+<p>Record the change ticket, cluster identity (sanitized), OCP version,
+platform topology (managed/self-managed, cloud/bare metal), affected
+namespaces, data criticality, named owner, authorized operator,
+maintenance window, backup/restore evidence, preflight snapshot of
+health, expected effects, rollback decision point and independent
+approvers. Do not paste kubeconfigs, bearer tokens, Secret data,
+customer records or unsanitized support bundles into evidence.</p>
+<p>Read-only access is the default for tutorials. Any create, patch,
+delete, drain, upgrade, restore, scale or permission change must be
+<strong>separated from the diagnostic workflow</strong> and clearly
+marked <strong>approval-only</strong>. Never interpret a successful
+<code>oc auth can-i</code> as authorization from change management.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Topic</th>
+<th>Read-only baseline to collect (RBAC permitting)</th>
+<th>Approval-only action and risk</th>
+<th>Required decision gate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>CVO / upgrade (014)</td>
+<td><a href="../labs/014-upgrade-read-only-preflight.html#procedure">Lab
+014 selected upgrade evidence</a></td>
+<td>Upgrade changes control plane and operators; downgrade is
+<strong>not</strong> a routine rollback</td>
+<td>Supported upgrade graph, release notes, backup, operator
+compatibility, outage budget and vendor escalation</td>
+</tr>
+<tr class="even">
+<td>etcd recovery (015)</td>
+<td><a
+href="../runbooks/etcd-backup-recovery-readiness-triage.html#safe-first-response">Recovery
+runbook selected evidence and owner backup inventory</a>; no archive
+contents</td>
+<td>Restore can replace cluster state and invalidate newer writes</td>
+<td>Incident commander, platform owner, recovery point/time objectives,
+tested restore procedure for exact topology and independent
+approval</td>
+</tr>
+<tr class="odd">
+<td>MachineConfig / nodes (005)</td>
+<td><a
+href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016 named MCP/node evidence</a></td>
+<td>MCP changes and drains can restart nodes or disrupt quorum</td>
+<td>Capacity, PodDisruptionBudgets, workload placement, canary, stop
+thresholds and maintenance approval</td>
+</tr>
+<tr class="even">
+<td>OLM / operators (011)</td>
+<td><a
+href="../labs/011-olm-machineconfig-read-only-audit.html#selected-field-evidence-pairs">Lab
+011 named lifecycle evidence</a></td>
+<td>InstallPlan approval or operator changes can affect controllers and
+CRDs</td>
+<td>Channel/version compatibility, CRD impact, supported rollback plan
+and owner approval</td>
+</tr>
+<tr class="odd">
+<td>Storage / stateful HA (008, 017)</td>
+<td><a href="../labs/008-persistent-storage-read-only-audit.html">Lab 008
+scoped storage evidence</a> and <a
+href="../labs/017-stateful-ha-read-only-audit.html">Lab 017 stateful
+evidence</a></td>
+<td>PVC deletion, storage migration and failover can cause irreversible
+data loss or split brain</td>
+<td>Storage and DBRE owners, application-consistent backup, fencing and
+single-writer proof, restore test</td>
+</tr>
+<tr class="even">
+<td>RBAC / SCC (010)</td>
+<td><a
+href="../labs/010-security-rbac-scc-read-only-audit.html#selected-field-evidence-pairs">Lab
+010 selected access and binding evidence</a></td>
+<td>Role, ClusterRoleBinding or SCC changes can grant privilege</td>
+<td>Security review, least privilege, affected service accounts, expiry
+and access recertification</td>
+</tr>
+</tbody>
+</table>
+<p>These linked procedures are <strong>observation only</strong>; use
+their independent target and per-read authorization gates. Prefer named
+or approved project scope; cluster-wide inventory is a separate access
+decision, may expose infrastructure metadata and is not a default.
+Record denied or failed checks as evidence gaps, sanitize output, and
+request owner evidence rather than elevating privileges.</p>
+<h2 id="stop-and-escalation-conditions">Stop and escalation
+conditions</h2>
+<p>Stop immediately if cluster version/topology is unknown, CVO or
+critical Cluster Operators are degraded, a backup cannot be verified,
+quorum/fencing is uncertain, an unexpected permission is required, or
+the proposed recovery depends on an untested downgrade. Escalate to the
+platform incident commander; involve DBRE for stateful data and security
+for access changes. Preserve sanitized timestamps, symptoms and command
+exit status.</p>
+<h2 id="validation-status-and-release-specific-sources">Validation
+status and release-specific sources</h2>
+<ul>
+<li><strong>Drafted:</strong> review matrix and safety gates.</li>
+<li><strong>Not completed:</strong> OCP 4.22 command-by-command
+documentation comparison, isolated lab execution, negative-case
+evidence, independent reviewer signatures, production approval.</li>
+<li>Authoritative baseline to consult for each procedure: <a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OpenShift 4.22 documentation</a>, particularly Updating clusters,
+Backup and restore, Machine configuration, Operators, Authentication and
+authorization, and Storage.</li>
+<li>Confirm the actual cluster version and platform-specific vendor
+guidance before approving any state-changing command. This matrix is not
+a substitute for an executable recovery runbook.</li>
+</ul>
+<p>Related: <a
+href="V01-documentation-security-and-runtime-evidence-gates.html">V01
+gates</a>, <a href="../PROGRESS-TRACKER.html">progress tracker</a>.</p>
+</body>
+</html>

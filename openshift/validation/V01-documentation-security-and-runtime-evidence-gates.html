@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V01 — Documentation, Security and Runtime Evidence
+Gates</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v01--documentation-security-and-runtime-evidence-gates">V01 —
+Documentation, Security and Runtime Evidence Gates</h1>
+<p><strong>Scope:</strong> OpenShift administration Chapters 001–018,
+labs and runbooks. <strong>Baseline:</strong> OCP 4.22; recheck against
+the actual cluster minor release. <strong>Status:</strong> Scoped
+source/static, reference-topic and offline navigation QA completed;
+educational documentation release <strong>AUTHORIZED</strong> by
+repository owner; actual merge and Pages activation must be verified
+separately. Native PowerShell 7.6.6 parser and synthetic mock execution
+on Linux passed; Windows/macOS runtime behavior remains unverified. The
+repository owner directed deferral of independent review and live
+cluster execution for educational publication only (2026-12-21), then
+explicitly authorized publication with the documented limitations and
+OpenShift-only Pages. Production approvals, real runtime evidence and
+access to blocked live Red Hat URLs remain open; Pages was disabled at
+pre-release inspection; verify activation separately. See the dated <a
+href="../PROGRESS-TRACKER.html">progress tracker</a>.</p>
+<h2 id="review-procedure-non-disruptive">Review procedure
+(non-disruptive)</h2>
+<ol type="1">
+<li>Inventory exactly one chapter and one matching lab for each number
+001–018; record any missing/duplicate names. Runbook names may be
+descriptive rather than numbered. Check all chapter, lab, runbook,
+README and tracker relative links against the actual branch tree.</li>
+<li>Inspect every fenced command for shell portability, required
+namespace, minimum RBAC verbs, resource scope, and OCP version-specific
+behavior. PowerShell examples must not assume Bash environment
+variables, grep, sed or Unix redirection.</li>
+<li>Confirm each lab names the cluster/version preflight, access
+prerequisites, expected healthy output, expected authorization errors,
+evidence fields, stop conditions and escalation. Avoid assuming
+cluster-admin access for a read-only exercise.</li>
+<li>Search for potentially sensitive examples: kubeconfig contents,
+bearer tokens, credentials, Secret YAML/data, cluster identifiers,
+customer records and support archives. Never publish real values.</li>
+<li>Classify operations: <strong>R</strong> read-only API observation;
+<strong>W</strong> creates/changes resources; <strong>D</strong>
+destructive, recovery or disruption. Verify W/D commands are isolated or
+approval-only, have named owners, maintenance impact, explicit rollback
+feasibility and independent signoff.</li>
+<li>Validate official Red Hat documentation references for the deployed
+version; verify especially upgrade path support, etcd restore, SCC
+admission, OLM and MachineConfig changes. A plausible command is not
+evidence that it was executed.</li>
+<li>Record real-cluster test results only after authorized execution in
+an isolated cluster; record source/static and mock tests separately.
+Include sanitized version, environment, command, timestamp,
+expected/actual output, negative-case result, reviewer and issue
+reference.</li>
+</ol>
+<h2 id="risk-focused-sampling-order">Risk-focused sampling order</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Priority</th>
+<th>Scope</th>
+<th>Specific concern</th>
+<th>Required reviewer</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>P0</td>
+<td>014 upgrade, 015 recovery, 017 stateful HA</td>
+<td>Unsupported rollback/restore assumptions; data consistency and
+quorum</td>
+<td>Platform + DBRE</td>
+</tr>
+<tr class="even">
+<td>P0</td>
+<td>010 RBAC/SCC, 018 governance</td>
+<td>Overprivileged commands; credential disclosure; unapproved
+break-glass</td>
+<td>Platform security</td>
+</tr>
+<tr class="odd">
+<td>P1</td>
+<td>005 Machine API, 011 OLM/MCP</td>
+<td>Drain/rollout/InstallPlan disruption and topology applicability</td>
+<td>Platform SRE</td>
+</tr>
+<tr class="even">
+<td>P1</td>
+<td>008 CSI/PVC, 009 networking</td>
+<td>Storage attachment and route failure diagnosis</td>
+<td>Storage/network owner</td>
+</tr>
+<tr class="odd">
+<td>P2</td>
+<td>001–004, 006–007, 012–013, 016</td>
+<td>Evidence quality, diagnostics and command portability</td>
+<td>Platform SRE</td>
+</tr>
+</tbody>
+</table>
+<h2 id="publication-readiness-decision-register">Publication-readiness
+decision register</h2>
+<p>This is the release-control register; <a
+href="../PROGRESS-TRACKER.html">the progress tracker</a> holds dated
+execution evidence, <a
+href="V02-offline-link-audit-execution.html">V02</a> holds link/rendering
+evidence, and <a href="V24-technical-review-priority-matrix.html">V24</a>
+identifies reviewer assignments by discipline. A PASS is limited to the
+stated evidence scope. PARTIAL means some cases executed and others
+remain open; BLOCKED means a needed capability or evidence source is
+unavailable; NOT RUN means no attempt performed. PENDING means a
+decision or review has not been obtained.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Accountability</th>
+<th>State at 2026-12-21 review</th>
+<th>Required evidence before release</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Repository provenance and nonduplicate scope</td>
+<td>Maintainer</td>
+<td>PASS (remote tree and inventory only)</td>
+<td>Exact draft head, current main and merge-base tree; all paths
+allowed; one canonical chapter, lab and runbook per number; repeat after
+any new commit or base movement</td>
+</tr>
+<tr class="even">
+<td>Editorial, command/manifest static review</td>
+<td>Platform + security</td>
+<td>PASS (scoped source/static only)</td>
+<td>Actual offline suite results, reviewed limitations, no unresolved
+known blockers; independent command semantics still open</td>
+</tr>
+<tr class="odd">
+<td>Reference topics and source destinations</td>
+<td>Documentation maintainer</td>
+<td>PASS (topic/source evidence only)</td>
+<td>V02 records 116 distinct canonical destinations with topic/source
+evidence; 24 returned HTTP 200, 92 Red Hat destinations were
+blocked/timed out. Retry on approved network; do not claim direct
+accessibility</td>
+</tr>
+<tr class="even">
+<td>Local navigation/rendering</td>
+<td>Documentation maintainer</td>
+<td>PASS (static, publication-shaped local HTML and loopback routing
+only)</td>
+<td>V02 records local paths/anchors and served bytes; actual browser
+layout and deployed route/theme remain unverified</td>
+</tr>
+<tr class="odd">
+<td>Credential-isolated Bash mocks</td>
+<td>Platform test owner</td>
+<td>PASS (synthetic scenarios only)</td>
+<td>Lab 015 and V05 Bash assertions and exit codes at reviewed revision;
+synthetic stubs never prove OCP API semantics</td>
+</tr>
+<tr class="even">
+<td>Native PowerShell parsing and mocks</td>
+<td>Platform test owner</td>
+<td>PASS (Linux PowerShell 7.6.6 synthetic mocks/parser; all 55 prior
+skips resolved)</td>
+<td>Dated tracker records both V52 PowerShell suites, secondary Lab 015
+suite, parser and full discovery: 212 PASS, zero skips/failures after
+fixture repair. Reverify changed snippets; Windows/macOS and real CLI
+behavior are outside this evidence.</td>
+</tr>
+<tr class="odd">
+<td>Actual OCP 4.22 CLI/admission and isolated labs</td>
+<td>Platform + application + security + DBRE</td>
+<td>DEFERRED for educational release; NOT RUN (0/18)</td>
+<td>Each of the 18 labs on authorized disposable targets,
+expected/actual and negative cases, cleanup verification; applicable
+supported topology/driver/operator release recorded; unavailable feature
+or unsafe rehearsal requires explicit disposition</td>
+</tr>
+<tr class="even">
+<td>Independent content and safety review</td>
+<td>Named reviewers in V24</td>
+<td>DEFERRED for educational release; NOT PERFORMED</td>
+<td>File/line issues and resolution; signed platform/security approval
+plus application/DBRE/storage/network owner review where applicable; no
+self-approval</td>
+</tr>
+<tr class="odd">
+<td>Environment-specific production acceptance</td>
+<td>Platform/app/security/DBRE/change authority</td>
+<td>PENDING (no approval or production execution)</td>
+<td>Chapter 018 decision record scoped to intended service/environment,
+approved SLO and evidence age, risk, tested recovery and stop
+conditions; distinct change approval for any actual production
+action</td>
+</tr>
+<tr class="even">
+<td>External live URL accessibility</td>
+<td>Documentation maintainer</td>
+<td>PARTIAL (33/165 HTTP 200, 132 Red Hat blocked/timed out; 3/3
+external fragments verified); accepted for educational release</td>
+<td>Topic/source evidence is not direct HTTP evidence; maintain
+disclosure and retry from an approved reachable network</td>
+</tr>
+<tr class="odd">
+<td>Actual publication configuration and preview</td>
+<td>Repository maintainer</td>
+<td>LOCAL PREVIEW PASS; OpenShift-only Pages authorized, activation
+pending verification</td>
+<td>At pre-release inspection has_pages=false; expected hosted path HTTP
+404. Use dedicated generated-only branch root; never publish main/root
+or another track. Verify actual setting/site after activation.</td>
+</tr>
+<tr class="even">
+<td>Educational promotion to main</td>
+<td>Repository maintainer</td>
+<td>AUTHORIZED (educational only; actual merge to be verified)</td>
+<td>User accepted documented direct-link limitation and deferred live
+labs/independent review; reverify exact PR head/main and publish GitHub
+Markdown plus separately scoped OpenShift-only Pages. No production
+approval conferred</td>
+</tr>
+<tr class="odd">
+<td>Production-ready promotion or operational use</td>
+<td>Platform/app/security/DBRE/change authority</td>
+<td>HOLD / NOT APPROVED</td>
+<td>All original independent review, isolated runtime,
+environment-specific acceptance and change gates remain mandatory</td>
+</tr>
+</tbody>
+</table>
+<h3 id="evidence-handoff-and-revalidation">Evidence handoff and
+revalidation</h3>
+<p>For each gate, attach a protected sanitized record with exact source
+SHA, base SHA where relevant, check/tool version, UTC start/end,
+environment classification, reviewer, expected and actual outcome, exit
+or decision, exception owner/expiry, and artifact reference. Location or
+artifact names alone are not evidence. A skipped test, missing
+permission or unavailable feature cannot be marked PASS. Do not put
+kubeconfig, access tokens, protected internal URLs, support bundles or
+customer data in GitHub.</p>
+<p>Reviewers may inspect and comment on the draft now; this is not a
+request to mark it ready or merge. Use the risk matrix to assign work
+and record findings. When a finding changes commands, examples,
+references, scope, security or operational semantics, rerun the affected
+checks and the relevant regression suites, then refresh approval on the
+exact revision. If main changes, recheck the merge base and both
+tree/path comparisons before considering reconciliation; no force-push
+or automatic merge. A documentation-only evidence change does not
+execute a lab or carry forward a real-cluster approval that was never
+granted.</p>
+<h3 id="publication-preview-and-approval-boundary">Publication preview
+and approval boundary</h3>
+<p>A Pages site can publish from a configured branch or workflow; see <a
+href="https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site">GitHub's
+publishing source documentation</a>. Pre-release repository metadata
+explicitly reported <code>has_pages=false</code> and public visibility;
+the expected OpenShift path returns HTTP 404. The connector rejects the
+Pages-settings endpoint (400), unauthenticated direct Pages API returns
+404, and no committed <code>.github/workflows/</code> files exist at the
+inspected head. Do not select the main branch root as publishing source:
+it would encompass other repository tracks. GitHub's branch-source
+folder options are root or <code>/docs</code>, not
+<code>/openshift</code>. The owner explicitly authorized a hosted
+OpenShift-only site. Use the dedicated <code>openshift-pages</code>
+generated artifact branch, root publishing source, with
+<code>.nojekyll</code>, a minimal site-root index and only
+<code>openshift/</code> outputs. No workflows or other source tracks are
+changed; no automation for updating the branch. Verify the selected
+branch and served site before claiming activation. The
+publication-shaped local preview is not a deployed Pages build or
+browser layout test.</p>
+<h3 id="educational-release-decision-2026-12-21">Educational release
+decision (2026-12-21)</h3>
+<p>The repository owner explicitly requested completing validation
+except live cluster execution and external review and documenting those
+limitations. This is an approved scope deferral for a learning/reference
+publication, not PASS evidence or a waiver of any operational/production
+gate. Deferred: all 18 live labs (none executed) and independent
+content/security/DBRE/platform review (none performed); record owner as
+repository maintainer, re-open prior to any production certification or
+if later validation is requested. Windows/macOS native behavior remains
+unverified; Linux PowerShell mock/static execution only. Production
+approvals are not applicable to educational publication and remain
+mandatory for real changes. The owner subsequently explicitly authorized
+publishing with the documented limitations and enabling GitHub Pages for
+OpenShift only on 2026-12-21. This authorizes an explicit PR merge and
+scoped Pages activation, not auto-merge or other repository publication.
+Record observed main and Pages branch SHAs and verified activation
+separately. Preserve the learner-visible scope warning. Do not imply Red
+Hat certification, independent approval or production-tested runbook
+status.</p>
+<h2 id="read-only-preflight-examples">Read-only preflight examples</h2>
+<p>For either Bash or PowerShell, use the manual endpoint, context and
+expected-principal preflight in <a
+href="../labs/018-governance-production-acceptance-read-only-audit.html">Lab
+018</a>. Check exact permission and exit status individually before each
+read. A named resource requires <code>get</code>; a collection requires
+<code>list</code>. A denial or ambiguous answer is evidence, not a
+reason to elevate privilege. Do not print kubeconfig or credentials.</p>
+<h2 id="next-validation-increment">Next validation increment</h2>
+<p>Publish the authorized educational revision, verify source merge and
+the dedicated generated-only site branch, and check the live site after
+activation when the administrator session is available. Retain V24 and
+isolated lab requirements for production validation; stop on changed
+head or scope. No automatic updates, cluster operations or other-track
+deployment.</p>
+</body>
+</html>

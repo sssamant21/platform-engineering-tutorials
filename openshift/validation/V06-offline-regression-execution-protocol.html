@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V06 — Offline regression execution and evidence
+protocol</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v06--offline-regression-execution-and-evidence-protocol">V06 —
+Offline regression execution and evidence protocol</h1>
+<p><strong>Status:</strong> Authored, not executed.
+<strong>Scope:</strong> <code>openshift/</code> only. No real OpenShift
+API access is required or authorized by this protocol.</p>
+<h2 id="preconditions">Preconditions</h2>
+<ul>
+<li>Use a clean, disposable checkout of the existing draft PR branch;
+verify <code>git status --short</code> and
+<code>git rev-parse HEAD</code> and record the commit SHA.</li>
+<li>Python 3.10+; Bash available for Bash mock tests; PowerShell 7
+(<code>pwsh</code>) required for PowerShell mock tests. On Windows,
+prefer WSL for the POSIX Bash suite (native Git Bash/Python
+interoperability is not verified), and use an isolated PowerShell 7
+runner for the PowerShell suite. See the <a
+href="V42-ch015-offline-execution-and-evidence-protocol.html#windows-and-native-powershell-runner-boundary">runner
+boundary</a> for the child-environment contract.</li>
+<li>Run without real cluster credentials. Set <code>KUBECONFIG</code> to
+a nonexistent path inside a disposable test environment, and ensure no
+production access is needed. Merely unsetting <code>KUBECONFIG</code> is
+insufficient because a real <code>oc</code> may then use the default
+<code>$HOME/.kube/config</code>. The Bash suite uses a temporary mock
+executable; the PowerShell suite uses a session-local mock function. Do
+not execute extracted worksheet scripts directly outside these
+harnesses. The tests provide mock <code>oc</code> implementations and
+temporary credentials paths; never replace those mocks with a real
+client.</li>
+<li>Do not paste real kubeconfig, tokens, user identities, cluster
+endpoints, or secrets into issue/PR evidence.</li>
+</ul>
+<h2 id="mandatory-mock-only-execution-guard">Mandatory mock-only
+execution guard</h2>
+<p>Before running any suite, use a <strong>disposable shell or CI
+runner</strong> with no production kubeconfig mounted. These tests are
+intended to execute extracted worksheet code only through their mocks.
+An isolated <code>KUBECONFIG</code> is a defense-in-depth control,
+<strong>not</strong> a replacement for verifying that the mocks
+intercept every <code>oc</code> invocation.</p>
+<p>On Linux or Git Bash, in the disposable shell:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">KUBECONFIG</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$(</span><span class="fu">mktemp</span> <span class="at">-d</span><span class="va">)</span><span class="st">/nonexistent-kubeconfig&quot;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-c</span> <span class="st">&#39;import os; assert os.environ.get(&quot;KUBECONFIG&quot;) and not os.path.exists(os.environ[&quot;KUBECONFIG&quot;])&#39;</span></span></code></pre></div>
+<p>On PowerShell 7, in a disposable session:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="op">:</span><span class="va">KUBECONFIG</span> <span class="op">=</span> <span class="fu">Join-Path</span> <span class="op">([</span>System<span class="op">.</span><span class="fu">IO</span><span class="op">.</span><span class="fu">Path</span><span class="op">]::</span>GetTempPath<span class="op">())</span> <span class="op">(</span><span class="st">&quot;ocp-offline-&quot;</span> <span class="op">+</span> <span class="op">[</span>guid<span class="op">]::</span>NewGuid<span class="op">().</span><span class="fu">ToString</span><span class="op">()</span> <span class="op">+</span> <span class="st">&quot;.yaml&quot;</span><span class="op">)</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="fu">Test-Path</span> <span class="op">-</span>LiteralPath <span class="va">$env</span><span class="op">:</span><span class="va">KUBECONFIG</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&quot;Refusing existing kubeconfig path&quot;</span> <span class="op">}</span></span></code></pre></div>
+<p>Do <strong>not</strong> invoke <code>oc whoami</code>,
+<code>oc version</code>, or any other real <code>oc</code> as a
+preflight; the test runner must remain offline. Review the harness
+source for mock interception before executing it. If interception cannot
+be established, classify the suite <strong>BLOCKED</strong> and do not
+run the extracted worksheet. Record the environment guard and the
+harness review in the evidence record. Never commit a kubeconfig, even a
+disposable one.</p>
+<h2 id="execution-repository-root">Execution (repository root)</h2>
+<p>Run the suites separately so that a skipped PowerShell suite cannot
+be mistaken for a passing suite:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/tests <span class="at">-p</span> <span class="st">&#39;test_v05_bash_identity_guard.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/tests <span class="at">-p</span> <span class="st">&#39;test_v05_powershell_identity_guard.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/validation <span class="at">-p</span> <span class="st">&#39;test_*.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> openshift/validation/check_relative_links.py</span></code></pre></div>
+<h3 id="result-integrity-gate-mandatory">Result integrity gate
+(mandatory)</h3>
+<p>A process exit code of zero is <strong>not sufficient
+evidence</strong> that a suite ran. Python <code>unittest</code> can
+exit successfully when zero tests are discovered, and a suite can report
+<code>OK (skipped=N)</code> when its runtime dependency is absent. For
+each command above, preserve the complete sanitized output and check the
+<code>Ran N tests</code> line against the actual test definitions at the
+pinned commit. For the V05 identity-guard suites, count the test methods
+at the pinned commit; historical counts become stale as regression cases
+are added. Treat <code>Ran 0 tests</code> as <strong>BLOCKED</strong>,
+not PASS. Treat missing PowerShell 7 or an entirely skipped suite as
+<strong>SKIP</strong>, not PASS, regardless of process exit status. A
+partial skip requires reporting both executed and skipped counts; never
+label the entire suite unqualified PASS.</p>
+<p>In Bash/Git Bash, capture each exit status immediately (before any
+subsequent command):</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/tests <span class="at">-p</span> <span class="st">&#39;test_v05_bash_identity_guard.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="va">bash_exit</span><span class="op">=</span><span class="va">$?</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="bu">printf</span> <span class="st">&#39;Bash suite exit status: %s\n&#39;</span> <span class="st">&quot;</span><span class="va">$bash_exit</span><span class="st">&quot;</span></span></code></pre></div>
+<p>In PowerShell 7, capture the native process exit status using
+<code>$LASTEXITCODE</code> immediately after invoking Python; do not
+rely on <code>$?</code> for the numerical exit code:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m unittest discover <span class="op">-</span>s openshift<span class="op">/</span>tests <span class="op">-</span>p <span class="st">&quot;test_v05_powershell_identity_guard.py&quot;</span> <span class="op">-</span>v</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="va">$powerShellSuiteExit</span> <span class="op">=</span> <span class="va">$LASTEXITCODE</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="fu">Write-Output</span> <span class="st">&quot;PowerShell suite exit status: </span><span class="va">$powerShellSuiteExit</span><span class="st">&quot;</span></span></code></pre></div>
+<p>Do not automate a green status solely from these shell snippets: a
+reviewer must also reconcile the discovered count, skip details,
+assertions, mock interception and sanitized output. If the complete
+checkout is unavailable, mark all four commands <strong>BLOCKED / NOT
+RUN</strong>; do not substitute source inspection for execution.</p>
+<p>The last command <strong>executes</strong> the repository's read-only
+local Markdown link audit (it exits nonzero for missing local targets).
+It does not check external URLs or anchor fragments. Use
+<code>--help</code> separately only to inspect options. On Windows
+PowerShell, use double quotes around glob patterns and
+<code>py -m unittest</code> if <code>python</code> is not on PATH.</p>
+<h3 id="evidence-capture-without-masking-failures">Evidence capture
+without masking failures</h3>
+<p>Run each command <strong>without a pipeline</strong> and capture
+stdout and stderr together in a disposable, access-controlled directory.
+Piping into <code>tee</code> can obscure the test runner's nonzero exit
+code unless shell-specific pipeline-failure handling is enabled. For
+example, on Bash:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> /tmp/ocp-v06-offline-evidence</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/tests <span class="at">-p</span> <span class="st">&#39;test_v05_bash_identity_guard.py&#39;</span> <span class="at">-v</span> <span class="op">&gt;</span> /tmp/ocp-v06-offline-evidence/bash.log <span class="dv">2</span><span class="op">&gt;&amp;</span><span class="dv">1</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="va">bash_exit</span><span class="op">=</span><span class="va">$?</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="bu">printf</span> <span class="st">&#39;Bash suite exit status: %s\n&#39;</span> <span class="st">&quot;</span><span class="va">$bash_exit</span><span class="st">&quot;</span></span></code></pre></div>
+<p>On PowerShell 7, use a fresh temporary directory and native
+redirection:</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="va">$evidenceDir</span> <span class="op">=</span> <span class="fu">Join-Path</span> <span class="op">([</span>System<span class="op">.</span><span class="fu">IO</span><span class="op">.</span><span class="fu">Path</span><span class="op">]::</span>GetTempPath<span class="op">())</span> <span class="op">(</span><span class="st">&quot;ocp-v06-evidence-&quot;</span> <span class="op">+</span> <span class="op">[</span>guid<span class="op">]::</span>NewGuid<span class="op">())</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="fu">New-Item</span> <span class="op">-</span>ItemType Directory <span class="op">-</span>Path <span class="va">$evidenceDir</span> <span class="op">|</span> <span class="fu">Out-Null</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m unittest discover <span class="op">-</span>s openshift<span class="op">/</span>tests <span class="op">-</span>p <span class="st">&quot;test_v05_powershell_identity_guard.py&quot;</span> <span class="op">-</span>v <span class="op">*&gt;</span> <span class="op">(</span><span class="fu">Join-Path</span> <span class="va">$evidenceDir</span> <span class="st">&quot;powershell.log&quot;</span><span class="op">)</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="va">$powerShellSuiteExit</span> <span class="op">=</span> <span class="va">$LASTEXITCODE</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="fu">Write-Output</span> <span class="st">&quot;PowerShell suite exit status: </span><span class="va">$powerShellSuiteExit</span><span class="st">&quot;</span></span></code></pre></div>
+<p>Keep raw logs <strong>outside the repository</strong> until manually
+inspected and sanitized. Do not commit the raw logs, environment dumps
+or real cluster identifiers. Record the count from the
+<code>Ran N tests</code> line, the number of skips, and the process exit
+code independently. A missing <code>Ran N tests</code> summary is
+<strong>BLOCKED/ERROR</strong>, never PASS. Delete temporary raw
+evidence after approved sanitized results have been retained.</p>
+<h2 id="evidence-recording">Evidence recording</h2>
+<p>Record for each suite: UTC timestamp, branch and SHA, operating
+system, Python/Bash/PowerShell versions, exact command, test count,
+PASS/FAIL/ERROR/SKIP counts, sanitized stdout/stderr, and the exit code.
+A missing <code>pwsh</code> means <strong>SKIP</strong>, not PASS. A
+test harness that cannot start is <strong>BLOCKED</strong>, not a test
+failure. Store sanitized evidence under
+<code>openshift/validation/evidence/</code> only after review; never
+commit temporary files containing secrets.</p>
+<p>Expected behavior: mock identity mismatch, authorization API failure,
+ambiguous authorization and failed reads must stop with nonzero status
+without subsequent resource reads; explicit authorization denial skips
+the affected resource, allows separately gated independent checks, and
+must yield an incomplete nonzero final status for both V04 and Lab 015.
+These are assertions to test, <strong>not results</strong>.</p>
+<h2 id="review-gates">Review gates</h2>
+<ol type="1">
+<li>Any failure: reproduce against the same commit and isolate test
+expectation defects from actual worksheet defects; document a minimal
+fix and rerun the entire affected suite.</li>
+<li>All offline tests passing does <strong>not</strong> prove OCP 4.22
+command compatibility, cluster safety or production readiness.</li>
+<li>Version-sensitive upgrade/etcd actions require authoritative OCP
+4.22 documentation review, isolated authorized runtime validation,
+independent DBRE/SRE review, change approval, rollback or recovery
+decision points and an evidence-backed RPO/RTO assessment.</li>
+<li>Do not merge the draft PR or promote the procedures to
+production-approved solely on offline results.</li>
+</ol>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="V04-upgrade-etcd-recovery-evidence-worksheet.html">V04
+diagnostic worksheet</a></li>
+<li><a href="V05-isolated-identity-guard-regression-matrix.html">V05
+identity-guard regression matrix</a></li>
+<li><a href="../PROGRESS-TRACKER.html">Progress tracker</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">OpenShift
+4.22 documentation</a></li>
+</ul>
+</body>
+</html>

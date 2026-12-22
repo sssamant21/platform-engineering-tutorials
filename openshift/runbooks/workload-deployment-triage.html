@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — OpenShift Deployment and Pod Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--openshift-deployment-and-pod-triage">Runbook —
+OpenShift Deployment and Pod Triage</h1>
+<p><strong>Status:</strong> Educational reference; no live cluster
+validation or independent review performed; not production-approved.</p>
+<p><strong>Scope:</strong> OCP 4.x, namespace-scoped workloads.
+<strong>Read-only investigation only.</strong> Do not restart, scale,
+delete or roll back resources without an approved change.</p>
+<h2 id="trigger-and-ownership">Trigger and ownership</h2>
+<p>Deployment unavailable, pod stuck Pending, repeated restarts, image
+pull failures, SCC admission denials or unexpected rollout behavior.
+Application team owns image/configuration and app-level diagnosis;
+platform/SRE owns cluster scheduling, networking and admission
+infrastructure; DBRE owns database dependency health when relevant.
+Escalate to the incident commander for cross-team impact.</p>
+<p>Run commands individually after confirming identity/API against
+inventory. For each read, require <code>oc auth can-i</code> exit 0 and
+<code>yes</code> for the exact verb, resource and namespace:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, <code>watch</code> for watches. A denied or unavailable
+read is an evidence gap, not proof of health. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="step-1--confirm-identity-and-scope">Step 1 — Confirm identity
+and scope</h2>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</p>
+<p>Keep the approved namespace explicit. Do not change active project or
+elevate privileges just to retrieve evidence.</p>
+<h2 id="step-2--inspect-desired-and-actual-state">Step 2 — Inspect
+desired and actual state</h2>
+<p>Use <a
+href="../chapters/006-projects-pods-deployments-and-workload-lifecycle.html#3-production-safe-workload-inventory">Chapter
+006 scoped workload inventory</a>, including Lab 017's named
+rollout/ownership and Lab 016's project workload/event evidence. Compare
+observedGeneration, desired/updated/available/ready counts, owner UIDs,
+condition reasons, event UID/times and the approved rollout window. A
+controller admission failure can prevent Pod creation; request the
+specific sanitized rejection from app/platform/security. Do not treat
+Completed Jobs as failed. Correlate user-facing SLI and dependency
+evidence with owner handoff rather than collecting full workload
+objects, raw events or environment variables.</p>
+<h2 id="step-3--diagnose-by-symptom">Step 3 — Diagnose by symptom</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Next safe inspection</th>
+<th>Escalation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pending</td>
+<td>Named pod condition and scoped event evidence</td>
+<td>Capacity, quota, node taints, PVC</td>
+</tr>
+<tr class="even">
+<td>ImagePullBackOff</td>
+<td>Pod events; image ref and registry policy</td>
+<td>Application owner / registry team</td>
+</tr>
+<tr class="odd">
+<td>CrashLoopBackOff</td>
+<td>Pod events; approved limited logs</td>
+<td>Application owner; config/probe review</td>
+</tr>
+<tr class="even">
+<td>Running, not Ready</td>
+<td>Pod readiness condition and app health</td>
+<td>Application / dependency owner</td>
+</tr>
+<tr class="odd">
+<td>SCC forbidden</td>
+<td>Pod/ReplicaSet admission events</td>
+<td>Security/platform team; never bypass SCC</td>
+</tr>
+<tr class="even">
+<td>Rollout stalled</td>
+<td>Deployment conditions, ReplicaSet, events</td>
+<td>Application and platform owners</td>
+</tr>
+</tbody>
+</table>
+<p>For logs follow the <a
+href="../labs/012-observability-read-only-evidence.html">Lab 012 bounded
+named pod/container gate</a> only with separate approved scope. A role
+allowing pod read is not permission to read logs. Logs may contain
+credentials or PHI; do not copy raw results into shared records.</p>
+<h2 id="step-4--recovery-decision-gate">Step 4 — Recovery decision
+gate</h2>
+<p>Before any mutation, document incident severity, application owner,
+approved change, blast radius, rollback criteria, database/stateful
+dependencies, PDBs, replica availability, image digest, configuration
+drift, and monitoring. <code>oc rollout undo</code> may be insufficient
+when database schema or external dependencies changed.</p>
+<h2 id="evidence-and-closeout">Evidence and closeout</h2>
+<p>Capture sanitized cluster identity, OCP version, namespace,
+timestamps, desired versus actual replicas, selected events, hypothesis,
+owner, and action/approval. Record recovery separately from triage.
+<strong>No runtime test or production certification has been performed
+for this runbook.</strong></p>
+<h2 id="reference">Reference</h2>
+<p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OpenShift 4.22 documentation</a></p>
+</body>
+</html>

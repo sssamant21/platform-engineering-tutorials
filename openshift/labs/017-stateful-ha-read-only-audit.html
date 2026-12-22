@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 017 — Read-only Stateful HA and Storage Audit</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-017--read-only-stateful-ha-and-storage-audit">Lab 017 —
+Read-only Stateful HA and Storage Audit</h1>
+<p><strong>Status:</strong> Draft, not run. <strong>Time:</strong> 30–40
+minutes. <strong>Target:</strong> explicitly approved isolated
+non-production project or fictional tabletop (no cluster credentials
+needed). No state changes.</p>
+<h2 id="1-safety-and-identity-gate">1. Safety and identity gate</h2>
+<p>Use compatible <code>oc</code> and dedicated trusted lab kubeconfig,
+unchanged during the exercise. Independently obtain the approved HTTPS
+API endpoint, context, principal, exact permitted OCP server release and
+namespace from the lab owner. If unavailable, use the tabletop only. Use
+<a href="016-incident-read-only-triage.html">Lab 016</a> for the
+established manual target/identity procedure. Run local inspection
+first, each command separately; confirm exit 0 and exactly one nonempty
+context and endpoint matching the approved values before contacting any
+API.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config current-context</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config view <span class="at">--minify</span> <span class="at">-o</span> <span class="st">&#39;jsonpath={.clusters[0].cluster.server}&#39;</span></span></code></pre></div>
+<p>Only after verifying the match, confirm principal and server version,
+one command at a time:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> whoami</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version</span></code></pre></div>
+<p>Check the reported principal against the independent approved
+identity before running the server version query. Compare the reported
+OpenShift server release, not just the client or Kubernetes version;
+stop if unavailable or ambiguous. Check native exit status immediately
+(<code>$?</code> in Bash, <code>$LASTEXITCODE</code> in PowerShell);
+stop on mismatch, ambiguous result, wrong identity, unsupported
+client/version or failure. This manual check is not an atomic context
+binding or a TLS/principal validator; use trusted TLS configuration;
+never bypass it. Do not display tokens, kubeconfig, Secrets or raw
+connection strings.</p>
+<h2 id="2-scope-specific-checks">2. Scope-specific checks</h2>
+<p>Run these individually, not as a batch script. For every pair, run
+the permission check first; run the adjacent read only if it returns
+exactly <code>yes</code> <strong>and</strong> exit 0. Stop that query on
+no, ambiguity, nonzero exit, discovery error or subsequent denial;
+obtain a sanitized handoff rather than elevating. A permission precheck
+does not guarantee the read succeeds. Replace
+<code>example-project</code>, <code>example-statefulset</code>,
+<code>example-pdb</code>, <code>example-pod</code> and
+<code>example-node</code> with the independently approved names.
+StatefulSet and PDB names need not match. Start with a verified
+product/Operator inventory and owner; other controllers need their own
+scoped evidence. Do not list all resources merely to locate an already
+named workload.</p>
+<h3 id="workload-rollout-ownership-and-disruption-budget">Workload
+rollout, ownership and disruption budget</h3>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get statefulsets.apps/example-statefulset <span class="at">-n</span> example-project</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get statefulsets.apps example-statefulset <span class="at">-n</span> example-project <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,GEN:.metadata.generation,OBSERVED:.status.observedGeneration,DESIRED:.spec.replicas,CURRENT:.status.replicas,READY:.status.readyReplicas,AVAILABLE:.status.availableReplicas,UPDATED:.status.updatedReplicas,CURRENT_REV:.status.currentRevision,UPDATE_REV:.status.updateRevision,STRATEGY:.spec.updateStrategy.type,PARTITION:.spec.updateStrategy.rollingUpdate.partition,MAX_UNAVAILABLE:.spec.updateStrategy.rollingUpdate.maxUnavailable,MANAGEMENT:.spec.podManagementPolicy,MIN_READY:.spec.minReadySeconds,ORDINAL_START:.spec.ordinals.start,WHEN_DELETED:.spec.persistentVolumeClaimRetentionPolicy.whenDeleted,WHEN_SCALED:.spec.persistentVolumeClaimRetentionPolicy.whenScaled&#39;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get poddisruptionbudgets.policy/example-pdb <span class="at">-n</span> example-project</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get poddisruptionbudgets.policy example-pdb <span class="at">-n</span> example-project <span class="at">-o</span> <span class="st">&#39;jsonpath={.metadata.name}{&quot; generation=&quot;}{.metadata.generation}{&quot; observed=&quot;}{.status.observedGeneration}{&quot; healthy=&quot;}{.status.currentHealthy}{&quot; required=&quot;}{.status.desiredHealthy}{&quot; expected=&quot;}{.status.expectedPods}{&quot; allowed=&quot;}{.status.disruptionsAllowed}{&quot; min=&quot;}{.spec.minAvailable}{&quot; max=&quot;}{.spec.maxUnavailable}{&quot; unhealthyPolicy=&quot;}{.spec.unhealthyPodEvictionPolicy}{&quot;\nselector=&quot;}{.spec.selector}{&quot;\n&quot;}{range .status.conditions[*]}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get pods/example-pod <span class="at">-n</span> example-project</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods example-pod <span class="at">-n</span> example-project <span class="at">-o</span> <span class="st">&#39;jsonpath={.metadata.uid}{&quot; node=&quot;}{.spec.nodeName}{&quot; phase=&quot;}{.status.phase}{&quot; scc=&quot;}{.metadata.annotations.openshift\.io/scc}{&quot;\n&quot;}{range .metadata.ownerReferences[*]}{.apiVersion}{&quot; &quot;}{.kind}{&quot; &quot;}{.name}{&quot; &quot;}{.uid}{&quot; controller=&quot;}{.controller}{&quot;\n&quot;}{end}{range .status.conditions[*]}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot;\n&quot;}{end}&#39;</span></span></code></pre></div>
+<p>Interpret the evidence together:</p>
+<ul>
+<li>Match controller kind, name and UID of each relevant pod with the
+approved workload; a similar name or label does not establish ownership.
+Compare generation and observed generation before interpreting the
+counts, then compare actual replica counts, current/update revisions,
+update strategy and partition. Matching generation does not establish
+rollout completion. An intentionally partitioned rollout or OnDelete
+strategy can retain older revisions; neither is proof of an error or a
+completed update. Confirm the intended member-by-member state with the
+Operator owner. Verify actual ordinal and per-pod revision mapping via
+owner evidence rather than guessing leader role from ordinals.</li>
+<li>Compare PDB generation and observed generation; investigate stale,
+missing or SyncFailed status before maintenance. Check minAvailable or
+maxUnavailable (integer or percentage), unhealthy-pod policy, and the
+selected member population. The selected selector object is required to
+understand scope; keep its label identifiers private, obtain the owner's
+separately authorized matching-pod/selector evidence, and check
+overlapping applicable budgets. A null selector selects none; an
+explicitly empty selector selects all namespace pods in policy/v1. A
+blank projection does not distinguish missing, null and unavailable
+evidence. If any selector/membership or policy interpretation remains
+uncertain, stop the change. The status is readiness-based, may lag
+actual state, and does not establish database quorum.</li>
+<li>For pod conditions, restart reasons and UID-correlated events, reuse
+only required pairs from <a
+href="016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016</a>. The optional list pairs require project-wide list rights; run
+only if the approved scope permits that collection. Do not output raw
+event text, full pod labels or manifests. Do not substitute raw output
+if native PowerShell argument handling or a projection fails.</li>
+</ul>
+<h2
+id="3-optional-topologystorage-reads-platform-owner-authorized-only">3.
+Optional topology/storage reads (platform-owner authorized only)</h2>
+<p>Map actual node from each named pod and compare its topology label
+with verified infrastructure/CSI topology. This node read is a separate
+cluster-scoped named permission, not a project privilege. Repeat only
+for approved member nodes and apply the exact permission gate.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes/example-node</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get nodes example-node <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,ZONE:.metadata.labels.topology\.kubernetes\.io/zone,REGION:.metadata.labels.topology\.kubernetes\.io/region,UNSCHEDULABLE:.spec.unschedulable&#39;</span></span></code></pre></div>
+<p>For each affected member, reuse the specific named pod-to-claim,
+claim, PV, StorageClass and (if applicable) VolumeAttachment pairs in <a
+href="008-persistent-storage-read-only-audit.html#named-selected-field-evidence-optional-by-authorization">Lab
+008</a>. Start with the actual pod claim reference and verify the bound
+PV/claim identity with the storage owner. Use the owner's selected
+topology evidence for PV affinity terms with their associated
+keys/operators/values, CSI capabilities and active attachment; a list of
+zone values, absent affinity or missing VolumeAttachment is not proof of
+cross-zone reachability or no attachment. A StorageClass reclaim policy
+at provisioning is not a substitute for the actual PV reclaim policy.
+Verify retention of template-created claims separately from PV/backend
+retention and Operator behavior. Reuse <a
+href="013-capacity-pressure-read-only-audit.html">Lab 013</a> for approved
+eligible surviving node/pool headroom if needed; use database-native
+evidence for actual membership, single-writer fencing and replica
+health. Never infer old writer termination or safe promotion from node
+state, RWO/RWOP, or a missing object. A projection minimizes displayed
+fields, not API privileges; sanitize identifiers, keep raw observations
+private and request a scoped handoff for denied or ambiguous
+results.</p>
+<h2 id="4-expected-and-error-patterns-illustrative-not-observed">4.
+Expected and error patterns (illustrative, not observed)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Finding</th>
+<th>Interpretation / safe next step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>PVC Bound and pod Ready</td>
+<td>Infrastructure/status indication only. DBRE must independently
+validate service and durability.</td>
+</tr>
+<tr class="even">
+<td>PVC Pending, no scheduled consumer, binding mode
+WaitForFirstConsumer</td>
+<td>Can be expected; inspect consumer scheduling and events. Persistent
+failure requires storage investigation.</td>
+</tr>
+<tr class="odd">
+<td>FailedAttachVolume / Multi-Attach after node loss</td>
+<td>Correlate old attachment/writer status and topology; no forced
+detach or delete.</td>
+</tr>
+<tr class="even">
+<td>PDB healthy=2, required=2, allowed=0 (generation current)</td>
+<td>Illustrative maintenance no-go; verify database topology.</td>
+</tr>
+<tr class="odd">
+<td>StatefulSet generation=12, observed=11</td>
+<td>Rollout status may refer to older desired state; wait for fresh
+evidence and inspect the intended rollout with the owner.</td>
+</tr>
+<tr class="even">
+<td>StatefulSet generation current, ready=3, updated=1, partition=2
+(default start ordinal)</td>
+<td>May be intended partitioned rollout, not proof that every member has
+updated or that a database is healthy.</td>
+</tr>
+<tr class="odd">
+<td>Stale generation, SyncFailed, missing PDB or ambiguous selector</td>
+<td>Evidence gap; check owner and actual policy, not permission to
+create/edit or proceed.</td>
+</tr>
+<tr class="even">
+<td>Forbidden / Unauthorized / nonzero precheck</td>
+<td>Permission/session boundary; skip and request scoped handoff.</td>
+</tr>
+<tr class="odd">
+<td>No resources found</td>
+<td>Confirm approved project and controller type; absence is not
+evidence of health.</td>
+</tr>
+<tr class="even">
+<td>Admission denial or volume permission failure</td>
+<td>Distinguish SCC/policy from filesystem/CSI issue; involve Security;
+no privilege escalation.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-tabletop-and-evidence">5. Tabletop and evidence</h2>
+<p>Use <a
+href="../chapters/017-stateful-services-ha-and-data-safety.html">Chapter
+017</a>'s fictional 3-voter/2-required case. Record anticipated zone
+outage and a second voter maintenance attempt; calculate available votes
+and disruption budget before/after. With a confirmed three-member
+budget, Ready=3 and minAvailable=2, the initial allowance is one; with
+Ready=2 it is zero (illustrative, assuming current status and no other
+in-flight disruptions). An apparently Ready pod without a participating
+vote may make those counts misleading; an unready pod may be evictable
+under the configured unhealthy-pod policy even when the allowance is
+zero. Explain why both cases still need database evidence and change
+approval. If Kafka uses RF=3, min ISR=2 and acks=all, explain why one
+ISR member is insufficient even if all broker pods are Ready. For
+PostgreSQL, MongoDB or Redis, request DBRE evidence appropriate to
+deployed mode rather than reusing Kafka thresholds.</p>
+<p>Capture UTC, exact OCP and database/Operator versions (or clearly
+label fictional values), sanitized cluster/project, approved role, each
+command/actual exit/observed status, skipped checks, actual pod/volume
+topology, controller UID, generation, update strategy, revisions, PDB
+generation, selector/member match, policy and counts, database-native
+evidence owner/time, workload-specific thresholds and RPO/RTO. No data
+writes, database logins, live node disruption, volume modification,
+backup/restore or failover in this lab. No raw credentials or customer
+data in tickets/repository.</p>
+<p><strong>Pass criteria:</strong> Reviewer can explain a safe go/no-go
+based on both platform and DBRE evidence, and identify the responsible
+owners. Mark actual lab execution separately, never infer it from
+documentation or synthetic examples. See <a
+href="../runbooks/stateful-workload-ha-triage.html">stateful HA
+runbook</a>.</p>
+<p>References: <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage">OCP
+4.22 persistent storage</a>, <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling">OCP
+4.22 node/disruption guidance</a>.</p>
+</body>
+</html>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 003 — Control Plane, RHCOS, CRI-O and Node
+Inventory</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-003--control-plane-rhcos-cri-o-and-node-inventory">Lab 003 —
+Control Plane, RHCOS, CRI-O and Node Inventory</h1>
+<p><strong>Type:</strong> Read-only administration exercise.
+<strong>Duration:</strong> 30–40 minutes.<br />
+<strong>Environment:</strong> Authorized OCP 4.x cluster, compatible
+<code>oc</code>, cluster-level read access as granted.<br />
+<strong>Status:</strong> Not executed. Use an authorized isolated
+non-production cluster; otherwise complete the tabletop only.</p>
+<h2 id="safety-preflight">Safety preflight</h2>
+<p>Record a sanitized cluster name, environment, exact OCP version and
+change/incident context. Never commit kubeconfig, credentials, full
+sensitive node metadata or raw logs. All commands below are reads; login
+may update local kubeconfig.</p>
+<p>Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<p>Follow the <a
+href="014-upgrade-read-only-preflight.html#procedure">named release
+evidence in Lab 014</a> only where authorized. Treat denied reads as
+gaps, not permission to widen scope.</p>
+<h2 id="exercise-a--node-and-runtime-inventory">Exercise A — Node and
+runtime inventory</h2>
+<p>Use <a
+href="../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.html#3-inspect-nodes-roles-and-runtime">Chapter
+003's named runtime pair</a> and <a
+href="016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016's named Node/Lease evidence</a>. Record approved role/topology,
+Ready, OS/runtime and kubelet version; request aggregate counts from the
+platform owner.</p>
+<h2 id="exercise-b--control-plane-visibility">Exercise B — Control-plane
+visibility</h2>
+<p>Follow <a
+href="../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.html#4-map-the-control-plane-to-operators-and-pods">Chapter
+003's scoped control-plane evidence</a>. Inspect each approved Operator
+and separately authorized namespace. Distinguish condition state from
+application availability and an expected update from unplanned
+degradation.</p>
+<h2 id="exercise-c--configuration-convergence">Exercise C —
+Configuration convergence</h2>
+<p>Follow <a
+href="../chapters/003-ocp-control-plane-rhcos-crio-and-nodes.html#5-inspect-machineconfigpool-convergence">Chapter
+003's named configuration checks</a>. Compare desired/current
+configuration, observed generation, paused state, node counts and
+conditions; note the reason/time and owner handoff for deviations. Do
+not collect all labels, annotations or raw messages.</p>
+<h2 id="evidence-template">Evidence template</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Observed result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Execution timestamp UTC</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Sanitized cluster ID / OCP release</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Identity and API server verified</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Node count / roles / Ready count</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>RHCOS and CRI-O observation</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Control-plane Operator conditions</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>MachineConfigPool conditions</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Anomaly and read-only next action</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Permission limitations</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Independent reviewer</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<h2 id="acceptance-gates">Acceptance gates</h2>
+<ul>
+<li>Identity, context and target environment verified against
+inventory.</li>
+<li>Node, runtime, control-plane and MachineConfigPool signals
+interpreted without assuming a fixed topology.</li>
+<li>Every denied/unsupported command documented accurately.</li>
+<li>Evidence is sanitized and independently reviewed before the lab is
+marked verified.</li>
+<li>No node debug, host shell, drains, MachineConfig patches or
+control-plane recovery actions performed.</li>
+</ul>
+<p><strong>Outcome at publication:</strong> Documentation drafted,
+runtime not run, production approval not granted.</p>
+</body>
+</html>

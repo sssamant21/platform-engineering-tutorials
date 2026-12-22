@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>OpenShift Administration — Master Plan</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="openshift-administration--master-plan">OpenShift Administration
+— Master Plan</h1>
+<p><strong>Audience:</strong> Platform Engineering / SRE / DBRE.<br />
+<strong>Target:</strong> OCP 4.x, documentation reference 4.22.<br />
+<strong>Delivery:</strong> 18 chapters × approximately 60 minutes.
+Hands-on labs require separately authorized isolated environments.
+Educational release (authorized for documentation publication only): all
+212 offline cases passed; real cluster lab execution and independent
+technical review deferred, no production approval.<br />
+<strong>Prerequisite:</strong> Familiarity with the <a
+href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes administration track</a> or
+equivalent knowledge.</p>
+<p>This track deliberately does not reproduce generic Kubernetes
+material. It teaches how Red Hat OpenShift installs, configures,
+observes, secures and maintains Kubernetes clusters using its own
+Operators, APIs, tools and lifecycle.</p>
+<h2 id="level-1--foundations-and-daily-administration">Level 1 —
+Foundations and daily administration</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Topic</th>
+<th>Hands-on objective</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>001</td>
+<td>OCP architecture and administrator cluster health audit</td>
+<td>Verify identity, version, Cluster Operators, nodes,
+MachineConfigPools and workload health</td>
+</tr>
+<tr class="even">
+<td>002</td>
+<td>OpenShift CLI, web console, kubeconfig and access</td>
+<td>Configure <code>oc</code>, contexts and read-only authorization
+checks safely</td>
+</tr>
+<tr class="odd">
+<td>003</td>
+<td>OCP control plane, RHCOS and CRI-O</td>
+<td>Trace core control-plane and worker-node components</td>
+</tr>
+<tr class="even">
+<td>004</td>
+<td>Cluster Operators, CVO and upgrade state</td>
+<td>Interpret Available/Progressing/Degraded and version conditions</td>
+</tr>
+<tr class="odd">
+<td>005</td>
+<td>Machines, MachineSets and node operations</td>
+<td>Diagnose Machine API and node problems; rehearse safe
+maintenance</td>
+</tr>
+<tr class="even">
+<td>006</td>
+<td>Projects, pods, deployments and workload lifecycle</td>
+<td>Create and verify disposable test workloads with least
+privilege</td>
+</tr>
+</tbody>
+</table>
+<h2 id="level-2--enterprise-operations">Level 2 — Enterprise
+operations</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Topic</th>
+<th>Hands-on objective</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>007</td>
+<td>Projects, quotas and multitenancy</td>
+<td>Audit resource limits and namespace isolation</td>
+</tr>
+<tr class="even">
+<td>008</td>
+<td>PV/PVC, StorageClasses, CSI and data safety</td>
+<td>Validate provisioning, attachment and storage alerts</td>
+</tr>
+<tr class="odd">
+<td>009</td>
+<td>OVN-Kubernetes, Services, Routes and ingress</td>
+<td>Trace DNS, service and ingress paths</td>
+</tr>
+<tr class="even">
+<td>010</td>
+<td>Authentication, RBAC, SCC and service accounts</td>
+<td>Verify effective permissions and security boundaries</td>
+</tr>
+<tr class="odd">
+<td>011</td>
+<td>OLM, add-on Operators and MachineConfig</td>
+<td>Diagnose subscriptions, CSVs and configuration rollouts</td>
+</tr>
+<tr class="even">
+<td>012</td>
+<td>Monitoring, logs, events and alerting</td>
+<td>Build a read-only OCP health evidence bundle</td>
+</tr>
+</tbody>
+</table>
+<h2 id="level-3--production-engineering-and-recovery">Level 3 —
+Production engineering and recovery</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Topic</th>
+<th>Hands-on objective</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>013</td>
+<td>Capacity, resource pressure and autoscaling</td>
+<td>Estimate headroom and diagnose scheduling pressure</td>
+</tr>
+<tr class="even">
+<td>014</td>
+<td>Upgrade planning, gates and post-checks</td>
+<td>Develop a version-specific change and supported recovery decision
+plan (no in-place downgrade)</td>
+</tr>
+<tr class="odd">
+<td>015</td>
+<td>etcd backups and platform/application recovery</td>
+<td>Validate prerequisites, supported recovery paths and RPO/RTO
+assumptions</td>
+</tr>
+<tr class="even">
+<td>016</td>
+<td>Incident response and cluster failure triage</td>
+<td>Investigate Degraded Operators, NotReady nodes and unavailable
+routes</td>
+</tr>
+<tr class="odd">
+<td>017</td>
+<td>Stateful services on OCP</td>
+<td>Explore Kafka/PostgreSQL/Redis availability, anti-affinity, PVC and
+disruption controls</td>
+</tr>
+<tr class="even">
+<td>018</td>
+<td>Governance and production acceptance</td>
+<td>Produce auditable runbooks, change reviews, evidence and operational
+ownership</td>
+</tr>
+</tbody>
+</table>
+<h2 id="chapter-acceptance-gates">Chapter acceptance gates</h2>
+<ol type="1">
+<li><strong>Content QA:</strong> local Markdown paths and ordinary
+heading fragments (static approximation), command syntax, prerequisites
+and version scope. Review external references and actual rendered
+GitHub/Pages navigation separately; static checking does not establish
+publication readiness.</li>
+<li><strong>Lab QA:</strong> isolated runtime or authorized read-only
+test with actual output recorded.</li>
+<li><strong>Failure QA:</strong> expected and failure conditions
+documented, including permission-denied cases.</li>
+<li><strong>Safety QA:</strong> no secrets, destructive examples fenced
+off, operational risk and recovery recorded.</li>
+<li><strong>Approval:</strong> independent technical review before
+calling any procedure production-ready.</li>
+</ol>
+<p>Do not equate written tutorials or example output with actual test
+success. See the <a
+href="validation/V01-documentation-security-and-runtime-evidence-gates.html">release
+decision register</a> for outstanding gates and the <a
+href="validation/V24-technical-review-priority-matrix.html">independent
+reviewer matrix</a> for chapter-specific assignments.</p>
+<h2 id="source-of-truth">Source of truth</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OCP 4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/operator-reference">Cluster
+Operators</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes">Nodes</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting">Troubleshooting</a></li>
+</ul>
+</body>
+</html>

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 018 — Read-only Governance and Production Acceptance
+Audit</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="lab-018--read-only-governance-and-production-acceptance-audit">Lab
+018 — Read-only Governance and Production Acceptance Audit</h1>
+<p><strong>Status:</strong> Draft only; not executed.
+<strong>Duration:</strong> 25–35 minutes. <strong>Scope:</strong>
+Explicitly approved isolated non-production cluster or tabletop with
+fictional outputs; no production operations.</p>
+<h2 id="1-prerequisites-and-target-gate">1. Prerequisites and target
+gate</h2>
+<p>Compatible <code>oc</code> CLI, trusted dedicated kubeconfig
+(unchanged during the session), independently approved HTTPS API
+endpoint, expected context, principal, exact permitted OCP server
+release and namespace, approved scope and owner contacts. If no
+authorized isolated cluster exists, use the tabletop. Follow the
+canonical <a href="016-incident-read-only-triage.html">Lab 016 target
+procedure</a>.</p>
+<p>Run these local-only commands individually before contacting the
+API:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config current-context</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config view <span class="at">--minify</span> <span class="at">-o</span> <span class="st">&#39;jsonpath={.clusters[0].cluster.server}&#39;</span></span></code></pre></div>
+<p>Check each native exit status immediately. Proceed only with exit 0,
+exactly one nonempty context and exactly one HTTPS endpoint matching the
+independently obtained approved values. Stop on mismatch, ambiguity or
+failure. This manual comparison is not itself a TLS or principal
+verifier and is not atomic; keep the trusted configuration/session
+stable. Never switch endpoints or disable TLS validation.</p>
+<p>Only after verifying the approved target, confirm the principal and
+server/client version individually:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> whoami</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version</span></code></pre></div>
+<p>Verify the principal against the independent approved identity before
+running the version query; verify the reported OpenShift server release,
+not only the client or Kubernetes version. Stop on failure, ambiguity or
+mismatch. Use Bash <code>$?</code> or PowerShell
+<code>$LASTEXITCODE</code> immediately after the native process to
+inspect the exit code. Never print raw kubeconfig, credentials or Secret
+contents.</p>
+<h2 id="2-read-only-platform-project-and-audit-policy-evidence">2.
+Read-only platform, project and audit policy evidence</h2>
+<p>Run each permission/read pair individually, not as a batch script.
+Execute the matching read only if the permission check returns
+<strong>exactly yes and exit 0</strong>. On no, nonzero, ambiguous
+output, discovery/connection failure or subsequent denial, stop that
+query and request sanitized evidence from the appropriately authorized
+owner. A preflight is not a guarantee that a later read succeeds.</p>
+<p>Reuse previously reviewed, scope-specific procedures rather than
+repeating broad inventory commands. Never run an entire referenced lab
+merely to populate a checklist; use only the necessary pairs after
+verifying scope and identity. For each applicable gate record time,
+authorization outcome, actual result, and any handoff.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Evidence domain</th>
+<th>Canonical procedure and owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Release/CVO, Operators, MCP and nodes</td>
+<td>Platform: <a href="014-upgrade-read-only-preflight.html#procedure">Lab
+014 step 2</a> selects freshness, latest attempted release and
+condition/rollout fields. Collection list is distinct from named get.
+Use <a
+href="016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016 named follow-ups</a> when a named resource suffices.</td>
+</tr>
+<tr class="even">
+<td>Approved project workload</td>
+<td>App/platform: <a
+href="016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016 project follow-up</a>, including named pods and UID-correlated
+events. List only if separately authorized for that project.</td>
+</tr>
+<tr class="odd">
+<td>Storage, network and capacity</td>
+<td>Storage/network/platform: <a
+href="008-persistent-storage-read-only-audit.html#named-selected-field-evidence-optional-by-authorization">Lab
+008 named evidence</a>, <a
+href="009-network-service-route-read-only-audit.html#selected-field-evidence-pairs">Lab
+009 selected fields</a>, <a
+href="013-capacity-pressure-read-only-audit.html">Lab 013</a> for eligible
+failure-domain headroom.</td>
+</tr>
+<tr class="even">
+<td>Least privilege and admission</td>
+<td>Security: <a
+href="010-security-rbac-scc-read-only-audit.html#selected-field-evidence-pairs">Lab
+010 selected evidence</a> and approved Security review of effective
+roles, group membership, bindings and admission. A partial projection or
+successful self-check is not proof of policy compliance.</td>
+</tr>
+<tr class="odd">
+<td>Monitoring / service SLI</td>
+<td>Application/platform: <a
+href="012-observability-read-only-evidence.html">Lab 012</a> and
+owner-approved eligible request denominator, latency/error/correctness,
+freshness and paging evidence. Console availability depends on
+role.</td>
+</tr>
+<tr class="even">
+<td>Recoverability and database HA</td>
+<td>Platform and DBRE/app: <a
+href="015-recovery-read-only-readiness-audit.html">Lab 015</a> (readiness
+only, not a restore) and <a
+href="017-stateful-ha-read-only-audit.html">Lab 017</a> for relevant named
+workload/PDB and product-native evidence handoff.</td>
+</tr>
+</tbody>
+</table>
+<h3
+id="optional-audit-policy-configuration-and-rollout-evidence-security-and-platform-approved">Optional
+audit policy configuration and rollout evidence (Security and platform
+approved)</h3>
+<p>These two cluster-scoped named resources require separate get
+permissions, not project rights. They are illustrative for a
+self-managed topology exposing these APIs; if unavailable or outside
+scope, use the provider/platform owner handoff. Do not elevate
+permissions, change audit policy or read raw audit logs.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get apiservers.config.openshift.io/cluster</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get apiservers.config.openshift.io cluster <span class="at">-o</span> <span class="st">&#39;jsonpath={&quot;generation=&quot;}{.metadata.generation}{&quot; profile=&quot;}{.spec.audit.profile}{&quot;\n&quot;}{range .spec.audit.customRules[*]}{&quot;rule profile=&quot;}{.profile}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get kubeapiservers.operator.openshift.io/cluster</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get kubeapiservers.operator.openshift.io cluster <span class="at">-o</span> <span class="st">&#39;jsonpath={&quot;generation=&quot;}{.metadata.generation}{&quot; observed=&quot;}{.status.observedGeneration}{&quot; latestRevision=&quot;}{.status.latestAvailableRevision}{&quot;\n&quot;}{range .status.nodeStatuses[*]}{.nodeName}{&quot; current=&quot;}{.currentRevision}{&quot; target=&quot;}{.targetRevision}{&quot; lastFailed=&quot;}{.lastFailedRevision}{&quot; failedReason=&quot;}{.lastFailedReason}{&quot;\n&quot;}{end}{range .status.conditions[*]}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}&#39;</span></span></code></pre></div>
+<ul>
+<li>The APIServer object shows desired policy, not realized log
+delivery. An unset top-level profile defaults to Default per the 4.22
+API, but a blank projection or denied/missing result does not establish
+an unset field. Custom group rules are evaluated in order; this
+projection intentionally shows only the ordered profiles, not group
+identities. Security must verify the actual group-to-rule mapping and
+effective profile in restricted evidence storage. Top-level None
+disables auditing and ignores custom rules; block production acceptance
+until the approved audit requirement is reconciled.</li>
+<li>Audit changes require verified API server rollout. The named
+KubeAPIServer operator resource reports its own generation/observed
+generation, latest available revision, per-node current/target and
+failed revision, and conditions. Do not compare the two different
+resources' generations or treat historical failure counters as current
+failure by themselves. An expected revision must be associated with the
+actual approved change by the platform owner; check the managed nodes,
+rollout conditions and expected revisions, not just a single number.
+Missing, stale, unexplained divergent or incomplete evidence is
+unverified. Check the applicable OpenShift/OAuth API server rollout
+through authorized owner evidence too. This read does not verify the
+actual audit policy on every server.</li>
+<li>Security/platform must independently verify approved log capture,
+access, retention and delivery/freshness with a scoped, sanitized audit
+record from an authorized source. Do not collect request bodies or
+tokens for this lab. A configured profile and completed revision do not
+prove that forwarded evidence is complete or durable. A projected field
+reduces displayed data, not API permission scope. If native PowerShell
+quoting or a selected read fails, stop and seek the scoped handoff; do
+not substitute raw YAML/JSON or describe.</li>
+</ul>
+<p>No support archives, database connections or state changes in this
+lab.</p>
+<h2 id="3-expected-and-failure-patterns-illustrative-not-observed">3.
+Expected and failure patterns (illustrative, not observed)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Observation</th>
+<th>Interpretation / next step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ClusterVersion reports completed release and desired state</td>
+<td>Record actual release/update history and conditions; reconcile
+against approved baseline.</td>
+</tr>
+<tr class="even">
+<td>Operators Available=True, Progressing=False, Degraded=False</td>
+<td>Example settled state; evaluate actual messages and rollout
+context.</td>
+</tr>
+<tr class="odd">
+<td>Nodes Ready; MCP UPDATED=True, UPDATING=False, DEGRADED=False</td>
+<td>Example steady state for managed pools, not proof of application
+availability or database health.</td>
+</tr>
+<tr class="even">
+<td>Degraded/Progressing longer than approved window, NotReady, Pending
+PVC</td>
+<td>Investigate relevant incident with owners. Never remediate merely to
+make a checklist green.</td>
+</tr>
+<tr class="odd">
+<td>Forbidden, Unauthorized or nonzero preflight</td>
+<td>Stop that query; hand off to appropriate owner. No access escalation
+or TLS bypass.</td>
+</tr>
+<tr class="even">
+<td>Missing resource type or no results</td>
+<td>Verify exact version/topology/scope and applicable capabilities; not
+inherently healthy or failed.</td>
+</tr>
+<tr class="odd">
+<td>Audit profile None or an unresolved group rule</td>
+<td>Block if required audit coverage cannot be established;
+Security/platform reconcile approved policy. No audit changes.</td>
+</tr>
+<tr class="even">
+<td>Latest KAS revision advances but a managed node remains at an older
+revision</td>
+<td>Rollout may be in progress; verify expected revision and actual
+complete application with owner; not an audit pass.</td>
+</tr>
+<tr class="odd">
+<td>Missing/stale SLI or no restore results</td>
+<td>Classify unverified. Cannot pass a required gate.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-fictional-acceptance-exercise">4. Fictional acceptance
+exercise</h2>
+<p>The examples below are explicitly synthetic; no thresholds are
+universal. Assume the service owner requires ≤0.1% eligible request
+failures in a 30-minute observation with at least 1,000 eligible
+requests and data no more than one minute stale, a 15-minute RPO and
+60-minute RTO, and independent approval.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Evidence</th>
+<th>Example outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>8 failures / 2,000 eligible requests (0.4%); telemetry two minutes
+stale</td>
+<td>Recorded sample exceeds the example error threshold; stale data
+means current SLI remains unverified. No pass.</td>
+</tr>
+<tr class="even">
+<td>Disruption at 10:00, recovered point 09:40 UTC, verified service
+restoration at 10:50 UTC</td>
+<td>20-minute recovery-point gap exceeds 15-minute RPO; 50-minute
+elapsed recovery meets RTO only.</td>
+</tr>
+<tr class="odd">
+<td>Cluster and workload views green</td>
+<td>Does not override failed service/data checks.</td>
+</tr>
+<tr class="even">
+<td>Independent Security sign-off absent</td>
+<td>Required gate remains unverified.</td>
+</tr>
+<tr class="odd">
+<td>Audit profile Default with ordinal custom rules; no group mapping or
+delivered audit record</td>
+<td>Desired configuration is not evidence of effective coverage;
+required audit gate not verified.</td>
+</tr>
+</tbody>
+</table>
+<p>Result: <strong>BLOCK / NO-GO</strong>, escalate to app, DBRE,
+platform, Security and change authority. Do not infer healthy production
+state from synthetic figures. A low-risk optional documentation typo
+could be an exception if policy permits, a compensating control,
+independent risk acceptance and expiry exist; it cannot waive a failed
+mandatory gate, unverified audit coverage or absent approval.</p>
+<h2 id="5-evidence-worksheet">5. Evidence worksheet</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Record actual values; initial status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>UTC, audited revision/version, environment class, approved
+identity/scope</td>
+<td>Not verified</td>
+</tr>
+<tr class="even">
+<td>Each check verb/resource/name/scope and command exit/actual result;
+denied/skipped checks</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Platform conditions and topology findings</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Service SLO and freshness, capacity and failure-domain evidence</td>
+<td>Not verified</td>
+</tr>
+<tr class="odd">
+<td>Security role/SCC review; audit desired/effective policy and
+rollout/log-delivery evidence</td>
+<td>Not verified</td>
+</tr>
+<tr class="even">
+<td>Backup/restore and DBRE integrity evidence with RPO/RTO</td>
+<td>Not verified</td>
+</tr>
+<tr class="odd">
+<td>Gate scope (mandatory/optional/explicitly outside approved scope),
+evidence link, freshness, result, owner and reason</td>
+<td>Not verified</td>
+</tr>
+<tr class="even">
+<td>Risk classification, ticket, owner, exception expiry/recheck and
+deadline</td>
+<td>Pending</td>
+</tr>
+<tr class="odd">
+<td>Independent reviewer and change/acceptance decision</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Keep detailed actual output in approved access-controlled evidence
+storage; include only sanitized references and summaries in the learning
+repository. Expected lab result is an evidence-based recommendation, not
+permission to act. Mark tabletop, static, mock and real cluster results
+separately. No actual Lab 018 pass until isolated execution and reviewer
+evidence are recorded.</p>
+<p><a
+href="../chapters/018-enterprise-governance-and-production-acceptance.html">Chapter
+018</a> · <a
+href="../runbooks/production-acceptance-and-change-gates.html">Production
+acceptance runbook</a>. References: <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/security_and_compliance/audit-log-policy-config">OCP
+4.22 audit policy</a> · <a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/config-apis">OCP
+4.22 config APIs</a>.</p>
+</body>
+</html>

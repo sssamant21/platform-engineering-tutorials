@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — OpenShift Project Quota and LimitRange Admission
+Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="runbook--openshift-project-quota-and-limitrange-admission-triage">Runbook
+— OpenShift Project Quota and LimitRange Admission Triage</h1>
+<p><strong>Severity:</strong> Based on workload impact ·
+<strong>Scope:</strong> OCP 4.x · <strong>Default:</strong> Read-only ·
+<strong>Status:</strong> Draft, untested</p>
+<h2 id="trigger">Trigger</h2>
+<p>Deployment or pod creation fails with <code>exceeded quota</code>,
+<code>forbidden</code>, or a LimitRange min/max validation message. A
+project may be blocked even while cluster nodes have spare
+resources.</p>
+<p>Run commands individually after confirming the approved API endpoint,
+current identity and target against inventory. For each read, require
+<code>oc auth can-i</code> exit 0 and exact <code>yes</code>:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, and independent checks for extra namespaces or
+subresources. <code>describe</code> may attempt additional
+related-object/event reads. A denial, missing API or inconclusive check
+is an evidence gap; skip that operation. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="1-confirm-identity-and-impact">1. Confirm identity and
+impact</h2>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</p>
+<p>Use <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#3-read-only-cluster-audit">Chapter
+001 release evidence</a> if authorized. Confirm affected applications,
+start time, failed admissions, severity, recent policy changes and
+project owner. Use <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016 approved-project pod/event fields</a> and <a
+href="../labs/013-capacity-pressure-read-only-audit.html#2-disruption-and-workload-scaling-optional">Lab
+013 named Deployment rollout evidence</a> where applicable. If admission
+failed before creation, obtain the sanitized API/controller rejection
+through the responsible app/platform/security owner; absence of a pod is
+not proof of successful admission.</p>
+<h2 id="2-check-admission-controls">2. Check admission controls</h2>
+<p>Follow the <a
+href="../labs/007-project-quota-and-limitrange-audit.html#selected-field-evidence-pairs">Lab
+007 selected-field permission/read pairs</a> only in the affected
+approved project. Compare quota Used/Hard, resource scopes and desired
+policy to effective requests and LimitRange constraints. Separately
+establish any applicable multi-project quota and authorized aggregate
+headroom through the platform owner; do not enumerate other tenants or
+expose per-namespace breakdowns. A denied read or unknown selector is an
+evidence gap; ask the accountable owner rather than elevating
+privilege.</p>
+<h2 id="3-decision-tree">3. Decision tree</h2>
+<ul>
+<li><strong>Quota exhausted:</strong> identify which resource is at
+Hard; review current demand, stale workloads and business priority. Ask
+application owner whether requests are justified and platform owner
+whether capacity exists.</li>
+<li><strong>LimitRange rejected:</strong> compare requested values and
+injected defaults with configured min/max; ask application owner to
+correct the workload manifest or request an approved policy change.</li>
+<li><strong>Missing requests/limits:</strong> quota admission may
+require explicit resource values; align manifest with namespace
+policy.</li>
+<li><strong>No quota/LimitRange issue found:</strong> correlate selected
+event reasons and sanitized admission evidence for SCC, RBAC, image,
+storage or scheduling failures and route to the appropriate
+runbook.</li>
+</ul>
+<h2 id="4-safe-mitigation-proposal-approval-required">4. Safe mitigation
+proposal (approval required)</h2>
+<p>Do not remove quotas or expand limits reflexively. Proposed changes
+must include scope, capacity impact, resource owner, risk to other
+tenants, approval, dry-run, planned execution window, validation and
+rollback. Prefer fixing incorrect application resource specifications
+before changing shared governance controls. No state-changing command is
+authorized by this runbook.</p>
+<h2 id="5-validate-and-close">5. Validate and close</h2>
+<p>After an approved change, recheck events, quota Used/Hard, rollout
+status and app readiness; observe whether other tenant workloads were
+affected. Preserve sanitized incident evidence and policy diffs, never
+credentials or Secrets.</p>
+<h2 id="rollback-caveat">Rollback caveat</h2>
+<p>Restoring an earlier ResourceQuota or LimitRange does not necessarily
+remove already admitted workloads; it can instead block future
+admissions. Recheck consumption and coordinate with application
+owners.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">OCP
+4.22 documentation</a></li>
+<li><a
+href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Kubernetes
+ResourceQuota</a></li>
+<li><a
+href="https://kubernetes.io/docs/concepts/policy/limit-range/">Kubernetes
+LimitRange</a></li>
+</ul>
+</body>
+</html>

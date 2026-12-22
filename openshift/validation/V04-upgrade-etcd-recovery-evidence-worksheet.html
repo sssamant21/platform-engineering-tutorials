@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V04 — OCP 4.22 Upgrade and etcd Recovery Evidence Worksheet
+(Draft)</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="v04--ocp-422-upgrade-and-etcd-recovery-evidence-worksheet-draft">V04
+— OCP 4.22 Upgrade and etcd Recovery Evidence Worksheet (Draft)</h1>
+<p><strong>Status:</strong> documentation-only template; NOT executed,
+lab-tested, independently reviewed or production-approved. Use alongside
+<a href="V03-high-risk-change-review-matrix.html">V03 change review
+matrix</a>, Chapter 014 (upgrade) and Chapter 015 (etcd
+backup/recovery). This is an evidence worksheet, not an executable
+recovery runbook.</p>
+<h2 id="scope-and-prerequisite-gate">Scope and prerequisite gate</h2>
+<ul>
+<li>Record cluster identifier <strong>without</strong> copying
+kubeconfig, tokens, certificates or credentials; environment (isolated
+lab/staging/production); OCP version; platform (bare
+metal/vSphere/cloud); control-plane topology; change ticket; named
+platform owner, SRE/DBRE reviewer and business owner.</li>
+<li>Confirm the <em>installed</em> OCP release and supported upgrade
+graph with Red Hat's 4.22 documentation and the cluster's available
+update recommendations. Do not infer an upgrade path from the target
+version alone.</li>
+<li>Record current cluster health before proposing any change. Collect
+only metadata approved for the evidence store; redact internal
+addresses, usernames and sensitive annotations.</li>
+<li>Require an approved maintenance window, verified recent
+restore-capable backups, storage capacity, incident communications, and
+a documented stop/escalation decision. A backup file existing is not
+proof of a successful restore.</li>
+</ul>
+<h2 id="read-only-evidence-capture-authorized-operator">Read-only
+evidence capture (authorized operator)</h2>
+<p>Supply single-line, independently approved context, HTTPS endpoint
+and principal values. Run each command only if its resource permission
+is granted. These are <strong>examples for an approved diagnostic
+session</strong>, not claims of execution:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Bash (Linux/macOS) — evaluate authorization separately for each read.</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Local target validation must precede any API-bearing command.</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Verify the expected cluster/context against the approved inventory before proceeding.</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="bu">[</span> <span class="ot">-n</span> <span class="st">&quot;</span><span class="va">${EXPECTED_CONTEXT</span><span class="op">:-</span><span class="va">}</span><span class="st">&quot;</span> <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: EXPECTED_CONTEXT not supplied from approved inventory&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="bu">[</span> <span class="ot">-n</span> <span class="st">&quot;</span><span class="va">${EXPECTED_PRINCIPAL</span><span class="op">:-</span><span class="va">}</span><span class="st">&quot;</span> <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: EXPECTED_PRINCIPAL not supplied from approved inventory&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> expected <span class="kw">in</span> <span class="st">&quot;</span><span class="va">$EXPECTED_CONTEXT</span><span class="st">&quot;</span> <span class="st">&quot;</span><span class="va">${EXPECTED_SERVER</span><span class="op">:-</span><span class="va">}</span><span class="st">&quot;</span> <span class="st">&quot;</span><span class="va">$EXPECTED_PRINCIPAL</span><span class="st">&quot;</span><span class="kw">;</span> <span class="cf">do</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="cf">case</span> <span class="st">&quot;</span><span class="va">$expected</span><span class="st">&quot;</span> <span class="kw">in</span> <span class="pp">*</span><span class="ss">[[:cntrl:]]</span><span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: expected values must be single-line&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="cf">;;</span> <span class="cf">esac</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">$EXPECTED_CONTEXT</span><span class="st">&quot;</span> <span class="kw">in</span> <span class="pp">*</span><span class="ss">[![:space:]]</span><span class="pp">*</span><span class="kw">)</span> <span class="cf">;;</span> <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: expected context must not be blank&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="cf">;;</span> <span class="cf">esac</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">$EXPECTED_PRINCIPAL</span><span class="st">&quot;</span> <span class="kw">in</span> <span class="pp">*</span><span class="ss">[![:space:]]</span><span class="pp">*</span><span class="kw">)</span> <span class="cf">;;</span> <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: expected principal must not be blank&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="cf">;;</span> <span class="cf">esac</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="va">actual_context</span><span class="op">=</span><span class="va">$(</span><span class="ex">oc</span> config current-context<span class="va">)</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: unable to determine active context&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="bu">[</span> <span class="st">&quot;</span><span class="va">$actual_context</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;</span><span class="va">$EXPECTED_CONTEXT</span><span class="st">&quot;</span> <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: active context does not match approved inventory&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Context names are local labels; also pin the expected API endpoint from inventory.</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">${EXPECTED_SERVER</span><span class="op">:-</span><span class="va">}</span><span class="st">&quot;</span> <span class="kw">in</span> <span class="ss">https://</span><span class="pp">?*</span><span class="kw">)</span> <span class="cf">;;</span> <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: approved HTTPS EXPECTED_SERVER required&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="cf">;;</span> <span class="cf">esac</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="va">actual_server</span><span class="op">=</span><span class="va">$(</span><span class="ex">oc</span> config view <span class="at">--minify</span> <span class="at">-o</span> jsonpath=<span class="st">&#39;{.clusters[0].cluster.server}&#39;</span><span class="va">)</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: unable to determine API endpoint&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="bu">[</span> <span class="ot">-n</span> <span class="st">&quot;</span><span class="va">$actual_server</span><span class="st">&quot;</span> <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$actual_server</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;</span><span class="va">$EXPECTED_SERVER</span><span class="st">&quot;</span> <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: API endpoint mismatch or empty endpoint&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co"># Abort the session if the client cannot establish authenticated identity.</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="va">actual_principal</span><span class="op">=</span><span class="va">$(</span><span class="ex">oc</span> whoami<span class="va">)</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: authentication or API connectivity failed&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="bu">[</span> <span class="st">&quot;</span><span class="va">$actual_principal</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;</span><span class="va">$EXPECTED_PRINCIPAL</span><span class="st">&quot;</span> <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: principal mismatch or empty&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version <span class="op">&gt;</span>/dev/null <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&quot;STOP: version query failed&quot;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="va">incomplete</span><span class="op">=</span>0</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="va">auth_rc</span><span class="op">=</span>0</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$(</span><span class="ex">oc</span> auth can-i get clusterversions.config.openshift.io/version<span class="kw">;</span> <span class="va">rc</span><span class="op">=</span><span class="va">$?</span><span class="kw">;</span> <span class="bu">printf</span> <span class="st">&#39;\036&#39;</span><span class="kw">;</span> <span class="bu">exit</span> <span class="st">&quot;</span><span class="va">$rc</span><span class="st">&quot;</span><span class="va">)</span><span class="st">&quot;</span> <span class="kw">||</span> <span class="va">auth_rc</span><span class="op">=</span><span class="va">$?</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\036</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\n</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-ne</span> 0 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="ot">! </span><span class="kw">{</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;no&quot;</span> <span class="bu">]</span><span class="kw">;</span> <span class="kw">};</span> <span class="cf">then</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>  <span class="bu">echo</span> <span class="st">&#39;STOP: authorization API check failed; evidence incomplete&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="cf">fi</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="kw">in</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>  <span class="ss">yes</span><span class="kw">)</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>  <span class="ex">oc</span> get clusterversions.config.openshift.io version <span class="at">-o</span> name <span class="op">&gt;</span>/dev/null <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>  <span class="cf">;;</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>  <span class="ss">no</span><span class="kw">)</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: inconsistent authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">};</span> <span class="bu">echo</span> <span class="st">&quot;SKIP: named ClusterVersion read not authorized&quot;</span><span class="kw">;</span> <span class="va">incomplete</span><span class="op">=</span>1 <span class="cf">;;</span></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>  <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: ambiguous authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1 <span class="cf">;;</span></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="cf">esac</span></span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="va">auth_rc</span><span class="op">=</span>0</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$(</span><span class="ex">oc</span> auth can-i list clusteroperators.config.openshift.io<span class="kw">;</span> <span class="va">rc</span><span class="op">=</span><span class="va">$?</span><span class="kw">;</span> <span class="bu">printf</span> <span class="st">&#39;\036&#39;</span><span class="kw">;</span> <span class="bu">exit</span> <span class="st">&quot;</span><span class="va">$rc</span><span class="st">&quot;</span><span class="va">)</span><span class="st">&quot;</span> <span class="kw">||</span> <span class="va">auth_rc</span><span class="op">=</span><span class="va">$?</span></span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\036</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\n</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-ne</span> 0 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="ot">! </span><span class="kw">{</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;no&quot;</span> <span class="bu">]</span><span class="kw">;</span> <span class="kw">};</span> <span class="cf">then</span></span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>  <span class="bu">echo</span> <span class="st">&#39;STOP: authorization API check failed; evidence incomplete&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a><span class="cf">fi</span></span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="kw">in</span></span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>  <span class="ss">yes</span><span class="kw">)</span></span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a>  <span class="ex">oc</span> get clusteroperators.config.openshift.io <span class="at">-o</span> name <span class="op">&gt;</span>/dev/null <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a>  <span class="cf">;;</span></span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>  <span class="ss">no</span><span class="kw">)</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: inconsistent authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">};</span> <span class="bu">echo</span> <span class="st">&quot;SKIP: ClusterOperator inventory not authorized&quot;</span><span class="kw">;</span> <span class="va">incomplete</span><span class="op">=</span>1 <span class="cf">;;</span></span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>  <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: ambiguous authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1 <span class="cf">;;</span></span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a><span class="cf">esac</span></span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a><span class="va">auth_rc</span><span class="op">=</span>0</span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$(</span><span class="ex">oc</span> auth can-i list nodes<span class="kw">;</span> <span class="va">rc</span><span class="op">=</span><span class="va">$?</span><span class="kw">;</span> <span class="bu">printf</span> <span class="st">&#39;\036&#39;</span><span class="kw">;</span> <span class="bu">exit</span> <span class="st">&quot;</span><span class="va">$rc</span><span class="st">&quot;</span><span class="va">)</span><span class="st">&quot;</span> <span class="kw">||</span> <span class="va">auth_rc</span><span class="op">=</span><span class="va">$?</span></span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\036</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\n</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-ne</span> 0 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="ot">! </span><span class="kw">{</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;no&quot;</span> <span class="bu">]</span><span class="kw">;</span> <span class="kw">};</span> <span class="cf">then</span></span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>  <span class="bu">echo</span> <span class="st">&#39;STOP: authorization API check failed; evidence incomplete&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1</span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="cf">fi</span></span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="kw">in</span></span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>  <span class="ss">yes</span><span class="kw">)</span></span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>  <span class="ex">oc</span> get nodes <span class="at">-o</span> name <span class="op">&gt;</span>/dev/null <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>  <span class="cf">;;</span></span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>  <span class="ss">no</span><span class="kw">)</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: inconsistent authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">};</span> <span class="bu">echo</span> <span class="st">&quot;SKIP: node inventory not authorized&quot;</span><span class="kw">;</span> <span class="va">incomplete</span><span class="op">=</span>1 <span class="cf">;;</span></span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>  <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: ambiguous authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1 <span class="cf">;;</span></span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="cf">esac</span></span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a><span class="va">auth_rc</span><span class="op">=</span>0</span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$(</span><span class="ex">oc</span> auth can-i list machineconfigpools.machineconfiguration.openshift.io<span class="kw">;</span> <span class="va">rc</span><span class="op">=</span><span class="va">$?</span><span class="kw">;</span> <span class="bu">printf</span> <span class="st">&#39;\036&#39;</span><span class="kw">;</span> <span class="bu">exit</span> <span class="st">&quot;</span><span class="va">$rc</span><span class="st">&quot;</span><span class="va">)</span><span class="st">&quot;</span> <span class="kw">||</span> <span class="va">auth_rc</span><span class="op">=</span><span class="va">$?</span></span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\036</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="va">authorization</span><span class="op">=</span><span class="st">&quot;</span><span class="va">${authorization</span><span class="op">%</span><span class="st">$&#39;</span><span class="dt">\n</span><span class="st">&#39;</span><span class="va">}</span><span class="st">&quot;</span></span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-ne</span> 0 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="ot">! </span><span class="kw">{</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">&amp;&amp;</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="ot">=</span> <span class="st">&quot;no&quot;</span> <span class="bu">]</span><span class="kw">;</span> <span class="kw">};</span> <span class="cf">then</span></span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>  <span class="bu">echo</span> <span class="st">&#39;STOP: authorization API check failed; evidence incomplete&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1</span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a><span class="cf">fi</span></span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a><span class="cf">case</span> <span class="st">&quot;</span><span class="va">$authorization</span><span class="st">&quot;</span> <span class="kw">in</span></span>
+<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a>  <span class="ss">yes</span><span class="kw">)</span></span>
+<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a>  <span class="ex">oc</span> get machineconfigpools.machineconfiguration.openshift.io <span class="at">-o</span> name <span class="op">&gt;</span>/dev/null <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>  <span class="cf">;;</span></span>
+<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a>  <span class="ss">no</span><span class="kw">)</span> <span class="bu">[</span> <span class="st">&quot;</span><span class="va">$auth_rc</span><span class="st">&quot;</span> <span class="ot">-eq</span> 1 <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&#39;STOP: inconsistent authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">};</span> <span class="bu">echo</span> <span class="st">&quot;SKIP: MachineConfigPool inventory not authorized&quot;</span><span class="kw">;</span> <span class="va">incomplete</span><span class="op">=</span>1 <span class="cf">;;</span></span>
+<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a>  <span class="pp">*</span><span class="kw">)</span> <span class="bu">echo</span> <span class="st">&#39;STOP: ambiguous authorization response&#39;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1 <span class="cf">;;</span></span>
+<span id="cb1-77"><a href="#cb1-77" aria-hidden="true" tabindex="-1"></a><span class="cf">esac</span></span>
+<span id="cb1-78"><a href="#cb1-78" aria-hidden="true" tabindex="-1"></a><span class="bu">[</span> <span class="st">&quot;</span><span class="va">$incomplete</span><span class="st">&quot;</span> <span class="ot">-eq</span> 0 <span class="bu">]</span> <span class="kw">||</span> <span class="kw">{</span> <span class="bu">echo</span> <span class="st">&quot;INCOMPLETE: one or more reads skipped&quot;</span> <span class="op">&gt;&amp;</span><span class="dv">2</span><span class="kw">;</span> <span class="bu">exit</span> 1<span class="kw">;</span> <span class="kw">}</span></span>
+<span id="cb1-79"><a href="#cb1-79" aria-hidden="true" tabindex="-1"></a><span class="bu">echo</span> <span class="st">&quot;Read-only checks completed; separate health evidence required.&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># PowerShell 7 — separate authorization gates; no privilege escalation.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Standalone script: stop on PowerShell errors; classify native exits explicitly.</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="va">$ErrorActionPreference</span> <span class="op">=</span> <span class="st">&#39;Stop&#39;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="fu">Get-Variable</span> <span class="op">-</span>Name PSNativeCommandUseErrorActionPreference <span class="op">-</span>ErrorAction SilentlyContinue<span class="op">)</span> <span class="op">{</span> <span class="va">$PSNativeCommandUseErrorActionPreference</span> <span class="op">=</span> <span class="va">$false</span> <span class="op">}</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Local target validation must precede any API-bearing command.</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Compare the active context to the approved cluster inventory before proceeding.</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">([</span><span class="dt">string</span><span class="op">]::</span>IsNullOrWhiteSpace<span class="op">(</span><span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_CONTEXT</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: EXPECTED_CONTEXT not supplied from approved inventory&#39;</span> <span class="op">}</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">([</span><span class="dt">string</span><span class="op">]::</span>IsNullOrWhiteSpace<span class="op">(</span><span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_PRINCIPAL</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: EXPECTED_PRINCIPAL not supplied from approved inventory&#39;</span> <span class="op">}</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="cf">foreach</span> <span class="op">(</span><span class="va">$expected</span> <span class="kw">in</span> <span class="op">@(</span><span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_CONTEXT</span><span class="op">,</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_SERVER</span><span class="op">,</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_PRINCIPAL</span><span class="op">))</span> <span class="op">{</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span><span class="va">$expected</span> <span class="op">-match</span> <span class="st">&#39;[\x00-\x1F\x7F]&#39;</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: expected values must be single-line&#39;</span> <span class="op">}</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="va">$actualContext</span> <span class="op">=</span> oc config current-context</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-or</span> <span class="va">$actualContext</span> <span class="op">-isnot</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-or</span> <span class="op">[</span><span class="dt">string</span><span class="op">]::</span>IsNullOrWhiteSpace<span class="op">(</span><span class="va">$actualContext</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: unable to determine a single active context&#39;</span> <span class="op">}</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$actualContext</span> <span class="op">-cne</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_CONTEXT</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: active context does not match approved inventory&#39;</span> <span class="op">}</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">([</span><span class="dt">string</span><span class="op">]::</span>IsNullOrWhiteSpace<span class="op">(</span><span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_SERVER</span><span class="op">)</span> <span class="op">-or</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_SERVER</span><span class="op">.</span><span class="fu">Length</span> <span class="op">-le</span> <span class="dv">8</span> <span class="op">-or</span> <span class="op">-not</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_SERVER</span><span class="op">.</span><span class="fu">StartsWith</span><span class="op">(</span><span class="st">&#39;https://&#39;</span><span class="op">,</span> <span class="op">[</span>StringComparison<span class="op">]::</span>Ordinal<span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: approved HTTPS EXPECTED_SERVER required&#39;</span> <span class="op">}</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="va">$actualServer</span> <span class="op">=</span> oc config view <span class="op">--</span>minify <span class="op">-</span>o <span class="st">&quot;jsonpath={.clusters[0].cluster.server}&quot;</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-or</span> <span class="va">$actualServer</span> <span class="op">-isnot</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-or</span> <span class="op">[</span><span class="dt">string</span><span class="op">]::</span>IsNullOrWhiteSpace<span class="op">(</span><span class="va">$actualServer</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: unable to determine API endpoint&#39;</span> <span class="op">}</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$actualServer</span> <span class="op">-cne</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_SERVER</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: API endpoint mismatch&#39;</span> <span class="op">}</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="va">$actualPrincipal</span> <span class="op">=</span> oc whoami</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-or</span> <span class="va">$actualPrincipal</span> <span class="op">-isnot</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-or</span> <span class="va">$actualPrincipal</span> <span class="op">-cne</span> <span class="va">$env</span><span class="op">:</span><span class="va">EXPECTED_PRINCIPAL</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: principal lookup failed or mismatch&#39;</span> <span class="op">}</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>oc version <span class="op">|</span> <span class="fu">Out-Null</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: version query failed&#39;</span> <span class="op">}</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="va">$incomplete</span> <span class="op">=</span> <span class="va">$false</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="va">$authorization</span> <span class="op">=</span> oc auth can-i get clusterversions<span class="op">.</span><span class="fu">config</span><span class="op">.</span><span class="fu">openshift</span><span class="op">.</span><span class="fu">io</span><span class="op">/</span>version</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="va">$authExit</span> <span class="op">=</span> <span class="va">$LASTEXITCODE</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-and</span> <span class="op">-not</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorization check failed; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;yes&#39;</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="va">$null</span> <span class="op">=</span> oc get clusterversions<span class="op">.</span><span class="fu">config</span><span class="op">.</span><span class="fu">openshift</span><span class="op">.</span><span class="fu">io</span> version <span class="op">-</span>o name</span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">}</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> <span class="cf">elseif</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">)</span> <span class="op">{</span> <span class="fu">Write-Output</span> <span class="st">&#39;SKIP: named ClusterVersion read not authorized&#39;</span><span class="op">;</span> <span class="va">$incomplete</span> <span class="op">=</span> <span class="va">$true</span> <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: ambiguous authorization response; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="va">$authorization</span> <span class="op">=</span> oc auth can-i list clusteroperators<span class="op">.</span><span class="fu">config</span><span class="op">.</span><span class="fu">openshift</span><span class="op">.</span><span class="fu">io</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="va">$authExit</span> <span class="op">=</span> <span class="va">$LASTEXITCODE</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-and</span> <span class="op">-not</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorization check failed; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;yes&#39;</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    <span class="va">$null</span> <span class="op">=</span> oc get clusteroperators<span class="op">.</span><span class="fu">config</span><span class="op">.</span><span class="fu">openshift</span><span class="op">.</span><span class="fu">io</span> <span class="op">-</span>o name</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">}</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> <span class="cf">elseif</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">)</span> <span class="op">{</span> <span class="fu">Write-Output</span> <span class="st">&#39;SKIP: ClusterOperator inventory not authorized&#39;</span><span class="op">;</span> <span class="va">$incomplete</span> <span class="op">=</span> <span class="va">$true</span> <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: ambiguous authorization response; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a><span class="va">$authorization</span> <span class="op">=</span> oc auth can-i list nodes</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="va">$authExit</span> <span class="op">=</span> <span class="va">$LASTEXITCODE</span></span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-and</span> <span class="op">-not</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorization check failed; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;yes&#39;</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    <span class="va">$null</span> <span class="op">=</span> oc get nodes <span class="op">-</span>o name</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">}</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> <span class="cf">elseif</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">)</span> <span class="op">{</span> <span class="fu">Write-Output</span> <span class="st">&#39;SKIP: node inventory not authorized&#39;</span><span class="op">;</span> <span class="va">$incomplete</span> <span class="op">=</span> <span class="va">$true</span> <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: ambiguous authorization response; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="va">$authorization</span> <span class="op">=</span> oc auth can-i list machineconfigpools<span class="op">.</span><span class="fu">machineconfiguration</span><span class="op">.</span><span class="fu">openshift</span><span class="op">.</span><span class="fu">io</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="va">$authExit</span> <span class="op">=</span> <span class="va">$LASTEXITCODE</span></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-ne</span> <span class="dv">0</span> <span class="op">-and</span> <span class="op">-not</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">))</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorization check failed; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;yes&#39;</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>    <span class="va">$null</span> <span class="op">=</span> oc get machineconfigpools<span class="op">.</span><span class="fu">machineconfiguration</span><span class="op">.</span><span class="fu">openshift</span><span class="op">.</span><span class="fu">io</span> <span class="op">-</span>o name</span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">$LASTEXITCODE</span> <span class="op">-ne</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: authorized diagnostic read failed&#39;</span> <span class="op">}</span></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> <span class="cf">elseif</span> <span class="op">(</span><span class="va">$authExit</span> <span class="op">-eq</span> <span class="dv">1</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-is</span> <span class="op">[</span><span class="dt">string</span><span class="op">]</span> <span class="op">-and</span> <span class="va">$authorization</span> <span class="op">-ceq</span> <span class="st">&#39;no&#39;</span><span class="op">)</span> <span class="op">{</span> <span class="fu">Write-Output</span> <span class="st">&#39;SKIP: MachineConfigPool inventory not authorized&#39;</span><span class="op">;</span> <span class="va">$incomplete</span> <span class="op">=</span> <span class="va">$true</span> <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;STOP: ambiguous authorization response; evidence incomplete&#39;</span> <span class="op">}</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="va">$incomplete</span><span class="op">)</span> <span class="op">{</span> <span class="cf">throw</span> <span class="st">&#39;INCOMPLETE: one or more reads skipped&#39;</span> <span class="op">}</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="fu">Write-Output</span> <span class="st">&#39;Read-only checks completed; separate health evidence required.&#39;</span></span></code></pre></div>
+<p><strong>Prerequisites:</strong> a configured <code>oc</code> client
+and kubeconfig for the intended cluster, permission to perform
+self-authorization checks, and an approved diagnostic scope. Confirm the
+active context and cluster identity through an approved inventory before
+running these commands. Do not publish raw <code>oc whoami</code>,
+server addresses, or unredacted JSON. The snippets are status-only
+access probes with <code>-o name</code> and suppressed resource stdout;
+they are not the evidence collector. Use the <a
+href="../labs/014-upgrade-read-only-preflight.html#procedure">Lab 014
+selected evidence</a> for upgrade health and <a
+href="../runbooks/etcd-backup-recovery-readiness-triage.html#safe-first-response">Chapter
+015 recovery runbook</a> for recovery and topology, under separately
+approved scope. Field projection does not reduce API permissions; do not
+retain raw errors.</p>
+<p><strong>Context and endpoint gate:</strong> The commands compare
+local context and exact independently approved HTTPS endpoint before the
+first API-bearing request, then stop for failed authentication and
+require <code>EXPECTED_CONTEXT</code>, <code>EXPECTED_SERVER</code>
+(exact API server URL including scheme and port, if any) and
+<code>EXPECTED_PRINCIPAL</code> from independently approved inventory.
+The API-reported principal must exactly match before version or
+authorization queries. A matching local context name alone does not
+establish cluster identity. The examples compare the kubeconfig API
+endpoint without printing it; this does not cryptographically attest
+cluster identity and depends on a trusted, stable kubeconfig and TLS
+verification. Verify the installed OCP version separately before
+operational use; these mock-oriented helpers check the API-reported
+identity but cannot establish trust in the endpoint or prevent
+concurrent kubeconfig changes. Run PowerShell 7 as a standalone script;
+PowerShell invocation errors terminate the script; native nonzero-exit
+error promotion is disabled where supported so explicit exit-code
+handling can distinguish denial from other failures. Use isolated
+non-production for hands-on learning. Never use
+<code>--insecure-skip-tls-verify</code> to bypass a mismatch. Do
+<strong>not</strong> continue if the context is unknown, unexpected, or
+cannot be independently confirmed. <code>oc version</code> and
+subsequent reads also require exit-code review; a successful
+authorization check does not guarantee the following read succeeds. The
+Bash example uses <code>exit 1</code> and is intended to run as a
+standalone script, not pasted into a shared interactive shell without
+adapting that behavior.</p>
+<p><strong>Failure handling:</strong> <code>no</code>,
+<code>Forbidden</code>, an empty/failed authorization response, or an
+API/network error means <strong>do not treat the read as
+authorized</strong>. A failed <code>oc get</code> must also be recorded
+and escalated, not interpreted as an empty healthy inventory. Both Bash
+and PowerShell now stop on authorization API errors and ambiguous
+responses; only an explicit <code>no</code> skips a resource read. Do
+not treat a failed authorization query as a denial or as healthy
+evidence. Only exact <code>no</code> with exit 1 (normal OCP CLI denial)
+is a skip; a zero-exit <code>no</code>, any other nonzero exit or
+ambiguous response stops the preflight. Only exit 0 with exact
+<code>yes</code> can authorize a read. An explicit denial skips the
+affected query, permits independent checks to finish, and forces final
+nonzero status. Bash retains line boundaries before removing at most one
+terminating newline; extra blank lines are ambiguous. An authorized read
+or version query that fails terminates the standalone preflight with
+nonzero status; do not continue to subsequent reads or mark the evidence
+healthy. These examples have <strong>not been executed against an OCP
+cluster</strong>.</p>
+<p>Record timestamp (UTC), sanitized evidence reference, command exit
+code, and reviewer for each observation. Exit 0 confirms successful
+permission/read probes only, even for an empty inventory; actual health
+evidence must be collected separately. Expected healthy signals include
+stable cluster version conditions, available/non-degraded Operators and
+ready nodes; do not equate these broad signals with full application
+health. Document every anomalous condition rather than silently
+accepting it.</p>
+<h2 id="upgrade-review-gates-chapter-014">Upgrade review gates (Chapter
+014)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Evidence required</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Version and path</td>
+<td>Installed version, target, supported graph, release notes and known
+issues</td>
+<td>PASS / HOLD</td>
+</tr>
+<tr class="even">
+<td>Platform readiness</td>
+<td>Operator conditions, node/MCP health, capacity, critical workloads
+and disruption budgets</td>
+<td>PASS / HOLD</td>
+</tr>
+<tr class="odd">
+<td>Recovery readiness</td>
+<td>Supported backups, restore rehearsal evidence, owner and
+RPO/RTO</td>
+<td>PASS / HOLD</td>
+</tr>
+<tr class="even">
+<td>Change approval</td>
+<td>Named change authority, maintenance window, rollback/contingency
+plan and communications</td>
+<td>PASS / HOLD</td>
+</tr>
+<tr class="odd">
+<td>Post-change</td>
+<td>Cluster version, Operators, nodes, routes, storage and application
+SLO checks</td>
+<td>PASS / HOLD</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Stop conditions:</strong> degraded critical Operators,
+unready control-plane nodes, unresolved MCP rollout, missing restore
+evidence, unsupported upgrade path or absent approval. In-place
+OpenShift version downgrade is unsupported; work through update blockers
+and supported recovery with Red Hat Support. Exceptional etcd disaster
+recovery is not routine update rollback and requires the matching
+z-stream backup pair and topology-specific procedure. Etcd protects
+cluster state, not application or database/PV data; require separate
+workload-native recovery evidence.</p>
+<h2 id="etcd-backup-and-recovery-gates-chapter-015">etcd backup and
+recovery gates (Chapter 015)</h2>
+<ul>
+<li>Confirm the official OCP 4.22 procedure appropriate to the
+platform/topology and the exact release. Capture the official
+documentation URL and access date in the change ticket.</li>
+<li>Record backup timestamp, storage location (reference only),
+encryption/access controls, retention, restore test date, and measured
+RPO/RTO. Never commit snapshot archives, keys, kubeconfigs or
+credential-bearing output.</li>
+<li>Identify control-plane quorum, failure domain, static-pod/revision
+implications, and dependency impact. <strong>Do not run backup/restore,
+node replacement, force quorum, or control-plane changes from this
+worksheet.</strong></li>
+<li>Require explicit incident commander and platform owner authorization
+plus an independent reviewer before any recovery operation. Confirm
+fencing/single-writer requirements where applicable.</li>
+<li>Restore execution must use an approved, version-matched Red Hat
+runbook in an isolated rehearsal first. Record failure cases and
+independent acceptance of post-restore cluster and application
+consistency.</li>
+</ul>
+<h2 id="evidence-record">Evidence record</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>UTC timestamp / change ID</td>
+<td>PENDING</td>
+</tr>
+<tr class="even">
+<td>Cluster/version/topology (sanitized)</td>
+<td>PENDING</td>
+</tr>
+<tr class="odd">
+<td>Read-only authorization and output checks</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="even">
+<td>Upgrade support/path verification</td>
+<td>NOT REVIEWED</td>
+</tr>
+<tr class="odd">
+<td>Backup/restore rehearsal reference</td>
+<td>NOT PROVIDED</td>
+</tr>
+<tr class="even">
+<td>Independent technical reviewer</td>
+<td>PENDING</td>
+</tr>
+<tr class="odd">
+<td>Platform/change approval</td>
+<td>PENDING</td>
+</tr>
+<tr class="even">
+<td>Runtime/lab status</td>
+<td>NOT TESTED</td>
+</tr>
+<tr class="odd">
+<td>Production acceptance</td>
+<td>NOT APPROVED</td>
+</tr>
+</tbody>
+</table>
+<h2 id="authoritative-references">Authoritative references</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OpenShift Container Platform 4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/updating_clusters/index">OCP
+4.22 Updating clusters</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/index">OCP
+4.22 Backup and restore</a></li>
+</ul>
+<p><strong>Validation boundary:</strong> Links and exact
+version-specific commands must be checked against live official
+documentation before operational use; no cluster access or official
+release-specific command certification is claimed here.</p>
+</body>
+</html>

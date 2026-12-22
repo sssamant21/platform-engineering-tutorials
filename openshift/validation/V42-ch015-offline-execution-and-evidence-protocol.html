@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V42 — Chapter 015 offline execution and evidence
+protocol</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v42--chapter-015-offline-execution-and-evidence-protocol">V42 —
+Chapter 015 offline execution and evidence protocol</h1>
+<p><strong>Scope:</strong> Chapter 015 recovery-readiness Bash and
+PowerShell mock suites. <strong>Status:</strong> Reusable execution
+plan; see dated tracker for actual PASS/SKIP evidence. Native PowerShell
+execution remains pending. <strong>Baseline:</strong> OpenShift 4.22
+documentation; mocks are not a substitute for cluster or restore
+validation.</p>
+<h2 id="preconditions-and-isolation">Preconditions and isolation</h2>
+<ol type="1">
+<li>Use a disposable local checkout of the <strong>existing draft PR
+branch</strong>; record the exact commit SHA, operating system, Bash
+version and PowerShell version. Never run the tests on a production
+bastion or with production kubeconfig credentials.</li>
+<li>Review each test harness and its fake <code>oc</code>
+executable/function before running it. The Bash fake binary and the
+PowerShell session mock function must resolve before any real client.
+Reject any harness that invokes real <code>oc</code>,
+<code>kubectl</code>, network access, or modifies cluster
+resources.</li>
+<li>Use synthetic values only for <code>KUBECONFIG</code>,
+<code>AWS_SECRET_ACCESS_KEY</code> and <code>AZURE_CLIENT_SECRET</code>.
+Do not use live cloud credentials or copy production kubeconfigs. Prefer
+a disposable container/VM with no credentials, mounted sockets or cloud
+metadata access.</li>
+<li>Run Bash suites under Bash and PowerShell suites under PowerShell 7
+separately. If an invoked suite reports skips because its interpreter is
+absent, record <strong>SKIP</strong>, not PASS; if not invoked, record
+NOT RUN.</li>
+<li>Before executing, inventory all Chapter 015 test files in
+<code>openshift/</code> and their exact invocation documented by the
+harness. Do not guess test filenames or silently omit older suites.</li>
+</ol>
+<h3 id="windows-and-native-powershell-runner-boundary">Windows and
+native PowerShell runner boundary</h3>
+<p>The three PowerShell mock harnesses and the parser-only validation
+case share the <a href="powershell_test_environment.py">allowlisted
+child environment</a>. Launch the trusted, absolute PowerShell 7
+executable with disabled profiles and a disposable working directory;
+use isolated HOME, USERPROFILE, XDG, AppData and temporary paths, a
+restricted PATH without the parent PATH, and the runtime's module
+directory. On Windows the allowlist retains only the required OS
+installation directory variable SystemRoot from the parent (fail closed
+if missing/invalid); the child must never inherit actual kubeconfig,
+cloud credentials, proxy configuration or a real user profile. The Lab
+015/V05 mock wrappers verify that unqualified oc resolves to their
+PowerShell function before running the extracted source. No real cluster
+invocation is needed to check this.</p>
+<p>This mitigates environment inheritance, not OS/network isolation. Run
+under a disposable unprivileged account or VM/container without
+credential mounts, reachable production API endpoints or untrusted
+modules. Function mocks set synthetic LASTEXITCODE and output records;
+they do not prove native executable argument quoting, native
+stdout/stderr handling, actual CLI API behavior or PowerShell 7
+compatibility on Windows. Record exact OS, pwsh version and the runtime
+outcomes separately. A Python-only environment contract PASS does not
+clear a skipped native PowerShell suite. Windows PowerShell 5.1 is
+outside this baseline; use Linux/WSL for Bash if native Windows Git Bash
+behavior has not been tested.</p>
+<p>References: <a
+href="https://docs.python.org/3.13/library/subprocess.html#subprocess.Popen">Python
+3.13 subprocess environment requirements</a>, <a
+href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables?view=powershell-7.6">PowerShell
+automatic variables</a>, <a
+href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_error_handling">PowerShell
+error handling</a>.</p>
+<h2 id="required-negative-and-positive-assertions">Required negative and
+positive assertions</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Case</th>
+<th>Expected outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Correct approved API endpoint and explicit <code>yes</code> for all
+five resources</td>
+<td>Five authorized read attempts; no state-changing calls</td>
+</tr>
+<tr class="even">
+<td>Missing or mismatched approved API endpoint</td>
+<td>Nonzero failure before resource reads</td>
+</tr>
+<tr class="odd">
+<td>Authorization command exits nonzero even if it prints
+<code>yes</code></td>
+<td>No corresponding resource read</td>
+</tr>
+<tr class="even">
+<td>Authorization prints exact <code>no</code> and exits 1</td>
+<td>Corresponding read skipped; final audit nonzero even if all other
+reads succeed</td>
+</tr>
+<tr class="odd">
+<td>Authorization prints <code>maybe</code>, empty/multiline text or
+<code>no</code> with exit 0</td>
+<td>No corresponding read; final nonzero audit status</td>
+</tr>
+<tr class="even">
+<td>PowerShell invocation reports an engine error</td>
+<td>Nonzero exit; no subsequent reads</td>
+</tr>
+<tr class="odd">
+<td>MachineConfigPool permission denied</td>
+<td>MCP read skipped; other independently authorized resources may still
+be read; final audit nonzero</td>
+</tr>
+<tr class="even">
+<td>Authorized resource read fails</td>
+<td>Nonzero/incomplete result, not a healthy-readiness claim</td>
+</tr>
+<tr class="odd">
+<td>Synthetic credentials present in parent environment</td>
+<td>Fake <code>oc</code> rejects inherited sensitive values; harness
+demonstrates isolation</td>
+</tr>
+<tr class="even">
+<td>Unexpected command or argument</td>
+<td>Fake <code>oc</code> rejects it; no fallthrough to real
+executable</td>
+</tr>
+</tbody>
+</table>
+<p>For each case, record actual exit code, sanitized stdout/stderr,
+fake-<code>oc</code> call count and the assertion outcome. Distinguish a
+deliberate <code>SKIP</code> from an actual <code>PASS</code>: a skipped
+resource remains an evidence gap and Lab 015 returns nonzero. Exit 0 of
+the unittest process means the executed assertions passed, not that the
+simulated audit necessarily exited 0. Ensure the harness tests
+<strong>the current lab procedure</strong>, not a duplicated
+implementation that can drift.</p>
+<h2 id="execution-record-template">Execution record template</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Branch / commit SHA</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="even">
+<td>Test file and SHA-256</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="odd">
+<td>Host OS / shell version</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="even">
+<td>Invocation and exit code</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="odd">
+<td>Assertions passed / failed / skipped</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="even">
+<td>Evidence artifact (sanitized)</td>
+<td>NOT RUN</td>
+</tr>
+<tr class="odd">
+<td>Reviewer / review date</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<h2 id="stop-escalation-and-acceptance">Stop, escalation and
+acceptance</h2>
+<ul>
+<li>Stop if a test attempts to call a real cluster client, touches a
+credential-bearing path, makes a network call, or executes a mutating
+operation. Quarantine the harness and request a platform/security
+review.</li>
+<li>Any unexpected exit code or failed assertion is a <strong>validation
+defect</strong>. Create a reproducible issue with synthetic inputs and a
+redacted trace; fix and rerun before marking a suite verified.</li>
+<li>Offline mock PASS establishes only local control-flow behavior. It
+does <strong>not</strong> validate OCP 4.22 API behavior, backup
+integrity, etcd recovery, application data recovery, RPO/RTO, or
+production readiness.</li>
+<li>Lab-verified status requires authorized, independently reviewed
+cluster evidence. Production-approved status additionally requires
+approved recovery exercises, owner sign-off, and applicable change
+controls.</li>
+</ul>
+<p>Related: <a
+href="../labs/015-recovery-read-only-readiness-audit.html">Lab 015</a>, <a
+href="../runbooks/etcd-backup-recovery-readiness-triage.html">Runbook
+015</a>, <a href="../PROGRESS-TRACKER.html">Progress tracker</a>.</p>
+<h2 id="v47--exact-four-suite-invocation-inventory-2026-11-23">V47 —
+Exact four-suite invocation inventory (2026-11-23)</h2>
+<p>The following four test entry points were confirmed to exist on the
+draft branch by GitHub source readback. Run <strong>from the repository
+root</strong> in a disposable checkout pinned to a recorded SHA, with
+Python 3 and Bash/PowerShell 7 installed as appropriate:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/tests <span class="at">-p</span> <span class="st">&#39;test_ch015_bash_mock.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/validation <span class="at">-p</span> <span class="st">&#39;test_lab015_bash_mock.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/tests <span class="at">-p</span> <span class="st">&#39;test_ch015_powershell_mock.py&#39;</span> <span class="at">-v</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> openshift/validation <span class="at">-p</span> <span class="st">&#39;test_lab015_powershell_mock.py&#39;</span> <span class="at">-v</span></span></code></pre></div>
+<p><strong>Execution guardrails:</strong> Run only after inspecting the
+checked-out harnesses and verifying that the executable named
+<code>oc</code> is a synthetic mock, that no real kubeconfig or cloud
+credentials are present, and that the test host cannot reach a live
+cluster. Do not paste output containing tokens or cluster identity into
+GitHub. The commands above are <strong>documented, not executed</strong>
+in this validation entry.</p>
+<p><strong>Evidence classification:</strong> Record each command's
+process exit status <em>and</em> unittest summary. An exit status of
+zero with skipped tests is <strong>SKIPPED/NOT VERIFIED</strong>, not
+PASS. An absent <code>bash</code> or <code>pwsh</code>, test discovery
+returning zero tests, or an interpreter/runtime failure must be recorded
+as <strong>NOT RUN</strong> or <strong>FAIL</strong> as applicable. Save
+SHA-256 checksums for each test file and the lab Markdown; review
+sanitized logs before publishing. Even four offline PASS results would
+not establish real-cluster behavior, backup recoverability, or
+production approval.</p>
+<p><strong>Branch hygiene:</strong> PR #1 is merged; continue on the
+existing open draft PR #2 branch. Compare against <code>main</code>
+before review and reconcile its one-behind divergence without modifying
+<code>kubernetes/</code> or auto-merging.</p>
+</body>
+</html>

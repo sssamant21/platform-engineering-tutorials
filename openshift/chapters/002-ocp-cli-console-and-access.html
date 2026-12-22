@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 002 — OpenShift CLI, Web Console, Kubeconfig and
+Access</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-002--openshift-cli-web-console-kubeconfig-and-access">Chapter
+002 — OpenShift CLI, Web Console, Kubeconfig and Access</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/002-oc-cli-context-and-rbac.html">Lab 002</a> · <a
+href="../runbooks/cli-login-context-rbac-triage.html">Runbook</a> · <a
+href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and
+prerequisites</h2>
+<p>Install a version-matched <code>oc</code> client, authenticate
+safely, identify the exact cluster and namespace, inspect effective RBAC
+permissions, and navigate the console without changing cluster
+resources.</p>
+<p>Prerequisites: approved account (prefer identity-provider SSO),
+API/console endpoints provided by your platform team, network access and
+a workstation with a secure user profile. The examples are
+<strong>read-only after login</strong>. The login itself writes local
+authentication state to kubeconfig. Do not use a shared workstation or a
+production cluster without authorization.</p>
+<p>For generic Kubernetes kubeconfig concepts, see <a
+href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/chapters/006-kubectl-installation-and-kubeconfig.md">Kubernetes
+Chapter 006</a>.</p>
+<h2 id="1-obtain-and-install-the-openshift-cli">1. Obtain and install
+the OpenShift CLI</h2>
+<p>Use the <strong>Command line tools</strong> download link in your
+organization's OpenShift web console, or the approved Red Hat client
+distribution. Select the <code>oc</code> binary matching your cluster's
+OCP minor version and workstation OS/architecture; do not blindly
+download a generic or latest binary.</p>
+<p><strong>Windows 11 PowerShell (illustrative; extracted binary must be
+approved):</strong></p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract the official Windows archive into a controlled tools directory.</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Add that directory to PATH through approved workstation management.</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">Get-Command</span> oc</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>oc version <span class="op">--</span>client</span></code></pre></div>
+<p><strong>Linux:</strong></p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">command</span> <span class="at">-v</span> oc</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version <span class="at">--client</span></span></code></pre></div>
+<p>A missing command means the client is not installed or is absent from
+PATH. An old client can lack newer OCP features. Avoid installation from
+untrusted mirrors. The CLI archive can also include
+<code>kubectl</code>, but <code>oc</code> supports OpenShift-specific
+resources and authentication.</p>
+<h2 id="2-authenticate-without-exposing-secrets">2. Authenticate without
+exposing secrets</h2>
+<p>Prefer the organization's interactive SSO login. Before login,
+independently verify the exact approved HTTPS API endpoint, expected
+identity and certificate trust. Login is itself a network request, so do
+not use a guessed hostname or stale context:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> login https://api.example.com:6443</span></code></pre></div>
+<p>If the CLI provides a browser-assisted authentication flow, follow
+the approved organizational procedure. <strong>Do not put
+<code>--token</code> or <code>-p</code> values into shell history,
+screenshots, tickets, or Git.</strong> Do not bypass TLS verification
+with <code>--insecure-skip-tls-verify</code> to work around certificate
+failures; escalate trust-chain issues.</p>
+<p>Login may change the active context and write credentials to the
+local kubeconfig. Never run <code>oc config view --raw</code> in logs or
+share a kubeconfig; it can contain credentials.</p>
+<h2 id="3-identify-the-active-cluster-before-inspection">3. Identify the
+active cluster before inspection</h2>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap. For local context inventory, use the first
+command below. Inspect the selected project only after the target gate
+succeeds; check its exit status and match the approved namespace.</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config get-contexts</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> project <span class="at">-q</span></span></code></pre></div>
+<p><code>oc version</code> may fail to query the server when network
+access or authentication is unavailable;
+<code>oc version --client</code> checks the local binary only.</p>
+<p><strong>Safety gate:</strong> Confirm the API URL, active identity,
+project and environment classification against an independently
+maintained inventory. Never assume the current context is staging merely
+because its name contains 'staging'.</p>
+<p>To inspect a different existing context, record the prior context
+before login or switching, then confirm the new context's mapping in the
+inventory; switching context is a local configuration change:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config use-context <span class="op">&lt;</span>approved-context-name<span class="op">&gt;</span></span></code></pre></div>
+<p>After switching, repeat the full <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> before any API-bearing
+command.</p>
+<p>Switching the default project with
+<code>oc project &lt;approved-project&gt;</code> also changes local
+context state. For an unambiguous read-only query, prefer
+<code>-n &lt;namespace&gt;</code> rather than relying on the default
+project.</p>
+<h2 id="4-check-rbac-without-escalating-privileges">4. Check RBAC
+without escalating privileges</h2>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list deployments <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list routes.route.openshift.io <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list nodes</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list clusteroperators.config.openshift.io</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods <span class="at">-n</span> <span class="op">&lt;</span>approved-project<span class="op">&gt;</span> -o custom-columns=<span class="st">&#39;NAME:.metadata.name,PHASE:.status.phase&#39;</span></span></code></pre></div>
+<p>Run each check independently after identity verification; run the
+corresponding read only when <code>can-i</code> returns <code>yes</code>
+with exit code 0. A <code>get</code> check for a named pod uses
+<code>pods/&lt;name&gt;</code>; a collection needs <code>list</code>.
+The projection is introductory inventory, not proof of readiness or
+field-level RBAC; use <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016</a> for health investigation. A <code>no</code> is not an invitation
+to assume admin rights: request the minimum role needed from the RBAC
+owner. Cluster-scoped resources such as nodes and Cluster Operators
+commonly require broader permissions than namespace workloads. The
+effective permissions can depend on identity, group memberships and
+namespace.</p>
+<p>Avoid <code>oc auth can-i --list</code> for blanket exports to
+external locations: permission inventories may reveal sensitive
+operational metadata.</p>
+<h2 id="5-inspect-the-web-console">5. Inspect the web console</h2>
+<p>After authenticating to the <strong>approved</strong> console URL,
+inspect the current project, Workloads → Pods, Networking → Routes, and
+(if authorized) Administration → Cluster Settings / Cluster Operators.
+Navigation labels can vary by OCP release and permissions; OCP 4.19+
+uses a unified console perspective rather than the older default
+Administrator/Developer split.</p>
+<p>If already logged in, this read-only command can reveal the console
+URL:</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> whoami <span class="at">--show-console</span></span></code></pre></div>
+<p>The API enforces RBAC for console actions; a visible menu does not
+establish authorization. Never use an emergency <code>kubeadmin</code>
+identity for ordinary exercises.</p>
+<h2 id="6-common-failures-and-triage">6. Common failures and triage</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely causes</th>
+<th>Safe next action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>oc: command not found</code> / not recognized</td>
+<td>Binary absent or PATH incorrect</td>
+<td>Verify trusted installation and shell PATH</td>
+</tr>
+<tr class="even">
+<td><code>Unauthorized</code></td>
+<td>Expired login or incorrect identity</td>
+<td>Reauthenticate via approved SSO</td>
+</tr>
+<tr class="odd">
+<td><code>Forbidden</code></td>
+<td>RBAC does not allow resource/action</td>
+<td>Run <code>oc auth can-i</code>, request least privilege</td>
+</tr>
+<tr class="even">
+<td>TLS x509 error</td>
+<td>Untrusted CA, wrong endpoint, interception</td>
+<td>Verify URL and CA chain with platform team; never disable
+verification</td>
+</tr>
+<tr class="odd">
+<td>DNS/timeout</td>
+<td>VPN, proxy, firewall, DNS or API outage</td>
+<td>Validate network path and incident status</td>
+</tr>
+<tr class="even">
+<td>Unexpected cluster</td>
+<td>Wrong kubeconfig/context</td>
+<td>Stop; verify server, identity and inventory before further
+commands</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-lab-and-acceptance">7. Lab and acceptance</h2>
+<p>Complete <a href="../labs/002-oc-cli-context-and-rbac.html">Lab
+002</a>. Demonstrate an installed client, confirmed context and server,
+least-privilege RBAC checks and console navigation. Capture sanitized
+evidence only. No real cluster was accessed while drafting this
+chapter.</p>
+<p><strong>Production change/rollback:</strong> The lab makes no cluster
+resource changes. If login or context selection changed local
+kubeconfig, restore the previously documented context using
+<code>oc config use-context &lt;prior-context&gt;</code>. Do not delete
+or overwrite kubeconfig files as a generic rollback. For authentication
+compromise, follow organizational credential revocation procedures.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc">OCP
+4.22 CLI tools</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/web-console">OCP
+4.22 web console</a></li>
+</ul>
+</body>
+</html>

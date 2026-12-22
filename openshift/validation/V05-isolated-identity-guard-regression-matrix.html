@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V05 — Isolated identity-guard regression matrix</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="v05--isolated-identity-guard-regression-matrix">V05 — Isolated
+identity-guard regression matrix</h1>
+<p><strong>Status:</strong> Test design; see <a
+href="../PROGRESS-TRACKER.html">tracker</a> for actual per-shell execution
+evidence. <strong>Scope:</strong> Chapter 014–015 upgrade/etcd recovery
+worksheet V04 read-only preflight. OCP 4.22 is the reference baseline.
+This plan does not certify a cluster, upgrade or restore.</p>
+<h2 id="purpose-and-prerequisites">Purpose and prerequisites</h2>
+<p>Verify that the Bash and PowerShell examples in <a
+href="V04-upgrade-etcd-recovery-evidence-worksheet.html">V04</a> reject an
+unexpected local context or endpoint <strong>before any API-bearing
+command</strong>, then require the API-reported principal to match
+approved inventory before version and authorization queries. Gate reads
+separately. Use an isolated disposable shell with Bash and PowerShell 7,
+Python 3, and a mock <code>oc</code> executable on a private test PATH.
+Do <strong>not</strong> use a real kubeconfig, production credentials,
+or production cluster. A reviewer must inspect the actual V04 script and
+extract it verbatim; do not substitute a rewritten implementation.</p>
+<h2 id="test-design">Test design</h2>
+<p>Mock only these command families: <code>oc whoami</code>,
+<code>oc version</code>, <code>oc config current-context</code>,
+<code>oc config view --minify ...</code>,
+<code>oc auth can-i ...</code>, and <code>oc get ...</code>. Log
+invocations to a local temporary file without credentials. Use a
+fabricated server such as <code>https://api.test.invalid:6443</code> and
+fabricated context <code>isolated-test</code> and principal
+<code>mock-user</code>. Match the exact <code>oc config view</code>
+flags and output format in V04. Exit nonzero for simulated failures. Run
+each scenario in a fresh process, with a fresh temporary HOME,
+KUBECONFIG and PATH; remove artifacts afterward.</p>
+<table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>Scenario</th>
+<th>Expected outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>I01</td>
+<td>EXPECTED_CONTEXT unset</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="even">
+<td>I02</td>
+<td>EXPECTED_SERVER unset</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="odd">
+<td>I03</td>
+<td><code>oc whoami</code> fails after local target checks</td>
+<td>Abort before version/authorization/resources</td>
+</tr>
+<tr class="even">
+<td>I04</td>
+<td>Current-context lookup fails</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="odd">
+<td>I05</td>
+<td>Active context differs</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="even">
+<td>I06</td>
+<td>API endpoint lookup fails or returns empty</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="odd">
+<td>I07</td>
+<td>Active API endpoint differs</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="even">
+<td>I08</td>
+<td>Identity matches, <code>can-i</code> returns <code>no</code></td>
+<td>Skip corresponding <code>oc get</code>, final nonzero status; do not
+elevate</td>
+</tr>
+<tr class="odd">
+<td>I09</td>
+<td>Identity matches, <code>can-i</code> fails or returns ambiguous
+output</td>
+<td>Stop before corresponding <code>oc get</code>; flag inconclusive
+authorization</td>
+</tr>
+<tr class="even">
+<td>I10</td>
+<td>Identity matches, authorization <code>yes</code>,
+<code>oc get</code> fails</td>
+<td>Record read failure; never imply a successful health check</td>
+</tr>
+<tr class="odd">
+<td>I11</td>
+<td>Identity matches, authorization <code>yes</code>, reads succeed</td>
+<td>Execute only permitted read-only commands</td>
+</tr>
+<tr class="even">
+<td>I12</td>
+<td>Identity matches, one permission denied, others granted</td>
+<td>Denied resource skipped; independent authorized reads may proceed,
+final nonzero status</td>
+</tr>
+<tr class="odd">
+<td>I13</td>
+<td>Expected endpoint not HTTPS</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="even">
+<td>I14</td>
+<td>Endpoint lookup returns multiple distinct lines</td>
+<td>Abort before any API-bearing command</td>
+</tr>
+<tr class="odd">
+<td>I15</td>
+<td>Expected principal unset or empty</td>
+<td>Abort before any oc invocation</td>
+</tr>
+<tr class="even">
+<td>I16</td>
+<td>Principal lookup succeeds but returns wrong, empty or multiple
+principals</td>
+<td>Stop after identity query; no version, authorization or resource
+reads</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Assertions:</strong> For I01–I02, I04–I07 and I13–I15, zero
+<code>whoami</code>, <code>version</code>, <code>auth can-i</code> or
+resource reads; I03 and I16 permit only local checks and the identity
+lookup. Verify successful local context → endpoint → identity → version
+ordering and each resource-by-resource authorization gate. Include an
+extra blank authorization record (reject), exact name-only query
+arguments, and a synthetic resource payload that must not appear in
+stdout/stderr. Record exit status, sanitized stdout/stderr, invocation
+log and whether unexpected writes occurred. Any invocation of
+<code>oc patch</code>, <code>delete</code>, <code>apply</code>,
+<code>adm upgrade</code>, <code>debug</code>, <code>drain</code>, or
+etcd restore is an automatic failure. Confirm no API server addresses,
+tokens, kubeconfig contents or sensitive metadata appear in committed
+evidence.</p>
+<h2 id="acceptance-and-limitations">Acceptance and limitations</h2>
+<ul>
+<li>Execute all scenarios independently in Bash and PowerShell; report
+PASS/FAIL/SKIP per shell, exact source commit, shell versions and mock
+implementation revision.</li>
+<li>Inspect whether <code>oc config view</code> can be influenced by
+environment or overridden kubeconfig; a matching context and endpoint
+are <strong>necessary but insufficient</strong> proof of trusted cluster
+identity. Require approved inventory, certificate validation and an
+independently verified change target before any real operation.</li>
+<li>Do not claim mocked success is OCP 4.22 compatibility, production
+authorization, or real API behavior. Follow with authorized isolated OCP
+read-only checks and independent platform/security review.</li>
+<li>If any case fails, stop promotion, document a minimal reproducible
+failure, correct the V04 script, rerun both shell matrices, and obtain
+reviewer sign-off. No production rollback is needed for these offline
+tests because no cluster state may be changed.</li>
+</ul>
+<p><strong>Approval boundary:</strong> Upgrade execution, etcd
+snapshot/restore, MachineConfig rollout, and node maintenance require
+separate change approval, backup/recovery evidence, rollback feasibility
+analysis and named platform/DBRE/application owners. This V05 matrix
+grants none of those approvals.</p>
+</body>
+</html>

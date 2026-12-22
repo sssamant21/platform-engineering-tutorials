@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 016 — Read-only Cluster Incident Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-016--read-only-cluster-incident-triage">Lab 016 — Read-only
+Cluster Incident Triage</h1>
+<p><strong>Duration:</strong> 30–40 minutes within Chapter 016.
+<strong>Mode:</strong> isolated, explicitly authorized non-production
+cluster or tabletop with fictional outputs. <strong>Status:</strong>
+Draft; no live execution or production approval.</p>
+<h2 id="1-local-target-gate--before-any-api-call">1. Local target gate —
+before any API call</h2>
+<p>Use a stable, dedicated, trusted lab kubeconfig with approved TLS
+settings and authentication configuration. Obtain the expected HTTPS API
+URL (no userinfo, credential/query string or fragment), context,
+principal, permitted exact OCP release and project independently from
+the lab owner, not from the current kubeconfig. Verify the approved
+local client executable and supported version before running it; do not
+use untrusted shell aliases/wrappers or authentication plugins. Do not
+switch contexts, follow a supplied untrusted kubeconfig, bypass TLS
+validation, print credentials or export the kubeconfig. If no approved
+lab is available, do the tabletop only.</p>
+<p>The two local inspection commands below are common to Bash and
+PowerShell. Run each separately; check its exit status immediately
+(<code>$?</code> in Bash, <code>$LASTEXITCODE</code> in PowerShell for
+the native <code>oc</code> process; zero means success). Do not run
+further commands on failure.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config current-context</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> config view <span class="at">--minify</span> <span class="at">-o</span> <span class="st">&#39;jsonpath={.clusters[0].cluster.server}&#39;</span></span></code></pre></div>
+<p>Compare each result privately: exactly one nonempty context and
+exactly one HTTPS endpoint matching the independently approved values.
+Stop on mismatch, ambiguity or failure. This manual gate does not itself
+verify a certificate, principal, or atomic kubeconfig binding; do not
+change the kubeconfig during the session. Only after the match, run and
+verify identity and server version separately:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> whoami</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> version</span></code></pre></div>
+<p>Check exit status and compare the principal to the independently
+approved identity before running the server version query. Stop if
+either query fails or the principal, connection or expected version is
+unexpected. Read the client's reported OpenShift server version, not
+just the client or Kubernetes version; if the installed OpenShift
+release is unavailable or ambiguous, stop and obtain independently
+authorized release evidence. A successful identity or version query does
+not establish current platform health. Repeat the local gate after any
+approved context or credential change. See <a
+href="015-recovery-read-only-readiness-audit.html">Lab 015</a> for a
+separately maintained guarded Bash/PowerShell readiness example. Never
+use real cluster credentials for mock testing.</p>
+<h2 id="2-scoped-reads-bash-or-powershell">2. Scoped reads (Bash or
+PowerShell)</h2>
+<p>The following pairs are individual manual steps, not executable batch
+automation. For <strong>each pair</strong>, run the authorization check
+first. Proceed with the adjacent read only if the check exits 0
+<strong>and</strong> returns exactly <code>yes</code>. On
+<code>no</code>, ambiguity, nonzero exit,
+discovery/authentication/connection failure or subsequent denial, stop
+that query and request a scoped evidence handoff. A successful check is
+not a guarantee of access at read time.</p>
+<p>Cluster-wide access is separate from project access. When
+investigating a suspected cluster-wide symptom, use the cluster-scoped
+pairs in <a href="014-upgrade-read-only-preflight.html#procedure">Lab 014,
+procedure step 2</a> for ClusterVersion, Operators, MachineConfigPools
+and nodes, including freshness, latest attempted release state, rollout
+counts and conditions. Do not list all nodes or pools when a named
+resource is sufficient. The named follow-ups below require only the
+matching get; they are not authorized by a collection list or project
+role. Replace <code>example-operator</code>, <code>example-pool</code>,
+<code>example-node</code>, <code>example-project</code> and
+<code>example-pod</code> with approved resource names; do not infer
+resource names or broaden project scope. Run only the pairs needed for
+the hypothesis.</p>
+<h3 id="platform-and-compute-follow-up">Platform and compute
+follow-up</h3>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusteroperators.config.openshift.io/example-operator</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusteroperators.config.openshift.io example-operator <span class="at">-o</span> <span class="st">&#39;jsonpath={.metadata.name}{&quot;\n&quot;}{range .status.conditions[*]}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get machineconfigpools.machineconfiguration.openshift.io/example-pool</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get machineconfigpools.machineconfiguration.openshift.io example-pool <span class="at">-o</span> <span class="st">&#39;custom-columns=GEN:.metadata.generation,OBSERVED:.status.observedGeneration,PAUSED:.spec.paused,DESIRED:.spec.configuration.name,CURRENT:.status.configuration.name,TOTAL:.status.machineCount,READY:.status.readyMachineCount,UPDATED:.status.updatedMachineCount,DEGRADED:.status.degradedMachineCount,UNAVAILABLE:.status.unavailableMachineCount&#39;</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get nodes/example-node</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get nodes example-node <span class="at">-o</span> <span class="st">&#39;jsonpath={.metadata.name}{&quot; unschedulable=&quot;}{.spec.unschedulable}{&quot;\n&quot;}{range .status.conditions[*]}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; heartbeat=&quot;}{.lastHeartbeatTime}{&quot; transition=&quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get leases.coordination.k8s.io/example-node <span class="at">-n</span> kube-node-lease</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get leases.coordination.k8s.io example-node <span class="at">-n</span> kube-node-lease <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,RENEWED:.spec.renewTime,DURATION_SECONDS:.spec.leaseDurationSeconds&#39;</span></span></code></pre></div>
+<p>Node conditions distinguish health from reachability; compare the
+same node's latest condition observation, separate heartbeat lease
+renewal time and infrastructure evidence with the incident clock. Node
+status and Lease update at different cadences. A stale or missing Lease
+is a signal to investigate, not fencing proof or authorization to evict,
+drain, reboot, or fail over. A fresh Lease alone is not Ready or an
+application health guarantee. Do not use the lease duration as a
+universal outage/eviction threshold; compare configured node monitoring
+behavior, timestamps and clock skew. The Lease is namespaced in
+<code>kube-node-lease</code> and requires its own named permission; do
+not list that namespace as a substitute. If inaccessible or not
+applicable to the topology, record the gap.</p>
+<h3 id="project-workload-and-event-follow-up">Project workload and event
+follow-up</h3>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> example-project</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods <span class="at">-n</span> example-project <span class="at">-o</span> <span class="st">&#39;custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,PHASE:.status.phase,READY:.status.containerStatuses[*].ready,RESTARTS:.status.containerStatuses[*].restartCount&#39;</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get pods/example-pod <span class="at">-n</span> example-project</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods example-pod <span class="at">-n</span> example-project <span class="at">-o</span> <span class="st">&#39;jsonpath={.metadata.uid}{&quot; node=&quot;}{.spec.nodeName}{&quot; phase=&quot;}{.status.phase}{&quot;\n&quot;}{range .status.conditions[*]}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}{range .status.initContainerStatuses[*]}{&quot;init &quot;}{.name}{&quot; ready=&quot;}{.ready}{&quot; restart=&quot;}{.restartCount}{&quot; waiting=&quot;}{.state.waiting.reason}{&quot; terminated=&quot;}{.state.terminated.reason}{&quot;\n&quot;}{end}{range .status.containerStatuses[*]}{&quot;container &quot;}{.name}{&quot; ready=&quot;}{.ready}{&quot; restart=&quot;}{.restartCount}{&quot; waiting=&quot;}{.state.waiting.reason}{&quot; lastExit=&quot;}{.lastState.terminated.exitCode}{&quot; lastReason=&quot;}{.lastState.terminated.reason}{&quot;\n&quot;}{end}&#39;</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list events.events.k8s.io <span class="at">-n</span> example-project</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get events.events.k8s.io <span class="at">-n</span> example-project <span class="at">-o</span> <span class="st">&#39;custom-columns=OBJECT_UID:.regarding.uid,OBJECT_KIND:.regarding.kind,EVENT:.eventTime,LAST:.series.lastObservedTime,COUNT:.series.count,LEGACY_LAST:.deprecatedLastTimestamp,LEGACY_COUNT:.deprecatedCount,REASON:.reason,TYPE:.type&#39;</span></span></code></pre></div>
+<p>Match events to the actual resource UID rather than only its reusable
+name. Event creation time is not necessarily the last occurrence; use
+the event, series and legacy timestamp fields where present. The absence
+of a message or field in a projection is not evidence of a healthy
+resource. A Pending pod that exists was admitted; a rejected create
+might have no Pod object to query, so ask the app/security owner for the
+authorized API response or controller event instead. Pod phase Running
+is not equivalent to Ready; check Pod Ready and the individual container
+rows (including init containers). Restart count alone does not identify
+a crash cause; compare current waiting reason, prior termination reason,
+timestamps and permitted targeted logs. Fields can be omitted or stale;
+retain unknowns rather than coercing missing counts to zero.</p>
+<h3 id="request-path-and-storage-evidence">Request-path and storage
+evidence</h3>
+<p>For the same approved project, Route and all traffic-bearing
+Services, follow only the <a
+href="009-network-service-route-read-only-audit.html#selected-field-evidence-pairs">selected-field
+pairs in Lab 009</a>; do not run its other optional queries by default.
+Use the names returned by the authorized Route, repeat the Service and
+EndpointSlice pairs separately for each nonzero-weight backend
+(including alternates), and trace the selected router's admission
+condition to the intended host/port and TLS termination. The Route can
+be admitted on one router but not another. A named Route target port
+resolves against endpoint ports, not automatically the Service's
+front-end port. A zero-weight backend should not receive new routed
+requests based solely on its configuration. Compare actual metrics to
+configured weights; existing connections and router behavior can affect
+observations.</p>
+<p>Do not interpret an EndpointSlice's ready flag alone as a successful
+transaction: examine serving and terminating together and check the
+Service's publishNotReadyAddresses setting. The API defines nil
+ready/serving as true and nil terminating as false, <strong>when
+confirmed absent on an actual endpoint object</strong>; a blank
+projection, missing slice, unauthorized read or incomplete capture is
+not proof of that state. Inspect all selected slices, their ports, and
+actual workload/dependency readiness. The label filter reduces returned
+data, not namespace list privileges. For storage use the <a
+href="008-persistent-storage-read-only-audit.html#named-selected-field-evidence-optional-by-authorization">named
+selected-field evidence in Lab 008</a> starting with the approved claim
+and consumer; PVC Bound alone is not proof of a successful mount or data
+recovery.</p>
+<p>When further log evidence is necessary, use the bounded, named
+pod-log gate in <a href="012-observability-read-only-evidence.html">Lab
+012</a>, not unsanitized all-project logs. A projection limits displayed
+fields, <strong>not</strong> API privileges. Resource identifiers,
+condition reasons and timestamps may remain sensitive. Keep raw outputs
+private; sanitize conclusions; avoid raw object dumps, full Route TLS
+material, event free text, Secrets and environment variables. If native
+PowerShell JSONPath quoting or a selected-field read fails, stop that
+query and obtain a scoped evidence handoff rather than replacing it with
+raw JSON/YAML. Avoid <code>describe</code> as an automatic next step
+because it may issue secondary reads outside the checked permission.</p>
+<h2 id="3-expected-and-failure-patterns-illustrative-not-observed">3.
+Expected and failure patterns (illustrative, not observed)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Observation</th>
+<th>Interpretation / next step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>yes</code> and exit 0</td>
+<td>Authorized precheck; individual read may still fail.</td>
+</tr>
+<tr class="even">
+<td>Available=True, Progressing=False, Degraded=False</td>
+<td>Example steady-state Operator; compare with actual baseline and
+component message.</td>
+</tr>
+<tr class="odd">
+<td>Degraded=True or NotReady</td>
+<td>Isolate affected component, failure domain and rollout/pressure
+signals; request scoped additional evidence.</td>
+</tr>
+<tr class="even">
+<td>Route admitted, primary healthy, alternate with positive weight has
+no suitable serving endpoints</td>
+<td>Trace the actual failing backend and router; evaluate selector,
+port, readiness and dependency evidence rather than declaring all
+ingress healthy.</td>
+</tr>
+<tr class="odd">
+<td>Node Ready=Unknown and stale lease</td>
+<td>Investigate reachability and independent VM/network/host telemetry;
+this alone does not establish fencing or safe failover.</td>
+</tr>
+<tr class="even">
+<td><code>Forbidden</code> / <code>Unauthorized</code></td>
+<td>Authorization or session issue; stop query and escalate to owner,
+never switch to cluster-admin.</td>
+</tr>
+<tr class="odd">
+<td><code>the server doesn't have a resource type</code></td>
+<td>Discovery/API availability or version mismatch; do not substitute
+random APIs.</td>
+</tr>
+<tr class="even">
+<td><code>Unable to connect to the server</code> / TLS error</td>
+<td>Verify independently approved endpoint, client/network/TLS path and
+external monitoring; do not infer etcd failure or skip TLS checks.</td>
+</tr>
+<tr class="odd">
+<td>Empty event list</td>
+<td>Could be clean or expired/unavailable evidence. Correlate time range
+and retained telemetry.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-tabletop-evidence-and-acceptance">4. Tabletop evidence and
+acceptance</h2>
+<p>Assume a fictional 503 incident in one project and the scenario from
+<a
+href="../chapters/016-incident-response-and-cluster-failure-triage.html">Chapter
+016</a>. Record the Route/Service relation, all selected EndpointSlices,
+conflicting hypotheses, impact, missing permissions and owner. Explain
+what would change your hypothesis if endpoints were ready yet failures
+continued across multiple projects. For a second fictional scenario, a
+Route sends traffic to two Services, one with no suitable endpoints;
+document the affected backend and alternate hypotheses. Do not calculate
+observed errors from configured weights without traffic telemetry.
+Compare customer-facing errors and latency against approved environment
+goals; record observation period, traffic and metric freshness, and
+database consistency/replication evidence if applicable.</p>
+<p>Record UTC, sanitized cluster alias, actual version (or clearly label
+fictional values), project, actual command/exit/result or tabletop
+status, skipped checks and escalation decision. Include evidence
+freshness, resource UID correlation, hypothesized cause versus confirmed
+cause, independently approved next action plus stop/escalation criteria.
+No raw support output, customer data, Secrets or credentials in tickets
+or the repository. A reviewer must be able to trace symptom → evidence →
+hypothesis → owner → safe next action. No drains, restarts, rollout
+changes, failovers, updates or restores in this lab.</p>
+<p><a href="../runbooks/cluster-incident-response-triage.html">Incident
+runbook</a>. Reference: <a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/network-apis">OCP
+4.22 networking APIs</a>, <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/metadata_apis/lease-coordination-k8s-io-v1">Lease
+API</a> and <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data">support
+data collection</a>. Static or tabletop review is not live lab
+validation.</p>
+</body>
+</html>

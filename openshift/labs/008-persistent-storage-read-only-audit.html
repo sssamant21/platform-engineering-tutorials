@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 008 — Read-only PV/PVC, StorageClass and CSI Audit</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-008--read-only-pvpvc-storageclass-and-csi-audit">Lab 008 —
+Read-only PV/PVC, StorageClass and CSI Audit</h1>
+<p><strong>Environment:</strong> Authorized isolated non-production OCP
+4.22 cluster (verify exact release). <strong>Duration:</strong> 25–30
+minutes. <strong>Risk:</strong> Read-only. <strong>Status:</strong> Not
+executed.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>An approved namespace, <code>oc</code> access, and permission to
+inspect its PVCs and pods. Cluster-level PV, StorageClass and CSI
+permissions are optional; record denied results rather than expanding
+privileges.</p>
+<p>Run commands individually after confirming the approved API endpoint,
+current identity and target against inventory. For each read, require
+<code>oc auth can-i</code> exit 0 and exact <code>yes</code>:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, and independent checks for extra namespaces or
+subresources. <code>describe</code> may attempt additional
+related-object/event reads. A denial, missing API or inconclusive check
+is an evidence gap; skip that operation. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="steps">Steps</h2>
+<ol type="1">
+<li>Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</li>
+<li>Obtain the approved claim and consumer from project inventory; use
+named pairs below rather than listing all PVs or driver resources. If no
+approved names are available, complete the tabletop and record the
+gap.</li>
+<li>Inspect the named PVC first. Record UID, phase, request, observed
+capacity, volume/access mode, class, volume name and resize status. Do
+not assume a Pending claim is bound.</li>
+<li>If applicable and permitted, use the named PV and StorageClass reads
+below. Verify claimRef namespace/name/UID matches the PVC, then evaluate
+capacity, reclaim policy, topology and driver. Do not follow a
+mismatched or missing reference into another project.</li>
+<li>For the approved consumer, use the named pod read and the <a
+href="016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016 project-only pod/event projections</a>. Correlate event
+UID/reason/time to the actual PVC or pod and incident window; ask the
+owner for specific sanitized message details.</li>
+<li>For attachable CSI volumes, have the approved storage owner identify
+the relevant attachment, then use its named pair and match PV and node.
+For an approved snapshot, confirm snapshot/content binding and matching
+reverse identity if available, then readiness. Snapshot existence does
+not establish database consistency or recoverability.</li>
+<li>Explain whether Pending is expected for WaitForFirstConsumer, and
+identify escalation for attach/mount failures. Record driver capability
+and missing/denied evidence separately.</li>
+</ol>
+<h2 id="named-selected-field-evidence-optional-by-authorization">Named,
+selected-field evidence (optional by authorization)</h2>
+<p>The pairs below are <strong>individual commands, not a paste-and-run
+script</strong>. Use actual approved placeholders, not the literal
+examples. For each pair, run only the permission check first. Run its
+following read only on exit 0 and exact <code>yes</code>; on denial,
+ambiguity, missing name/API or read failure record an evidence gap and
+move only to independently authorized checks. The PV, StorageClass,
+attachment and snapshot content are cluster-scoped; the PVC, pod and
+snapshot are namespace-scoped. Names must come from the approved
+claim/consumer/snapshot evidence, not guesses. Do not use broader
+collection grants just to read a named object.</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get persistentvolumeclaims/<span class="op">&lt;</span>claim-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>namespace<span class="op">&gt;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get persistentvolumeclaim <span class="op">&lt;</span>claim-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>namespace<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=UID:.metadata.uid,PHASE:.status.phase,REQUEST:.spec.resources.requests.storage,CAPACITY:.status.capacity.storage,MODE:.spec.volumeMode,ACCESS:.spec.accessModes[*],CLASS:.spec.storageClassName,VOLUME:.spec.volumeName,RESIZE:.status.allocatedResourceStatuses.storage,CONDITIONS:.status.conditions[*].type&#39;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get persistentvolumes/<span class="op">&lt;</span>pv-name<span class="op">&gt;</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get persistentvolume <span class="op">&lt;</span>pv-name<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=CLAIM_NS:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name,CLAIM_UID:.spec.claimRef.uid,CAPACITY:.spec.capacity.storage,RECLAIM:.spec.persistentVolumeReclaimPolicy,DRIVER:.spec.csi.driver,TOPOLOGY:.spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values&#39;</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get storageclasses.storage.k8s.io/<span class="op">&lt;</span>storageclass-name<span class="op">&gt;</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get storageclass <span class="op">&lt;</span>storageclass-name<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=PROVISIONER:.provisioner,BINDING:.volumeBindingMode,EXPANSION:.allowVolumeExpansion&#39;</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get pods/<span class="op">&lt;</span>pod-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>namespace<span class="op">&gt;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pod <span class="op">&lt;</span>pod-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>namespace<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=UID:.metadata.uid,CLAIMS:.spec.volumes[*].persistentVolumeClaim.claimName,NODE:.spec.nodeName,PHASE:.status.phase&#39;</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get volumeattachments.storage.k8s.io/<span class="op">&lt;</span>attachment-name<span class="op">&gt;</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get volumeattachment <span class="op">&lt;</span>attachment-name<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=PV:.spec.source.persistentVolumeName,NODE:.spec.nodeName,ATTACHED:.status.attached&#39;</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get volumesnapshots.snapshot.storage.k8s.io/<span class="op">&lt;</span>snapshot-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>namespace<span class="op">&gt;</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get volumesnapshot <span class="op">&lt;</span>snapshot-name<span class="op">&gt;</span> -n <span class="op">&lt;</span>namespace<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=UID:.metadata.uid,CLAIM:.spec.source.persistentVolumeClaimName,CONTENT:.status.boundVolumeSnapshotContentName,CREATED:.status.creationTime,READY:.status.readyToUse,SIZE:.status.restoreSize&#39;</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get volumesnapshotcontents.snapshot.storage.k8s.io/<span class="op">&lt;</span>content-name<span class="op">&gt;</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get volumesnapshotcontent <span class="op">&lt;</span>content-name<span class="op">&gt;</span> -o <span class="st">&#39;custom-columns=SNAP_NS:.spec.volumeSnapshotRef.namespace,SNAP:.spec.volumeSnapshotRef.name,SNAP_UID:.spec.volumeSnapshotRef.uid,DRIVER:.spec.driver,POLICY:.spec.deletionPolicy,READY:.status.readyToUse&#39;</span></span></code></pre></div>
+<p>Verify reciprocal claim/PV and snapshot/content references for the
+intended objects. Missing or conflicting required binding evidence is a
+gap, not permission to attach or restore; an optional snapshot reference
+UID may not yet be populated. Ask the storage owner to reconcile
+identity before any recovery decision. A missing field (often displayed
+as <code>&lt;none&gt;</code>) is not automatically an error. For
+example, static snapshots may not name a source PVC, and a CSI driver
+need not require attachment. The topology column shows values only;
+obtain complete relevant topology constraints privately from the
+platform/storage owner. Check status over the approved observation
+window, and record whether each object type applies to the installed
+driver. Do not attach raw object dumps or identifiers to shared
+evidence.</p>
+<h2 id="expected-observations-illustrative-not-actual-output">Expected
+observations (illustrative, not actual output)</h2>
+<ul>
+<li>A PVC may be <code>Bound</code> while its consumer pod is unable to
+mount it.</li>
+<li>A StorageClass with <code>WaitForFirstConsumer</code> may
+legitimately defer binding until consumer scheduling is evaluated.</li>
+<li>A tenant user may receive <code>Forbidden</code> when listing
+cluster-scoped PVs or CSI drivers.</li>
+<li>Snapshot resources may be unavailable if the snapshot APIs are not
+installed. A ready snapshot is usable as a restore source, not proof
+that application data can be restored consistently.</li>
+<li>A 100Gi request with 80Gi observed PVC capacity and
+<code>NodeResizePending</code> is an incomplete expansion, not 100Gi of
+confirmed usable storage. Do not modify the claim or restart the pod;
+route to storage/platform and DBRE.</li>
+<li><code>Forbidden</code>, <code>NotFound</code>, or a missing optional
+field must be recorded separately from a healthy observation. A node
+with unknown power/fencing state is not safe to detach.</li>
+</ul>
+<h2 id="evidence-worksheet">Evidence worksheet</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Evidence</th>
+<th>Actual result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Timestamp and sanitized cluster ID</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>OCP server and CLI versions</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Context / namespace verified</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>PVC status, access/volume mode, requested/observed capacity and
+resize status</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>StorageClass provisioner / binding mode</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>PV reclaim policy (if authorized)</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>CSI driver and attachment status (if applicable)</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Snapshot readiness, bound content and actual deletion policy (if
+applicable)</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>Backup/restore evidence and applicable service/RPO/RTO targets
+(owner supplied)</td>
+<td>Pending</td>
+</tr>
+<tr class="even">
+<td>Workload and incident impact</td>
+<td>Not executed</td>
+</tr>
+<tr class="odd">
+<td>RBAC / missing API limitations</td>
+<td>Not executed</td>
+</tr>
+<tr class="even">
+<td>Reviewer</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<h2 id="safety-and-acceptance">Safety and acceptance</h2>
+<p>No PVC/PV creation, deletion, patching, forced detach, pod restart,
+node drain or resize is permitted in this lab. Do not include secret
+values or storage credentials in evidence. Completion requires actual
+sanitized observations and a reviewer; a written procedure is not a
+passed lab.</p>
+</body>
+</html>

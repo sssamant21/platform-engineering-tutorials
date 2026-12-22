@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 017 — Stateful Services on OpenShift: HA and Data
+Safety</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-017--stateful-services-on-openshift-ha-and-data-safety">Chapter
+017 — Stateful Services on OpenShift: HA and Data Safety</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/017-stateful-ha-read-only-audit.html">Lab 017</a> · <a
+href="../runbooks/stateful-workload-ha-triage.html">Runbook</a> · <a
+href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and
+prerequisites</h2>
+<p>Understand how OpenShift scheduling, Operator reconciliation, CSI
+storage and security boundaries affect stateful availability;
+distinguish Kubernetes readiness from database consistency.
+Prerequisites: Chapters 005, 008, 013 and 016; approved project and
+cluster identity, compatible <code>oc</code>, scoped read-only access, a
+known deployment/Operator owner, documented database topology and
+RPO/RTO. See the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes
+track</a> for generic StatefulSet concepts.</p>
+<h2 id="60-minute-outline">60-minute outline</h2>
+<ul>
+<li>0–10 min: Identify the data service, Operator, HA and backup
+architecture.</li>
+<li>10–25 min: Audit placement, storage and disruption controls.</li>
+<li>25–40 min: Interpret database-native health and security
+constraints.</li>
+<li>40–50 min: Work through a node/zone loss and maintenance
+decision.</li>
+<li>50–60 min: Review evidence, recovery boundaries and sign-offs.</li>
+</ul>
+<h2 id="architecture-and-responsibility">Architecture and
+responsibility</h2>
+<p>A StatefulSet provides stable pod identity and claim associations; it
+does not implement database replication, a safe promotion algorithm or
+backups. Some supported Operators use other workload controllers.
+Determine the deployed Operator/product/version and its compatibility
+with OCP 4.22 and the CSI driver before choosing procedures.
+Operator-managed custom resources are the intended configuration
+interface; direct generated StatefulSet edits may be overwritten or
+violate the vendor's reconciliation design.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Platform / storage</td>
+<td>Cluster/node/zone health and headroom, scheduling, CSI
+capability/attachment, storage encryption integration, supported
+maintenance.</td>
+</tr>
+<tr class="even">
+<td>DBRE / data service owner</td>
+<td>Database topology, replication, durability, leader election/fencing,
+database-native monitoring, backup/PITR and restore validation, safe
+recovery.</td>
+</tr>
+<tr class="odd">
+<td>Application</td>
+<td>Request latency/errors/correctness, client reconnect and
+retry/idempotency behavior, dependency impact, service SLO.</td>
+</tr>
+<tr class="even">
+<td>Security</td>
+<td>Workload identity, SCC/RBAC, secret lifecycle, network policy and
+TLS, data protection and approved exceptions.</td>
+</tr>
+<tr class="odd">
+<td>Incident/change authority</td>
+<td>Coordination, explicit outage/data-loss risk acceptance and
+authorization of controlled changes.</td>
+</tr>
+</tbody>
+</table>
+<p>For an actual OpenShift deployment, confirm the supported
+product/Operator subscription, version, storage compatibility, and the
+intended controller/Service from the platform and product owners. Stable
+network identity is not service discovery of the current database
+leader: a headless Service can resolve individual member addresses,
+while client routing must use the product's supported primary/replica
+discovery or proxy. A stable ordinal such as 0 does not inherently
+identify the primary.</p>
+<h3 id="database-specific-availability-checks">Database-specific
+availability checks</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Workload</th>
+<th>DBRE evidence and failure implications</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>PostgreSQL</td>
+<td>Confirm primary/standby roles, WAL receive/replay positions and lag,
+synchronous standby policy and commit settings, promotion/fencing
+manager and backup/WAL archive recoverability. Asynchronous replication
+can lose acknowledged commits on failover; synchronous durability can
+trade availability/latency for protection depending on settings. A
+PostgreSQL primary plus replicas is not automatically an election
+quorum; quorum-based synchronous commit policies are not leader
+elections. Validate the actual HA manager, its decision store and
+fencing independently.</td>
+</tr>
+<tr class="even">
+<td>Kafka</td>
+<td>For KRaft, separately validate metadata controller majority and
+broker/partition leader and ISR health; inspect under-replicated/offline
+partitions, producer errors and the configured replication factor,
+<code>min.insync.replicas</code> and producer <code>acks</code>. Three
+replica pods do not prove three in-sync replicas per partition. With
+conventional ISR semantics, acks=all waits for every current ISR member,
+subject to the minimum ISR requirement; it does not mean exactly
+min.insync.replicas acknowledgments. Check deployed Kafka version,
+feature state (including Eligible Leader Replicas) and topic overrides.
+Use the deployed distribution's supported controller/broker
+procedure.</td>
+</tr>
+<tr class="odd">
+<td>MongoDB</td>
+<td>Check replica-set voting majority, elections, replication lag/oplog
+window, data-bearing replica health and configured read/write concern.
+An arbiter contributes a vote but holds no data copy. Majority election
+availability is distinct from majority write durability; weaker write
+concern can permit rollback.</td>
+</tr>
+<tr class="even">
+<td>Redis</td>
+<td>Identify replication + Sentinel versus Redis Cluster or another
+supported product. Sentinel failure-detection quorum is distinct from
+majority authorization of failover; Cluster needs appropriate
+master/slot coverage and replica availability. Replication is normally
+asynchronous in Redis OSS; persistence configuration and backups matter
+for data-bearing workloads. Distinguish disposable caches from
+authoritative data stores.</td>
+</tr>
+</tbody>
+</table>
+<p>Use owner-approved read-only database monitoring or sanitized
+evidence; this chapter does not connect to a database, assume a
+universal Operator CR, or supply generic failover commands. Pin each
+product's own version for operational use.</p>
+<h2 id="placement-storage-and-disruption-controls">Placement, storage
+and disruption controls</h2>
+<p>Check the controller's desired generation against its observed
+generation before interpreting replica counts and revisions. Ready and
+available have different semantics: availability additionally considers
+the configured minimum ready duration. RollingUpdate can intentionally
+retain an older revision for part of the set via partition; OnDelete
+does not automatically roll each pod to the new template. Confirm the
+intended revisions/ordinal range and actual members. OrderedReady
+sequences scale operations, while Parallel may create/delete multiple
+pods without those readiness waits. These settings are Kubernetes
+behavior, not safe database membership-change or promotion policy. For
+an Operator-owned workload follow its supported CR and rollout workflow,
+not direct changes to generated controllers.</p>
+<ul>
+<li><strong>Failure domains:</strong> map voting members, data-bearing
+replicas, controller processes, nodes, zones, underlying disks and
+shared networks. Required anti-affinity/spread can improve isolation but
+block scheduling when eligible capacity is absent; preferred constraints
+can permit co-location. <code>DoNotSchedule</code> enforces the defined
+spread rule at scheduling time; <code>ScheduleAnyway</code> is a
+preference, not a guarantee. Inspect actual placement after every
+relevant change. Calculate headroom for the loss of the largest
+tolerated domain, including resource requests, affinity, taints, quota
+and available volume topology; total free CPU alone is inadequate.</li>
+<li><strong>CSI:</strong> <code>WaitForFirstConsumer</code> can defer
+dynamic provisioning/binding until the consuming pod's scheduling
+requirements are known. Pending before a consumer exists may be normal;
+persistent Pending after creation requires checking events, topology,
+capacity and driver health. A zonal volume does not automatically become
+attachable in another zone. Check actual PV topology and
+driver-supported cross-zone recovery, not just node labels.</li>
+<li><strong>Access and lifecycle:</strong> RWO constrains read-write
+mounting to one node (not necessarily one pod); RWOP constrains a volume
+to a single pod when supported by CSI. Neither proves database-level
+fencing. The StatefulSet API has independent whenDeleted and whenScaled
+retention settings (both default to Retain for claims created from its
+volume claim templates; Delete can delete those claims). This does not
+govern every claim or guarantee backend protection. Confirm the realized
+policies, actual PV reclaim policy, Operator deletion behavior, and
+backend retention before scale-down/delete; a claim deletion can lead to
+backing storage deletion depending on the PV policy and provisioner.
+Retaining a PV is not a backup. Expand only if the driver, StorageClass
+and product support it; expansion is not generally reversible by
+shrinking the PVC.</li>
+<li><strong>PDB:</strong> assess <code>policy/v1</code> selector,
+current/desired healthy counts, observed generation, expected pods and
+allowed disruptions. A PDB governs eligible voluntary eviction requests,
+not crashes, direct pod deletions, or the workload controller's rollout
+logic. A null selector matches no pods; an explicitly empty selector in
+policy/v1 matches all pods in the namespace. Verify actual membership,
+all relevant budgets, minAvailable or maxUnavailable, current generation
+and controller condition (including SyncFailed). A positive budget is
+not permission or proof of quorum. Zero allowed disruptions is a signal
+to postpone and investigate, not a guarantee that every pod is
+protected: IfHealthyBudget (default) may permit eviction of a Running
+but unready pod when the current healthy count is at least the required
+count; AlwaysAllow permits those unready Running pods to be evicted
+regardless of the budget criteria. Red Hat documents AlwaysAllow, but
+DBRE must evaluate this choice for stateful workloads. Never
+bypass/change a PDB simply to make maintenance succeed.</li>
+</ul>
+<p>Use <a href="../labs/017-stateful-ha-read-only-audit.html">Lab 017</a>
+for the canonical gated CLI inventory. The console's workload, pod, PVC
+and monitoring views are an equivalent starting point when authorized;
+visibility depends on role. For platform failure domain or CSI evidence
+unavailable to the workload role, seek a sanitized platform-owner
+handoff.</p>
+<h2 id="security-and-observability-gates">Security and observability
+gates</h2>
+<p>Use a vendor-supported image and Operator that work with the actual
+SCC and assigned UID/GID/SELinux settings; distinguish admission denial
+from file-permission or mount failures. Do not grant
+<code>anyuid</code>, privileged SCC, root, broad host access or relaxed
+network policy to work around a database startup issue. Security must
+approve narrowly scoped exceptions; do not alter default SCCs. Prefer
+distinct service accounts and least-privilege permissions; protect DB
+credentials, inter-replica TLS, client access and backup/KMS keys
+through the approved secret-management mechanism. See <a
+href="010-authentication-rbac-scc-and-serviceaccounts.html">Chapter
+010</a> for SCC/RBAC.</p>
+<p>Monitor both infrastructure and service signals: pod
+readiness/restarts, resource and filesystem saturation, CSI
+provisioning/attachment latency and backup failures; database-level
+leader transitions, quorum/ISR, replication lag, write failures, request
+error/latency and consistency indicators. Establish approved thresholds
+and durations per service class; cache miss cost, acknowledged-write
+durability and transaction recovery requirements are not
+interchangeable. Record observation window, freshness, baseline, alert
+responsibility and escalation path.</p>
+<h2 id="tabletop-can-a-planned-drain-proceed">Tabletop: can a planned
+drain proceed?</h2>
+<p>Fictional three-voter database with one voter per zone, majority of
+two, PDB <code>minAvailable: 2</code>, all three pods Ready initially.
+If one zone fails, only two voters remain; if the PDB reflects two
+healthy pods, allowed disruptions is zero. A second voter loss leaves
+one of three, below the assumed majority. <strong>No-go</strong> for the
+planned drain, even if total cluster capacity looks adequate. If three
+pods were Ready but one database member was not participating, a PDB
+might still report one allowed disruption: still no-go without database
+assurance. Do not apply this example to PostgreSQL streaming replication
+as if its replicas implement a generic majority protocol.</p>
+<p>Kafka example (conventional ISR behavior): RF=3, minimum ISR=2 and
+producer acknowledgments=all. With two in-sync replicas a partition with
+a healthy leader may meet the configured minimum; both current ISR
+members must acknowledge. With three ISR members, all three must
+acknowledge; with one, the partition cannot accept successful writes
+under this policy. This is independent of controller quorum, other write
+failures and feature-specific behavior. Do not loosen acknowledgment or
+ISR policy during an incident without explicit data-durability risk
+approval.</p>
+<h2 id="change-and-recovery-gates">Change and recovery gates</h2>
+<p>For drain, Operator upgrade, promotion, resize or rollout, obtain the
+platform and DBRE/app change approvals, backup/restore evidence,
+topology/quorum and fencing proof, alternate zone capacity, current PDB
+plus database-native health, valid monitoring, exact supported procedure
+and per-operation rollback/recovery plan. Freeze further mutations on
+unexplained writer identity, missing replication evidence, SLO breach or
+failed approval. No drain, disablement of eviction checks, forced
+detach, deletion, scaling, failover, release update or restore in this
+teaching path.</p>
+<p>Etcd backup/recovery protects cluster object state, not database
+records, Kafka logs, persistent volumes or external dependencies. Use
+separately verified database-native backups/PITR or product-supported
+application-consistent storage recovery, independent copy and restore
+rehearsal (<a
+href="015-etcd-backup-platform-and-application-recovery.html">Chapter
+015</a>). Do not equate a CSI snapshot with a consistent, portable
+database backup. Unsupported in-place OpenShift version downgrade is not
+a rollback strategy; resolve update blockers through supported recovery
+with Red Hat Support (<a
+href="014-upgrade-planning-gates-and-post-checks.html">Chapter 014</a>).
+Operator/database upgrade rollback is separately product-dependent.</p>
+<h2 id="acceptance">Acceptance</h2>
+<p>Document topology (including largest tolerated failure domain),
+role/identity, controller generation and intended revision state,
+selector/membership and PDB status, evidence gaps, customer SLO and
+service-specific thresholds, DBRE-approved RPO/RTO, failing scenarios,
+ownership and go/no-go. Use the <a
+href="../runbooks/stateful-workload-ha-triage.html">stateful HA triage
+runbook</a> for the incident/recovery handoff. No certification from
+source review alone.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">Red
+Hat OCP 4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage">OCP
+4.22 persistent storage</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage">OCP
+4.22 configuring storage</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling">OCP
+4.22 scheduling</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/workloads_apis/statefulset-apps-v1">OCP
+4.22 StatefulSet API</a></li>
+<li><a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/policy_apis/poddisruptionbudget-policy-v1">OCP
+4.22 PodDisruptionBudget API</a></li>
+<li><a
+href="https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies">OCP
+4.22 security constraints</a></li>
+<li><a
+href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">Kubernetes
+StatefulSet claim retention</a> and <a
+href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">disruptions</a>,
+<a
+href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">PDB
+selectors</a> (confirm installed API compatibility)</li>
+<li>Database concepts, not an OCP support matrix: <a
+href="https://www.postgresql.org/docs/current/warm-standby.html">PostgreSQL
+standby replication</a>, <a
+href="https://kafka.apache.org/41/configuration/broker-configs/">Kafka
+broker configuration (4.1 example)</a>, <a
+href="https://www.mongodb.com/docs/manual/core/replica-set-elections/">MongoDB
+elections</a> and <a
+href="https://www.mongodb.com/docs/manual/core/replica-set-write-concern/">write
+concern</a>, <a
+href="https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/">Redis
+Sentinel</a> and <a
+href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis
+Cluster</a>.</li>
+</ul>
+</body>
+</html>

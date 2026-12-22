@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — OpenShift Cluster Health Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--openshift-cluster-health-triage">Runbook — OpenShift
+Cluster Health Triage</h1>
+<p><strong>Purpose:</strong> Initial read-only assessment when cluster
+health warnings or application availability incidents occur.</p>
+<p><strong>Applicability:</strong> OCP 4.22 baseline; verify deployed
+release and topology.<br />
+<strong>Status:</strong> Draft, not runtime-validated.<br />
+<strong>Risk:</strong> Read-only inspection. Do not perform recovery
+changes based on this checklist alone.</p>
+<h2 id="trigger">Trigger</h2>
+<p>Alerts such as Cluster Operator Degraded, worker NotReady, stuck
+MachineConfigPool, failed workloads, or routing/connectivity
+problems.</p>
+<p>Run commands individually after confirming identity/API against
+inventory. For each read, require <code>oc auth can-i</code> exit 0 and
+<code>yes</code> for the exact verb, resource and namespace:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, <code>watch</code> for watches. A denied or unavailable
+read is an evidence gap, not proof of health. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="triage">Triage</h2>
+<ol type="1">
+<li>Validate incident severity and business impact; identify owner and
+escalation bridge.</li>
+<li>Verify intended cluster and credential scope. Before any API-bearing
+query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</li>
+<li>Follow <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#3-read-only-cluster-audit">Chapter
+001's version and health evidence</a> and the named platform evidence in
+<a
+href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016</a>. Compare conditions with expected topology/release and
+maintenance state.</li>
+<li>Use the <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">approved-project
+selected fields</a> to assess workload impact and correlate events by
+object UID. Request aggregate cross-tenant evidence from the platform
+owner.</li>
+<li>Check named object conditions, timestamps, permissions and relevant
+infrastructure evidence. Do not substitute unrestricted object dumps or
+raw events when the scoped query is denied.</li>
+<li>Assess whether a recent deployment, upgrade, maintenance change or
+resource pressure explains the condition.</li>
+<li>Escalate with sanitized evidence: environment, start time, customer
+impact, condition transitions, symptoms, suspected change, proposed next
+step and accountable owner.</li>
+</ol>
+<h2 id="production-safeguards">Production safeguards</h2>
+<ul>
+<li>No <code>oc delete</code>, <code>oc adm drain</code>, reboots,
+cluster updates, or configuration edits within this triage runbook.</li>
+<li>Before any node operation, validate quorum, disruption budgets,
+workload replicas, StatefulSets, PVCs and storage backend
+resilience.</li>
+<li>Protect tokens, kubeconfig content and sensitive workload logs.</li>
+<li>Record mitigations separately with change authorization and rollback
+criteria.</li>
+</ul>
+<h2 id="recovery--rollback">Recovery / rollback</h2>
+<p>None; this document does not change cluster state. Follow the
+appropriate separately approved recovery runbook if diagnostics justify
+intervention.</p>
+<h2 id="source">Source</h2>
+<p><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/troubleshooting">Red
+Hat OpenShift 4.22 troubleshooting guide</a></p>
+</body>
+</html>

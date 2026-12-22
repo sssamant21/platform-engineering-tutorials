@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 009 — OVN-Kubernetes, Services, Routes, DNS and
+Ingress</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-009--ovn-kubernetes-services-routes-dns-and-ingress">Chapter
+009 — OVN-Kubernetes, Services, Routes, DNS and Ingress</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, network
+engineers, SREs and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/009-network-service-route-read-only-audit.html">Lab
+009</a> · <a
+href="../runbooks/ovn-service-route-dns-ingress-triage.html">Runbook</a> ·
+<a href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and
+prerequisites</h2>
+<p>Prerequisites: Chapters 001–008, an authorized <code>oc</code> login,
+and read permissions for the chosen project. Cluster-wide inventory
+requires additional RBAC. No changes are required.</p>
+<p>Explain the OpenShift network request path; distinguish
+OVN-Kubernetes, Service/EndpointSlice, DNS, Route and Ingress Controller
+failures; collect evidence without altering cluster networking; identify
+when application, platform or network teams own remediation.</p>
+<h2 id="1-architecture-and-traffic-flow">1. Architecture and traffic
+flow</h2>
+<p>For an externally exposed HTTP application, the common path is:</p>
+<pre class="text"><code>Client -&gt; external DNS -&gt; load balancer / ingress VIP
+       -&gt; OpenShift router (Ingress Controller)
+       -&gt; router selects backend endpoint for Route&#39;s target Service -&gt; application pod
+          (Route, Service and endpoint objects inform configuration; not packet hops)</code></pre>
+<p>For in-cluster traffic, pods typically resolve a Service name using
+cluster DNS and reach a Service VIP or endpoints through the configured
+network implementation. Router backend traffic need not traverse the
+Service ClusterIP; the Service/EndpointSlice relationship is diagnostic
+control-plane evidence, not a mandatory packet-forwarding sequence. A
+<strong>Route</strong> is an OpenShift API object for exposing supported
+HTTP(S)/TLS applications; it is not a general-purpose TCP load balancer.
+An <strong>IngressController</strong> is managed by the OpenShift
+Ingress Operator and runs router workloads. OVN-Kubernetes provides the
+cluster pod/service network and policy enforcement, using OVN/OVS; it
+does not itself own external DNS records or the external load
+balancer.</p>
+<p>Before assuming OVN-Kubernetes is in use, inspect the configured
+provider. The OCP 4.22 Network configuration API lists OVNKubernetes as
+the only supported primary network type; the field is immutable after
+installation. Additional network attachments are a separate design
+concern. Verify the observed deployed configuration; do not attempt a
+plugin migration as incident remediation. The Cluster Network Operator
+reconciles networking; its status and network configuration must be
+interpreted separately from the DNS and Ingress Operators.</p>
+<h2 id="2-confirm-cluster-and-authorization">2. Confirm cluster and
+authorization</h2>
+<p>Run commands individually after confirming the approved API endpoint,
+current identity and target against inventory. For each read, require
+<code>oc auth can-i</code> exit 0 and exact <code>yes</code>:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, and independent checks for extra namespaces or
+subresources. A <code>describe</code> may attempt additional event or
+related-object reads. A denial, missing API or inconclusive check is an
+evidence gap; skip that operation. See <a
+href="001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</p>
+<p>Use the paired project queries in Lab 009 for named Service/Route and
+EndpointSlice inspection. No broader list of Routes or Services is
+required. A tenant RBAC denial is a finding, not permission to grant
+elevated rights.</p>
+<h2 id="3-cluster-networking-and-operator-health-if-authorized">3.
+Cluster networking and Operator health (if authorized)</h2>
+<p>Run only the optional named pairs required by the hypothesis, after
+exact authorization and independent target verification. Use the
+approved controller name; the IngressController API objects are in the
+<code>openshift-ingress-operator</code> namespace.</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get network.config.openshift.io/cluster</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get network.config.openshift.io cluster <span class="at">-o</span> custom-columns=<span class="st">&#39;CONFIGURED:.spec.networkType,OBSERVED:.status.networkType&#39;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get ingresscontrollers.operator.openshift.io/<span class="op">&lt;</span>controller-name<span class="op">&gt;</span> -n openshift-ingress-operator</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get ingresscontrollers.operator.openshift.io <span class="op">&lt;</span>controller-name<span class="op">&gt;</span> -n openshift-ingress-operator <span class="at">-o</span> <span class="st">&#39;jsonpath=NAME={.metadata.name} GEN={.metadata.generation} OBSERVED_GEN={.status.observedGeneration} DESIRED={.spec.replicas} AVAILABLE={.status.availableReplicas} REQUESTED_DOMAIN={.spec.domain} OBSERVED_DOMAIN={.status.domain} REQUESTED_PUBLISHING={.spec.endpointPublishingStrategy.type} OBSERVED_PUBLISHING={.status.endpointPublishingStrategy.type}{&quot;\n&quot;}{range .status.conditions[*]}TYPE={.type} STATUS={.status} REASON={.reason} TRANSITION={.lastTransitionTime}{&quot;\n&quot;}{end}&#39;</span></span></code></pre></div>
+<p>Use <a
+href="../labs/016-incident-read-only-triage.html#platform-and-compute-follow-up">Lab
+016 named Operator evidence</a> for network, dns and ingress separately.
+If operator-managed pods or events are needed, reuse its <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">project
+evidence pairs</a> only for the specific platform namespace and resource
+approved by its owner; otherwise request sanitized evidence. Do not
+collect all system namespaces by default.</p>
+<p>Compare configured and observed network type, then reconcile the
+affected controller's desired and available replicas and conditions.
+Check observed generation against current generation before treating
+conditions as current. Unset spec fields can be defaulted; compare the
+observed publishing strategy and relevant management conditions, then
+confirm load balancer and DNS ownership with the platform owner.
+Available replicas do not establish reachability, Route admission or
+backend health. Do not alter configuration when observed and desired
+state differ. Missing permission or evidence is not an outage. Redact
+domains, resource names and infrastructure details; field projection
+minimizes disclosure but is not field-level RBAC.</p>
+<h2 id="4-follow-a-service-and-route-through-to-a-workload">4. Follow a
+Service and Route through to a workload</h2>
+<p>Use the <a
+href="../labs/009-network-service-route-read-only-audit.html#selected-field-evidence-pairs">selected-field
+evidence pairs in Lab 009</a> to inspect the Service, EndpointSlices and
+Route. Start with a named Service/Route from the application owner; a
+tenant does not need collection-wide Route access for a named audit.</p>
+<ul>
+<li><strong>Service:</strong> match the Service selector to intended pod
+labels (selectorless Services may use separately managed endpoints).
+Trace each protocol and Service port to its numerical or named
+targetPort and the resolved EndpointSlice port. A Route's targetPort
+selects a backend endpoint port; do not assume it equals the Service's
+client-facing port.</li>
+<li><strong>EndpointSlice:</strong> examine every slice selected by the
+Service-name label, including its ports and individual endpoint
+conditions. The API treats an omitted ready or serving condition as true
+and an omitted terminating condition as false; preserve raw missing
+fields rather than requiring literal true everywhere. A Service with
+publishNotReadyAddresses can advertise endpoints despite pod readiness,
+which is common in stateful discovery. For Pod-backed endpoints, use the
+target reference kind, namespace, name and UID to correlate actual
+workload readiness and termination state; a reused name alone is
+insufficient. Missing, external or non-Pod references require
+application-owner evidence, not guessing a Pod or expanding namespace
+access. These API conditions do not establish application-level or
+consumer-specific forwarding behavior.</li>
+<li><strong>Route:</strong> inspect the primary and any alternate
+backend Services, weights, target port and admission per router. A zero
+weight disables traffic to that backend; the API default is 100 when
+omitted. All zero weights can produce a router 503 even with healthy
+pods. For a weighted deployment, compare endpoint health for every
+traffic-bearing Service, not only the primary. Correlate the affected
+hostname and ingress endpoint to the intended router (its optional
+canonical hostname is a useful DNS clue, not proof of reachability); one
+router's admission does not prove another router serves the Route.
+Missing admission, false, or unknown is not positive evidence.</li>
+</ul>
+<p><strong>TLS termination:</strong> edge terminates TLS at the router
+(backend typically plaintext); re-encrypt terminates and establishes a
+second TLS connection with the backend (validate destination trust);
+passthrough preserves TLS to the backend and uses SNI rather than HTTP
+path routing. Verify the intended hostname, certificate chain and
+expiry, client trust, and HTTP redirect/allow policy where applicable.
+Re-encryption does not remove the need to verify the client-facing
+certificate. For passthrough the application owns the presented
+certificate and TLS handshake. Never bypass certificate verification to
+establish health. Inspect only selected Route fields, not key material
+or TLS Secrets; filtered output is not field-level RBAC.</p>
+<p><strong>Policy and failure domains:</strong> network policy may
+isolate the destination pod and the source's egress independently;
+assess both relevant namespaces and any applicable administrative
+network policies through the platform/security owner. A project-local
+policy list alone cannot establish end-to-end reachability. For router
+traffic verify the actual ingress topology and applicable policy; never
+copy or modify the operator-managed
+<code>network.openshift.io/policy-group: ingress</code> label on custom
+or system namespaces. For multi-zone ingress/worker placement, compare
+router replicas, backend distribution and affected client regions; a
+healthy router or endpoint in one zone does not prove all paths
+work.</p>
+<h2 id="5-failure-patterns-and-evidence">5. Failure patterns and
+evidence</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Possible layer</th>
+<th>Read-only evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DNS name does not resolve externally</td>
+<td>External DNS or route host record</td>
+<td>Approved DNS lookup from a trusted client; Route host and ingress
+domain</td>
+</tr>
+<tr class="even">
+<td>Internal Service name fails</td>
+<td>Cluster DNS, search path or NetworkPolicy</td>
+<td>DNS Operator, DNS pods, approved application logs</td>
+</tr>
+<tr class="odd">
+<td>Service has no ready backends</td>
+<td>Selector, readiness or pod scheduling</td>
+<td>Service, EndpointSlice and matching pods</td>
+</tr>
+<tr class="even">
+<td>Route returns 503</td>
+<td>Router cannot reach a healthy backend, route/service mismatch or
+policy</td>
+<td>Route conditions, endpoints, router health and application logs</td>
+</tr>
+<tr class="odd">
+<td>Connection times out</td>
+<td>LB/firewall, network policy, OVN path, node issue</td>
+<td>Operator conditions, policies, event timeline and approved network
+telemetry</td>
+</tr>
+<tr class="even">
+<td>TLS failure</td>
+<td>Route termination, certificate, SNI or client trust</td>
+<td>Route TLS configuration (do not disclose private keys), certificate
+metadata, client error</td>
+</tr>
+</tbody>
+</table>
+<p>A 503 is not proof of an OVN failure. A DNS resolution problem is not
+necessarily a CoreDNS/OpenShift DNS problem; determine whether the
+failing lookup is external or internal first.</p>
+<h2 id="6-windows-powershell-and-linux-examples">6. Windows PowerShell
+and Linux examples</h2>
+<p>The examples use Bash-style quoting; use approved concrete names, and
+validate native argument handling on Windows before relying on the
+JSONPath projections. PowerShell execution of these examples is not
+verified. For separately approved external DNS verification use
+<code>Resolve-DnsName -Name &lt;approved-hostname&gt; -Server &lt;approved-resolver&gt;</code>
+in PowerShell or
+<code>dig @&lt;approved-resolver&gt; &lt;approved-hostname&gt;</code> on
+Linux where available. Do not run unapproved active network probes
+against production applications.</p>
+<h2 id="7-incident-exercise-read-only">7. Incident exercise
+(read-only)</h2>
+<p>A production application reports intermittent HTTP 503 responses.
+First verify cluster context and business impact; capture the Route
+host/admission, Service selector, EndpointSlices, ready pod count,
+recent rollout, ingress Operator status and events. Classify whether
+evidence points to a backend deployment, platform ingress, or external
+networking. Recommend no changes until ownership and rollback gates are
+agreed.</p>
+<p>For databases and Kafka, ordinary HTTP Routes are not appropriate for
+arbitrary native TCP traffic; any vendor-supported TLS/SNI passthrough
+or other exposure mechanism must be validated individually. Evaluate
+supported internal Services, network policies, client connection
+behavior and platform-specific exposure instead.</p>
+<h2 id="8-acceptance-and-safety">8. Acceptance and safety</h2>
+<p>Complete <a
+href="../labs/009-network-service-route-read-only-audit.html">Lab 009</a>.
+Use the <a
+href="../runbooks/ovn-service-route-dns-ingress-triage.html">Network/Route
+triage runbook</a> for incidents. Record environment-specific SLO
+measurements (success rate, latency, affected clients and probe
+interval), distinguish router/backend failures using correlated
+timestamps, and record sanitized cluster/version, exact commands,
+permissions, observations and escalation. <strong>Drafting is not live
+validation.</strong> Any edit to Network/IngressController/DNS, Route
+TLS, NetworkPolicy, firewall, load balancer or node configuration
+requires impact assessment, approved change window, staged test and
+explicit rollback or recovery plan.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><p><a
+href="https://docs.redhat.com/pt-br/documentation/openshift_container_platform/4.22/html/operator_apis/ingresscontroller-operator-openshift-io-v1">OCP
+4.22 — IngressController API (English API text, localized
+navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/network-config-openshift-io-v1">OCP
+4.22 — Network configuration API (English API text, localized
+navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/endpointslice-discovery-k8s-io-v1">OCP
+4.22 — EndpointSlice API (English API text, localized
+navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/route-route-openshift-io-v1">OCP
+4.22 — Route API (English API text, localized navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_security/network-policy">OCP
+4.22 — Network policy (English topic, localized navigation)</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/building_applications/deployments">OCP
+4.22 — Weighted deployments</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ovn-kubernetes_network_plugin/about-ovn-kubernetes">Red
+Hat OCP 4.22 — OVN-Kubernetes network plugin</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index">Red
+Hat OCP 4.22 — Networking Operators</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_overview/index">Red
+Hat OCP 4.22 — Networking overview</a></p></li>
+<li><p><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes networking
+fundamentals</a></p></li>
+<li><p><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes">OCP
+4.22 Routes and TLS termination</a></p></li>
+</ul>
+</body>
+</html>

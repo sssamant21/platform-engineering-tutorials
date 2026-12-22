@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 015 — etcd Backup, Platform Recovery and Application
+Data Protection</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="chapter-015--etcd-backup-platform-recovery-and-application-data-protection">Chapter
+015 — etcd Backup, Platform Recovery and Application Data
+Protection</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/015-recovery-read-only-readiness-audit.html">Lab
+015</a> · <a
+href="../runbooks/etcd-backup-recovery-readiness-triage.html">Runbook</a>
+· <a href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-prerequisites-10-minutes">Learning
+objectives and prerequisites (10 minutes)</h2>
+<p>Explain the boundary between an etcd control-plane snapshot and
+workload data protection; identify supported recovery choices; build an
+auditable RPO/RTO decision. Prerequisites: approved read-only access to
+cluster status, nodes and ClusterOperators; knowledge of cluster
+installation type and control-plane topology; a documented backup owner
+and protected storage destination. Recovery execution requires separate
+elevated privileges, change approval and a Red Hat-supported procedure
+for the <strong>exact installed release</strong>.</p>
+<p><strong>Safety:</strong> An etcd snapshot is not a backup of
+persistent volume contents, external databases, container registries or
+application secrets stored outside etcd. A snapshot can contain
+sensitive Kubernetes resources, including Secrets: treat snapshot
+archives and accompanying static resources as highly confidential. Do
+not download, print, commit, or attach snapshots to tickets. Never
+execute <code>cluster-backup.sh</code>, <code>cluster-restore.sh</code>,
+force-quorum recovery, node deletion, or etcd member operations as part
+of this read-only chapter.</p>
+<h2 id="architecture-and-recovery-boundaries-15-minutes">Architecture
+and recovery boundaries (15 minutes)</h2>
+<p>etcd holds the control plane's durable API object state; the API
+server uses that state to manage resources and controllers reconcile
+desired state. In a conventional voting-member etcd cluster, a majority
+is required for consensus (three members require two; five require
+three). A single member failure with quorum intact is not a cluster
+disaster. Node Ready counts alone do not establish etcd membership or
+quorum; verify with approved platform monitoring and topology-specific
+support guidance. For two-node with fencing and single-node deployments,
+do not blindly apply a conventional replicated topology model; use the
+dedicated documented recovery path. Hosted or managed control planes can
+require provider-owned recovery rather than tenant-run etcd
+operations.</p>
+<h3 id="protection-layers-and-owners">Protection layers and owners</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Protects</th>
+<th>Does not guarantee</th>
+<th>Accountable engineering owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>etcd/control-plane snapshot and static resources</td>
+<td>API objects (including PVC/PV metadata and potentially sensitive
+Secrets), with required static-pod resources</td>
+<td>PV bytes, external stores, registry contents, application
+transaction consistency or version downgrade</td>
+<td>Platform/SRE</td>
+</tr>
+<tr class="even">
+<td>OADP (OpenShift API for Data Protection), where supported</td>
+<td>Selected application resources and eligible persistent volume data
+via supported snapshot or file-system backup mechanisms</td>
+<td>Whole control-plane recovery, database-consistent snapshot of an
+active multi-volume database, universal volume/provider
+compatibility</td>
+<td>Platform/storage and application owners</td>
+</tr>
+<tr class="odd">
+<td>Database-native protection</td>
+<td>Engine-specific backups, transaction log or oplog retention as
+supported, recovery to an accepted point</td>
+<td>Kubernetes/platform configuration, external dependencies or a proven
+restore merely because logs exist</td>
+<td>DBRE and data owner</td>
+</tr>
+<tr class="even">
+<td>External recovery dependencies</td>
+<td>Image registries, identity/DNS, secrets manager and encryption-key
+recovery, external services</td>
+<td>Automatic consistency with restored API/database timestamps</td>
+<td>Security, application and dependency owners</td>
+</tr>
+</tbody>
+</table>
+<p>Red Hat lists OADP 1.6 for OCP 4.22 in its compatibility table;
+recheck the installed OADP patch, provider and lifecycle at change time.
+OADP does not provide a supported full-cluster restore or disaster
+recovery for etcd and platform Operators. CSI snapshots require a
+compatible driver and snapshot class; OADP version, provider/driver
+capabilities, backup repository, data movement and restore portability
+must be validated (see <a
+href="008-persistent-storage-pv-pvc-storageclass-and-csi.html">Chapter
+008</a>). File-system backups can be an option where storage snapshots
+are unavailable, subject to supported volume types. A snapshot is often
+crash-consistent, not necessarily application-consistent; coordinate
+quiescing/hooks or a database-native method as appropriate and test
+recovery. For PostgreSQL, MongoDB, Kafka or Redis, use product- and
+deployment-specific backup/replay or replication procedures approved by
+DBRE, not a generic copy of a live data directory. Replication/HA
+increases availability but can replicate accidental deletes or
+corruption, so it does not replace independent recovery copies.</p>
+<p>For OADP, distinguish the DataProtectionApplication configuration
+(plugins, repository and destinations), Backup/Restore objects (selected
+resources and progress), and the actual durable data. A backup reporting
+completion is not proof that all required volumes, external dependencies
+or transaction logs are recoverable. The owner must reconcile the
+protected objects/volumes with the expected application inventory,
+review errors and warnings, validate retrieval from the destination and
+restore to an isolated target. Treat missing volumes, unsupported
+plugins, incomplete/partially failed backups or restore conflicts as
+unresolved. For snapshots, verify whether the data resides in provider
+snapshots or was moved to a separately protected repository; a snapshot
+identifier alone does not demonstrate independent failure-domain
+protection.</p>
+<h3 id="supported-platform-backup-design-planning-only">Supported
+platform backup design (planning only)</h3>
+<ul>
+<li>The documented OCP backup workflow produces an etcd snapshot
+(<code>snapshot_&lt;datetimestamp&gt;.db</code>) and static-pod resource
+archive (<code>static_kuberesources_&lt;datetimestamp&gt;.tar.gz</code>)
+from <strong>one</strong> control-plane host per backup. Maintain a
+paired backup manifest with independently verified cluster origin, exact
+release, backup operation ID/time, both artifact integrity attestations
+and immutable storage references in the protected inventory (only
+redacted identifiers in change records); an arbitrary
+<code>etcdctl snapshot save</code> omits the required OCP recovery
+resources. The documented script performs snapshot validation at
+creation; separately verify custody, transfer integrity and
+retrievability of both artifacts. The actual privileged backup procedure
+is separately authorized and referenced below, not executed in this
+chapter. Red Hat lists cluster-admin access and the cluster-wide proxy
+configuration as prerequisites to that procedure; platform owners
+validate them (including applicable proxy environment), rather than
+granting the read-only learner escalation or risking disclosure of proxy
+credentials.</li>
+<li>Schedule regular backups outside peak I/O, only after the initial
+certificate rotation has completed (about 24 hours after installation
+per the 4.22 guide), and take a verified backup before an update.
+Establish new verified coverage for the updated release once stable. A
+snapshot and static archive from different operations/releases are not a
+valid recovery pair.</li>
+<li>Store protected copies outside the cluster's failure domain; require
+encryption, scoped access, monitored retention, integrity checks, tested
+retrieval and a documented key-recovery owner. When etcd encryption is
+enabled, follow Red Hat's guidance to segregate the key-bearing
+static-resource archive from the snapshot, while retaining their linkage
+and ability to retrieve both for recovery. Resource names, namespaces
+and kinds can remain visible even with etcd encryption enabled; treat
+metadata as potentially confidential as well as the values. Verify
+access to the key-bearing artifact through a separately authorized,
+independently recoverable access path; identical file names are not
+proof that two artifacts originated from the same operation. Keep
+contents, paths, keys and backup access credentials out of tickets.
+Security reviews access, auditability, retention and separation of
+duties.</li>
+<li>The built-in automated etcd backup CR/feature-gate workflow is
+classified as <strong>Technology Preview</strong> in OCP 4.22; do not
+enable it as a production standard or turn on
+<code>TechPreviewNoUpgrade</code> (which blocks minor updates and cannot
+simply be disabled). Use the documented supported backup mechanism and
+separately approved scheduling/operational controls. Recheck the exact
+installed release's support status at change time.</li>
+</ul>
+<h3 id="restore-decision-boundaries">Restore decision boundaries</h3>
+<p>Network, DNS, certificate, authorization and API failures must be
+diagnosed independently; an unavailable API alone does not prove quorum
+loss. Determine which recovery branch applies with Platform and Red
+Hat/provider Support <strong>before</strong> selecting the execution
+procedure:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Evidence or topology</th>
+<th>Recovery direction (not executable instructions)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Unhealthy member, quorum remains</td>
+<td>Resolve the member/host failure using the applicable documented
+replacement path. For a control plane machine set, use its specific
+degraded-etcd procedure. Do not restore a snapshot just to replace a
+member.</td>
+</tr>
+<tr class="even">
+<td>HA quorum loss; usable local etcd data survives</td>
+<td>Red Hat 4.22 documents a distinct quorum-restoration path that seeds
+a temporary single-member etcd cluster from a surviving host's local
+data, without requiring a prior snapshot. It may lose state not
+replicated to that host; preventing competing quorum and returning to
+the supported HA topology are essential. It is not a normal scale-in
+procedure. Support must confirm eligibility and the recovery host.</td>
+</tr>
+<tr class="odd">
+<td>Confirmed catastrophic loss of state, or critical deletion not
+recoverable by narrower means</td>
+<td>Evaluate the earlier-state snapshot restore path only as a last
+resort; exact release and verified same-operation artifact pair
+required.</td>
+</tr>
+<tr class="even">
+<td>Two-node with fencing (TNF)</td>
+<td>One surviving node may operate in degraded mode. Follow the
+dedicated TNF guidance for recovery on one node and peer
+resynchronization; do not apply the generic majority model or improvise
+fencing/rejoining.</td>
+</tr>
+<tr class="odd">
+<td>Single-node (SNO)</td>
+<td>Use the separately documented disaster recovery path for SNO when
+applicable. Red Hat specifically warns against relying on snapshot
+restoration as supported update recovery for SNO.</td>
+</tr>
+<tr class="even">
+<td>Expired control-plane certificates or hosted/managed control
+plane</td>
+<td>Escalate to the exact certificate or provider-owned recovery
+procedure. Neither is automatic evidence of quorum loss.</td>
+</tr>
+</tbody>
+</table>
+<p>For snapshot restoration Red Hat's corresponding procedures require
+protected certificate-based cluster-admin access, SSH access to the
+control-plane host(s) and the valid backup pair; the multi-node path
+also requires an eligible healthy recovery host. Confirm independent
+availability of these access paths before loss of the API or OAuth.
+Security owns break-glass access and expiry/custody; do not retrieve or
+test these credentials in the lab. Before choosing recovery, verify the
+support guidance on preventing an old etcd membership from continuing to
+serve concurrently. Do <strong>not</strong> treat this table as
+authorization to stop, manipulate or recreate members.</p>
+<p>Restore eligibility requires the matched artifacts and identical OCP
+z-stream release (for example, a 4.22.2 backup corresponds to 4.22.2,
+not 4.22.3). Changing OCP to an earlier release is unsupported as an
+in-place downgrade. For a failing update, follow supported
+diagnosis/forward recovery with Red Hat Support. Red Hat permits
+consideration of destructive etcd restoration only as a last resort in a
+catastrophic unrecoverable update; it requires matching release,
+topology-specific eligibility and Support guidance, not a routine
+rollback. See <a
+href="014-upgrade-planning-gates-and-post-checks.html">Chapter
+014</a>.</p>
+<p>A restored etcd state can diverge from actual disks, storage objects,
+controllers and external services. For example, a restored PVC may point
+to a deleted provider volume, an old attachment may still be active on a
+different node, or restored metadata and access grants may reference
+data now owned by another workload. Platform/storage and Security must
+reconcile claim UID, PV/provider volume identity, attachment/fencing,
+credentials and intended tenant before allowing mounts or writes. DBRE
+must validate the engine's recovered state before admitting workload
+traffic. Do not blindly force-detach, delete, rebind or recreate an
+object to clear an error; the provider's current storage state and
+documented recovery procedure determine the next action. A successfully
+restored PVC definition does not mean its contents were restored. See <a
+href="017-stateful-services-ha-and-data-safety.html">Chapter 017</a> for
+DBRE safety gates.</p>
+<h3 id="rporto-example-fictional-not-a-service-commitment">RPO/RTO
+example (fictional, not a service commitment)</h3>
+<p>RPO measures the maximum acceptable loss of recoverable state; RTO
+measures the maximum acceptable outage until the agreed service is
+usable. Set separate environment-specific targets for platform API and
+each data service; account for failed backup jobs, backup retrieval,
+restore, dependency recovery and data validation time. Example: an
+incident at 12:00 UTC, latest verified API snapshot at 11:30, and API
+acceptance at 12:45 imply a 30-minute potential API-state recovery gap
+and 45-minute recovery interval. With an agreed platform RPO of 15
+minutes and RTO of 60 minutes, the hypothetical platform RPO misses and
+RTO meets its target. A database with an independently verified
+recoverable point at 11:55 and business acceptance at 13:10 has a
+5-minute potential data recovery gap and 70-minute interval. For a DB
+RPO of 10 minutes and RTO of 60 minutes, data RPO meets while DB RTO
+misses. Actual loss and recovery time require restoration and
+reconciliation evidence, not just file timestamps. These numerical
+values are illustrative only.</p>
+<h2 id="read-only-assessment-15-minutes">Read-only assessment (15
+minutes)</h2>
+<p>Use <a href="../labs/015-recovery-read-only-readiness-audit.html">Lab
+015</a> as the canonical Bash/PowerShell endpoint and read-authorization
+guard. Compare the local API server value to the independently approved
+HTTPS endpoint <strong>before</strong> sending
+identity/version/authorization/resource requests. Use a controlled
+kubeconfig and normal certificate validation; the URL check alone proves
+neither TLS trust, principal identity nor backup integrity. Obtain the
+five scoped read checks from the lab (named <code>get</code> for
+ClusterVersion/version and Infrastructure/cluster, collection
+<code>list</code> for ClusterOperators, selected nodes and MCPs). These
+are status-only name-projected reads; even exit 0 does not establish
+inventory contents, health or backup validity. For selected release,
+condition and topology evidence follow the <a
+href="../runbooks/etcd-backup-recovery-readiness-triage.html#safe-first-response">recovery
+runbook</a>. Observed Infrastructure topology describes the intended
+deployment behavior, not actual etcd membership, quorum, fencing or
+recovery-host eligibility. Missing/denied node or provider evidence is
+neither outage proof nor healthy quorum.</p>
+<p>In the console, authorized owners can observe <strong>Administration
+→ Cluster Settings</strong> for platform/update conditions and
+<strong>Observe → Dashboards</strong> for available time-series
+monitoring. Console access is not proof of access to snapshots or
+database backups. If API or telemetry is unavailable, use approved
+independent monitoring/provider evidence, not speculative recovery.</p>
+<p><strong>Backup inventory worksheet (do not include secrets):</strong>
+cluster alias; installed OCP release and last backup release;
+platform/topology; snapshot time/age and matching static-resource pair
+(yes/no only); paired manifest and verification/retrieval attestation;
+separately authorized break-glass/SSH readiness; surviving-data versus
+snapshot branch decision and recovery-host eligibility; encrypted
+off-cluster retention and security/access owner; most recent restore
+rehearsal with actual timings; application/database recoverable point
+and consistency checks; separate RPO/RTO targets; change ID; gaps.</p>
+<h2 id="decision-exercise-10-minutes">Decision exercise (10
+minutes)</h2>
+<p>Scenario A: one worker node NotReady, control plane healthy —
+investigate node; <strong>do not restore etcd</strong>. Scenario B:
+ClusterOperator degraded but API reachable — triage root cause;
+<strong>do not assume restore</strong>. Scenario C: confirmed HA quorum
+loss with one usable surviving data directory — declare incident and ask
+Platform/Support to evaluate the supported quorum-restoration path and
+potentially missing replicated writes; do not automatically select the
+last saved snapshot. Scenario D: PostgreSQL PVC lost but OCP control
+plane healthy — application/storage recovery, <strong>not</strong> etcd
+restore. Scenario E: snapshot older than accepted RPO — document unmet
+recovery objective; do not assert recoverability. Scenario F: pre-update
+snapshot at 4.22.2, installed release 4.22.3 — do not use the snapshot
+as a downgrade procedure; escalate supported recovery to Red Hat.
+Scenario G: snapshot exists but static resources, compatible release or
+protected decryption-key access cannot be verified — NO-GO until
+evidence is established. Scenario H: critical API resource deletion
+cannot be recovered by a narrower supported procedure — evaluate
+same-release earlier-state recovery; account for newer API changes,
+diverged storage and access controls, and separate application backup
+evidence.</p>
+<h2 id="change-gates-and-validation-10-minutes">Change gates and
+validation (10 minutes)</h2>
+<p>Before any restore: incident commander and change approval, supported
+release-specific recovery guide, quorum/topology diagnosis, protected
+credentials, data-owner sign-off, business-impact assessment, workload
+recovery sequencing, communications and stop conditions. For snapshot
+restoration require verified backup artifact integrity and identical
+release; for quorum recovery require confirmed usable local data and the
+supported HA procedure. A restore is not a simple reversible rollback;
+recovering the previous state may require separate backups and can lose
+newer API changes. Rehearse only in isolated, explicitly authorized
+environments.</p>
+<p>After an approved recovery, independently validate API availability,
+ClusterVersion/ClusterOperators, nodes/MCPs, etcd health, RBAC and
+certificate trust, storage ownership/attachment, Routes/DNS, monitoring
+and application/database consistency. Platform approves control-plane
+health and safe reconciliation, Security confirms access/identity and
+artifact custody, application owners validate traffic/latency/error
+SLOs, DBRE verifies engine-native replication/consistency and agreed
+data-loss bounds, and the incident/change authority approves opening
+traffic and closure. Establish the acceptable recovery gap, service
+acceptance time and stop thresholds for the actual environment; escalate
+immediately on failed integrity, missing artifacts, unsupported
+topology, unknown backup age, lost quorum or database consistency
+uncertainty.</p>
+<h2 id="expected-observations-and-common-errors">Expected observations
+and common errors</h2>
+<ul>
+<li>Selected ClusterOperator conditions: Available/Progressing/Degraded
+vary with the cluster and rollout; investigate abnormal or stale
+conditions and corroborate etcd quorum with independent authorized
+evidence.</li>
+<li><code>Error from server (Forbidden)</code>: request authorized
+read-only role; do not elevate yourself.</li>
+<li><code>Unable to connect to the server</code>: confirm
+context/network/API availability before drawing conclusions.</li>
+<li>No backup inventory: <strong>backup assurance unknown</strong>, not
+“backup passed”.</li>
+<li>Snapshot exists but no restore rehearsal: <strong>restore not
+validated</strong>.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/infrastructure-config-openshift-io-v1">OCP
+4.22 Infrastructure API (English API text, localized
+navigation)</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22">OCP
+4.22 documentation</a></li>
+<li><a
+href="https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/backup_and_restore/control-plane-backup-and-restore">OCP
+4.22 etcd backup, member replacement and recovery</a></li>
+<li><a
+href="https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/backup_and_restore/oadp-application-backup-and-restore">OCP
+4.22 OADP application backup and restore</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 update preparation and last-resort recovery</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update">OCP
+4.22 cluster update (SNO recovery limitation)</a></li>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes fundamentals in this
+repository</a></li>
+</ul>
+<p>Continue with <a
+href="../labs/015-recovery-read-only-readiness-audit.html">Lab 015</a> and
+<a href="../runbooks/etcd-backup-recovery-readiness-triage.html">Recovery
+readiness runbook</a>.</p>
+</body>
+</html>

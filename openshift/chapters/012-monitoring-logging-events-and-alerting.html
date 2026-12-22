@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Chapter 012 — Monitoring, Logs, Events and Alerting</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="chapter-012--monitoring-logs-events-and-alerting">Chapter 012 —
+Monitoring, Logs, Events and Alerting</h1>
+<p><strong>Audience:</strong> OpenShift platform administrators, SREs
+and DBREs<br />
+<strong>Duration:</strong> Approximately 60 minutes<br />
+<strong>Baseline:</strong> Red Hat OpenShift Container Platform 4.22;
+verify the exact deployed release, topology and support.<br />
+<strong>Status:</strong> Educational release; authorized for
+documentation publication only. Scoped source/static review complete;
+real-cluster validation, independent review and production approval
+pending. Live cluster testing and independent review are deferred for
+educational publication only; not production-certified.</p>
+<p><a href="../labs/012-observability-read-only-evidence.html">Lab 012</a>
+· <a href="../runbooks/monitoring-alert-logging-triage.html">Runbook</a> ·
+<a href="../index.html">Learning path</a></p>
+<h2 id="learning-objectives-and-timing">Learning objectives and
+timing</h2>
+<ul>
+<li>0–10 min: OpenShift platform monitoring versus optional
+user-workload monitoring</li>
+<li>10–20 min: Prometheus, Alertmanager, monitoring Operators,
+dashboards</li>
+<li>20–35 min: read-only cluster and namespace health diagnostics</li>
+<li>35–50 min: <a
+href="../labs/012-observability-read-only-evidence.html">Lab 012</a></li>
+<li>50–60 min: <a
+href="../runbooks/monitoring-alert-logging-triage.html">alert triage
+runbook</a> and evidence review</li>
+</ul>
+<h2 id="openshift-specific-architecture">OpenShift-specific
+architecture</h2>
+<p>OpenShift includes core platform monitoring managed by the Cluster
+Monitoring Operator (CMO). Prometheus collects time series, Thanos
+Querier provides a query layer; PrometheusRule resources define
+recording/alerting rules, and Alertmanager groups and routes
+notifications. Core monitoring includes resource metrics from workloads
+across namespaces; custom application scrape targets use separately
+configured user-workload monitoring (UWM). Check whether UWM is enabled,
+its installed components and whether the project is excluded before
+treating missing workload metrics as a fault. Configure the stack
+through its supported interfaces, not directly edited Operator-managed
+deployments.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>What it establishes</th>
+<th>What it does not establish</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Prometheus target scrape</td>
+<td>Collection succeeded at the last scrape</td>
+<td>Customer requests or database transactions succeeded</td>
+</tr>
+<tr class="even">
+<td>Application SLI</td>
+<td>Measured user-facing latency or success over a defined window</td>
+<td>Every platform component is healthy</td>
+</tr>
+<tr class="odd">
+<td>Pod/container log</td>
+<td>A bounded view of available application output</td>
+<td>Durable history of replaced pods, all containers or file-based
+logs</td>
+</tr>
+<tr class="even">
+<td>API event</td>
+<td>A best-effort observation of a state transition or repeated
+condition</td>
+<td>Complete ordered audit history</td>
+</tr>
+<tr class="odd">
+<td>Alert notification</td>
+<td>A receiver was notified if delivery is verified</td>
+<td>A rule is currently firing or the incident is resolved</td>
+</tr>
+</tbody>
+</table>
+<p>Logging is a separate capability: check the installed Red Hat
+OpenShift Logging components, supported versions, collection/forwarding
+configuration, backend and retention. Do not assume Elasticsearch or
+Loki is present. Logs and metrics may be lost on collector restart,
+retention expiry or backend failure; a healthy API and a healthy log
+pipeline are separate checks.</p>
+<h3 id="diagnose-missing-user-workload-telemetry">Diagnose missing
+user-workload telemetry</h3>
+<p>Trace the application exporter to the configured monitor and the
+selected scrape target. A ServiceMonitor matches <strong>Service
+metadata labels</strong> (not the Service's pod selector); its endpoint
+port names refer to Service ports. The Service must in turn map to the
+intended workload and endpoints. In a user namespace, ServiceMonitor
+discovery is limited to Services in that namespace; setting
+<code>namespaceSelector</code> does not widen it. A PodMonitor instead
+matches pod labels and scrapes the selected pod endpoints directly. A
+monitor existing in the API does not prove discovery or scraping.
+Compare the named objects in <a
+href="../labs/012-observability-read-only-evidence.html">Lab 012</a>,
+endpoint readiness using <a
+href="../labs/009-network-service-route-read-only-audit.html">Lab 009</a>
+and the approved console target/metric view. Check path/scheme, network
+policy, receiver certificates and authentication through the responsible
+owner; never bypass TLS or inspect credential values to make a target
+appear healthy.</p>
+<p>Scrape interval, retention, number of targets and label cardinality
+trade off freshness, query cost, storage and availability. Avoid labels
+derived from user IDs or unbounded request IDs; confirm supported
+collection limits with platform/observability owners. Missing data can
+mean collection, query scope, retention, discovery or target failure.
+Inspect the expected metric schema, units and timestamps before
+modifying monitoring configuration.</p>
+<h2 id="prerequisites-and-rbac">Prerequisites and RBAC</h2>
+<ul>
+<li>Approved identities, isolated target, and independently verified
+project/context. Check only the named resources and collections required
+by <a href="../labs/012-observability-read-only-evidence.html">Lab
+012</a>; log access also requires the independent named pod and
+log-subresource check.</li>
+<li>For project queries in Observe &gt; Metrics, use project view
+permission; <code>pod-metrics-reader</code> can be bound to a user
+project for the documented Thanos API scope.
+<code>cluster-monitoring-view</code> provides broader monitoring access,
+not a generic permission to list Kubernetes objects.
+<code>monitoring-rules-view</code> permits reading PrometheusRule
+resources; <code>monitoring-edit</code> also grants write capabilities,
+so it is not a read-only troubleshooting role.</li>
+<li>Check object-read permission independently for each monitor, pod,
+Service, event and additional namespace. Do not elevate to cluster-admin
+or bind write roles to diagnose a read-only issue.</li>
+</ul>
+<h2 id="safe-baseline-and-evidence-collection">Safe baseline and
+evidence collection</h2>
+<p>Use <a href="../labs/012-observability-read-only-evidence.html">Lab
+012</a> for the canonical paired checks; it requires completion of the
+local target gate before any API operation and distinguishes
+authorization failure from missing evidence. For complete cluster health
+and readiness endpoint checks see <a
+href="../labs/001-read-only-cluster-health-audit.html">Lab 001</a>. The
+selected lab projections deliberately avoid raw event messages, pod
+specifications and monitor authentication fields. Use the same oc
+commands individually in Bash or PowerShell after replacing
+placeholders.</p>
+<p>Container logs require an explicitly approved named pod and
+container, short time and line/byte limits, and timestamps.
+<code>--previous</code> is only for an available previous instance of
+that container in the same pod, not the history of a deleted/replaced
+pod. Verify locally with the installed oc help before use. Do not use
+exec, debug, broad log selectors, credential dumps, TLS bypass or shared
+raw logs as a workaround. Even bounded output can contain patient data,
+identifiers or tokens; inspect privately and record only sanitized
+conclusions.</p>
+<h2 id="alert-interpretation">Alert interpretation</h2>
+<p>In the console use Observe &gt; Alerting &gt; Alerts, Alerting rules
+and Silences. Check project/source and state filters; the default alert
+view can omit user alerts. Pending means a rule condition is true but
+its configured waiting period has not elapsed; firing indicates the
+rule's firing condition has been reached. Silence/inhibition suppresses
+notifications without fixing the condition. An alert can fire without a
+page arriving: separately verify routing, grouping, receiver delivery
+and acknowledgement through authorized observability evidence. Keep
+severity and incident impact separate.</p>
+<p>In Observe &gt; Metrics select the authorized project first, then one
+actual target from inventory. Start with an instant/table query or a
+short interval; avoid wide high-cardinality or all-cluster queries.
+These are illustrative PromQL expressions, not a guarantee of exporter
+names/labels:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Query or signal</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>up{namespace="example-project",job="example-service"}</code></td>
+<td>1 = last scrape succeeded; 0 = failed; absent =
+discovery/visibility/staleness or no matching labels</td>
+</tr>
+<tr class="even">
+<td><code>rate(http_requests_total{namespace="example-project",job="example-service"}[5m])</code></td>
+<td>Example exporter counter converted to requests/second, accounting
+for resets; validate metric/labels and choose a window compatible with
+scrape cadence</td>
+</tr>
+<tr class="odd">
+<td>Database replication lag gauge</td>
+<td>Compare the current value in documented units against the service's
+approved lag/RPO policy; a missing series is not lag zero</td>
+</tr>
+</tbody>
+</table>
+<p>Use a suitable counter-based numerator and denominator for a request
+error ratio; if the denominator is zero or evidence is missing, do not
+treat the ratio as zero or success. Compare actual request volume, time
+window and known deployment events. A quiet alert list, single scrape
+result or green dashboard cannot certify an SLO.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Owner</th>
+<th>Agree before alert or change approval</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Platform/SRE</td>
+<td>API and ingress availability/latency; scrape and alert delivery
+freshness; monitoring disk headroom and failure-domain coverage</td>
+</tr>
+<tr class="even">
+<td>Application</td>
+<td>Request success/latency SLIs, observation window and minimum
+traffic; agreed burn-rate and escalation</td>
+</tr>
+<tr class="odd">
+<td>DBRE</td>
+<td>Replication lag, quorum/availability, backup freshness and restore
+RPO/RTO; application/database evidence separate from etcd
+protection</td>
+</tr>
+<tr class="even">
+<td>Security/observability</td>
+<td>Telemetry access, audit/log retention, data classification,
+notification destinations and sanitized evidence</td>
+</tr>
+</tbody>
+</table>
+<p>Thresholds must be chosen from owned SLOs, baseline and environment
+capacity, not copied from examples. Backup age is not restore proof. Log
+collection failure may obscure evidence but does not itself prove
+application failure.</p>
+<h2 id="expected-results-and-failure-modes">Expected results and failure
+modes</h2>
+<ul>
+<li>Healthy cluster: monitoring ClusterOperator typically
+Available=True, Progressing=False, Degraded=False; investigate
+exceptions in context, including planned upgrades.</li>
+<li><code>Forbidden</code>: insufficient RBAC, request narrowly scoped
+view access; do not elevate yourself.</li>
+<li><code>NotFound</code>: verify namespace, component availability and
+OCP version.</li>
+<li><code>CrashLoopBackOff</code>: inspect pod status/events, resource
+pressure and operator conditions before changing resources.</li>
+<li>Missing metrics/logs: distinguish collector/target failures, scrape
+permissions, optional logging stack absence, retention expiration and
+query selection.</li>
+</ul>
+<h2 id="production-change-gate">Production change gate</h2>
+<p>Do not modify monitoring ConfigMaps, retention, scrape configuration,
+Operator subscriptions, Alertmanager routes or silences during this
+read-only lab. Any state-changing response needs a change ticket,
+platform/security approval, tested backup or config snapshot,
+blast-radius analysis, rollback to supported known-good configuration
+and post-change SLO verification. Configuration reversal cannot
+reconstruct lost metrics, logs or notifications. Alert silence must have
+a documented expiry, narrow label scope and accountable incident owner;
+verify notification delivery when it expires.</p>
+<h2 id="acceptance-and-escalation">Acceptance and escalation</h2>
+<p>Capture sanitized timestamps, cluster version, context alias,
+namespace, command results, alert identifiers and correlated impact.
+Escalate platform monitoring failures to platform SRE; application
+alerts to application owner; persistent data service signals to DBRE;
+log pipeline and retention to observability/security owners. Never
+declare production readiness without independent review and real cluster
+evidence.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/observability_overview/index">Red
+Hat OCP 4.22 Observability</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/discover-monitoring_understanding_the_monitoring_stack">Monitoring
+stack 4.22 — understanding monitoring</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/configure-monitoring_specifying_how_a_service_is_monitored">Monitoring
+stack 4.22 — specify how a service is monitored</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/secure-monitoring_granting_users_permission_to_configure_monitoring_for_user_defined_projects">Monitoring
+stack 4.22 — permissions to configure user-project monitoring</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/observe-monitoring_querying_metrics_for_user_defined_projects_with_mon_dashboard">Monitoring
+stack 4.22 — query project metrics</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/observe-monitoring_searching_alerts_silences_and_alerting_rules">Monitoring
+stack 4.22 — alert and silence filters</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/troubleshooting">Red
+Hat OCP 4.22 — troubleshooting</a></li>
+<li><a
+href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/metadata_apis/metadata-apis">Red
+Hat OCP 4.22 — metadata/event APIs</a></li>
+<li><a
+href="https://kubernetes.io/docs/reference/kubernetes-api/events/event-v1/">Kubernetes
+events.k8s.io/v1 schema (supplementary)</a></li>
+<li><a
+href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">Kubernetes
+log CLI reference (supplementary; confirm installed oc flags)</a></li>
+<li><a
+href="https://prometheus.io/docs/concepts/jobs_instances/">Prometheus —
+jobs and instances (supplementary)</a></li>
+<li><a
+href="https://prometheus.io/docs/tutorials/understanding_metric_types/">Prometheus
+— metric types (supplementary)</a></li>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b/kubernetes/README.md">Kubernetes fundamentals in this
+repository</a></li>
+</ul>
+</body>
+</html>

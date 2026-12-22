@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Runbook — Cluster Operator / CVO Degraded Triage</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="runbook--cluster-operator--cvo-degraded-triage">Runbook —
+Cluster Operator / CVO Degraded Triage</h1>
+<p><strong>Status:</strong> Educational reference; no live cluster
+validation or independent review performed; not production-approved.</p>
+<p><strong>Scope:</strong> Read-only first response for Cluster Operator
+degradation or unexpected cluster update state on OCP 4.x.<br />
+<strong>Reference baseline:</strong> OCP 4.22. Verify target release and
+topology.<br />
+<strong>Safety:</strong> No restart, patch, upgrade, force-update,
+delete or rollback actions are authorized by this runbook.</p>
+<h2 id="triggers">Triggers</h2>
+<ul>
+<li>ClusterOperator <code>Available=False</code> or
+<code>Degraded=True</code>.</li>
+<li>ClusterVersion <code>Failing=True</code> or unexpected
+<code>Progressing=True</code>.</li>
+<li>Cluster update stalls or Operator condition messages indicate
+persistent failure.</li>
+</ul>
+<p>Run commands individually after confirming identity/API against
+inventory. For each read, require <code>oc auth can-i</code> exit 0 and
+<code>yes</code> for the exact verb, resource and namespace:
+<code>list</code> for collections, <code>get resource/name</code> for
+named objects, <code>watch</code> for watches. A denied or unavailable
+read is an evidence gap, not proof of health. See <a
+href="../chapters/001-ocp-architecture-and-cluster-health.html#2-privileges-and-safe-access">Chapter
+001 authorization pattern</a>.</p>
+<h2 id="procedure">Procedure</h2>
+<h3 id="1-confirm-impact-and-identity">1. Confirm impact and
+identity</h3>
+<p>Identify affected business services, alert start time, ongoing
+maintenance/change ID, cluster and incident commander. Verify the active
+target:</p>
+<p>Before any API-bearing query, complete the <a
+href="../labs/016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Production incident reads require separate approval. Read only
+after the exact permission check returns exit 0 and <code>yes</code>.
+Denial or failure is an evidence gap.</p>
+<h3 id="2-capture-release-and-operator-conditions">2. Capture release
+and Operator conditions</h3>
+<p>Follow <a
+href="../chapters/004-cluster-operators-cvo-and-update-state.html#3-inspect-the-cluster-release">Chapter
+004's named release and scoped Operator evidence</a>, then its named
+pool/node configuration checks where authorized. Obtain aggregate counts
+from the platform owner when list access is denied. Distinguish newest
+attempted from completed release. Do not collect raw objects or
+messages; record missing evidence separately.</p>
+<h3 id="3-distinguish-expected-progress-from-failure">3. Distinguish
+expected progress from failure</h3>
+<ul>
+<li>During an approved update, <code>Progressing=True</code> may be
+expected; check timing and actual condition messages.</li>
+<li><code>Degraded=True</code> represents persistent divergence, but an
+Operator may remain <code>Available=True</code>; validate application
+impact separately.</li>
+<li><code>Available=False</code> indicates component availability
+problems; correlate with service health.</li>
+<li><code>Upgradeable=False</code> is a safety gate. Do not force past
+it.</li>
+<li><code>Failing=True</code> in ClusterVersion requires urgent
+platform-owner escalation.</li>
+</ul>
+<h3 id="4-narrow-scope">4. Narrow scope</h3>
+<p>Use the named Operator reason and transition time. Request required
+sanitized condition details and related names from its owner. Confirm
+the actual separately approved namespace, then use <a
+href="../labs/016-incident-read-only-triage.html#project-workload-and-event-follow-up">Lab
+016 project workload and event projections</a>. Do not infer namespace
+names from Operator names or collect unredacted logs/events; request a
+scoped handoff for further evidence. Evaluate node, pool, storage,
+network or API impact according to the failure domain, with separate
+authorization for each read.</p>
+<h3 id="5-escalate-and-preserve-evidence">5. Escalate and preserve
+evidence</h3>
+<p>Record sanitized environment, version, Operator, condition
+transitions, upgrade history, workload impact, recent changes, RBAC
+limitations, relevant events, owner, and recommended next diagnostic
+action. Engage platform SRE and, for stateful workloads,
+DBRE/application owners.</p>
+<h2 id="prohibited-shortcuts">Prohibited shortcuts</h2>
+<p>Do not directly patch <code>ClusterVersion</code>, change channel,
+force an upgrade, delete ClusterOperators, manually edit CVO-managed
+objects, restart platform pods or drain nodes as first response. Such
+actions can worsen quorum, availability or storage attachment
+problems.</p>
+<h2 id="recovery-decision--rollback">Recovery decision / rollback</h2>
+<p>This runbook makes no state changes, so no rollback is needed. If a
+corrective change is required, obtain a separate supported
+version-specific remediation runbook with approvals, prerequisites,
+failure-domain/quorum and PVC checks, backup/recovery readiness,
+maintenance window, expected conditions, and post-change acceptance. An
+in-place version downgrade is unsupported; pursue supported update
+recovery or forward remediation with the platform owner/Red Hat support.
+The <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 update preparation guide</a> allows consideration of etcd
+restoration only as a last-resort response to an unrecoverable
+catastrophic update failure; involve Red Hat support and verify the
+topology, matching z-stream backup and documented recovery procedure.
+This is distinct from a supported routine version rollback and does not
+restore PV data or external databases.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1">Understanding
+OpenShift updates</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation">Installation
+validation and cluster version</a></li>
+<li><a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/getting-support">Red
+Hat Operator troubleshooting</a></li>
+</ul>
+<p><a
+href="../chapters/004-cluster-operators-cvo-and-update-state.html">Chapter
+004</a></p>
+</body>
+</html>

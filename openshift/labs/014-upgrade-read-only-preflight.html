@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Lab 014 — Read-only Upgrade Preflight and Go/No-Go</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1 id="lab-014--read-only-upgrade-preflight-and-gono-go">Lab 014 —
+Read-only Upgrade Preflight and Go/No-Go</h1>
+<p><strong>Environment:</strong> authorized isolated non-production OCP
+4.22 cluster only. <strong>No upgrade performed.</strong> Time: 25–30
+minutes. <strong>Status:</strong> Draft only.</p>
+<h2 id="preconditions">Preconditions</h2>
+<p>A least-privilege cluster reader with <code>get</code> on the named
+<code>clusterversion/version</code> object and <code>list</code> on
+ClusterOperators, MachineConfigPools and nodes; approved cluster
+identifier; compatible <code>oc</code>; ticket/reference; no secrets in
+evidence. If a check is forbidden, record the missing permission and ask
+a designated administrator to collect only that output. Do not grant
+cluster-admin for the lab.</p>
+<h2 id="procedure">Procedure</h2>
+<ol type="1">
+<li>Before any API-bearing query, complete the <a
+href="016-incident-read-only-triage.html#1-local-target-gate--before-any-api-call">local
+context, endpoint and identity gate</a> using independently approved
+context, HTTPS endpoint, principal and version. Stop on mismatch or
+failure. Use an authorized isolated lab target. Read only after the
+exact permission check returns exit 0 and <code>yes</code>. Denial or
+failure is an evidence gap.</li>
+<li>Check each authorization separately before making its corresponding
+read. The following are manual gates for Bash/PowerShell, not a script:
+run each check and then its paired read one at a time, only on exact
+<code>yes</code> with exit status 0. Check immediately with
+<code>echo $?</code> (Bash) or <code>$LASTEXITCODE</code> (PowerShell).
+Skip denied, malformed or failed checks; they are not authorization. A
+later read can still be denied.
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i get clusterversions.config.openshift.io/version</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusterversions.config.openshift.io version <span class="at">-o</span> jsonpath=<span class="st">&#39;{&quot;generation=&quot;}{.metadata.generation}{&quot; observed=&quot;}{.status.observedGeneration}{&quot; channel=&quot;}{.spec.channel}{&quot; requested=&quot;}{.spec.desiredUpdate.version}{&quot; requestedImage=&quot;}{.spec.desiredUpdate.image}{&quot; target=&quot;}{.status.desired.version}{&quot; targetImage=&quot;}{.status.desired.image}{&quot;\n&quot;}{range .status.history[*]}{&quot;history &quot;}{.version}{&quot; &quot;}{.image}{&quot; &quot;}{.state}{&quot; verified=&quot;}{.verified}{&quot; started=&quot;}{.startedTime}{&quot; completed=&quot;}{.completionTime}{&quot;\n&quot;}{end}{range .status.conditions[*]}{&quot;CVO &quot;}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}{range .status.availableUpdates[*]}{&quot;recommended &quot;}{.version}{&quot; &quot;}{.image}{&quot;\n&quot;}{end}{range .status.conditionalUpdates[*]}{&quot;conditional &quot;}{.release.version}{&quot; &quot;}{.release.image}{&quot;\n&quot;}{range .conditions[*]}{&quot;  condition &quot;}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}{range .risks[*]}{&quot;  risk &quot;}{.name}{&quot;\n&quot;}{end}{end}&#39;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list clusteroperators.config.openshift.io</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get clusteroperators.config.openshift.io <span class="at">-o</span> jsonpath=<span class="st">&#39;{range .items[*]}{.metadata.name}{&quot;\n&quot;}{range .status.conditions[*]}{&quot;  &quot;}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot; &quot;}{.lastTransitionTime}{&quot;\n&quot;}{end}{end}&#39;</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list machineconfigpools.machineconfiguration.openshift.io</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get machineconfigpools.machineconfiguration.openshift.io <span class="at">-o</span> jsonpath=<span class="st">&#39;{range .items[*]}{.metadata.name}{&quot; generation=&quot;}{.metadata.generation}{&quot; observed=&quot;}{.status.observedGeneration}{&quot; paused=&quot;}{.spec.paused}{&quot; desired=&quot;}{.spec.configuration.name}{&quot; current=&quot;}{.status.configuration.name}{&quot; total=&quot;}{.status.machineCount}{&quot; ready=&quot;}{.status.readyMachineCount}{&quot; updated=&quot;}{.status.updatedMachineCount}{&quot; degraded=&quot;}{.status.degradedMachineCount}{&quot; unavailable=&quot;}{.status.unavailableMachineCount}{&quot;\n&quot;}{range .status.conditions[*]}{&quot;  &quot;}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot;\n&quot;}{end}{end}&#39;</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list nodes</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get nodes <span class="at">-o</span> jsonpath=<span class="st">&#39;{range .items[*]}{.metadata.name}{&quot; kubelet=&quot;}{.status.nodeInfo.kubeletVersion}{&quot; unschedulable=&quot;}{.spec.unschedulable}{&quot;\n&quot;}{range .status.conditions[*]}{&quot;  &quot;}{.type}{&quot; &quot;}{.status}{&quot; &quot;}{.reason}{&quot;\n&quot;}{end}{end}&#39;</span></span></code></pre></div>
+The named-object <code>get</code> does not grant collection
+<code>list</code>. An unset requested update may be normal; distinguish
+optional fields from required decision evidence. Each JSONPath read
+selects individual fields, not raw objects; the API authorization still
+permits the resource read, not field-level access control. Use the
+report locally: release image locations, infrastructure identifiers and
+condition reasons can still be sensitive. Do not publish unredacted
+output. Empty/missing fields are unknown; explicit false and zero are
+meaningful. Do not treat an empty history or unavailable recommendation
+list as evidence of success. In PowerShell, verify native argument
+handling with the approved CLI; if JSONPath quoting fails, stop and
+request scoped evidence rather than replacing it with a raw JSON export.
+No command here needs write privileges.</li>
+<li>Where authorized, compare the requested and reconciliation release
+version/image, current generation and <strong>first</strong> history row
+(newest attempted update). Preserve the version/image grouping for each
+conditional target; match an exact target to the recommended list rather
+than accepting a matching version string alone. The projection reports
+condition reasons and risk names, not messages or risk URLs. Have the
+authorized owner review the official risk details, condition messages
+and any accepted risk locally; record only sanitized conclusions. A
+history entry with <code>verified=false</code> or missing verification,
+a conflicting image, missing recommendation condition or incomplete risk
+evidence requires a hold. Verify the exact live path against Red Hat's
+update advice. Optional: an authorized platform collector may run only
+the read-only <code>oc adm upgrade recommend</code> invocation with the
+matching CLI and appropriate session/monitoring access. If its alert
+checks are skipped or fail, record incomplete risk evidence; never
+export bearer tokens or grant extra privilege. Console alternative:
+observe Administration → Cluster Settings without editing controls.</li>
+<li>Compare MCP conditions and counts (including paused state and
+unavailable members), nodes and Operator state. For service evidence,
+use an approved namespace and individually gate reads below; never list
+every tenant's workloads just for the lab. Follow <a
+href="013-capacity-pressure-read-only-audit.html">Lab 013</a> for
+scheduling/metrics and <a
+href="008-persistent-storage-read-only-audit.html">Lab 008</a> for
+storage. For DB-native health/backup evidence use approved owner
+records, not credentials or ad hoc database operations.
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list pods <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get pods <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span> -o custom-columns=<span class="st">&#39;NAME:.metadata.name,NODE:.spec.nodeName,PHASE:.status.phase,READY:.status.containerStatuses[*].ready,RESTARTS:.status.containerStatuses[*].restartCount&#39;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list poddisruptionbudgets.policy <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get poddisruptionbudgets.policy <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span> -o custom-columns=<span class="st">&#39;NAME:.metadata.name,GEN:.metadata.generation,OBSERVED:.status.observedGeneration,ALLOWED:.status.disruptionsAllowed,HEALTHY:.status.currentHealthy,DESIRED:.status.desiredHealthy,EXPECTED:.status.expectedPods&#39;</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> auth can-i list events.events.k8s.io <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">oc</span> get events.events.k8s.io <span class="at">-n</span> <span class="op">&lt;</span>project<span class="op">&gt;</span> -o custom-columns=<span class="st">&#39;OBJECT:.regarding.uid,EVENT:.eventTime,LAST:.series.lastObservedTime,LEGACY_LAST:.deprecatedLastTimestamp,REASON:.reason,TYPE:.type&#39;</span></span></code></pre></div>
+Substitute approved project names before running individual commands.
+PDB counts are usable only when observed and current generations agree;
+a positive disruption allowance is not a database quorum guarantee. Pod
+Ready/restart and event reason projections are starting points; compare
+actual service SLIs, not phase alone. Event timestamps may be absent and
+events expire; do not infer ordering from creation time. No channel
+changes, update-request commands, MHC/MCP changes, node drains,
+restarts, restores or other mutations.</li>
+<li>Complete the decision sheet below; report <strong>NO-GO</strong> for
+stale/partial state, unresolved graph/preconditions/conditional risks,
+degraded or unexplained progressing Operators, unhealthy or unexpectedly
+paused MCP, insufficient headroom, unverified independent platform and
+database backup/recovery evidence, or absent approvals.</li>
+</ol>
+<h2 id="example-interpretation-illustrative-not-observed">Example
+interpretation (illustrative, not observed)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Observation</th>
+<th>Meaning</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Available=True, Progressing=False, Degraded=False</code></td>
+<td>Typical healthy Operator conditions</td>
+<td>Continue preflight, not automatic GO</td>
+</tr>
+<tr class="even">
+<td><code>Progressing=True</code></td>
+<td>Reconciliation in progress</td>
+<td>Investigate before planning change</td>
+</tr>
+<tr class="odd">
+<td><code>Degraded=True</code></td>
+<td>Operator reports degradation</td>
+<td>NO-GO; escalate</td>
+</tr>
+<tr class="even">
+<td><code>Forbidden</code></td>
+<td>Reader lacks access</td>
+<td>Record gap; request authorized collector</td>
+</tr>
+<tr class="odd">
+<td>No candidate update</td>
+<td>No verified update target from API; check channel/retrieval
+state</td>
+<td>NO-GO until path verified</td>
+</tr>
+<tr class="even">
+<td>History <code>Partial</code>, or observedGeneration differs</td>
+<td>In-progress/failed or stale reconciliation evidence</td>
+<td>NO-GO; diagnose with platform</td>
+</tr>
+<tr class="odd">
+<td>Conditional target <code>Recommended=False</code> or
+<code>Unknown</code></td>
+<td>Known risk or unresolved assessment</td>
+<td>NO-GO until supported-path/risk review and approvals</td>
+</tr>
+<tr class="even">
+<td>MCP total 3, ready 2, updated 2, unavailable 1</td>
+<td>One node is not yet in the accepted ready/updated baseline</td>
+<td>Hold; correlate MCO and node evidence</td>
+</tr>
+<tr class="odd">
+<td>Matching version but different image or verified=false</td>
+<td>Release identity/trust is unresolved</td>
+<td>Hold; platform/security and Support review</td>
+</tr>
+<tr class="even">
+<td>Latest history Completed and every pool green but app latency
+breaches SLO</td>
+<td>Platform transition does not prove app health</td>
+<td>Hold closure; app/DBRE investigation</td>
+</tr>
+<tr class="odd">
+<td>Backup exists but release match or restore rehearsal unknown</td>
+<td>Recovery not demonstrated; etcd is not database recovery</td>
+<td>NO-GO; platform/DBRE sign-off pending</td>
+</tr>
+</tbody>
+</table>
+<h2 id="evidence-worksheet">Evidence worksheet</h2>
+<p>Record UTC time, sanitized cluster identifier, OCP version, topology,
+active context (sanitized), exact commands, actual outputs (redacted),
+identity scope and permission failures, observed generation/history and
+verification, intended/reconciled/history image digest comparison, risk
+names and verified risk decision, CVO conditions, Operator/MCP
+exceptions and pool counts, target support source and retrieval
+timestamp, risk/acknowledgment review, baseline SLOs and thresholds,
+MHC/pool control plan, platform backup version/pair/restore evidence
+reference, separate application/database RPO/RTO and recovery-test
+evidence, security/app/DBRE/platform/change approvals, change ID,
+GO/NO-GO rationale and reviewer. <strong>Never store credentials, full
+kubeconfig, token-bearing URLs or raw Secrets.</strong></p>
+<h2 id="acceptance">Acceptance</h2>
+<p>Documentation exercise: classify at least one healthy and one
+degraded/forbidden scenario plus the conditional-risk and
+incomplete-recovery examples. Explain why a normal downgrade is
+unsupported, and why an etcd snapshot does not restore application data.
+Runtime validation: separately record actual command results from a
+permitted isolated cluster. Independent review and production approval
+are separate gates.</p>
+<p>See <a
+href="../chapters/014-upgrade-planning-gates-and-post-checks.html">Chapter
+014</a> and <a href="../runbooks/upgrade-cvo-mcp-triage.html">upgrade
+triage</a>.</p>
+<p>References: <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/preparing-to-update-a-cluster">OCP
+4.22 update preparation</a> · <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/config_apis/clusterversion-config-openshift-io-v1">OCP
+4.22 ClusterVersion API</a> · <a
+href="https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/performing-a-cluster-update">OCP
+4.22 update procedure</a>.</p>
+</body>
+</html>

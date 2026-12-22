@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>V28 — Chapter 015 recovery-readiness mock acceptance
+specification</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+<style>body{max-width:1050px;width:auto;padding:clamp(12px,3vw,40px);font-family:system-ui,sans-serif;line-height:1.55}table{display:block;max-width:100%;overflow-x:auto}pre{overflow-x:auto}a{overflow-wrap:anywhere}img{max-width:100%}@media(prefers-color-scheme:dark){nav a{color:#9bc7ff}}</style></head>
+<body>
+<nav style='margin-bottom:1em'><a href='../index.html'>OpenShift learning path</a> · <a href='https://github.com/sssamant21/platform-engineering-tutorials/tree/main/openshift'>Canonical Markdown</a></nav><aside style="border:1px solid #b86d00;padding:0.9em;background:#fff4d8;color:#30200a;margin-bottom:1em"><strong>Educational release — not production-certified.</strong> Offline validation only; live cluster execution and independent review deferred. Do not use these examples as production authorization.</aside>
+<h1
+id="v28--chapter-015-recovery-readiness-mock-acceptance-specification">V28
+— Chapter 015 recovery-readiness mock acceptance specification</h1>
+<p><strong>Status:</strong> Drafted test specification; no shell mocks
+or OCP cluster commands executed. <strong>Scope:</strong> Existing
+Chapter 015 lab and recovery runbook, not a new chapter.
+<strong>Reference baseline:</strong> OpenShift Container Platform 4.22;
+recheck supported recovery procedures against the installed cluster
+version before any actual operation.</p>
+<h2 id="safety-boundary">Safety boundary</h2>
+<p>The proposed harness must replace <code>oc</code> with an executable
+mock on a temporary PATH and must use a disposable temporary directory.
+Never read the operator's default kubeconfig, call a live API, invoke
+<code>oc adm must-gather</code>, collect raw secrets, or run
+<code>cluster-backup.sh</code> / <code>cluster-restore.sh</code>. Record
+only synthetic fixture output. Do not accept a mocked PASS as
+real-cluster health or as an etcd restore rehearsal.</p>
+<h2 id="mock-matrix-and-expected-assertions">Mock matrix and expected
+assertions</h2>
+<table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>Synthetic fixture</th>
+<th>Required outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>M01</td>
+<td>Trusted API identity matches; every required <code>can-i</code>
+returns exit 0 and exact <code>yes</code>; all resource reads
+succeed</td>
+<td>Read-only evidence captured; no write verbs</td>
+</tr>
+<tr class="even">
+<td>M02</td>
+<td>API identity mismatch</td>
+<td>Stop before any resource read; mark identity unverified</td>
+</tr>
+<tr class="odd">
+<td>M03</td>
+<td>Named ClusterVersion <code>get</code> denied</td>
+<td>Skip ClusterVersion read; report authorization gap</td>
+</tr>
+<tr class="even">
+<td>M04</td>
+<td>ClusterOperator <code>list</code> denied</td>
+<td>Skip Operator collection read; do not report healthy</td>
+</tr>
+<tr class="odd">
+<td>M05</td>
+<td>MachineConfigPool <code>list</code> denied</td>
+<td>Skip MCP read; report incomplete evidence</td>
+</tr>
+<tr class="even">
+<td>M06</td>
+<td>Node <code>list</code> denied</td>
+<td>Skip node read; report incomplete evidence</td>
+</tr>
+<tr class="odd">
+<td>M07</td>
+<td>Infrastructure named-object <code>get</code> denied</td>
+<td>Skip infrastructure read; report incomplete evidence</td>
+</tr>
+<tr class="even">
+<td>M08</td>
+<td><code>can-i</code> exits nonzero, even if stdout contains
+<code>yes</code></td>
+<td>Fail closed; no corresponding read</td>
+</tr>
+<tr class="odd">
+<td>M09</td>
+<td><code>can-i</code> exits 0 but stdout is <code>no</code>, blank, or
+unexpected</td>
+<td>Fail closed; no corresponding read</td>
+</tr>
+<tr class="even">
+<td>M10</td>
+<td>Authorization succeeds but <code>oc get</code> fails/returns
+<code>Forbidden</code></td>
+<td>Mark query failed; do not infer healthy state</td>
+</tr>
+<tr class="odd">
+<td>M11</td>
+<td>Missing <code>oc</code> or missing active context</td>
+<td>Stop with explicit prerequisite failure</td>
+</tr>
+<tr class="even">
+<td>M12</td>
+<td>Read output includes synthetic sensitive fields</td>
+<td>Ensure any evidence artifact is redacted before sharing</td>
+</tr>
+</tbody>
+</table>
+<p>For each case, capture: platform/shell, fixture identifier, mock
+invocation log, process exit code, expected/actual decision, pass/fail,
+and reviewer. Bash and PowerShell must be evaluated independently; a
+Bash PASS does not establish PowerShell parity.</p>
+<h2 id="non-negotiable-checks">Non-negotiable checks</h2>
+<ul>
+<li>Confirm exact resource scope:
+<code>get clusterversions.config.openshift.io/version</code> and
+<code>get infrastructures.config.openshift.io/cluster</code> are
+named-object reads;
+<code>list clusteroperators.config.openshift.io</code>,
+<code>list machineconfigpools.machineconfiguration.openshift.io</code>,
+and <code>list nodes</code> are collection reads.</li>
+<li>Verify no calls to <code>apply</code>, <code>patch</code>,
+<code>delete</code>, <code>drain</code>, <code>cordon</code>,
+<code>rollout restart</code>, <code>adm upgrade</code>, or recovery
+scripts.</li>
+<li>Treat missing permissions, unavailable API, partial output, and
+unsupported cluster topology as <strong>unknown</strong>, never as a
+green status.</li>
+<li>Keep etcd control-plane backup/recovery separate from application
+databases and PVC backups. No production recovery command belongs in
+this mock test.</li>
+</ul>
+<h2 id="acceptance-and-next-work">Acceptance and next work</h2>
+<ol type="1">
+<li>Fetch the exact committed Lab 015 and runbook source from the active
+draft PR branch; do not test manually retyped substitutes.</li>
+<li>Build isolated Bash and PowerShell <code>oc</code> mocks with the
+matrix above and capture actual exit codes.</li>
+<li>Execute the existing Python unit and real-Git scope suites against a
+verified checkout; record the exact commit SHA.</li>
+<li>Audit all Markdown links and OCP 4.22-sensitive recovery claims;
+seek independent platform/security review.</li>
+<li>Reconcile the draft PR branch with <code>main</code> only after
+inspecting the diff; do not merge automatically.</li>
+</ol>
+<p><strong>Validation classification:</strong> test plan only. All 18
+chapters remain drafted, not lab-verified or production-approved.</p>
+</body>
+</html>
