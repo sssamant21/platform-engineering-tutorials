@@ -94,6 +94,6 @@ Complete [Lab 005 — Machine and Node Inventory](../labs/005-machine-api-node-i
 
 ## References
 
-- [OpenShift 4.22: Machine management](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/index)
+- [OpenShift 4.22: Machine management](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/overview-of-machine-management)
 - [OpenShift 4.22: Nodes](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
-- [OpenShift 4.22: Machine Config Operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/index)
+- [OpenShift 4.22: Machine Config Operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-index)

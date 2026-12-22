@@ -51,7 +51,7 @@ This runbook makes no state changes, so no rollback is needed. If a corrective c
 ## References
 
 - [Understanding OpenShift updates](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
-- [Installation validation and cluster version](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
-- [Red Hat Operator troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/support/getting-support)
+- [Installation validation and cluster version](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
+- [Red Hat Operator troubleshooting](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/getting-support)
 
 [Chapter 004](../chapters/004-cluster-operators-cvo-and-update-state.md)

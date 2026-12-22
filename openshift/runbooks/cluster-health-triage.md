@@ -35,4 +35,4 @@ None; this document does not change cluster state. Follow the appropriate separa
 
 ## Source
 
-[Red Hat OpenShift 4.22 troubleshooting guide](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting)
+[Red Hat OpenShift 4.22 troubleshooting guide](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/troubleshooting)

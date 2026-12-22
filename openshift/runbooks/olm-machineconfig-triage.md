@@ -30,4 +30,4 @@ Never approve an InstallPlan, edit a Subscription, delete a CSV, force a Cluster
 
 Record sanitized cluster/version, affected Operator/namespace or MCP, conditions and timeline, application impact, change correlation, owner decisions, recovery action, and post-checks. Verify the original alert clears and application health is independently restored. No live execution has been performed for this draft.
 
-References: [Red Hat OCP 4.22 Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/understanding-operators), [Machine configuration](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/index).
+References: [Red Hat OCP 4.22 Operators](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/understanding-operators), [Machine configuration](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-index).

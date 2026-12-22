@@ -43,5 +43,5 @@ For remediation, require an approved version-specific runbook with prechecks, ma
 
 ## References
 
-- [Red Hat OCP 4.22 nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
+- [Red Hat OCP 4.22 nodes](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
 - [Red Hat OCP 4.22 RHCOS](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/architecture/architecture-rhcos)

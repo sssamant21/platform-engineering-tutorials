@@ -92,7 +92,8 @@ A learner must explain CVO vs OLM, classify each relevant condition, collect san
 
 ## References
 
+- [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [Understanding OpenShift updates — 4.22](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/updating_clusters/understanding-openshift-updates-1)
-- [Cluster version and status validation — 4.22](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
-- [Troubleshooting Operator issues — 4.22](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/support/getting-support)
+- [Cluster version and status validation — 4.22](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/validation_and_troubleshooting/validating-an-installation)
+- [Troubleshooting Operator issues — 4.22](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/getting-support)
 - [OCP 4.22 ClusterOperator API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/config_apis/clusteroperator-config-openshift-io-v1)

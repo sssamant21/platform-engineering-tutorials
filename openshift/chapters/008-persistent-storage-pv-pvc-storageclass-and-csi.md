@@ -110,5 +110,5 @@ Pass criteria: identify at least one namespace PVC, distinguish Bound from mount
 - [OCP 4.22 CSI and volume snapshots](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/using-container-storage-interface-csi)
 - [OCP 4.22 dynamic provisioning](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/dynamic-provisioning)
 - [Kubernetes StorageClass binding behavior](https://kubernetes.io/docs/concepts/storage/storage-classes/)
-- [OCP 4.22 PV API](https://docs.redhat.com/ko/documentation/openshift_container_platform/4.22/html/storage_apis/persistentvolume-v1)
-- [OCP 4.22 Storage APIs (snapshot content reference)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/storage_apis/volumesnapshotclass-snapshot-storage-k8s-io-v1)
+- [OCP 4.22 PV API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/storage_apis/persistentvolume-v1)
+- [OCP 4.22 Storage APIs (snapshot content reference)](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage_apis/volumesnapshotcontent-snapshot-storage-k8s-io-v1)

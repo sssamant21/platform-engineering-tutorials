@@ -72,4 +72,4 @@ Record: context and sanitized cluster ID; RBAC outcome; number of eligible nodes
 
 [Chapter 013](../chapters/013-capacity-resource-pressure-and-autoscaling.md) · [Runbook](../runbooks/capacity-scheduling-autoscaling-triage.md)
 
-References: [OCP 4.22 nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/working-with-nodes) · [OCP 4.22 pods and HPA](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/working-with-pods) · [OCP 4.22 machine autoscaling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling).
+References: [OCP 4.22 nodes](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/working-with-nodes) · [OCP 4.22 pods and HPA](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/nodes/working-with-pods) · [OCP 4.22 machine autoscaling](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling).

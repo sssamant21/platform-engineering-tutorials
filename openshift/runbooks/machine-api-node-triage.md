@@ -45,4 +45,4 @@ Sanitized cluster and provider identity, UTC timestamps, affected Machine/Node r
 
 ## Reference
 
-[Red Hat OpenShift 4.22 Machine management](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/index)
+[Red Hat OpenShift 4.22 Machine management](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/overview-of-machine-management)

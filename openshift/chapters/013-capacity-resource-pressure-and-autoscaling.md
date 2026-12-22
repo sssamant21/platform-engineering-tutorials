@@ -60,7 +60,7 @@ Do not use scale-to-zero as a default: OCP 4.22 restricts it to supported provid
 
 ## Read-only triage workflow
 
-Use [Lab 013](../labs/013-capacity-pressure-read-only-audit.md) for individually authorized CLI reads. Begin with the affected project and one eligible node, then correlate pod scheduling events, node requests, quotas, PVC topology and HPA conditions. Inspect the named cluster/pool autoscaler, target compute MachineSet and actual replica status only when supported and authorized. PDB status is evidence only when its observed generation equals its object generation. In the console, use **Observe → Dashboards** for authorized time-series evidence (or project-scoped Observe where available), and compare the same time window against your CLI observations. Console visibility does not grant access to additional resources. Check installed APIs and permissions before treating missing data or an empty list as an incident. The [runbook](../runbooks/capacity-scheduling-autoscaling-triage.md) gives the diagnostic decisions and ownership.
+Use [Lab 013](../labs/013-capacity-pressure-read-only-audit.md) for individually authorized CLI reads. Begin with the affected project and one eligible node, then correlate pod scheduling events, node requests, quotas, PVC topology and HPA conditions. Inspect the named cluster/pool autoscaler, target compute MachineSet and actual replica status only when supported and authorized. PDB status is evidence only when its observed generation equals its object generation. In the console, use the cluster dashboard for authorized utilization and **Observe → Dashboards** for authorized time-series evidence (or project-scoped Observe where available), and compare the same time window against your CLI observations. Console visibility does not grant access to additional resources. Check installed APIs and permissions before treating missing data or an empty list as an incident. The [runbook](../runbooks/capacity-scheduling-autoscaling-triage.md) gives the diagnostic decisions and ownership.
 
 ## Example interpretation (illustrative, not actual cluster output)
 
@@ -79,9 +79,9 @@ Review [Lab 013](../labs/013-capacity-pressure-read-only-audit.md) and [capacity
 ## References
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [OCP 4.22 — Applying autoscaling to a cluster](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling)
-- [OCP 4.22 — Working with pods (HPA, PDB and scheduling)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/working-with-pods)
-- [OCP 4.22 — Working with nodes (allocatable and resource usage)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/working-with-nodes)
+- [OCP 4.22 — Applying autoscaling to a cluster](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/machine_management/applying-autoscaling)
+- [OCP 4.22 — Working with pods (HPA, PDB and scheduling)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/nodes/working-with-pods)
+- [OCP 4.22 — Working with nodes (allocatable and resource usage)](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/working-with-nodes)
 - [OCP 4.22 — HPA v2 API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/autoscale_apis/horizontalpodautoscaler-autoscaling-v2)
 - [OCP 4.22 — ClusterAutoscaler API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/autoscale_apis/clusterautoscaler-autoscaling-openshift-io-v1)
 - [OCP 4.22 — MachineAutoscaler API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/autoscale_apis/machineautoscaler-autoscaling-openshift-io-v1beta1)
@@ -90,4 +90,4 @@ Review [Lab 013](../labs/013-capacity-pressure-read-only-audit.md) and [capacity
 - [Kubernetes resource requests and limits (supplementary)](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
 - [Kubernetes HPA algorithm (supplementary; verify installed version)](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Kubernetes metrics API v1beta1 schema (supplementary)](https://kubernetes.io/docs/reference/external-api/metrics.v1beta1/)
-- [OCP 4.22 — Validation and troubleshooting (console dashboards)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/validation_and_troubleshooting/index)
+- [OCP 4.22 — Cluster dashboard and utilization](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/using-dashboard-to-get-cluster-info)

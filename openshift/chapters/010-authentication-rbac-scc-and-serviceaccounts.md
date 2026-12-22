@@ -84,10 +84,10 @@ Pass documentation review only after command syntax, OCP minor-version behavior,
 - [OCP 4.22 — ClusterRoleBinding API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/rbac_apis/clusterrolebinding-rbac-authorization-k8s-io-v1)
 - [OCP 4.22 — Pod Security Admission (English body, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/understanding-and-managing-pod-security-admission)
 - [OCP 4.22 — Bound service account tokens (English body, localized navigation)](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/bound-service-account-tokens)
-- [OCP 4.22 — ServiceAccount API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_apis/serviceaccount-v1)
+- [OCP 4.22 — ServiceAccount API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/security_apis/serviceaccount-v1)
 - [Kubernetes — RBAC privilege escalation risks (supplementary)](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 - [OCP 4.22 authentication overview](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/understanding-authentication)
-- [OCP 4.22 seccomp profiles](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)
+- [OCP 4.22 seccomp profiles](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)
 - [OCP 4.22 RBAC](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/using-rbac)
 - [Kubernetes administration prerequisite](../../kubernetes/README.md)
 

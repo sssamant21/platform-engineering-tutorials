@@ -134,6 +134,6 @@ Record sanitized cluster ID, OCP version, project, read-only command results, qu
 - [Kubernetes Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
 - [OCP 4.22 project and multi-project quotas](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/building_applications/quotas)
-- [OCP 4.22 AppliedClusterResourceQuota API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/observability/schedule_and_quota_apis/appliedclusterresourcequota-quota-openshift-io-v1)
+- [OCP 4.22 AppliedClusterResourceQuota API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/appliedclusterresourcequota-quota-openshift-io-v1)
 - [OCP 4.22 LimitRange API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/limitrange-v1)
-- [OCP 4.22 Schedule and quota API reference](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/schedule_and_quota_apis/index)
+- [OCP 4.22 Schedule and quota API reference](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/schedule_and_quota_apis/schedule-and-quota-apis)

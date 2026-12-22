@@ -67,7 +67,7 @@ Record sanitized OCP version, target project, RBAC checks, manifest review, admi
 ## References
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [Applications and deployments](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/deployments)
-- [Working with projects](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/projects)
+- [Applications and deployments](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/building_applications/deployments)
+- [Working with projects](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/building_applications/projects)
 
-- [OCP 4.22 seccomp profiles](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)
+- [OCP 4.22 seccomp profiles](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/security_and_compliance/seccomp-profiles)

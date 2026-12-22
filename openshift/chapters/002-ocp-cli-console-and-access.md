@@ -118,5 +118,5 @@ Complete [Lab 002](../labs/002-oc-cli-context-and-rbac.md). Demonstrate an insta
 
 ## References
 
-- [OCP 4.22 CLI tools](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc)
-- [OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/web_console/index)
+- [OCP 4.22 CLI tools](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc)
+- [OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/web-console)

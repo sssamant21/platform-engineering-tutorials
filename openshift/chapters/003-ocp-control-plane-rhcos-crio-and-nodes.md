@@ -19,7 +19,7 @@ For generic Kubernetes architecture and etcd concepts, refer to [Kubernetes Chap
 
 ## 1. Production architecture and responsibility boundaries
 
-On a standard standalone deployment control-plane nodes use RHCOS; supported worker OS options depend on release and platform. See [OCP 4.22 installation architecture](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/architecture/architecture-installation). Typical OpenShift control-plane nodes host components that implement cluster state and reconciliation. Worker nodes run scheduled workloads. Compact, single-node, hosted-control-plane and provider-managed topologies differ; **do not assume a three-control-plane / three-worker deployment**.
+On a standard standalone deployment control-plane nodes use RHCOS; supported worker OS options depend on release and platform. See [OCP 4.22 installation architecture](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/architecture/architecture-installation). Typical OpenShift control-plane nodes host components that implement cluster state and reconciliation. Worker nodes run scheduled workloads. Compact, single-node, hosted-control-plane and provider-managed topologies differ; **do not assume a three-control-plane / three-worker deployment**.
 
 | Component | Function | Operator diagnostic surface |
 | --- | --- | --- |
@@ -107,6 +107,6 @@ Complete [Lab 003](../labs/003-control-plane-rhcos-crio-node-inventory.md) and u
 ## References
 
 - [Red Hat OCP 4.22 RHCOS architecture](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/architecture/architecture-rhcos)
-- [Red Hat OCP 4.22 node overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
+- [Red Hat OCP 4.22 node overview](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [OCP 4.22 Node API (nodeInfo fields)](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/node_apis/node-v1)

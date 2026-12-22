@@ -81,7 +81,7 @@ Complete [Lab 011](../labs/011-olm-machineconfig-read-only-audit.md), then use t
 - [OCP 4.22 Node disruption policies](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-node-disruption_machine-configs-configure)
 
 - [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [OLM concepts and workflows](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/understanding-operators)
-- [Machine configuration](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/index)
+- [OLM concepts and workflows](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/understanding-operators)
+- [Machine configuration](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/machine_configuration/machine-config-index)
 
-- [OCP 4.22 OLM v1 extension architecture](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/extensions/architecture)
+- [OCP 4.22 OLM v1 extension architecture](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/extensions/architecture)

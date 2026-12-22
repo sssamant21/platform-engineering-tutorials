@@ -42,5 +42,5 @@ No cluster resources should change. If the default context was switched, restore
 
 ## References
 
-- [Red Hat OCP 4.22 CLI](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc)
-- [Red Hat OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/web_console/index)
+- [Red Hat OCP 4.22 CLI](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/cli_tools/openshift-cli-oc)
+- [Red Hat OCP 4.22 web console](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/web_console/web-console)

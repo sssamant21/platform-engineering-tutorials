@@ -100,11 +100,11 @@ Complete [Lab 009](../labs/009-network-service-route-read-only-audit.md). Use th
 - [OCP 4.22 — EndpointSlice API (English API text, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/endpointslice-discovery-k8s-io-v1)
 - [OCP 4.22 — Route API (English API text, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/route-route-openshift-io-v1)
 - [OCP 4.22 — Network policy (English topic, localized navigation)](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_security/network-policy)
-- [OCP 4.22 — Weighted deployments](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/deployments)
+- [OCP 4.22 — Weighted deployments](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/building_applications/deployments)
 
-- [Red Hat OCP 4.22 — OVN-Kubernetes network plugin](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/ovn-kubernetes_network_plugin/index)
+- [Red Hat OCP 4.22 — OVN-Kubernetes network plugin](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ovn-kubernetes_network_plugin/about-ovn-kubernetes)
 - [Red Hat OCP 4.22 — Networking Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/networking_operators/index)
 - [Red Hat OCP 4.22 — Networking overview](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/networking_overview/index)
 - [Kubernetes networking fundamentals](../../kubernetes/README.md)
 
-- [OCP 4.22 Routes and TLS termination](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)
+- [OCP 4.22 Routes and TLS termination](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)

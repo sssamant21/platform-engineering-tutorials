@@ -78,9 +78,10 @@ Document topology (including largest tolerated failure domain), role/identity, c
 
 ## References
 
+- [Red Hat OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
 - [OCP 4.22 persistent storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/understanding-persistent-storage)
 - [OCP 4.22 configuring storage](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage)
-- [OCP 4.22 scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
+- [OCP 4.22 scheduling](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
 - [OCP 4.22 StatefulSet API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/workloads_apis/statefulset-apps-v1)
 - [OCP 4.22 PodDisruptionBudget API](https://docs.redhat.com/de/documentation/openshift_container_platform/4.22/html/policy_apis/poddisruptionbudget-policy-v1)
 - [OCP 4.22 security constraints](https://docs.redhat.com/it/documentation/openshift_container_platform/4.22/html/authentication_and_authorization/managing-pod-security-policies)

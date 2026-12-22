@@ -99,6 +99,6 @@ This chapter contains no state-changing cluster administration commands. Later c
 ## References
 
 - [OCP 4.22 documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
-- [Cluster Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/operators/operator-reference)
-- [Node health troubleshooting](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/troubleshooting)
-- [Overview of nodes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)
+- [Cluster Operators](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/operators/operator-reference)
+- [Node health troubleshooting](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/troubleshooting)
+- [Overview of nodes](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/overview-of-nodes)

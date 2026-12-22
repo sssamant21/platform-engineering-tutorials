@@ -2,7 +2,7 @@
 
 **Status key:** Planned · Drafted (documentation exists) · Scoped source/static reviewed (chapter-level technical, safety and applicable code review; see dated evidence) · Lab verified (real isolated cluster) · Production-approved.
 
-**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; editorial/navigation pass complete. Targeted diagnostic-scope corrections for 002/003/004/006/007/008/009/010/011/015 and associated recovery worksheets completed. Lab 015 and V04 now use status-only name-projected probes, separate selected health/topology evidence, and fail closed on skipped/failed reads; V04 also rejects extra blank authorization records. Recovery decisions distinguish supported update recovery, HA quorum recovery, release-matched snapshot restoration and separate workload-native recovery. Targeted corrections do not certify cluster or security readiness. Canonical external references: 118 distinct targets; direct destination and rendered checks incomplete. Local link audit: 510 links and 169 heading fragments, zero unresolved in static checking. Offline regression discovery: 154 PASS, 55 SKIP (54 PowerShell mock cases and one parser case), 0 FAIL; 61 Bash/sh templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped. Next: verify all external destinations and rendered navigation; review publication-readiness gates.
+**Current milestone — 2026-12-21:** 18/18 chapter sets scoped source/static reviewed; editorial/navigation pass complete. Targeted diagnostic-scope corrections for 002/003/004/006/007/008/009/010/011/015 and associated recovery worksheets completed. Lab 015 and V04 now use status-only name-projected probes, separate selected health/topology evidence, and fail closed on skipped/failed reads; V04 also rejects extra blank authorization records. Recovery decisions distinguish supported update recovery, HA quorum recovery, release-matched snapshot restoration and separate workload-native recovery. Targeted corrections do not certify cluster or security readiness. Canonical external references: 116 distinct targets with topic/source evidence (98 topic retrieval, 5 official contents clicks, 12 official search-index results, 1 source blob); direct HTTP/browser availability remains unverified. Offline GFM rendering and local navigation check complete; see V02 evidence for limitations. Local link audit: 511 links and 169 heading fragments, zero unresolved in static checking. Offline regression discovery: 154 PASS, 55 SKIP (54 PowerShell mock cases and one parser case), 0 FAIL; 61 Bash/sh templates and selected six YAML/one JSON examples have static checks. Independent review, native PowerShell parsing/mock execution, actual CLI/isolated cluster tests, production approvals and publication remain pending. PR #2 stays draft; automation remains stopped. Next: complete the publication-readiness gate review, independent platform/security/DBRE review, and authorized isolated-cluster/native PowerShell execution; verify external URLs and actual publication rendering in an approved network environment.
 
 | Chapter | Documentation | Real-cluster validation | Independent review | Production-approved |
 | --- | --- | --- | --- | --- |
@@ -1359,3 +1359,26 @@ Pinned starting draft head: `efb04974f4335cce7889c85ce77d5101bb981da6`. PR #1 me
 Total 209 discovery cases: 154 PASS, 55 SKIP, zero FAIL. Individual suite repeats are counted within discovery, not added. Mock/static outcomes are not real API, etcd, admission, restore or workload verification.
 
 **Next manual milestone:** complete external-reference destination audit (redirect/topic/version and fragments), rendered navigation/publication-readiness checks, then document remaining independent review, isolated-cluster/native PowerShell execution and production approval gates. Keep PR #2 draft; no automated merge/publication, production operations or automation restart.
+
+
+## 2026-12-21 — Manual external-reference and rendered navigation milestone
+
+PR #1 merged, main `d6df882b7dd64c8ef1998d1d7a689f8ed5cd7f7b`; existing draft PR #2 inspected at parent `681983bd82fad4cd35e11f2abbcf129f0e5b0c2b`. All 92 OpenShift source blobs and eight linked Kubernetes read-only targets matched the pinned Git tree. MASTER-PLAN/tracker inspected first. No outside-track edit or real cluster operation.
+
+- Audited all 118 distinct canonical reference URLs; corrected 35 original destinations, including the incorrect VolumeSnapshotContent API link, user-monitoring configuration role link, exact SNO update limitation, machine/operator/console dashboard references. Deduplicated two URLs by destination (116 final distinct). Exact source evidence: 98 retrievals, 5 official monitoring contents clicks, 12 official search-index results, 1 GitHub release-4.22 source blob. See [V02 reference and navigation evidence](validation/V02-offline-link-audit-execution.md). Direct network probe returned HTTP 403; search index evidence and topic retrieval are not direct HTTP or browser-redirect verification. Supplementary upstream references remain version-sensitive.
+- Initial offline rendered navigation audit passed. The first validation discovery returned exit 1 (two chapter subtest failures: 004/017 English index reference disappeared during replacement; 16 skips). Preserved the existing editorial contract by adding the canonical English OCP 4.22 index to both chapters; no test weakened. Final results below.
+
+| Offline validation gate | Result | Exit |
+| --- | --- | --- |
+| V52 Bash Lab 015 | 16 PASS | 0 |
+| V52 PowerShell Lab 015 | 17 SKIP (no pwsh) | 0 |
+| V52 Bash V05 identity guard | 21 PASS | 0 |
+| V52 PowerShell V05 identity guard | 22 SKIP (no pwsh) | 0 |
+| Tests discovery | 76 cases: 37 PASS, 39 SKIP | 0 |
+| Validation discovery | 133 cases: 117 PASS, 16 SKIP | 0 |
+| Relative link and heading audit | 77 Markdown files; 511 links; 169 heading fragments; 0 unresolved | 0 |
+| Local GFM HTML render via Pandoc 3.1.11.1 | 77 OpenShift pages; 1265 local links; 917 fragment checks; 0 warnings/errors | 0 |
+
+Discovery total: 209 cases, 154 PASS, 55 SKIP, zero FAIL on the corrected sources. Credential-isolated execution uses an allowlisted environment, empty temporary HOME, synthetic oc stubs, Python 3.13.5, Git 2.56.1 and PyYAML 6.0.2; real oc/kubectl/pwsh absent. GFM-like rendering is an offline syntax/navigation check, not a deployed GitHub Pages build or browser screenshot check. No lab/cluster/runtime or production certification claimed.
+
+**Next manual milestone:** publication-readiness gates and independent review package; external live HTTP/redirect/fragment checks in approved network environment; native PowerShell and isolated OCP lab tests with versions and evidence; platform, application, security, DBRE and change-authority approvals. No automated merge, Pages deployment, production operation or automation restart.

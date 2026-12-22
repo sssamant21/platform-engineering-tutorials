@@ -56,11 +56,11 @@ Freeze unrelated changes; require a reviewed incident change, blast-radius analy
 Produce a sanitized timeline, failure-domain map, impact/SLO evidence, competing hypotheses, ownership, approved next action and explicit recovery decision. Demonstrate why a healthy Operator or Ready node alone is insufficient for closure. See [Incident runbook](../runbooks/cluster-incident-response-triage.md).
 
 ## References
-- [OCP 4.22 support data collection](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
-- [OCP 4.22 architecture and release reconciliation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/architecture/index)
-- [OCP 4.22 node conditions and scheduling](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
-- [OCP 4.22 Routes](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)
-- [OCP 4.22 network APIs](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/network_apis/network-apis)
+- [OCP 4.22 support data collection](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/support/gathering-cluster-data)
+- [OCP 4.22 architecture and release reconciliation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/architecture/architecture)
+- [OCP 4.22 node conditions and scheduling](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/nodes/controlling-pod-placement-onto-nodes-scheduling)
+- [OCP 4.22 Routes](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/routes)
+- [OCP 4.22 network APIs](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/network-apis)
 - [OCP 4.22 Route API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/network_apis/route-route-openshift-io-v1)
 - [OCP 4.22 EndpointSlice API](https://docs.redhat.com/es/documentation/openshift_container_platform/4.22/html/network_apis/endpointslice-discovery-k8s-io-v1)
 - [OCP 4.22 Lease API](https://docs.redhat.com/fr/documentation/openshift_container_platform/4.22/html/metadata_apis/lease-coordination-k8s-io-v1)
