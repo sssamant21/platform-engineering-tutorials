@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 029](chapters/029-ingress-controllers-and-gateway-api.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 030](chapters/030-kubernetes-networkpolicies-and-network-security.md).
 
 ## Validation log • 2026-12-22
 
@@ -146,8 +146,13 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [026](chapters/026-kubernetes-networking-architecture-and-cni.md) | First content review across sections 1–25 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/51e93eedbf85e8371bbb70c01d7772a93e5f0ec1) separates direct Pod, ClusterIP and DNS probes, checks EndpointSlice identities and adds policy controls and rollback. Live labs pending. |
 | [027](chapters/027-services-and-load-balancing.md) | First content review across sections 1–24 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/bdae5e6928fee3eedf22cfa5c824cc95919d4684) isolates selector and readiness failures, verifies backend identities, distinguishes discovery from forwarding and adds rollback and an answer key. Live labs pending. |
 | [028](chapters/028-coredns-and-service-discovery.md) | First content review across sections 1–24 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/bd33098efce001a150b23d62949b1001b23874bf) separates NXDOMAIN from connection errors, checks headless answers against ready addresses and adds selector recovery, primary sources and an answer key. Live labs pending. |
+| [029](chapters/029-ingress-controllers-and-gateway-api.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a32a949228e40e2349bb0ede2718543912876d79) replaces retired Ingress NGINX with pinned Traefik, tests distinct hosts, TLS trust, Route generation and recovery. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 029–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 030–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 029 offline checks (2026-12-23)
+
+Verified 16 sections, paired fences and Chapter 030 target. Scanned 15 PowerShell blocks for kubectl targeting and cleanup order. Parsed nine YAML documents and modeled two JSON Patch backend changes and restoration. Checked selectors, listener port and parent section, hostname separation and TLS host. Merged lab values with Traefik chart v43.3.1 defaults and checked against the tagged values.schema.json with zero errors. Ran the OpenSSL certificate example with a temporary loopback Python HTTPS listener. Linux curl trusted the supplied certificate for web.ch029.test (HTTP 200) and rejected a mismatched hostname (exit 60). PowerShell, Helm rendering and installation, cluster API admission, controller reconciliation, live routing, rollback and cleanup remain unverified.
 
 ### Chapter 028 offline checks (2026-12-23)
 
