@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 064](chapters/064-node-network-dns-and-control-plane-failures.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 065](chapters/065-production-incident-investigation-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -181,7 +181,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [061](chapters/061-kubernetes-troubleshooting-methodology.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/fd5b0c6b10e699242755f9faca34f83e89eb5f69) scopes diagnostics by UID and separates admission, placement, container startup and endpoint health. Includes a worked revision comparison. Live labs pending. |
 | [062](chapters/062-container-startup-and-image-pull-failures.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a972fc15ea51cac73972d69f103f4b59d182a1e) separates image retrieval, configuration, process startup and probes. Adds bounded staging checks and same-UID repair evidence. Live labs pending. |
 | [063](chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d93bef4c71327510bd0fa0ac083d5ea98a6d2555) separates Pod and container evidence, clarifies eviction ranking and bounds staging exercises. Live labs pending. |
-| 064–105 | Automated inventory only | Technical and educational review pending. |
+| [064](chapters/064-node-network-dns-and-control-plane-failures.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9ec185d5042951171e144120c4631e85b45c5284) compares client paths, node heartbeats, endpoint conditions and admission latency. Adds a cluster-domain-aware DNS exercise. Live labs pending. |
+| 065–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 064 offline checks (2026-12-23)
+
+Checked 20 ordered sections, paired fences and Chapter 065 destination. Parsed 12 PowerShell blocks individually and together with tree-sitter-powershell, three PromQL expressions and the staging Pod YAML. Checked context and mutation scope. Ran the embedded Python with mocked resolver configuration and getaddrinfo for six cases covering the default suffix, custom dual-stack answers with duplicates, failed relative or absolute resolution, inconsistent answers and missing suffix. Verified the 72%, 0.75% and 15% timeout calculations. Native PowerShell, kubectl, actual DNS, CNI and Service paths, managed control planes, metric labels, cleanup and independent review remain unverified.
 
 ### Chapter 063 offline checks (2026-12-23)
 
