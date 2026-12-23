@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 046](chapters/046-node-architecture-kubelet-and-node-conditions.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 047](chapters/047-cordon-drain-and-node-maintenance.md).
 
 ## Validation log • 2026-12-22
 
@@ -163,7 +163,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [043](chapters/043-pod-security-standards-and-security-contexts.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0888ce7b620d7141202e72978bda00ff93214cd7) isolates one Restricted violation, checks Linux process and mount evidence, and traces ReplicaSet rejection through recovery. Live labs pending. |
 | [044](chapters/044-admission-policies-and-image-security.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c45b5745be60756a10e77d24e0a9bd900e523903) scopes a reviewed image reference to ch044, tests warning before denial and repairs the controller template under enforcement. Live labs pending. |
 | [045](chapters/045-kubernetes-security-hardening-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/fc26af7388a25dd088d33d9936181d3d078a57c2) separates web and diagnostic identities, isolates PSA and image policy denials and checks the replacement while retaining the primary. Live labs pending. |
-| 046–105 | Automated inventory only | Technical and educational review pending. |
+| [046](chapters/046-node-architecture-kubelet-and-node-conditions.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f07f3a83ff7a4bb5d5db8a68cbc4dd5cceed6820) checks node identity, compares Lease samples, separates assigned Pods from replacements and adds a stateful incident exercise. Live labs pending. |
+| 047–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 046 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences and Chapter 047 destination. Reviewed nine PowerShell blocks for balanced delimiters, context selection and observational operations across 18 wrapper calls. Checked Node and Lease UID comparisons, Event field selectors and separate workload lookup. The optional host block passed bash -n. Recalculated the 700m CPU remainder and the 120-second tabletop observation interval. No PowerShell parsing or execution, host inspection, live Kubernetes queries, metrics, incident response or recovery was performed.
 
 ### Chapter 045 offline checks (2026-12-23)
 
