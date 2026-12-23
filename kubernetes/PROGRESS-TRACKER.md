@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 056](chapters/056-kubernetes-metrics-logs-and-events.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 057](chapters/057-metrics-server-and-prometheus.md).
 
 ## Validation log • 2026-12-22
 
@@ -173,7 +173,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [053](chapters/053-poddisruptionbudgets-and-graceful-shutdown.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d878ff187afd9908e4ad68184f9b2d7b932534a1) covers healthy and unhealthy eviction, budget rounding, a UID-bound request and an observable HTTP shutdown. Live labs pending. |
 | [054](chapters/054-multi-zone-availability-and-failure-domains.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/dc95ce0f4e181c466265599b3a7f8d8b893f881e) distinguishes eligible zones from available capacity, checks Ready replica placement and models CPU after each zone loss. Live labs pending. |
 | [055](chapters/055-high-availability-failure-simulation-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/b5f518b479dcd56d7dd6f37c21632a0bb03a0498) adds an independent HTTP observer, UID-bound eviction, timed replica checks and separate tabletop decisions. Live labs pending. |
-| 056–105 | Automated inventory only | Technical and educational review pending. |
+| [056](chapters/056-kubernetes-metrics-logs-and-events.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/ed8499d9e977bf710652fc62b1b0f45f16ee2542) scopes triage by UID, normalizes Event timestamps and distinguishes admission, placement, OOM and eviction. Live labs pending. |
+| 057–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 056 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences, 11 PowerShell blocks for delimiter balance and the Chapter 057 destination. Verified four resource and error-rate ratios. Tested the embedded Python helper and CLI with synthetic core v1 Events for timestamp precedence, UTC conversion, series counts, missing times, reused names, object kind, empty results, message exclusion and four invalid inputs. Parsed the demo Pod YAML. Executed its command with local /bin/sh and confirmed the expected line and exit code 42. PowerShell, BusyBox, RBAC, Metrics API, live log retention, scheduling, restarts, Event collection, cleanup and independent review remain unverified.
 
 ### Chapter 055 offline checks (2026-12-23)
 
