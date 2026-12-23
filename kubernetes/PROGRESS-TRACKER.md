@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 041](chapters/041-kubernetes-authentication-and-rbac.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 042](chapters/042-serviceaccounts-and-workload-identity.md).
 
 ## Validation log • 2026-12-22
 
@@ -158,7 +158,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [038](chapters/038-helm-installation-charts-and-releases.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/65b9a156cf8492768062bf277f7645e57760d6de) scopes Helm 4 to kind, checks HTTP, diagnoses a missing local image and restores a verified revision. Live labs pending. |
 | [039](chapters/039-kustomize-and-environment-overlays.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/68af14657ce325dad5ee54d9444ee268a262ac70) isolates overlays, tests the patch target, verifies environment injection and restores staging from saved source. Live labs pending. |
 | [040](chapters/040-configuration-management-and-rollback-lab.md) | First content review across sections 1–14 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/b59381b0e929b2599567e8d387bd0facb5a792c4) adds HTTP verification, separate fault overlay, recorded rollback target and positive and negative rotation controls. Live labs pending. |
-| 041–105 | Automated inventory only | Technical and educational review pending. |
+| [041](chapters/041-kubernetes-authentication-and-rbac.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/029ec29fbb5e11bac3a09c4bc363b6237bb28053) tests named Pod log access, group-aware impersonation, namespace boundaries and removal of temporary grants. Live labs pending. |
+| 042–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 041 offline checks (2026-12-23)
+
+Checked 18 ordered sections, paired fences and Chapter 042 destination. Parsed the kind configuration and 10 objects from five YAML blocks. Simulated the manifest creation and removal sequence with a local model of the lab reader's direct RoleBindings. All 33 expected decisions matched across namespace, core API resource, subresource, verb and name. Checked subjects, role references and final removal of temporary grants. This model excludes cluster defaults, group grants, other authorizers and admission. PowerShell, live identity and impersonation, log retrieval and denial, API reviews, propagation and cleanup remain unverified.
 
 ### Chapter 040 offline checks (2026-12-23)
 
