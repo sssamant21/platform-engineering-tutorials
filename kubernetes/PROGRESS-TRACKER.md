@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 053](chapters/053-poddisruptionbudgets-and-graceful-shutdown.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 054](chapters/054-multi-zone-availability-and-failure-domains.md).
 
 ## Validation log • 2026-12-22
 
@@ -170,7 +170,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [050](chapters/050-cluster-upgrade-and-maintenance-project.md) | First content review across sections 1–16 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0983c7a223ddcdeab56cbcf55a700462eeff169) separates staging inventory, isolated maintenance and a combined webhook, PDB and storage tabletop. Live labs pending. |
 | [051](chapters/051-high-availability-control-plane-design.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e91c9eae558fd3121439c19ccda90bdfd4b90a23) distinguishes API routing, component elections and etcd consensus, with a tested zone-loss calculator and capacity decision. Live labs pending. |
 | [052](chapters/052-etcd-operations-quorum-and-recovery.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/519a88f225febfcafb9dba9cbbeb11a9c3080ca9) separates temporary and permanent majority loss, explains watch recovery and tests point-in-time rollback with synthetic data. Live labs pending. |
-| 053–105 | Automated inventory only | Technical and educational review pending. |
+| [053](chapters/053-poddisruptionbudgets-and-graceful-shutdown.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d878ff187afd9908e4ad68184f9b2d7b932534a1) covers healthy and unhealthy eviction, budget rounding, a UID-bound request and an observable HTTP shutdown. Live labs pending. |
+| 054–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 053 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences, 16 PowerShell blocks for delimiter balance and the Chapter 054 destination. Parsed Deployment, PDB and Service YAML and checked namespace, selectors, readiness and port consistency. Verified three healthy allowance cases and three percentage examples. Ran the embedded server locally with Python 3.12.16. The root request succeeded. Sent SIGTERM five seconds into a 12-second request, observed draining, rejection of a new request, a complete HTTP 200 response with the expected body and clean exit. This simulated hook timing only. PowerShell, container image, API admission, actual hooks, eviction, EndpointSlice propagation, Service traffic, drain and independent review remain pending.
 
 ### Chapter 052 offline checks (2026-12-23)
 
