@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 060](chapters/060-production-observability-and-alerting-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 061](chapters/061-kubernetes-troubleshooting-methodology.md).
 
 ## Validation log • 2026-12-22
 
@@ -177,7 +177,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [057](chapters/057-metrics-server-and-prometheus.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f781d7791f958bfde7f8d95ed6fb639b4101db16) corrects Metrics API access checks, failed scrape counts, readiness and zero-denominator handling. Includes offline rule fixtures. Live labs pending. |
 | [058](chapters/058-grafana-dashboards-and-alertmanager.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9480d16c4902bbb0eb3f44098ca5200b55d50959) corrects inhibition, adds a loopback receiver and separates delivery tests from rule evaluation. Live labs pending. |
 | [059](chapters/059-opentelemetry-and-distributed-tracing.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a859c077527a2158c2b2663fd93958595ad8a9c1) demonstrates intact and missing HTTP context, trace correlation, Collector capacity and PostgreSQL timing. Live Collector pending. |
-| 060–105 | Automated inventory only | Technical and educational review pending. |
+| [060](chapters/060-production-observability-and-alerting-project.md) | First content review across sections 1–19 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/773aef5041024363780a129fefee9863357d5fc4) adds a synthetic metrics source, separate detection and notification timing, Chapter 058 route alignment and bounded crash observation. Live labs pending. |
+| 061–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 060 offline checks (2026-12-23)
+
+Checked 19 ordered sections, paired fences, ten PowerShell blocks for delimiter balance and the Chapter 061 destination. Parsed three YAML files and nine PromQL expressions. Compared both alert label sets with the Chapter 058 training route. Parsed synthetic exposition at 11 timestamps using prometheus-client and checked six five-minute windows by counter differences. Tested the HTTP handler over loopback for /metrics and an unknown path. Local /bin/sh emitted the demo message and exited 42. These checks do not execute Prometheus rate extrapolation or alert evaluation. Native promtool and amtool, PowerShell, Kubernetes, full timed scrape and notification delivery, Grafana, live trace correlation and independent review remain pending.
 
 ### Chapter 059 offline checks (2026-12-23)
 
