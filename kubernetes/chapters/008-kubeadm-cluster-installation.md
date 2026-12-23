@@ -16,29 +16,15 @@ By the end of this chapter, you should be able to:
 
 ## 2. Architecture and installation flow
 
-```text
-             Linux control-plane VM
-     +-----------------------------------+
-     | kubeadm init                      |
-     |   -> PKI + kubeconfig             |
-     |   -> static Pod manifests         |
-     |   -> kube-apiserver               |
-     |   -> kube-controller-manager      |
-     |   -> kube-scheduler               |
-     |   -> etcd                         |
-     | kubelet -> containerd             |
-     +------------------+----------------+
-                        |
-               API server :6443
-                        |
-             Linux worker VM
-     +-----------------------------------+
-     | kubeadm join                      |
-     | kubelet -> containerd             |
-     | CNI agent / Pod networking        |
-     | application Pods                  |
-     +-----------------------------------+
-```
+| Stage | Where it runs | Evidence before moving on |
+|---|---|---|
+| Prepare Linux and containerd | Both VMs | Distinct identities, routed addresses, working CRI and compatible packages |
+| Initialize the cluster | Control plane | kubelet starts static Pods and the API becomes ready |
+| Install the Pod network | Control plane through the API | Flannel runs and the control-plane node becomes Ready |
+| Join the cluster | Worker | The worker trusts the API server CA and obtains a kubelet identity |
+| Test traffic | Control plane through kubectl | A client Pod resolves a Service name and receives an HTTP response |
+
+A useful diagnostic distinction is that the initial control-plane static Pods use host networking. The API can therefore respond before a Pod network exists. An application Pod needs a working network sandbox before its containers can start.
 
 `kubeadm` bootstraps a Kubernetes cluster using upstream conventions. It does **not** provision virtual machines, operating systems, a production load balancer, storage classes, a CNI implementation, application ingress, or an observability stack.
 
@@ -59,15 +45,21 @@ This is a **disposable two-VM Linux lab**, not a kind cluster. Windows PowerShel
 
 ### 3.2 Supported environment
 
-Use an Ubuntu LTS release supported by the selected Kubernetes packages, a compatible Linux kernel, and a supported containerd release. Package and CNI compatibility must be checked against the **specific Kubernetes minor version you select**. This tutorial uses the placeholder `v1.34` as an **example**, not a claim that it is the newest or the only supported version.
+Use clean Ubuntu LTS VMs with systemd, cgroup v2, sudo access and no existing Kubernetes or custom containerd deployment. Take clean VM snapshots first. This walkthrough assumes IPv4, the standard containerd socket and Flannel with the bridge delegate. It uses example hostnames throughout. Assign those names or consistently substitute your own.
 
-Set your chosen minor version on **each VM**:
+On **both VMs**, open an interactive Bash session as your regular user. Use the same session on each machine throughout. Run one block at a time and stop on unexpected errors. Select a supported minor from the release page and verify compatibility with containerd, cri-tools and a specific Flannel release before starting.
 
 ```bash
-K8S_MINOR="v1.34"   # Replace with your approved supported Kubernetes minor
+set -o pipefail
+read -r -p 'Approved Kubernetes minor (format v1.NN): ' K8S_MINOR
+[[ "$K8S_MINOR" =~ ^v1\.[0-9]+$ ]] || { echo 'Invalid minor format' >&2; unset K8S_MINOR; }
+CP_IP=192.168.56.10
+WORKER_IP=192.168.56.11
+POD_CIDR=10.244.0.0/16
+SERVICE_CIDR=10.96.0.0/12
 ```
 
-Choose a version for which the Kubernetes package repository, kubeadm, kubelet, kubectl, runtime, and CNI are compatible. For production, follow the official release and version-skew policy.
+Replace both IPs before use. These example networks are disjoint. Check them against every VM, VPN and host route. A valid format alone does not establish release support. Record the minor, exact package versions, architecture, node addresses, CNI release and manifest digest in your lab notes.
 
 ### 3.3 Required network connectivity
 
@@ -91,15 +83,20 @@ uname -r
 timedatectl status
 getent hosts k8s-cp01
 getent hosts k8s-worker01
+ip -brief link
+sudo cat /sys/class/dmi/id/product_uuid
+stat -fc %T /sys/fs/cgroup
 ```
 
 **Expected:** distinct hostnames, correct IP routing, sufficient CPU/RAM/disk, synchronized clocks, and resolvable peer hostnames. If internal DNS is unavailable, use approved host records on both VMs.
 
-Check connectivity:
+Check that MAC addresses and product UUIDs differ between clones. Keep identifiers private. Expect `cgroup2fs`. Verify that the route to the peer selects the intended source IP, especially with separate NAT and host-only adapters. If the wrong interface is selected, correct routing or use a single suitable lab interface before proceeding.
 
 ```bash
-ping -c 2 192.168.56.10
-ping -c 2 192.168.56.11
+ip route get "$CP_IP"
+ip route get "$WORKER_IP"
+ping -c 2 "$CP_IP"
+ping -c 2 "$WORKER_IP"
 ```
 
 ICMP may be blocked; use approved TCP checks if needed. Ensure each VM can access approved package repositories and image registries, or use an approved offline mirror.
@@ -111,6 +108,9 @@ ICMP may be blocked; use approved TCP checks if needed. Ensure each VM can acces
 Kubelet's swap behavior depends on configuration and version. This lab uses the simpler, broadly compatible no-swap setup.
 
 ```bash
+free -h
+swapon --show
+# Stop if RAM cannot accommodate the active swap contents.
 sudo swapoff -a
 swapon --show
 ```
@@ -118,6 +118,8 @@ swapon --show
 **Expected:** no active swap. For persistence across reboot, review `/etc/fstab` and disable only the VM's swap entry using your image-management process. Do **not** blindly edit or delete unrelated fstab entries.
 
 ### Step A2 — Enable kernel modules and sysctl settings
+
+These settings target the bridge-based lab. Inspect existing files before writing. Stop if either file contains settings you need to preserve. A built-in kernel feature may be absent from `lsmod`, so verify the effective settings too.
 
 ```bash
 cat <<'EOF' | sudo tee /etc/modules-load.d/k8s.conf
@@ -134,9 +136,9 @@ net.bridge.bridge-nf-call-ip6tables = 1
 net.ipv4.ip_forward = 1
 EOF
 
-sudo sysctl --system
+sudo sysctl -p /etc/sysctl.d/99-kubernetes-cri.conf
 lsmod | grep -E 'overlay|br_netfilter'
-sysctl net.ipv4.ip_forward
+sysctl net.ipv4.ip_forward net.bridge.bridge-nf-call-iptables
 ```
 
 **Expected:** required modules loaded and IPv4 forwarding enabled. CNI implementations may have additional requirements; do not assume these settings are sufficient for every dataplane.
@@ -153,63 +155,90 @@ containerd --version
 
 If your distribution's `containerd` package is incompatible with the selected Kubernetes release, stop and use the vendor-approved repository/package rather than mixing arbitrary packages.
 
-Create a baseline config:
+On a fresh VM, preserve the package configuration if present. Generate defaults only when the file is absent. Inspect the active file for disabled CRI plugins and custom registry settings before editing.
 
 ```bash
 sudo mkdir -p /etc/containerd
-containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
+if sudo test -f /etc/containerd/config.toml; then
+  sudo cp --no-clobber /etc/containerd/config.toml /etc/containerd/config.toml.pre-ch008
+else
+  containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
+fi
+sudoedit /etc/containerd/config.toml
 ```
 
-Set `SystemdCgroup = true` in the **runc runtime configuration section** of `/etc/containerd/config.toml`. The section path differs between containerd 1.x and 2.x; inspect the generated config and use the documentation for your installed version rather than blindly replacing strings.
+For this systemd lab set `SystemdCgroup = true` in the default runc options table. Match the **configuration format** in the file. Edit the existing entry if present. Duplicate TOML tables or keys can prevent startup.
+
+| Typical runtime and format | runc options table |
+|---|---|
+| containerd 1.x, config v2 | `[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]` |
+| containerd 2.x, config v3 | `[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc.options]` |
+
+Use a runtime supported by your selected kubelet. Older runtimes can lack the CRI RuntimeConfig RPC. Ensure CRI is enabled. Check the effective configuration and service before continuing.
 
 ```bash
-sudo grep -n 'SystemdCgroup\|disabled_plugins' /etc/containerd/config.toml
+sudo containerd config dump | grep -E 'SystemdCgroup|disabled_plugins'
 sudo systemctl enable --now containerd
 sudo systemctl restart containerd
-sudo systemctl status containerd --no-pager
+sudo systemctl is-active containerd
+sudo test -S /run/containerd/containerd.sock
 ```
 
-**Expected:** containerd is active. Ensure the CRI plugin is enabled and the kubelet/containerd cgroup drivers agree. On systemd-based Ubuntu, `systemd` cgroups are the recommended choice.
+### Step A4 — Distinguish a running daemon from a working CRI
 
-### Step A4 — Validate CRI availability
-
-Install a compatible `crictl` if your image does not include it, using the official cri-tools release or an approved package source. Configure it for the containerd socket:
-
-```bash
-sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock info
-```
-
-**Expected:** runtime information. If `crictl` is not installed, record this as a prerequisite gap rather than attempting to diagnose CRI using Docker commands.
+A socket only indicates a potential connection. A successful CRI request demonstrates that the kubelet’s runtime interface works. Run the check in Lab B after installing cri-tools. Before CNI installation, `NetworkReady` can be false even when `RuntimeReady` is true.
 
 ## 6. Lab B — Install kubeadm, kubelet, and kubectl
 
-The upstream Debian/Ubuntu package repositories are scoped by Kubernetes minor version. On **both nodes**, replace `v1.34` with the approved minor you selected.
+On **both VMs**, use the minor selected in section 3. Stop if an existing Kubernetes repository or package installation needs preserving. Inspect the downloaded signing key and verify its fingerprint against an independently trusted distribution record before installing it.
 
 ```bash
-K8S_MINOR="v1.34"
+repo="https://pkgs.k8s.io/core:/stable:/${K8S_MINOR:?Set K8S_MINOR in section 3}/deb/"
 sudo apt-get update
-sudo apt-get install -y apt-transport-https ca-certificates curl gpg
-
-sudo mkdir -p -m 755 /etc/apt/keyrings
-curl -fsSL "https://pkgs.k8s.io/core:/stable:/$K8S_MINOR/deb/Release.key" \
-  | gpg --dearmor \
-  | sudo tee /etc/apt/keyrings/kubernetes-apt-keyring.gpg >/dev/null
-
-echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/$K8S_MINOR/deb/ /" \
-  | sudo tee /etc/apt/sources.list.d/kubernetes.list
-
-sudo apt-get update
-sudo apt-get install -y kubelet kubeadm kubectl
-sudo apt-mark hold kubelet kubeadm kubectl
-sudo systemctl enable --now kubelet
-kubeadm version
-kubelet --version
-kubectl version --client
+sudo apt-get install -y ca-certificates curl gpg openssl
+keydir=$(mktemp -d)
+curl -fsSL "${repo}Release.key" -o "$keydir/Release.key"
+gpg --show-keys --fingerprint "$keydir/Release.key"
 ```
 
-**Expected:** tools install from the selected minor repository. The kubelet may restart repeatedly **before** cluster initialization; that is expected because it does not yet have its full cluster configuration.
+After verification, scope the key to this repository. Review available package versions and choose a full Debian version present for all three Kubernetes tools on both hosts.
 
-**Security note:** Use a trusted package repository and validate the repository signing key through an approved supply-chain process. A network fetch piped to `gpg` is not a substitute for out-of-band key verification in regulated environments.
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+gpg --dearmor -o "$keydir/kubernetes.gpg" "$keydir/Release.key" &&
+  sudo install -m 0644 "$keydir/kubernetes.gpg" /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+printf 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] %s /\n' "$repo" |
+  sudo tee /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update
+apt-cache madison kubelet kubeadm kubectl
+apt-cache policy cri-tools kubernetes-cni
+```
+
+```bash
+read -r -p 'Exact shared Debian package version including suffix: ' pkg
+if [[ "$pkg" == "${K8S_MINOR#v}."* ]]; then
+  sudo apt-get install -y "kubelet=$pkg" "kubeadm=$pkg" "kubectl=$pkg" cri-tools kubernetes-cni &&
+    sudo apt-mark hold kubelet kubeadm kubectl
+else
+  echo 'Version does not match the selected minor. Stop here.' >&2
+fi
+```
+
+Check the installed versions and CRI response before bootstrap. Holding packages prevents incidental upgrades. Plan explicit patch maintenance.
+
+```bash
+sudo systemctl enable --now kubelet
+K8S_VERSION=$(kubeadm version -o short)
+printf 'Control-plane target: %s\n' "$K8S_VERSION"
+kubelet --version
+kubectl version --client
+sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock info
+for plugin in bridge host-local loopback portmap; do
+  test -x "/opt/cni/bin/$plugin" || echo "Missing CNI executable: $plugin"
+done
+```
+
+Stop for a version mismatch, missing plugin or failed runtime check. The kubelet can restart before init or join because its node configuration does not exist yet. An unavailable containerd endpoint is a separate issue.
 
 ## 7. Lab C — Initialize the control plane
 
@@ -220,33 +249,43 @@ kubectl version --client
 Use a Pod network CIDR that does not overlap with host, VPN, VPC, or Service CIDRs. This lab uses `10.244.0.0/16` as an example. The CNI you install **must** support the selected CIDR and configuration.
 
 ```bash
-sudo kubeadm init \
-  --apiserver-advertise-address=192.168.56.10 \
-  --pod-network-cidr=10.244.0.0/16 \
+sudo kubeadm config images list --kubernetes-version="${K8S_VERSION:?Check Lab B}" &&
+  test "$(hostname -s)" = k8s-cp01 &&
+  sudo kubeadm init \
+  --kubernetes-version="${K8S_VERSION:?Check Lab B}" \
+  --apiserver-advertise-address="${CP_IP:?Check section 3}" \
+  --service-cidr="${SERVICE_CIDR:?Check section 3}" \
+  --pod-network-cidr="${POD_CIDR:?Check section 3}" \
+  --token-ttl=30m \
   --cri-socket=unix:///run/containerd/containerd.sock
 ```
 
-**Expected:** successful control-plane initialization and a generated `kubeadm join` command. **Treat the join token as sensitive and time-limited.** Do not paste it into public tickets or Git.
+Expect a successful initialization and a worker join command. Keep the output private. Use the token and CA hash in Lab E within 30 minutes. Avoid session recording, shared scrollback, Git and tickets. If init fails, inspect the first failure before attempting any retry.
 
 ### Step C2 — Configure kubectl for the Linux admin account
 
-```bash
-mkdir -p "$HOME/.kube"
-sudo cp -i /etc/kubernetes/admin.conf "$HOME/.kube/config"
-sudo chown "$(id -u):$(id -g)" "$HOME/.kube/config"
-chmod 600 "$HOME/.kube/config"
+Keep `admin.conf` separate from any existing kubeconfig. This wrapper exists only in the current control-plane Bash session. It always supplies the dedicated file. Keep both this copy and the original private.
 
-kubectl get nodes -o wide
-kubectl -n kube-system get pods -o wide
+```bash
+lab_dir=$(mktemp -d "$HOME/ch008.XXXXXXXX") &&
+  sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" /etc/kubernetes/admin.conf "$lab_dir/admin.conf"
+k8lab() {
+  kubectl --kubeconfig="${lab_dir:?Missing lab directory}/admin.conf" "$@"
+}
+k8lab config current-context
+k8lab config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+k8lab get --raw=/readyz
+k8lab get nodes -o wide
+k8lab -n kube-system get pods -o wide
 ```
 
-**Expected:** the control-plane node appears, potentially `NotReady` until a CNI is installed. The `admin.conf` file is highly privileged and must not be shared or committed.
+Verify your intended API endpoint and node name. Expect `ok` from the API when it is ready. The node may still report NotReady and CoreDNS can remain Pending until networking is available.
 
 ### Step C3 — Inspect static Pod manifests
 
 ```bash
 sudo ls -l /etc/kubernetes/manifests/
-kubectl -n kube-system get pods -o wide
+k8lab -n kube-system get pods -o wide
 sudo journalctl -u kubelet -n 60 --no-pager
 ```
 
@@ -260,84 +299,116 @@ For this lab, use a **reviewed, version-pinned Flannel manifest** from the offic
 
 Official project: https://github.com/flannel-io/flannel
 
-Example workflow (replace the placeholder with an approved exact release asset URL):
+On the control plane, save the release asset as `flannel-reviewed.yaml` in the current directory. Record the exact release URL and compare its SHA-256 with a trusted digest if available. A locally computed checksum alone cannot establish provenance. Review the complete YAML, including privileged containers, RBAC, host mounts, image tags, backend and interfaces. The checks below assume the common `kube-flannel` namespace and `kube-flannel-ds` DaemonSet. Adapt both names if your release differs.
 
 ```bash
-# Download and review the exact pinned manifest through your approved process.
-# Save it locally as flannel-reviewed.yaml.
-grep -n 'Network\|10.244.0.0/16\|image:' flannel-reviewed.yaml
-kubectl apply -f flannel-reviewed.yaml
-kubectl -n kube-flannel get pods -o wide
-kubectl get nodes -o wide
+sha256sum flannel-reviewed.yaml
+grep -nE 'Network|Backend|image:|namespace:|kind: DaemonSet' flannel-reviewed.yaml
+k8lab get nodes -o wide
 ```
 
-**Expected:** Flannel components become healthy and the control-plane node transitions to `Ready`. The CNI's namespace and workload names can differ by release; inspect the manifest and cluster instead of assuming names.
+Check that the configured network equals `$POD_CIDR`. Ensure no other Pod network is installed. After review, apply the file once and wait for the control-plane agent.
 
-**Why no unpinned download command?** A CNI manifest is a privileged cluster-wide component. Pinning and reviewing it is an essential operational practice, especially when teaching production administration.
+```bash
+k8lab apply -f flannel-reviewed.yaml
+k8lab -n kube-flannel rollout status daemonset/kube-flannel-ds --timeout=240s
+k8lab wait --for=condition=Ready node/k8s-cp01 --timeout=240s
+k8lab -n kube-system get pods -o wide
+```
+
+If the control-plane node stays NotReady, inspect Flannel events, the interface selected on multihomed VMs and the kubelet logs. Investigate CoreDNS scheduling separately. If its only blocker is lack of an eligible worker, proceed with the join and verify DNS afterward.
 
 ## 9. Lab E — Join the worker
 
-**Run on `k8s-worker01` only after the control plane and CNI are healthy.**
+### Step E1 — Verify discovery information on the control plane
 
-On the control-plane VM, create a fresh join command:
-
-```bash
-sudo kubeadm token create --print-join-command
-```
-
-Copy the generated command to the worker through an approved secure channel. It will resemble:
+Check the SHA-256 digest of the cluster CA public key against the `sha256:` value printed by init. Use a trusted channel to convey the verified digest and endpoint to the worker. The hash pins the expected CA. The temporary bootstrap token allows the worker to request credentials. Keep the token private.
 
 ```bash
-sudo kubeadm join 192.168.56.10:6443 \
-  --token <generated-token> \
-  --discovery-token-ca-cert-hash sha256:<actual-hash> \
-  --cri-socket=unix:///run/containerd/containerd.sock
+openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
+  openssl pkey -pubin -outform DER |
+  openssl dgst -sha256
 ```
 
-**Do not run the placeholder values literally.** Verify the API endpoint and CA hash against your intended cluster. Join tokens grant cluster bootstrap access; keep them confidential and allow them to expire or revoke them when no longer needed.
-
-On the control plane:
+If the original token expired, generate a short-lived replacement on the **control plane only**. Skip this block while the original is valid.
 
 ```bash
-kubectl get nodes -o wide
-kubectl -n kube-system get pods -o wide
-kubectl describe node k8s-worker01
+sudo kubeadm token create --ttl 15m --print-join-command
 ```
 
-**Expected:** both nodes eventually `Ready`. If the worker is `NotReady`, inspect CNI Pods, kubelet logs, and runtime status on that node.
+### Step E2 — Join on k8s-worker01 only
+
+Check that the API port accepts a TCP connection from the worker. This check alone does not authenticate the endpoint.
+
+```bash
+hostname -s
+timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/6443"' _ "${CP_IP:?Check section 3}"
+```
+
+Confirm the hostname is `k8s-worker01` and the TCP command exits with status zero. Use a private terminal on this disposable VM. Reading the token silently keeps its value out of command history, but the expanded command arguments may still be visible to local administrators. Do not enable shell tracing.
+
+```bash
+(
+  set +x
+  read -r -p 'Verified CA hash including sha256: ' ca_hash
+  read -rs -p 'Short-lived join token: ' token
+  printf '\n'
+  [[ "$(hostname -s)" == k8s-worker01 && "$ca_hash" =~ ^sha256:[0-9a-f]{64}$ && -n "$token" ]] || exit 1
+  sudo kubeadm join "${CP_IP:?Check section 3}:6443" \
+    --token "$token" \
+    --discovery-token-ca-cert-hash "$ca_hash" \
+    --cri-socket=unix:///run/containerd/containerd.sock
+)
+```
+
+### Step E3 — Verify from k8s-cp01
+
+```bash
+k8lab wait --for=condition=Ready node/k8s-worker01 --timeout=240s
+k8lab -n kube-flannel rollout status daemonset/kube-flannel-ds --timeout=240s
+k8lab -n kube-flannel get daemonset kube-flannel-ds
+k8lab -n kube-system rollout status deployment/coredns --timeout=240s
+k8lab get nodes -o wide
+k8lab -n kube-system get pods -o wide
+```
+
+Expect both nodes Ready, one ready Flannel agent per node and a completed CoreDNS rollout. Check node addresses against the VM network. If the worker has not registered, inspect its kubelet logs. If it registered but remains NotReady, inspect its CNI agent and CRI conditions.
 
 ## 10. Lab F — Validate application scheduling and networking
 
 On the control-plane VM:
 
 ```bash
-kubectl create namespace ch008
-kubectl -n ch008 create deployment web --image=nginx:stable --replicas=2
-kubectl -n ch008 rollout status deployment/web --timeout=180s
-kubectl -n ch008 expose deployment web --port=80 --target-port=80 --type=ClusterIP
-kubectl -n ch008 get pods -o wide
-kubectl -n ch008 get svc,endpointslices
+k8lab create namespace ch008
+k8lab -n ch008 create deployment web --image=nginx:stable --replicas=2
+k8lab -n ch008 rollout status deployment/web --timeout=180s
+k8lab -n ch008 expose deployment web --port=80 --target-port=80 --type=ClusterIP
+k8lab -n ch008 get pods -o wide
+k8lab -n ch008 get svc,endpointslices
 ```
 
 **Expected:** two Ready replicas, usually scheduled to the worker because the control-plane node commonly has a NoSchedule taint. A Service and EndpointSlice objects should be present.
 
-### Validate Service access from inside the cluster
+### Separate DNS resolution from HTTP routing
+
+Inspect ready addresses first. Run an approved diagnostic image containing both `nslookup` and `wget`. The example uses BusyBox. The short name `web` uses the client Pod’s namespace and avoids assuming a specific cluster domain.
 
 ```bash
-kubectl -n ch008 run client --image=curlimages/curl:8.12.1 --restart=Never --command -- sleep 3600
-kubectl -n ch008 wait --for=condition=Ready pod/client --timeout=180s
-kubectl -n ch008 exec client -- curl -fsSI http://web.ch008.svc.cluster.local
+k8lab -n ch008 get endpointslices -l kubernetes.io/service-name=web -o yaml
+k8lab -n ch008 run client --image=busybox:1.36 --restart=Never --command -- sleep 3600
+k8lab -n ch008 wait --for=condition=Ready pod/client --timeout=180s
+k8lab -n ch008 exec client -- nslookup web
+k8lab -n ch008 exec client -- wget -T 10 -S -O - http://web/
 ```
 
-**Expected:** HTTP response headers from NGINX, typically status `200`. If the curl image tag is unavailable in your approved registry, use a reviewed replacement. Check DNS, Pod readiness, Service selector, and CNI connectivity if the request fails.
-
-### Validate DNS
+Compare the resolved address with the Service ClusterIP. Expect HTTP 200 and the NGINX welcome page. If DNS fails, try the numeric Service IP to separate name resolution from transport. If the name resolves but HTTP fails, compare the Service selector, EndpointSlice addresses, container port and application logs.
 
 ```bash
-kubectl -n ch008 exec client -- nslookup web.ch008.svc.cluster.local
+web_ip=$(k8lab -n ch008 get service web -o jsonpath='{.spec.clusterIP}') &&
+  k8lab -n ch008 exec client -- wget -T 10 -S -O - "http://${web_ip:?Missing ClusterIP}/"
 ```
 
-**Expected:** DNS resolves the Service name. The image must include `nslookup`; if absent, use a separate approved diagnostic image with DNS utilities instead of modifying production Pods.
+This tests an internal request. Both web replicas and the client may share the worker. A passing request does not prove cross-node overlay connectivity or that both backends received traffic.
 
 ## 11. Troubleshooting runbook
 
@@ -360,10 +431,11 @@ sudo systemctl status containerd --no-pager
 sudo systemctl status kubelet --no-pager
 sudo journalctl -u kubelet -n 100 --no-pager
 sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock ps -a
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl -n kube-system get pods
+# The following commands require the control-plane session from C2.
+k8lab get nodes -o wide
+k8lab get pods -A -o wide
+k8lab get events -A --sort-by=.metadata.creationTimestamp
+k8lab -n kube-system get pods
 ```
 
 On a broken control plane, `kubectl` may be unavailable; rely on host logs, static manifests, and CRI tools. Capture evidence before restarting services.
@@ -397,25 +469,26 @@ Do not convert this single-control-plane exercise into production simply by addi
 
 ## 14. Rollback and cleanup — disposable VMs only
 
-**Warning:** `kubeadm reset` removes Kubernetes configuration from a node but does not fully clean CNI configuration, firewall rules, network interfaces, user kubeconfig, or all runtime state. It does not erase all application data and is **not** a reliable full-cluster rollback strategy.
-
-For this lab, the **preferred cleanup is deleting/reverting the two disposable VMs using your hypervisor snapshots or VM management tooling** after recording acceptance evidence. This returns the entire machine state, including CNI and runtime changes.
-
-If you need to reset a disposable node for troubleshooting:
+Collect redacted evidence while the API is available. From the control-plane session verify the server, both node names and the contents of the lab namespace.
 
 ```bash
-sudo kubeadm reset --force
+k8lab config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+k8lab get nodes -o wide
+k8lab -n ch008 get deployment,replicaset,pods,service
 ```
 
-Run only on VMs explicitly dedicated to this exercise, and consult the official reset documentation for any additional cleanup required by your selected CNI. Do not remove CNI directories or iptables rules on a shared host.
-
-Remove temporary training resources while the cluster is still healthy:
+Only if the target is your two-VM lab and the namespace contains only your exercise, remove it before retiring either VM.
 
 ```bash
-kubectl delete namespace ch008
+k8lab delete namespace ch008 --timeout=180s
+k8lab get namespace ch008 --ignore-not-found -o name
 ```
 
-Do not run `kubeadm reset` on production nodes as a casual troubleshooting step.
+Expect no name from the second command. If deletion stalls, inspect namespace conditions and finalizers while the controllers are still running. Do not force removal.
+
+For a clean rerun, power down both disposable VMs and revert both to their pre-lab snapshots or remove them in the hypervisor. Check the VM identities first. Restore only disks covered by those snapshots. Account separately for external storage and any exported credentials. If the API is unavailable, record the incomplete namespace check before retiring the lab.
+
+**Why not use reset as rollback?** `kubeadm reset` makes a best-effort cleanup of local kubeadm state. It can remove a local stacked etcd member but leaves CNI configuration, network rules and user kubeconfigs. It cannot reconstruct the previous operating system or recover application data.
 
 ## 15. Acceptance checklist
 
@@ -445,8 +518,38 @@ Do not run `kubeadm reset` on production nodes as a casual troubleshooting step.
 9. How would you distinguish CNI failure from container-runtime failure?
 10. Which additional components are needed for a production-ready cluster?
 
+### Answer guide
+
+1. kubeadm prepares certificates, kubeconfigs and static Pod manifests, and bootstraps cluster components. You provide the hosts, runtime, packages and Pod network.
+2. The kubelet and runtime need a consistent way to manage resource hierarchies. Conflicting cgroup managers can destabilize nodes under pressure.
+3. The API can start on host networking while the runtime still reports that it cannot configure Pod networking.
+4. A bootstrap token can authorize a node to request credentials. Keep it private and limit its lifetime.
+5. The discovery hash pins the trusted CA public key so a worker can reject an unexpected cluster.
+6. Overlapping ranges can send traffic intended for a VM or VPN through a Pod route instead.
+7. Losing the only control-plane VM also loses access to its single local etcd voter. Extra workers cannot restore that quorum.
+8. Reset leaves host and user state behind. A clean VM snapshot restores the captured disks to their earlier state.
+9. If CRI calls fail, investigate the socket and runtime first. If the runtime responds but networking is unready, examine sandbox events, CNI binaries and agent logs.
+10. Plan independent control-plane replicas, stable API routing, quorum, production networking, persistent storage, access controls, monitoring and tested recovery.
+
+### Official references
+
+- [Installing kubeadm](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/)
+- [Creating a kubeadm cluster](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/)
+- [Container runtimes and cgroups](https://kubernetes.io/docs/setup/production-environment/container-runtimes/)
+- [kubeadm init](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-init/)
+- [Worker discovery and join](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-join/)
+- [Bootstrap token lifecycle](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-token/)
+- [Reset limitations](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/)
+- [Required ports](https://kubernetes.io/docs/reference/networking/ports-and-protocols/)
+- [Debugging with crictl](https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/)
+- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [DNS troubleshooting](https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/)
+- [Flannel installation and prerequisites](https://github.com/flannel-io/flannel)
+- [Supported Kubernetes releases](https://kubernetes.io/releases/)
+- [kubeadm image configuration](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-config/)
+
 ## 17. Chapter status and next chapter
 
 **Draft written; lab execution has not been independently verified.** Promote to **Lab Validated** after running the acceptance checklist and to **Complete** after technical review.
 
-**Next:** Chapter 009 — Containerd, CNI and CoreDNS Configuration.
+**Next:** [Chapter 009 — Containerd, CNI and CoreDNS Configuration](009-containerd-cni-and-coredns-configuration.md)
