@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 052](chapters/052-etcd-operations-quorum-and-recovery.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 053](chapters/053-poddisruptionbudgets-and-graceful-shutdown.md).
 
 ## Validation log • 2026-12-22
 
@@ -169,7 +169,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [049](chapters/049-certificate-management-and-rotation.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/4d474b99c921e933d765b2568899e746adf0c195) verifies SAN and trust, inventories TLS references without listing Secrets and separates leaf renewal from CA migration. Live labs pending. |
 | [050](chapters/050-cluster-upgrade-and-maintenance-project.md) | First content review across sections 1–16 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0983c7a223ddcdeab56cbcf55a700462eeff169) separates staging inventory, isolated maintenance and a combined webhook, PDB and storage tabletop. Live labs pending. |
 | [051](chapters/051-high-availability-control-plane-design.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e91c9eae558fd3121439c19ccda90bdfd4b90a23) distinguishes API routing, component elections and etcd consensus, with a tested zone-loss calculator and capacity decision. Live labs pending. |
-| 052–105 | Automated inventory only | Technical and educational review pending. |
+| [052](chapters/052-etcd-operations-quorum-and-recovery.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/519a88f225febfcafb9dba9cbbeb11a9c3080ca9) separates temporary and permanent majority loss, explains watch recovery and tests point-in-time rollback with synthetic data. Live labs pending. |
+| 053–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 052 offline checks (2026-12-23)
+
+Checked 17 ordered sections, five paired code fences, six quorum rows, RPO/RTO arithmetic and the Chapter 053 destination. Reviewed Kubernetes restore and HA guidance alongside etcd 3.6 recovery, maintenance, reconfiguration, failure and metrics documentation. All three Bash blocks passed bash -n. With a temporary path and stub binaries, the rehearsal passed simulated rollback and rejected both an incorrect restored value and a restore command error. Stubs test shell control flow only. PowerShell, real CLI compatibility, member health, snapshot integrity, TLS, Kubernetes watch recovery and live restore remain unverified. Independent review pending.
 
 ### Chapter 051 offline checks (2026-12-23)
 
