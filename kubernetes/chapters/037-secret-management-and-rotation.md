@@ -1,9 +1,9 @@
 # Chapter 037 — Secret Management and Rotation
 
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — first content review complete, live validation pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
-**Prerequisites:** Chapter 036; kubectl, Windows PowerShell, isolated Kubernetes lab cluster
+**Prerequisites:** Chapter 036; PowerShell 7.3+ on Windows, kubectl, kind and Docker Desktop
 
 ## 1. Production scenario
 
@@ -17,31 +17,26 @@ A second incident involves a potentially exposed credential in a CI log. Operato
 2. Distinguish Kubernetes Secret objects from upstream credential authorities.
 3. Compare environment injection, projected volumes and external secret delivery.
 4. Demonstrate a staged rotation with overlapping credentials.
-5. Detect stale Pods and validate new authentication without printing credentials.
+5. Detect stale Pods and validate simulated authentication without printing credentials.
 6. Assess RBAC, encryption at rest, auditability and workload identity.
 7. Complete seven labs, including an incident simulation and acceptance report.
 
 ## 2. Secret management architecture
 
-```text
-Secret authority (database / cloud IAM / vault)
-                |
-       create / rotate / revoke
-                |
-     secret delivery controller
-                |
-         Kubernetes Secret
-                |
-       +--------+---------+
-       |                  |
-  Pod env at start   projected volume
-       |                  |
- rollout required    eventual refresh + app reload
-       |                  |
-       +------ application+
-                |
-      upstream authentication
+Track three separate states during rotation. The authority decides what it accepts. The delivery system decides what a new consumer receives. Each running process decides when to use the replacement.
+
+```mermaid
+flowchart TD
+  A[Credential authority] --> B[Delivery controller]
+  B --> C[Kubernetes Secret]
+  C --> D[Environment at container startup]
+  C --> E[Mounted file]
+  D --> F[Application client]
+  E -->|Reopen and reload| F
+  F -->|Fresh authentication| A
 ```
+
+Existing connections can remain usable even when the old credential can no longer start a session. Verify a fresh connection and the least-privileged operation the workload actually needs.
 
 **Critical distinction:** Kubernetes Secret updates change only the object in the Kubernetes API. They do not change the password, key or token recognized by an upstream database or API. Coordinate both sides and verify the application before revoking the previous credential.
 
@@ -60,39 +55,144 @@ Never assume a rollout restart alone provides safe rotation. Database client poo
 
 ## 4. Lab setup
 
-Use an isolated cluster and **fake credentials only**. The labs simulate an upstream credential authority with a ConfigMap; this is intentionally not a real secret manager and must not be used as a production pattern. All values are demonstration strings.
+This exercise uses two randomly generated synthetic strings, A and B. A local verifier maps them to version labels using fingerprints of the synthetic inputs. Its policy comes from a ConfigMap. No database, identity provider or network authentication is involved. Never use real credentials, password verifiers or production fingerprints in this pattern. The lab tests orchestration and decision criteria only.
+
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to `python:3.12-alpine`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
-kubectl config current-context
-kubectl get nodes
-kubectl create namespace ch037
+docker context show
+docker version
+kind version
+kubectl version --client
 ```
 
-The lab uses a fake application that checks whether its injected credential matches an accepted version string. No actual database, cloud API or production secret is involved.
+Run one block at a time and stop on unexpected errors.
 
-## 5. Lab 1 — Create initial Secret and simulated authority
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch037') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch037 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch037 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch037Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch037Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch037Kubectl get nodes -o wide
+Invoke-Ch037Kubectl version
+$clusterUid = Invoke-Ch037Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+```
 
-Save `ch037-baseline.yaml`:
+Verify `kind-k8s-admin-ch037`, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
 
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: app-credential
-  namespace: ch037
-type: Opaque
-stringData:
-  token: "demo-version-a"
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: accepted-versions
-  namespace: ch037
-data:
-  versions: |
-    demo-version-a
----
+```powershell
+$node = 'k8s-admin-ch037-control-plane'
+$inventory = Invoke-Ch037Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch037Kubectl create namespace ch037
+$nsUid = Invoke-Ch037Kubectl get namespace ch037 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+```
+
+Use the section 17 checklist as your report. Record UTC timestamps, image IDs, Pod UIDs and addresses at each step. Save transient failures before recovery.
+
+## 5. Lab 1 — Establish the authority and baseline
+
+The Deployment and two standalone controls will all read the same Secret at container startup. Each control retains its original environment as long as its container stays alive. The control Pods have distinct labels and are outside the Deployment selector. They never receive application traffic.
+
+### Create synthetic inputs
+
+Send the Secret object through standard input. Preserve its UID and use the current resourceVersion when replacing it. This helper owns the entire disposable object, so do not reuse it for shared Secrets. Avoid tracing or recording the PowerShell session.
+
+```powershell
+$tokens = @{ A = [guid]::NewGuid().ToString(); B = [guid]::NewGuid().ToString() }
+function Set-Ch037Secret {
+    param([ValidateSet('A','B')][string]$Version, [switch]$Initial)
+    $meta = @{name='app-credential'; namespace='ch037'}
+    $verb = 'create'
+    if (!$Initial) {
+        $verb = 'replace'
+        $meta.resourceVersion = Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.resourceVersion}'
+        $id = Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.uid}'
+        if (!$secretUid -or $id -ne $secretUid -or !$meta.resourceVersion) { throw 'Secret identity changed' }
+    }
+    if (!$tokens[$Version]) { throw 'Missing dummy input' }
+    $body = @{apiVersion='v1'; kind='Secret'; metadata=$meta; type='Opaque'; stringData=@{token=$tokens[$Version]}}
+    $body | ConvertTo-Json -Depth 5 -Compress |
+        kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 -n ch037 $verb -f - -o name
+    if ($LASTEXITCODE -ne 0) { throw 'Secret operation failed' }
+}
+Set-Ch037Secret A -Initial
+$secretUid = Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.uid}'
+$fingerprints = @{}
+foreach ($label in 'A','B') {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($tokens[$label])
+    $fingerprints[$label] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+if ($fingerprints.A -eq $fingerprints.B) { throw 'Expected distinct test inputs' }
+```
+
+### Define the simulated authority
+
+The verifier returns only the policy, credential label and decision. It exits successfully for a readiness check only when the injected value is accepted. An unknown token is never classified as A or B. The inspection command has a separate mode so an expected rejection does not look like a kubectl failure.
+
+```powershell
+@'
+import hashlib
+import os
+from pathlib import Path
+import sys
+
+root = Path("/authority")
+policy = (root / "versions").read_text().strip()
+allowed = {"A": {"A"}, "AB": {"A", "B"}, "B": {"B"}}
+if policy not in allowed:
+    raise SystemExit(2)
+digest = hashlib.sha256(os.environ.get("APP_TOKEN", "").encode()).hexdigest()
+names = [k for k in ("A", "B") if (root / k).read_text().strip() == digest]
+version = names[0] if len(names) == 1 else "unknown"
+ok = version in allowed[policy]
+if sys.argv[1:] == ["inspect"]:
+    print(policy, version, "accepted" if ok else "rejected")
+else:
+    raise SystemExit(0 if ok else 1)
+'@ | Set-Content -Encoding ascii .\check.py -ErrorAction Stop
+$rules = @{
+    apiVersion='v1'; kind='ConfigMap'
+    metadata=@{name='accepted-versions'; namespace='ch037'}
+    data=@{A=$fingerprints.A; B=$fingerprints.B; versions='A'; 'check.py'=(Get-Content .\check.py -Raw)}
+}
+$rules | ConvertTo-Json -Depth 5 -Compress |
+    kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 -n ch037 create -f - -o name
+if ($LASTEXITCODE -ne 0) { throw 'Authority setup failed' }
+function Set-Ch037Policy {
+    param([ValidateSet('A','AB','B')][string]$Phase)
+    @{data=@{versions=$Phase}} | ConvertTo-Json -Depth 3 | Set-Content -Encoding ascii .\phase.json -ErrorAction Stop
+    Invoke-Ch037Kubectl -n ch037 patch configmap accepted-versions --type=merge --patch-file .\phase.json
+}
+```
+
+The ConfigMap contains simulation code as well as policy. Anyone able to change that code could change what runs inside these containers. Keep this confined to the dedicated lab. In production, package trusted application code in a reviewed image and keep the credential authority separate.
+
+### Deploy two clients
+
+```powershell
+@'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -113,21 +213,20 @@ spec:
       labels:
         app: credential-client
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: client
-          image: busybox:1.36
-          command:
-            - sh
-            - -c
-            - |
-              while true; do
-                if grep -Fxq "$APP_TOKEN" /authority/versions; then
-                  echo "authentication-ok"
-                else
-                  echo "authentication-failed"
-                fi
-                sleep 10
-              done
+          image: python:3.12-alpine
+          command: ["sleep", "36000"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           env:
             - name: APP_TOKEN
               valueFrom:
@@ -140,138 +239,202 @@ spec:
               readOnly: true
           readinessProbe:
             exec:
-              command: ["sh", "-c", "grep -Fxq \"$APP_TOKEN\" /authority/versions"]
+              command: ["python", "/authority/check.py"]
             periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 1
       volumes:
         - name: authority
           configMap:
             name: accepted-versions
+'@ | Set-Content -Encoding ascii .\clients.yaml -ErrorAction Stop
+Invoke-Ch037Kubectl create -f .\clients.yaml
+Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=180s
 ```
+
+A failed readiness check leaves the container running. This is intentional. It lets you inspect a rejected control without restarting it. Define the helpers once.
 
 ```powershell
-kubectl apply -f .\ch037-baseline.yaml
-kubectl -n ch037 rollout status deployment/credential-client --timeout=180s
-kubectl -n ch037 get deployment,pods
-kubectl -n ch037 logs deployment/credential-client --tail=10
+function New-Ch037Control {
+    param([string]$Name)
+    $template = Invoke-Ch037Kubectl create --dry-run=client -f .\clients.yaml -o json | ConvertFrom-Json
+    $pod = @{
+        apiVersion='v1'; kind='Pod'
+        metadata=@{name=$Name; namespace='ch037'; labels=@{app='rotation-control'}}
+        spec=$template.spec.template.spec
+    }
+    $pod | ConvertTo-Json -Depth 30 | Set-Content -Encoding ascii ".\$Name.json" -ErrorAction Stop
+    Invoke-Ch037Kubectl create -f ".\$Name.json"
+    Invoke-Ch037Kubectl -n ch037 wait '--for=jsonpath={.status.phase}=Running' "pod/$Name" --timeout=180s
+}
+function Get-Ch037Clients {
+    $list = Invoke-Ch037Kubectl -n ch037 get pods -l app=credential-client -o json | ConvertFrom-Json
+    $active = @($list.items | Where-Object { !$_.metadata.deletionTimestamp })
+    if ($active.Count -ne 2) { throw 'Expected two active Deployment Pods' }
+    $active | ForEach-Object { $_.metadata.name }
+}
+function Wait-Ch037Decision {
+    param([string]$Name, [string]$Expected)
+    $initial = Invoke-Ch037Kubectl -n ch037 get pod $Name -o json | ConvertFrom-Json
+    $id = $initial.status.containerStatuses[0].containerID
+    if (!$id) { throw 'No running client' }
+    foreach ($attempt in 1..48) {
+        $answer = Invoke-Ch037Kubectl -n ch037 exec $Name '--' python /authority/check.py inspect
+        $p = Invoke-Ch037Kubectl -n ch037 get pod $Name -o json | ConvertFrom-Json
+        $status = $p.status.containerStatuses[0]
+        if ($p.metadata.uid -ne $initial.metadata.uid -or $p.metadata.deletionTimestamp -or
+            $status.containerID -ne $id) { throw 'Client changed during observation' }
+        if ($answer -ceq $Expected -and $status.ready -eq $Expected.EndsWith(' accepted')) {
+            Write-Host "$([DateTime]::UtcNow.ToString('o')) $Name $answer ready=$($status.ready)"
+            return "$($p.metadata.uid)/$id"
+        }
+        Start-Sleep 5
+    }
+    throw "Decision or readiness did not converge for $Name"
+}
+function Test-Ch037Fleet {
+    param([string]$Expected)
+    $ids = foreach ($name in (Get-Ch037Clients)) { Wait-Ch037Decision $name $Expected }
+    return ($ids | Sort-Object) -join ','
+}
+function Assert-Ch037Overlap {
+    if ((Wait-Ch037Decision control-a 'AB A accepted') -ne $oldControl) { throw 'A control changed' }
+    if ((Wait-Ch037Decision control-b 'AB B accepted') -ne $newControl) { throw 'B control changed' }
+}
+New-Ch037Control control-a
+$oldControl = Wait-Ch037Decision control-a 'A A accepted'
+$oldFleet = Test-Ch037Fleet 'A A accepted'
 ```
 
-**Expected:** two ready replicas, with `authentication-ok` messages. The simulated authority uses a ConfigMap only to illustrate accepted credential versions; production authentication must use the real upstream service.
+Read each result from left to right. The first field is the currently mounted policy, the second identifies the startup credential and the third reports the simulated decision. Keep the initial identities for comparison. An unexpected restart invalidates the stale-client observation.
 
-## 6. Lab 2 — Demonstrate the danger of changing only Kubernetes Secret
+## 6. Lab 2 — Prove the failure caused by changing delivery first
 
-**Do not perform this sequence in production.** In the disposable lab, change the Secret's dummy token while the simulated authority accepts only the old value:
+Run only with the generated inputs. Temporarily deliver B while the authority still accepts A alone. Create a new standalone consumer while B is current. The finally block restores the Kubernetes Secret to A. It leaves the B control running for the next test.
 
 ```powershell
-kubectl -n ch037 patch secret app-credential --type=merge -p '{"stringData":{"token":"demo-version-b"}}'
-kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.resourceVersion}'
-kubectl -n ch037 get pods -l app=credential-client
+try {
+    Set-Ch037Secret B
+    New-Ch037Control control-b
+    $newControl = Wait-Ch037Decision control-b 'A B rejected'
+    if ((Wait-Ch037Decision control-a 'A A accepted') -ne $oldControl) { throw 'A control changed' }
+    if ((Test-Ch037Fleet 'A A accepted') -ne $oldFleet) { throw 'Original fleet changed' }
+} finally {
+    Set-Ch037Secret A
+}
+if ((Wait-Ch037Decision control-b 'A B rejected') -ne $newControl) { throw 'B control changed' }
 ```
 
-Existing Pods remain ready because their environment variables were captured at startup. A new Pod created now would receive version B and fail readiness because the authority still accepts only A. **Do not print the environment variable or Secret value.**
+The rejected control must be Running with readiness false. A failed image pull, missing Secret key or generic timeout does not prove credential rejection. The existing clients keep A. If a newly created control captured A during propagation, inspect the decision and repeat with a fresh lab baseline. Do not continue after an inconclusive result.
 
-Restore the initial lab Secret before continuing:
+## 7. Lab 3 — Establish overlap before migration
 
 ```powershell
-kubectl apply -f .\ch037-baseline.yaml
+Set-Ch037Policy AB
+if ((Wait-Ch037Decision control-a 'AB A accepted') -ne $oldControl) { throw 'A control changed' }
+if ((Wait-Ch037Decision control-b 'AB B accepted') -ne $newControl) { throw 'B control changed' }
+if ((Test-Ch037Fleet 'AB A accepted') -ne $oldFleet) { throw 'Fleet changed' }
 ```
 
-**Expected:** existing Pods remain on their startup value; a Secret update does not itself restart the Deployment.
+Both controls should be Ready without replacement. The original replicas must still use A. The kubelet updates mounted ConfigMap directories eventually, so verify each observed policy instead of assuming a fixed delay. The polling limit is a lab diagnostic boundary. It does not define a production overlap window.
 
-## 7. Lab 3 — Prepare a dual-credential overlap window
+For a real planned rotation, confirm the new identity has only the intended privileges. Validate B out of band before switching consumers. Set an overlap deadline, owner and abort criteria based on token lifetime, cache refresh and rollout duration.
 
-Modify the simulated authority to accept both versions:
+## 8. Lab 4 — Roll out B and check every replica
 
 ```powershell
-kubectl -n ch037 patch configmap accepted-versions --type=merge -p '{"data":{"versions":"demo-version-a\ndemo-version-b\n"}}'
-kubectl -n ch037 get configmap accepted-versions -o jsonpath='{.metadata.resourceVersion}'
+Set-Ch037Secret B
+Invoke-Ch037Kubectl -n ch037 rollout restart deployment/credential-client
+Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=300s
+$newFleet = Test-Ch037Fleet 'AB B accepted'
+Assert-Ch037Overlap
+foreach ($identity in ($newFleet -split ',')) {
+    if (($oldFleet -split ',') -contains $identity) { throw 'Old client remains' }
+}
+Invoke-Ch037Kubectl -n ch037 get pods -o wide
 ```
 
-The mounted ConfigMap is refreshed eventually by kubelet. Verify that the original two replicas remain Ready before proceeding:
+During overlap, both A and B pass readiness. The explicit B check prevents a stale replica from being counted as migrated. If either replica fails the check, keep the overlap, inspect delivery and correct the rollout. Do not revoke A. A surge of one requires spare scheduling capacity. Zero configured unavailability does not guarantee uninterrupted service.
+
+### Planned rollback drill
+
+Before revocation, prove that a normal planned rotation can be reversed while the old credential is still valid and uncompromised. Return to B after the test. This drill is inappropriate during a credential exposure.
 
 ```powershell
-kubectl -n ch037 get deployment credential-client
-kubectl -n ch037 get pods -l app=credential-client
+Set-Ch037Secret A
+Invoke-Ch037Kubectl -n ch037 rollout restart deployment/credential-client
+Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=300s
+$rollbackFleet = Test-Ch037Fleet 'AB A accepted'
+Assert-Ch037Overlap
+Set-Ch037Secret B
+Invoke-Ch037Kubectl -n ch037 rollout restart deployment/credential-client
+Invoke-Ch037Kubectl -n ch037 rollout status deployment/credential-client --timeout=300s
+$newFleet = Test-Ch037Fleet 'AB B accepted'
+Assert-Ch037Overlap
 ```
 
-**Expected:** old credential remains accepted during the overlap. In a real database, this step means creating a second credential/account or otherwise enabling overlap on the upstream authority, not editing a ConfigMap.
+The deliberate rollback changes both delivery and consumers. A Deployment revision retains a Secret reference and does not contain a copy of prior Secret data.
 
-## 8. Lab 4 — Roll out the new credential safely
+## 9. Lab 5 — Revoke A and verify both outcomes
 
-Patch the lab Secret to version B, then trigger a controlled Deployment restart:
+The deliberately stale control is excluded from the application fleet. In production, account for all consumers, including CronJobs, suspended jobs, other namespaces, previous releases, disaster recovery environments and external integrations. Check for lingering old replicas before revocation.
 
 ```powershell
-kubectl -n ch037 patch secret app-credential --type=merge -p '{"stringData":{"token":"demo-version-b"}}'
-kubectl -n ch037 rollout restart deployment/credential-client
-kubectl -n ch037 rollout status deployment/credential-client --timeout=180s
-kubectl -n ch037 get deployment,pods -o wide
-kubectl -n ch037 logs deployment/credential-client --tail=15
+if ((Test-Ch037Fleet 'AB B accepted') -ne $newFleet) { throw 'Unexpected fleet change' }
+$all = Invoke-Ch037Kubectl -n ch037 get pods -l app=credential-client -o json | ConvertFrom-Json
+if ($all.items.Count -ne 2) { throw 'Wait for old replicas to terminate before revocation' }
+if ((Wait-Ch037Decision control-a 'AB A accepted') -ne $oldControl) { throw 'A control changed' }
+if ((Wait-Ch037Decision control-b 'AB B accepted') -ne $newControl) { throw 'B control changed' }
+$requestedAt = [DateTime]::UtcNow
+Set-Ch037Policy B
+if ((Wait-Ch037Decision control-a 'B A rejected') -ne $oldControl) { throw 'A control changed' }
+$observedAt = [DateTime]::UtcNow
+if ((Wait-Ch037Decision control-b 'B B accepted') -ne $newControl) { throw 'B control changed' }
+if ((Test-Ch037Fleet 'B B accepted') -ne $newFleet) { throw 'Fleet changed during revocation' }
+Write-Host "Policy request UTC $($requestedAt.ToString('o'))"
+Write-Host "A rejection observed UTC $($observedAt.ToString('o'))"
 ```
 
-**Expected:** two ready replicas and `authentication-ok` messages, with no credential values logged. If readiness fails, stop before revoking A; inspect Pod events, upstream accepted versions and projection refresh. A Kubernetes rollout with `maxUnavailable: 0` does not by itself guarantee zero downtime when nodes lack capacity, readiness is inaccurate, or upstream authentication is unavailable.
+The observation time is when the test detected rejection on one control. It is not the exact authority-side revocation time. The deployment must remain Ready on B. Only control-a should be unready. If both versions are accepted under B-only policy, the drill fails. If neither works, investigate authority availability and delivery before drawing conclusions.
 
-## 9. Lab 5 — Revoke the old credential after validation
-
-After all clients are Ready on version B, change the simulated authority to accept only B:
+## 10. Lab 6 — Investigate a stale client
 
 ```powershell
-kubectl -n ch037 patch configmap accepted-versions --type=merge -p '{"data":{"versions":"demo-version-b\n"}}'
-kubectl -n ch037 get deployment credential-client
-kubectl -n ch037 get pods -l app=credential-client
+Invoke-Ch037Kubectl -n ch037 get pods -L app
+Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.resourceVersion}'
+Invoke-Ch037Kubectl -n ch037 rollout history deployment/credential-client
+Invoke-Ch037Kubectl -n ch037 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch037Kubectl -n ch037 exec control-a '--' python /authority/check.py inspect
+Invoke-Ch037Kubectl -n ch037 exec control-b '--' python /authority/check.py inspect
 ```
 
-Wait for projected ConfigMap updates and confirm application readiness. In a real rotation, verify **all** known consumers, batch jobs, CronJobs, rollback versions and external clients have migrated before revoking the previous credential.
+Distinguish an unavailable authority from a rejected credential. A controlled A rejection alongside B success on the same observed policy supports the stale-credential explanation. A missing file, unavailable exec or timeout is inconclusive. An unready application can still have a running process. In a real incident, verify identity and authentication through approved application metrics and authority audit events. Do not export tokens to recreate the control test.
 
-**Expected:** service stays Ready after old-version revocation. Record the time when the old credential is no longer accepted.
+After revocation, rotate forward if B fails. Never re-enable an exposed credential to satisfy a rollback checklist. During routine overlap, reverting to a known-good, uncompromised A is an option only while A is still accepted and authorized.
 
-## 10. Lab 6 — Stale-credential and failed-rotation investigation
+## 11. Lab 7 — Emergency response and acceptance report
 
-Investigate without displaying Secret values:
+In this tabletop exercise, a CI artifact may contain a production token. No real token is used in this exercise.
 
-```powershell
-kubectl -n ch037 get secret app-credential -o custom-columns=NAME:.metadata.name,RESOURCEVERSION:.metadata.resourceVersion
-kubectl -n ch037 get pods -l app=credential-client -o wide
-kubectl -n ch037 describe deployment credential-client
-kubectl -n ch037 rollout history deployment/credential-client
-kubectl -n ch037 get events --sort-by=.lastTimestamp
-kubectl -n ch037 logs deployment/credential-client --tail=30
-```
+1. Notify the incident lead and credential owner. Identify the credential by its approved ID, affected systems and exposure window.
+2. Restrict artifact access, stop further publication and preserve restricted evidence without copying the credential into tickets.
+3. Contain suspected misuse immediately. For active exploitation or high-impact exposure, revoke or disable the credential and invalidate sessions as supported, even if availability is affected. Do not wait for the planned overlap drill.
+4. Issue a replacement through a trusted channel. Correct the exposure path before distributing it. Validate fresh connections and required operations.
+5. Confirm revocation, review historical and subsequent use, assess derived credentials and rotate affected dependencies. Removing the log alone cannot invalidate a credential.
+6. Record UTC timestamps, decisions, service impact, remaining risks, owners and corrective actions.
 
-Failure patterns:
-- New Pod fails readiness: upstream still accepts only old credential, bad key reference, or wrong namespace.
-- Old Pod continues working: environment value is stale, but upstream still permits it.
-- Old Pod stops working after revocation: not all clients were rolled out.
-- Mounted Secret changes but app remains stale: application does not reread or reload the file.
-- External secret controller fails: provider authentication, refresh policy, rate limit, or sync errors.
+### Expected simulation evidence
 
-**Rollback:** during overlap, restore the last working Kubernetes Secret and restart the Deployment if necessary. After old credentials are revoked upstream, rolling back the Kubernetes manifest alone may fail; restore upstream authorization through an approved procedure or rotate forward to a new credential. Never assume `kubectl rollout undo` restores previous Secret contents.
+| Stage | Control A | Control B | Two application replicas |
+|---|---|---|---|
+| Baseline | Accepted | Absent | A accepted |
+| Secret-only change | Accepted | Rejected | Original A accepted |
+| Overlap | Accepted | Accepted | Original A accepted |
+| Migration | Accepted | Accepted | B accepted |
+| Planned rollback | Accepted | Accepted | A accepted, then B accepted again |
+| Revocation | Rejected | Accepted | B accepted on unchanged clients |
 
-## 11. Lab 7 — Emergency exposure and rotation acceptance
-
-Simulated incident: a dummy token appears in CI logs. No real token is exposed in this exercise.
-
-Respond in order:
-1. Identify affected authority, applications, environments, service accounts and exposure window.
-2. Restrict log/artifact access and preserve forensic evidence without reproducing the token.
-3. Generate a replacement credential using the approved authority.
-4. Deliver replacement through the approved Kubernetes integration.
-5. Roll consumers safely; verify readiness and real authentication.
-6. Revoke the exposed credential promptly, accounting for incident severity and service continuity.
-7. Audit subsequent use of the compromised credential and review blast radius.
-8. Rotate any derived credentials if the exposed token could access them.
-9. Document timeline, detection, RTO, owner and preventive action.
-
-### Acceptance evidence
-
-| Check | Required evidence |
-|---|---|
-| Initial deployment | Two ready replicas |
-| Secret-only change | Existing env values not refreshed |
-| Dual credential overlap | Both versions accepted before rollout |
-| New credential rollout | Ready replicas and successful simulated auth |
-| Revocation | Old version removed after validation |
-| Incident investigation | No credential values printed |
-| Rollback | Explicit upstream and Kubernetes steps |
-| Security review | RBAC, encryption, audit and secret-delivery risks |
+For each stage retain the policy label, version label, sanitized decision, Pod identities, readiness and UTC time. Mark each observation Pass, Fail, Blocked or Not Run. Do not retain Secret values, fingerprints or complete manifests containing synthetic inputs. Document separate evidence requirements for real authentication and incident containment.
 
 ## 12. External secret managers and workload identity
 
@@ -286,15 +449,19 @@ Do not assume any of these components is installed. Verify the controller/driver
 
 ## 13. Security controls and audit
 
+The following commands check the current operator. A negative can-i answer can return a nonzero exit status. Distinguish a denial from an API error. These checks do not establish what a workload service account can do.
+
 ```powershell
-kubectl auth can-i get secrets -n ch037
-kubectl auth can-i list secrets -n ch037
-kubectl auth can-i create pods -n ch037
-kubectl -n ch037 get serviceaccounts,rolebindings
-kubectl -n ch037 get pods -o custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName
+foreach ($verb in 'get','list','watch') {
+    kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 -n ch037 auth can-i $verb secrets
+}
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 -n ch037 auth can-i create pods
+Invoke-Ch037Kubectl -n ch037 get serviceaccounts,rolebindings
+Invoke-Ch037Kubectl -n ch037 get pods -o 'custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName'
 ```
 
-Operational controls:
+Review these controls separately.
+
 - Least-privilege RBAC and separate identities for applications.
 - Encryption at rest for Kubernetes API datastore, with key management and rotation.
 - Short-lived credentials and workload identity where supported.
@@ -310,7 +477,7 @@ Operational controls:
 
 **Execution:** provision replacement upstream → validate replacement out of band → update delivery system → roll consumers gradually → verify readiness, authentication and application SLIs → revoke old credential → monitor failures.
 
-**Recovery:** if new credentials fail, keep or restore overlap when possible; correct upstream permissions or Secret delivery; roll back only when old credentials remain accepted. For compromised credentials, prioritize containment and rotate forward rather than extending exposure indefinitely.
+**Recovery:** if new credentials fail, correct upstream permissions or delivery. Roll back only while an uncompromised old credential remains accepted. For compromised credentials, prioritize containment and rotate forward rather than extending exposure indefinitely.
 
 **Post-change:** verify no active use of old credential, record credential version identifiers (not values), review audit logs, and close the change after monitoring.
 
@@ -323,35 +490,60 @@ Operational controls:
 | Mounted Secret stale | Kubelet refresh or subPath | Inspect mount pattern and app reload |
 | ESO sync failing | Provider auth/permissions, controller | Inspect sync status and controller logs |
 | CSI secret mount fails | Provider driver, identity, node plugin | Inspect Pod events and driver logs |
-| Rollback fails | Old credential revoked upstream | Coordinate upstream restoration or forward rotation |
+| Rollback fails | Old credential revoked upstream | Issue a fresh credential through the authority |
 | Credential exposed | Logs, RBAC, Git history | Incident containment, rotation and audit |
 
 ## 16. Cleanup
 
-Only in the disposable namespace:
+Save sanitized evidence outside the cluster. Retain only object names, permitted configuration values, comparison outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.
 
 ```powershell
-kubectl -n ch037 get deployment,pods,configmaps,secrets
-kubectl delete namespace ch037
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch037)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch037Kubectl get nodes
+$currentUid = Invoke-Ch037Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch037Kubectl get namespace ch037 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch037Kubectl get pods -A
+Invoke-Ch037Kubectl -n ch037 get deployments,configmaps
 ```
 
-The demo Secret contains fake values. Do not copy this simulated authority architecture into production. Do not delete shared secret managers, cloud credentials or secret-sync controllers.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Remove-Variable tokens,fingerprints,bytes,rules -ErrorAction SilentlyContinue
+kind delete cluster --name k8s-admin-ch037 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch037') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 17. Acceptance checklist
 
-- [ ] Secret authority versus Kubernetes Secret distinction explained.
-- [ ] Initial fake credential consumed successfully.
-- [ ] Secret-only update behavior demonstrated.
-- [ ] Dual-credential overlap established.
-- [ ] Controlled Deployment rollout completed.
-- [ ] Old credential revoked only after validation.
-- [ ] Stale credentials and rollback risks investigated.
-- [ ] External secret and workload identity options compared.
-- [ ] Emergency exposure response documented.
-- [ ] No real credential values logged or committed.
-- [ ] Runtime validation and independent review completed before marking Lab Validated.
+- [ ] Record both Deployment replicas at each transition, including rollout and planned rollback.
+- [ ] Demonstrate B rejection before overlap and A rejection after revocation with stable control identities.
+- [ ] Distinguish authority changes, Secret delivery, startup environment and cached sessions.
+- [ ] Review operator permissions, indirect access, encryption at rest and audit redaction.
+- [ ] Document the emergency containment decision separately from routine rotation.
+- [ ] Verify lab cleanup and retain only sanitized evidence.
 
-**Status:** Draft; runtime validation and technical review pending.
+### Knowledge check and answers
+
+1. **Why does readiness fail to prove migration during overlap?** Both credential versions are valid. Check the version used by every client.
+2. **Why keep the old control alive?** Its unchanged startup value gives a negative control after revocation.
+3. **Why can a working connection hide failed rotation?** It may have authenticated before revocation. Test a fresh session.
+4. **Does deleting a Secret revoke the upstream credential?** No. The authority controls acceptance, and active processes can retain copies.
+5. **What changes in an exposure incident?** Containment takes priority. Revoke according to risk and issue a fresh credential through a trusted path.
+
+**Status:** Draft. First content review complete. Live PowerShell, kubelet delivery, rollout, readiness transitions and cleanup remain unverified. The simulation cannot validate an actual credential provider.
 
 ## 18. References
 
@@ -360,5 +552,10 @@ The demo Secret contains fake values. Do not copy this simulated authority archi
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [Secrets Store CSI Driver](https://secrets-store-csi-driver.sigs.k8s.io/)
 - [External Secrets Operator](https://external-secrets.io/)
+- [ConfigMap update behavior](https://kubernetes.io/docs/concepts/configuration/configmap/)
+- [Deployment rollouts](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [CSI driver rotation](https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation)
+- [ExternalSecret refresh policies](https://external-secrets.io/latest/api/externalsecret/)
+- [Vault leases and revocation](https://developer.hashicorp.com/vault/docs/concepts/lease)
 
-**Next:** Chapter 038 — Helm Installation, Charts and Releases.
+**Next:** [Chapter 038 — Helm Installation, Charts and Releases](038-helm-installation-charts-and-releases.md).
