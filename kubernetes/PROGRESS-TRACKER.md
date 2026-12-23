@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 051](chapters/051-high-availability-control-plane-design.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 052](chapters/052-etcd-operations-quorum-and-recovery.md).
 
 ## Validation log • 2026-12-22
 
@@ -168,7 +168,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [048](chapters/048-kubernetes-version-upgrades.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6c90197de7802147ceca8e61751f16a8ef657083) covers mixed-version compatibility, deprecated clients, restore objectives, constrained capacity and webhook failures. Staging validation pending. |
 | [049](chapters/049-certificate-management-and-rotation.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/4d474b99c921e933d765b2568899e746adf0c195) verifies SAN and trust, inventories TLS references without listing Secrets and separates leaf renewal from CA migration. Live labs pending. |
 | [050](chapters/050-cluster-upgrade-and-maintenance-project.md) | First content review across sections 1–16 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0983c7a223ddcdeab56cbcf55a700462eeff169) separates staging inventory, isolated maintenance and a combined webhook, PDB and storage tabletop. Live labs pending. |
-| 051–105 | Automated inventory only | Technical and educational review pending. |
+| [051](chapters/051-high-availability-control-plane-design.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e91c9eae558fd3121439c19ccda90bdfd4b90a23) distinguishes API routing, component elections and etcd consensus, with a tested zone-loss calculator and capacity decision. Live labs pending. |
+| 052–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 051 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences and Chapter 052 destination. Reviewed eight PowerShell blocks for balanced delimiters and observational queries. Executed the embedded Python zone-loss calculator against all 119 ordered three-zone placements totaling one to seven voters. Checked four worksheet CLI cases and three invalid inputs, all six quorum rows, the 40 requests/second capacity deficit and the 21 versus 22 failures boundary for the sampled availability objective. No PowerShell execution, live topology, API routing, Lease observation, etcd status, failover, load or recovery tests were performed.
 
 ### Chapter 050 offline checks (2026-12-23)
 
