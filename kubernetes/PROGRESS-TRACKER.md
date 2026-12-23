@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 040](chapters/040-configuration-management-and-rollback-lab.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 041](chapters/041-kubernetes-authentication-and-rbac.md).
 
 ## Validation log • 2026-12-22
 
@@ -157,7 +157,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [037](chapters/037-secret-management-and-rotation.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1c00d81db8387d96c6fb59bea3829002e6edf03f) builds on the [manifest repair](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db) with two controls, per-replica checks, planned rollback and explicit rejection after revocation. Live labs pending. |
 | [038](chapters/038-helm-installation-charts-and-releases.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/65b9a156cf8492768062bf277f7645e57760d6de) scopes Helm 4 to kind, checks HTTP, diagnoses a missing local image and restores a verified revision. Live labs pending. |
 | [039](chapters/039-kustomize-and-environment-overlays.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/68af14657ce325dad5ee54d9444ee268a262ac70) isolates overlays, tests the patch target, verifies environment injection and restores staging from saved source. Live labs pending. |
-| 040–105 | Automated inventory only | Technical and educational review pending. |
+| [040](chapters/040-configuration-management-and-rollback-lab.md) | First content review across sections 1–14 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/b59381b0e929b2599567e8d387bd0facb5a792c4) adds HTTP verification, separate fault overlay, recorded rollback target and positive and negative rotation controls. Live labs pending. |
+| 041–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 040 offline checks (2026-12-23)
+
+Checked 14 ordered sections, paired fences and Chapter 041 destination. Parsed the kind configuration and nine plain YAML blocks. Used literal substitutions in the two chart templates for baseline and absent-image cases. Checked selectors, ports, image policy, replica count, required keys, simulated key removal and policy volume reference. Both startup and readiness commands passed local sh syntax checks. Ran the rotation verifier under local sh with a temporary policy file. All 16 combinations of four policies (A, AB, B and invalid) and four markers (A, B, unknown and empty) matched expected decisions or errors. This does not exercise real authentication. PowerShell, Helm, Kustomize, BusyBox HTTP, Kubernetes events, projection, rollout, rollback and cleanup remain unverified.
 
 ### Chapter 039 offline checks (2026-12-23)
 
