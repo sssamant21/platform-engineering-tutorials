@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 012](chapters/012-namespaces-labels-and-annotations.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 013](chapters/013-kubectl-advanced-administration.md).
 
 ## Validation log • 2026-12-22
 
@@ -129,8 +129,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [009](chapters/009-containerd-cni-and-coredns-configuration.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/007d3493af6dd35632a72bd2b327558e1a100446) compares backend, ClusterIP and DNS paths and recreates the affected client with ClusterFirst. Live execution pending. |
 | [010](chapters/010-cluster-installation-and-verification-project.md) | First content review across sections 1–17 | [Revised project](https://github.com/sssamant21/platform-engineering-tutorials/commit/580e6327966495283793803187584eae7cd0df50) fixes namespace sequencing, rollout capacity and drain placement. Live acceptance A01–A12 pending. |
 | [011](chapters/011-kubernetes-api-and-api-resources.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/cac0208e2d61c592dec3bbe1f566c98664adaef2) distinguishes discovery, permission and admission, verifies scale access and captures inventory and reconciliation evidence. Live execution pending. |
+| [012](chapters/012-namespaces-labels-and-annotations.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/04332a5c419d83e423534880089cbbf1c5431149) tests namespace-scoped selectors and distinguishes LimitRange defaults from aggregate quota rejection. Live validation pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 012–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 013–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 012 offline checks
+
+Verified 18 sections, paired fences and Chapter 013 target. Scanned 19 PowerShell blocks for kubectl file selection. PyYAML 6.0.3 parsed two metadata fragments and eight lab objects. Parsed the JSON patch. A Python model of Service scope and label matching predicted 2 → 0 → 2 matches, with one matching Pod outside the namespace during the mismatch. Checked port alignment and CPU arithmetic. The control totals 150m and the oversized proposal totals 2050m against 1000m, with the same explicit 2 CPU limit on both proposals.
+
+No PowerShell execution, API validation or live cluster observations. Verify readiness, actual EndpointSlice convergence, metadata history, defaulting, quota response and cleanup in kind. Endpoint membership alone cannot confirm traffic.
 
 ### Chapter 011 offline checks
 
