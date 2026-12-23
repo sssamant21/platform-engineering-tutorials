@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 037](chapters/037-secret-management-and-rotation.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 038](chapters/038-helm-installation-charts-and-releases.md).
 
 ## Validation log • 2026-12-22
 
@@ -154,8 +154,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [034](chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0605478f7c0a5414f337b0e93543c677d70866c3) compares filesystem growth, validates snapshot binding and restore size, distinguishes pre- and post-snapshot data and checks asset disposition. Live labs pending. |
 | [035](chapters/035-storage-failure-and-recovery-lab.md) | First content review across sections 1–15 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/37ae98c6c27097c4548130050ca45dfbc9da252c) isolates a wrong mount path from an unrelated Pending claim, captures incident evidence and distinguishes recovery targets from measurements. Live labs pending. |
 | [036](chapters/036-configmaps-and-secrets.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/67c03920b35e7132e83e1c075f369d061592a36c) tests envFrom, projected and subPath delivery, a value-free comparison of synthetic credentials, missing-key repair and rollout limits. Live labs pending. |
-| [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
+| [037](chapters/037-secret-management-and-rotation.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1c00d81db8387d96c6fb59bea3829002e6edf03f) builds on the [manifest repair](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db) with two controls, per-replica checks, planned rollback and explicit rejection after revocation. Live labs pending. |
 | 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 037 offline checks (2026-12-23)
+
+Checked 18 sections, paired fences, Chapter 038 target and 16 PowerShell blocks for kubectl scope and cleanup order. Parsed kind and Deployment YAML. Checked selectors, replica strategy, Secret reference, volume mapping and readiness command. Compiled the embedded Python verifier and executed it locally with temporary files. All 26 checks passed across readiness and inspection modes for A, B, unknown and empty inputs under three policies, plus two invalid-policy tests. No synthetic token or fingerprint appeared in verifier output. PowerShell, generated API objects, kubelet refresh, live readiness, rollback, revocation and cleanup remain unverified. The exercise models version acceptance and does not establish actual upstream authentication.
 
 ### Chapter 036 offline checks (2026-12-23)
 
