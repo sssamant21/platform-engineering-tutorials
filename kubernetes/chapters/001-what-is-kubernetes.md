@@ -37,20 +37,31 @@ Kubernetes fits teams running multiple services, requiring automated scheduling,
 | Kubelet | Node agent that manages Pods | Reports node and Pod status |
 | Container runtime | Runs containers through CRI | Commonly containerd |
 | Pod | Smallest schedulable workload unit | Can contain multiple containers |
+| Node | Machine registered with the cluster | A single kind node can host both control-plane components and application Pods |
+| ReplicaSet | Maintains the requested number of matching Pods | Usually managed by a Deployment |
 | Deployment | Manages replicated stateless Pods | Supports rolling updates |
 | Service | Stable network endpoint for a group of Pods | Usually selects Pods by labels |
 
 **Flow:** Operator applies YAML → API server stores desired state → controllers create/update objects → scheduler assigns Pods → kubelet starts containers → status is reported back to API server.
 
+### Predict what happens when a Pod disappears
+
+Suppose you request two web replicas. The Deployment controller sets the size of a ReplicaSet. Its controller creates two Pods from the template. The scheduler selects a node for each Pod, and the kubelet asks the runtime to start the containers. These steps happen asynchronously. An accepted API request can still leave you with zero ready replicas while the node pulls the image.
+
+If a container exits, the kubelet can restart it inside the same Pod. If you delete the Pod, the ReplicaSet controller creates a new Pod with a different unique identifier (UID). A Service follows matching labels as the set of Pods changes. In the lab, compare UIDs to tell these two recovery mechanisms apart.
+
 ## 4. Prerequisites and safety
 
-Use a **non-production local machine** with Docker Desktop or another supported container engine, `kubectl` and `kind`. Allocate enough resources for a local cluster (approximately 2 CPUs and 4 GiB of available RAM is a practical starting point; requirements vary).
+Use a **non-production local machine** with Docker Desktop running Linux containers, `kubectl` and `kind`. Allocate enough resources for a local cluster (approximately 2 CPUs and 4 GiB of available RAM is a practical starting point; requirements vary).
 
 Commands below use PowerShell syntax on Windows, but most `kubectl` commands are cross-platform. Install `kind` and `kubectl` from their official documentation and ensure your container engine is running. Do not execute cleanup commands against an unrelated cluster.
 
-Verify tooling:
+Use one PowerShell session throughout, except for the HTTP request. Run each block separately and stop on errors. Use a local Docker context and a fresh cluster name. The lab uses a mutable NGINX tag for convenience, so image contents can change between runs.
+
+Verify tooling and check that Docker points to your local engine.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
@@ -63,30 +74,34 @@ Expected: each command returns version information. If Docker cannot reach its d
 ### Lab 5.1 — Create a disposable kind cluster
 
 ```powershell
-kind create cluster --name k8s-admin-ch001 --wait 120s
-kind get clusters
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get pods -A
+$labName = 'k8s-admin-ch001'
+$labConfig = Join-Path $HOME 'k8s-admin-ch001.kubeconfig'
+$clusters = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $clusters -contains $labName -or (Test-Path $labConfig)) {
+    throw 'Check kind and any existing lab resources. Do not reuse an existing cluster or file.'
+}
+kind create cluster --name $labName --kubeconfig $labConfig --wait 120s
+if ($LASTEXITCODE -ne 0) { throw 'Cluster creation failed. Inspect the kind output.' }
+
+function Invoke-Ch001Kubectl {
+    if (-not (Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch001 @args
+    if ($LASTEXITCODE -ne 0) { throw 'kubectl failed. Inspect the error before continuing.' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch001Kubectl get nodes -o wide
+Invoke-Ch001Kubectl get pods -A
 ```
 
-Expected: `k8s-admin-ch001` appears in the kind cluster list; context is `kind-k8s-admin-ch001`; the control-plane node eventually reports `Ready`; core system Pods become ready. Exact Kubernetes versions, IP addresses and Pod names will vary.
-
-**Safety check before the next commands:**
-
-```powershell
-kubectl config current-context
-```
-
-Proceed only when the output is `kind-k8s-admin-ch001`.
+The helper runs kubectl with a dedicated configuration file and explicit context for every request. Keep this file private. Confirm the context is `kind-k8s-admin-ch001`, the node reports `Ready` and system Pods settle before continuing. If creation fails, inspect `kind get clusters` before retrying.
 
 ### Lab 5.2 — Create an isolated namespace and Deployment
 
 ```powershell
-kubectl create namespace ch001
-kubectl -n ch001 create deployment web --image=nginx:stable --replicas=2
-kubectl -n ch001 rollout status deployment/web --timeout=180s
-kubectl -n ch001 get deployments,replicasets,pods -o wide
+Invoke-Ch001Kubectl create namespace ch001
+Invoke-Ch001Kubectl -n ch001 create deployment web --image=nginx:stable --replicas=2
+Invoke-Ch001Kubectl -n ch001 rollout status deployment/web --timeout=180s
+Invoke-Ch001Kubectl -n ch001 get deployments,replicasets,pods -o wide
 ```
 
 Expected: the Deployment shows **2/2** ready replicas and two running Pods. The first image pull may take time depending on network access.
@@ -94,9 +109,9 @@ Expected: the Deployment shows **2/2** ready replicas and two running Pods. The 
 Inspect desired versus observed state:
 
 ```powershell
-kubectl -n ch001 describe deployment web
-kubectl -n ch001 get deployment web -o yaml
-kubectl -n ch001 get pods -l app=web
+Invoke-Ch001Kubectl -n ch001 describe deployment web
+Invoke-Ch001Kubectl -n ch001 get deployment web -o yaml
+Invoke-Ch001Kubectl -n ch001 get pods -l app=web
 ```
 
 Notice the Deployment's `spec.replicas` (desired) and `status.readyReplicas` (observed).
@@ -104,9 +119,10 @@ Notice the Deployment's `spec.replicas` (desired) and `status.readyReplicas` (ob
 ### Lab 5.3 — Expose the application locally
 
 ```powershell
-kubectl -n ch001 expose deployment web --port=80 --target-port=80 --name=web-service
-kubectl -n ch001 get service web-service
-kubectl -n ch001 port-forward service/web-service 8080:80
+Invoke-Ch001Kubectl -n ch001 expose deployment web --port=80 --target-port=80 --name=web-service
+Invoke-Ch001Kubectl -n ch001 get service web-service
+Invoke-Ch001Kubectl -n ch001 get endpointslices -l kubernetes.io/service-name=web-service -o yaml
+Invoke-Ch001Kubectl -n ch001 port-forward service/web-service 8080:80
 ```
 
 Leave port-forward running in that terminal. In **another** PowerShell terminal:
@@ -115,49 +131,54 @@ Leave port-forward running in that terminal. In **another** PowerShell terminal:
 Invoke-WebRequest http://localhost:8080 -UseBasicParsing | Select-Object -ExpandProperty StatusCode
 ```
 
-Expected: HTTP status **200** and the default NGINX page. Stop port-forward with Ctrl+C. The Service is ClusterIP by default; port-forward creates a local development tunnel, not a production ingress.
+Expect the command to print **200**. Stop the tunnel with Ctrl+C in the first terminal. If PowerShell reports an interruption, verify the tunnel has stopped before continuing.
+
+**What did you test?** Look for two Pod addresses with `conditions.ready: true` across the EndpointSlices. If they are missing, compare the Service selector with the Pod labels and check readiness. Port-forward selects one Pod through the Service and tunnels to its target port. A 200 confirms that one backend answered. Cluster DNS, routing through the Service IP and distribution across replicas still need separate in-cluster tests.
 
 ### Lab 5.4 — Scale and observe reconciliation
 
 ```powershell
-kubectl -n ch001 scale deployment/web --replicas=3
-kubectl -n ch001 rollout status deployment/web --timeout=180s
-kubectl -n ch001 get deployment web
-kubectl -n ch001 get pods -l app=web -o wide
+Invoke-Ch001Kubectl -n ch001 scale deployment/web --replicas=3
+Invoke-Ch001Kubectl -n ch001 rollout status deployment/web --timeout=180s
+Invoke-Ch001Kubectl -n ch001 get deployment web
+Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o wide
 ```
 
 Expected: **3/3** ready replicas. Observe the desired replica count and actual Pods.
 
-Simulate a non-destructive Pod replacement:
+Delete one disposable replica. This interrupts any connections to that Pod and discards its writable layer. Never use this exercise on a shared workload.
 
 ```powershell
-$pod = kubectl -n ch001 get pods -l app=web -o jsonpath='{.items[0].metadata.name}'
-kubectl -n ch001 delete pod $pod
-kubectl -n ch001 get pods -l app=web -w
+$before = (Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o json | ConvertFrom-Json).items
+$before | Select-Object -ExpandProperty metadata | Select-Object name,uid
+if ($before.Count -ne 3) { throw 'Wait for three stable replicas before the drill.' }
+$pod = $before[0].metadata.name
+Invoke-Ch001Kubectl -n ch001 delete pod $pod --timeout=90s
+Invoke-Ch001Kubectl -n ch001 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,READY:.status.containerStatuses[0].ready'
 ```
 
-Expected: the Deployment's ReplicaSet creates a replacement Pod to restore the replica count. Press Ctrl+C to stop watching.
+Repeat the final command until three Pods are ready. Two original UIDs should remain and one should be new. If all three UIDs changed, check for a concurrent rollout. If a replacement stays Pending, inspect its events before changing anything.
 
 ### Lab 5.5 — View events and logs
 
 ```powershell
-kubectl -n ch001 get events --sort-by=.lastTimestamp
-kubectl -n ch001 logs deployment/web --tail=30
-kubectl -n ch001 describe pods -l app=web
+Invoke-Ch001Kubectl -n ch001 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch001Kubectl -n ch001 logs deployment/web --tail=30
+Invoke-Ch001Kubectl -n ch001 describe pods -l app=web
 ```
 
-Expected: scheduling/startup events and NGINX logs. A freshly started NGINX Pod may have little or no access-log output until it receives a request.
+Events can expire. Deployment logs here come from one Pod, which may differ from the one that handled your request. A freshly started NGINX Pod may have little or no access-log output until it receives a request.
 
 ## 6. Troubleshooting practice
 
 | Symptom | Investigate | Likely remediation |
 |---|---|---|
 | `kind create cluster` fails | `docker info`, Docker Desktop status | Start the container engine, check available memory |
-| `kubectl` cannot connect | `kubectl config current-context` | Select the intended kind context |
-| Pod is `Pending` | `kubectl describe pod <name> -n ch001` | Check scheduling events and node resources |
+| `kubectl` cannot connect | `kubectl --kubeconfig $labConfig config current-context` | Check the lab file and that kind is running |
+| Pod is `Pending` | `Invoke-Ch001Kubectl -n ch001 describe pods -l app=web` | Check scheduling events and node resources |
 | Pod is `ImagePullBackOff` | Pod events, image name, registry reachability | Fix image reference or registry access |
 | Port 8080 is in use | Port-forward error | Use `8081:80` and test port 8081 |
-| Ready replicas below desired | `kubectl get pods`, `describe`, `logs` | Diagnose readiness, startup or scheduling |
+| Ready replicas below desired | `Invoke-Ch001Kubectl -n ch001 get pods`, `describe`, `logs` | Diagnose readiness, startup or scheduling |
 
 **Incident drill:** Explain why deleting one Deployment-managed Pod is usually recoverable but deleting the Deployment itself removes the controller's desired state. Do not try this in production.
 
@@ -175,7 +196,7 @@ Expected: scheduling/startup events and NGINX logs. A freshly started NGINX Pod 
 - [ ] Cluster created and intended context verified.
 - [ ] Node reported Ready and system Pods were inspected.
 - [ ] Deployment reached 2/2 replicas.
-- [ ] Service returned HTTP 200 through port-forward.
+- [ ] EndpointSlices showed two ready backends and one forwarded Pod returned HTTP 200.
 - [ ] Deployment scaled to 3/3 replicas.
 - [ ] Deleting a managed Pod caused a replacement.
 - [ ] Events, describe output and logs were inspected.
@@ -183,16 +204,21 @@ Expected: scheduling/startup events and NGINX logs. A freshly started NGINX Pod 
 
 ## 9. Cleanup
 
-First verify the active context is **kind-k8s-admin-ch001**.
+Only delete the cluster you created in Lab 5.1. Verify the local Docker engine and node name before running the second block. Deleting the cluster removes the entire namespace along with all other data on that cluster.
 
 ```powershell
-kubectl config current-context
-kubectl delete namespace ch001
-kind delete cluster --name k8s-admin-ch001
+docker context show
+Invoke-Ch001Kubectl get nodes
+```
+
+```powershell
+if ($labName -ne 'k8s-admin-ch001' -or -not $labConfig) { throw 'Missing lab session' }
+kind delete cluster --name k8s-admin-ch001 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the cluster before retrying cleanup.' }
 kind get clusters
 ```
 
-Expected: the disposable cluster no longer appears in `kind get clusters`. **Warning:** `kind delete cluster` permanently removes that local cluster and its contents; do not use it for any cluster you want to preserve.
+Confirm the name is absent. If the dedicated kubeconfig remains, remove only that lab file after checking its path.
 
 ## 10. Knowledge check
 
@@ -202,8 +228,28 @@ Expected: the disposable cluster no longer appears in `kind get clusters`. **War
 4. What is the purpose of a ClusterIP Service?
 5. Why is a successful local NGINX deployment not proof of production readiness?
 
+### Check your reasoning
+
+1. A Pod runs one or more containers together. A Deployment manages the desired replica count and updates through ReplicaSets.
+2. The scheduler chooses a node. The kubelet on that node directs the container runtime.
+3. The ReplicaSet still requires three replicas. The new UID proves replacement even when you missed the creation event.
+4. A typical ClusterIP Service gives clients a stable internal IP while backend Pods change.
+5. All three replicas share one node. Node failure can take down all three, and the default lab has no application-specific readiness probe.
+
+### Official references
+
+- [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Pod lifecycles and identity](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
+- [Port forwarding](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/)
+- [Services](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [Cluster components](https://kubernetes.io/docs/concepts/architecture/)
+- [Install kubectl on Windows](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/)
+- [ReplicaSets](https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/)
+- [kind quick start](https://kind.sigs.k8s.io/docs/user/quick-start/)
+- [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+
 ## 11. Chapter completion status
 
 **Draft complete; hands-on execution not independently verified.** Run the acceptance checklist in your local lab before updating the tracker to **Lab Validated** or **Complete**.
 
-**Next:** Chapter 002 — Containers, Images and Container Runtimes.
+**Next:** [Chapter 002 — Containers, Images and Container Runtimes](002-containers-images-and-container-runtimes.md)
