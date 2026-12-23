@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 061](chapters/061-kubernetes-troubleshooting-methodology.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 062](chapters/062-container-startup-and-image-pull-failures.md).
 
 ## Validation log • 2026-12-22
 
@@ -178,7 +178,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [058](chapters/058-grafana-dashboards-and-alertmanager.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9480d16c4902bbb0eb3f44098ca5200b55d50959) corrects inhibition, adds a loopback receiver and separates delivery tests from rule evaluation. Live labs pending. |
 | [059](chapters/059-opentelemetry-and-distributed-tracing.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a859c077527a2158c2b2663fd93958595ad8a9c1) demonstrates intact and missing HTTP context, trace correlation, Collector capacity and PostgreSQL timing. Live Collector pending. |
 | [060](chapters/060-production-observability-and-alerting-project.md) | First content review across sections 1–19 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/773aef5041024363780a129fefee9863357d5fc4) adds a synthetic metrics source, separate detection and notification timing, Chapter 058 route alignment and bounded crash observation. Live labs pending. |
-| 061–105 | Automated inventory only | Technical and educational review pending. |
+| [061](chapters/061-kubernetes-troubleshooting-methodology.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/fd5b0c6b10e699242755f9faca34f83e89eb5f69) scopes diagnostics by UID and separates admission, placement, container startup and endpoint health. Includes a worked revision comparison. Live labs pending. |
+| 062–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 061 offline checks (2026-12-23)
+
+Checked 18 ordered sections, paired fences and Chapter 062 destination. Parsed 12 PowerShell blocks individually and together with tree-sitter-powershell 0.26.4 and checked kubectl context selection and read-only diagnostic scope. Verified per-revision and combined error fractions, the 99 versus 100 failure boundary for 20,000 requests and the per-node CPU example. Static parsing does not execute commands. Native PowerShell, kubectl, live RBAC, object identities, Events, logs, scheduling, endpoint routing, storage, database behavior and independent review remain unverified.
 
 ### Chapter 060 offline checks (2026-12-23)
 
