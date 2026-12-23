@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 007](chapters/007-kubernetes-local-lab-with-kind-and-minikube.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 008](chapters/008-kubeadm-cluster-installation.md).
 
 ## Validation log • 2026-12-22
 
@@ -124,8 +124,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [004](chapters/004-control-plane-worker-nodes-and-etcd.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0d9ee5c104fb88f71e0b2d83a78a44737273e99) covers quorum, recovery boundaries, node Leases and HTTP readiness. Official references are linked in the chapter. Live execution and independent review pending. |
 | [005](chapters/005-kubernetes-objects-yaml-and-declarative-management.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/61506f0c64fba10b677808a6652125a6317230ce) separates namespace creation from dry runs, compares field managers and restores the saved baseline. Live execution and independent acceptance pending. |
 | [006](chapters/006-kubectl-installation-and-kubeconfig.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f1f651113295a2c027c32bfd43960890dfb02626) isolates kind and cloud credentials, distinguishes list and get, checks namespace existence directly and demonstrates temporary file merging. Live validation pending. |
+| [007](chapters/007-kubernetes-local-lab-with-kind-and-minikube.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/55b2ee20a4ca14f658a0d2b4a6af8d9e4e839a8d) separates sequential and simultaneous evidence, pins cluster targets and adds in-cluster HTTP checks. Live validation pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 007–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 008–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 007 offline checks
+
+Verified 14 sections, paired fences and Chapter 008 target. Parsed the two-node kind topology with PyYAML 6.0.3. Scanned 28 PowerShell blocks for dedicated kubectl targets, kind lifecycle flags, the Minikube profile wrapper and environment restoration code. Matched both namespaces, Service and client commands, forwarding ports and Windows URLs. Checked that the sequential comparison reads saved kind evidence.
+
+PowerShell syntax and runtime behavior, Minikube file handling, deployment, DNS and HTTP results, replacement UIDs, simultaneous isolation and cleanup require live testing. No local clusters were created.
 
 ### Chapter 006 offline checks
 
