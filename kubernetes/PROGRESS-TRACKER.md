@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 035](chapters/035-storage-failure-and-recovery-lab.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 036](chapters/036-configmaps-and-secrets.md).
 
 ## Validation log • 2026-12-22
 
@@ -152,8 +152,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [032](chapters/032-storageclasses-and-csi-drivers.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6fea9c8b854464278c2b1f146569363d88894a4a) distinguishes dynamic from static CSI binding, checks volume identity, separates online expansion and tracks backend disposal. Live labs pending. |
 | [033](chapters/033-dynamic-provisioning-and-volume-access-modes.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d3ffac18af4404240aaed911535138a017dc3d55) tests same-node RWO, RWOP conflict and handoff, two-node RWX and ROX, and a controlled selector mismatch. Live labs pending. |
 | [034](chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0605478f7c0a5414f337b0e93543c677d70866c3) compares filesystem growth, validates snapshot binding and restore size, distinguishes pre- and post-snapshot data and checks asset disposition. Live labs pending. |
+| [035](chapters/035-storage-failure-and-recovery-lab.md) | First content review across sections 1–15 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/37ae98c6c27097c4548130050ca45dfbc9da252c) isolates a wrong mount path from an unrelated Pending claim, captures incident evidence and distinguishes recovery targets from measurements. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 035–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Part 07 checkpoint and Chapter 035 offline checks (2026-12-23)
+
+Chapters 031–035 received a first content review. All remain Draft pending live evidence and independent review.
+
+Checked 15 sections, paired fences and Chapter 036 target. Scanned 19 PowerShell blocks for kubectl scope and recovery/cleanup ordering. Parsed four YAML documents and checked three shell commands with sh -n. In temporary local directories the intended wrong-path case produced exit 42 with the original checksum. The acceptance model rejected a missing marker, an unexpected file at the expected path and an altered marker despite exit 42. Overwrite protection and three modeled resize cases passed. No PowerShell or live cluster execution, measured recovery time, database RPO, provider expansion or backend cleanup is claimed.
 
 ### Chapter 034 offline checks (2026-12-23)
 
