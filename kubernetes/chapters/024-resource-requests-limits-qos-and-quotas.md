@@ -1,9 +1,9 @@
 # Chapter 024 — Resource Requests, Limits, QoS and Quotas
 
 **Track:** Kubernetes Administration · **Part 05 — Scheduling and Resource Management**  
-**Status:** Draft — lab execution and technical review pending  
+**Status:** Draft — first content review complete, runtime acceptance pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisite:** Chapters 021–023; kubectl, kind, Docker Desktop and Windows PowerShell
+**Prerequisite:** Chapters 021–023; kubectl, kind, Docker Desktop and PowerShell 7.3+ on Windows
 
 ## 1. Incident scenario and learning objectives
 
@@ -24,30 +24,14 @@ You will learn to:
 
 ## 2. Architecture: four different enforcement layers
 
-```text
-                    Pod manifest
-                 requests / limits
-                        |
-           +------------+-------------+
-           |                          |
-     API admission                Scheduler
-   LimitRange / Quota        request vs allocatable
-           |                          |
-           +------------+-------------+
-                        |
-                  Pod bound to node
-                        |
-                      kubelet
-                        |
-                  Container runtime
-               Linux cgroups (CPU/mem)
-                        |
-          +-------------+-------------+
-          |                           |
-    CPU throttling             Memory limit OOM
-          |
-   Node pressure / eviction manager
-```
+Start with the API response. Admission precedes scheduling. If Pod creation succeeds, check the assigned node before investigating runtime limits. Node pressure can develop independently of any one container hitting its limit.
+
+| First observation | Where to look next |
+|---|---|
+| No Pod was created | API denial or a controller’s FailedCreate event |
+| Pod exists without a node | PodScheduled condition, events and placement constraints |
+| Pod assigned but app slow or restarting | Runtime counters, current and previous exit state, application latency |
+| Pod failed with reason Evicted | Eviction message, kubelet and node conditions |
 
 - **Admission:** A namespace LimitRange may supply defaults or reject invalid resource settings. ResourceQuota may reject a new object even when nodes have free capacity.
 - **Scheduling:** The scheduler considers requests relative to node allocatable and existing reservations. It does not schedule based solely on current `kubectl top` usage.
@@ -67,32 +51,23 @@ You will learn to:
 
 CPU is compressible: when limits are configured, CPU use can be throttled. Memory is not similarly compressible; exceeding a cgroup memory limit can cause OOM termination. For extended resources such as GPUs, resource limits and scheduling semantics differ from ordinary CPU/memory, and overcommit is generally not supported.
 
+A CPU unit is one physical or virtual core in the node’s accounting. `1000m` is one CPU, while `"1000"` is a thousand. Memory and storage quantities are bytes. `400m` means 0.4 bytes, a common typo for `400Mi`. The scheduler accounts for local ephemeral-storage requests. Writable layers, logs and disk-backed emptyDir volumes can consume that budget. Memory-backed emptyDir usage counts toward memory instead. For a device plugin GPU, use whole units and equal requests and limits if both are supplied.
+
 **Requests are not utilization measurements.** A Pod requesting 2 CPUs may use 50m most of the time but still consume 2 CPUs of the scheduler's requested-capacity budget.
 
 ## 4. Node capacity versus allocatable
 
-```text
-Node capacity
-  - kube-reserved
-  - system-reserved
-  - eviction reservation
-  = node allocatable
-```
-
-The kubelet reports allocatable resources for Pod scheduling. Use:
-
-```powershell
-kubectl get nodes -o custom-columns='NODE:.metadata.name,CPU_CAP:.status.capacity.cpu,CPU_ALLOC:.status.allocatable.cpu,MEM_ALLOC:.status.allocatable.memory'
-kubectl describe node NODE_NAME
-```
+Capacity is what the node reports in total. Allocatable is the budget Kubernetes exposes for workloads after applicable system, kubelet and eviction reservations. Start with `status.allocatable` so you do not subtract those reservations twice. Lab A compares both fields and inspects the node hosting the test Pod.
 
 The **Allocated resources** section in `kubectl describe node` reports requests and limits across Pods on that node. Percentages for limits can exceed 100% when overcommit is allowed. Be mindful of init-container effective requests, Pod overhead, and Pod-level resource settings in Kubernetes versions that support them: effective scheduling resources are not always the simple sum of ordinary app-container requests.
 
 ### Scheduler incident example
 
-Node allocatable CPU = 4 cores. Existing scheduled Pod requests total 3.8 cores. A new Pod requests 500m. Even if live CPU usage is only 1 core, the new Pod may receive `Insufficient cpu` because 3.8 + 0.5 exceeds 4 cores.
+Node allocatable CPU = 4 cores. Existing scheduled Pod requests total 3.8 cores. A new Pod requests 500m. Even if live CPU usage is only 1 core, the new Pod may receive `Insufficient cpu` because only 200m remains. The new Pod is 300m short on this node. Another node may still fit it.
 
 ## 5. Requests, limits and common workload patterns
+
+Sections 5, 8 and 9 are reading examples. Run the scoped lab manifests beginning in section 10.
 
 ```yaml
 apiVersion: apps/v1
@@ -123,6 +98,8 @@ spec:
 
 **Interpretation:** Each Pod requests at least 100m CPU and 64Mi memory for placement, and its container is subject to a 500m CPU limit and 128Mi memory limit. These are illustrative training values, not production recommendations.
 
+Two replicas together request 200m CPU and 128Mi memory. With one extra surge replica, plan for at least 300m and 192Mi plus any overhead, sidecars and terminating overlap. Check both node capacity and namespace quota.
+
 ### Request/limit design
 
 - Set requests from observed workload utilization, peaks, latency and concurrency requirements, not arbitrary percentages.
@@ -134,19 +111,15 @@ spec:
 
 ## 6. QoS classes
 
-Kubernetes derives a Pod's QoS class from CPU/memory requests and limits of its containers.
+For the container-level manifests here, inspect admitted CPU and memory values for all regular and init containers, including sidecars. An ephemeral-storage request alone does not change the CPU/memory QoS class. If Pod-level resources are enabled and specified, consult the cluster version’s rules and verify `status.qosClass`.
 
 | QoS class | Typical configuration | Operational implication |
 |---|---|---|
-| **Guaranteed** | Every container has CPU and memory requests equal to limits, both specified (or defaulted equivalently) | Strongest QoS protection during resource-pressure eviction selection |
-| **Burstable** | At least one CPU/memory request or limit exists, but not Guaranteed | Intermediate eviction priority; usage relative to requests matters |
+| **Guaranteed** | Every container has CPU and memory requests equal to limits, both specified (or defaulted equivalently) | Usually less exposed to memory-pressure eviction |
+| **Burstable** | At least one CPU/memory request or limit exists, but not Guaranteed | Risk depends on usage relative to requests and Pod priority |
 | **BestEffort** | No CPU/memory requests or limits on any container | More vulnerable during node resource pressure |
 
-QoS is **not** an SLA, scheduler priority class, guaranteed availability, or immunity from OOM/eviction. Even Guaranteed Pods can be terminated under certain conditions. Kubernetes eviction ordering also depends on whether usage exceeds requests and on Pod priority; QoS alone does not determine the full eviction order.
-
-```powershell
-kubectl get pod POD_NAME -o jsonpath='{.status.qosClass}'
-```
+QoS is **not** an SLA, scheduler priority class, guaranteed availability, or immunity from OOM/eviction. Even Guaranteed Pods can be terminated under certain conditions. Under memory pressure, the kubelet considers whether usage exceeds requests, Pod priority and usage relative to requests. QoS alone cannot predict exact eviction order. Disk and PID pressure can produce different rankings.
 
 ## 7. CPU throttling, OOMKilled and Evicted
 
@@ -159,9 +132,9 @@ kubectl get pod POD_NAME -o jsonpath='{.status.qosClass}'
 | Quota admission error | Namespace ResourceQuota exceeded | API error; `describe quota` | Namespace quota and aggregate requests |
 | Invalid/denied resource request | LimitRange admission | API error; `describe limitrange` | Defaults, min/max, ratios |
 
-**Do not treat every exit code 137 as proof of a container memory-limit OOM.** Inspect `lastState.terminated.reason`, kubelet events and node context.
+**Do not treat every exit code 137 as proof of a container memory-limit OOM.** Inspect `state.terminated` for a stopped container and `lastState.terminated` after a restart. Compare the admitted limit with memory telemetry, node pressure and kernel evidence. An OOM kill can also originate from node-wide exhaustion.
 
-### Observability queries to investigate
+### Observability signals to investigate
 
 - Container CPU usage and throttling counters/rates, with matching scrape intervals.
 - Working set, RSS, memory limit, OOM event counters and restart counts.
@@ -233,14 +206,25 @@ ResourceQuota is an **admission and accounting mechanism**, not a physical reser
 
 ## 10. Lab prerequisites and safety
 
-Use a **disposable kind cluster**, Windows PowerShell and Docker Desktop. All writes use the explicit context `kind-k8s-admin-ch024`.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to `busybox:1.36.1` and `python:3.12-alpine`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch024 | Out-Null
-Set-Location .\k8s-ch024
+```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch024') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch024 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 @'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -249,19 +233,71 @@ nodes:
   - role: worker
   - role: worker
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
-kind create cluster --name k8s-admin-ch024 --config .\kind-config.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch024 get nodes -o wide
-kubectl --context kind-k8s-admin-ch024 create namespace ch024
+kind create cluster --name k8s-admin-ch024 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch024Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch024 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch024Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch024Kubectl get nodes -o wide
+Invoke-Ch024Kubectl version
+$clusterUid = Invoke-Ch024Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-**Stop conditions:** Wrong context, non-disposable cluster, nodes not Ready, insufficient Docker resources, image pull failure, or an unexpected policy. Do not attempt to disable shared-cluster admission policies.
+Verify `kind-k8s-admin-ch024`, one control plane and two workers. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
+
+```powershell
+$expected = @('k8s-admin-ch024-control-plane','k8s-admin-ch024-worker','k8s-admin-ch024-worker2')
+$inventory = Invoke-Ch024Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+Invoke-Ch024Kubectl create namespace ch024
+$nsUid = Invoke-Ch024Kubectl get namespace ch024 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace UID' }
+$policyUid = $null
+Invoke-Ch024Kubectl -n ch024 get limitrange,resourcequota
+```
+
+### How to collect evidence
+
+The lab assumes no preexisting policies or injected containers. Stop if the admitted resources differ from the expected values. Record image IDs and use the report in section 20. Do not disable admission or node protections.
+
+Keep the UTC time, Pod UID, scheduler, node name, PodScheduled condition and matching event for each exercise. These helpers wait for the expected reason so an unrelated Pending state cannot pass. Event wording and retention vary. If a check times out, inspect the full event and mark the result unverified until the cause is established.
+
+```powershell
+function Get-Ch024Pod {
+    param([string]$Name)
+    Invoke-Ch024Kubectl -n ch024 get pod $Name -o json | ConvertFrom-Json
+}
+function Wait-Ch024Blocked {
+    param([string]$Name,[string]$Pattern)
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $p = Get-Ch024Pod $Name
+        if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
+        $uid = $p.metadata.uid
+        $condition = $p.status.conditions | Where-Object type -eq PodScheduled
+        $events = Invoke-Ch024Kubectl -n ch024 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
+            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $reason | Format-Table reason,message -Wrap | Out-Host
+            return $uid
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Inspect conditions and events for $Name"
+}
+```
 
 ## 11. Lab A — Inspect node allocatable and Pod requests
 
 ```powershell
-kubectl --context kind-k8s-admin-ch024 get nodes -o custom-columns='NAME:.metadata.name,CPU:.status.allocatable.cpu,MEMORY:.status.allocatable.memory'
-kubectl --context kind-k8s-admin-ch024 describe nodes
+Invoke-Ch024Kubectl get nodes -o custom-columns='NAME:.metadata.name,CAPACITY:.status.capacity.cpu,ALLOCATABLE:.status.allocatable.cpu,MEMORY:.status.allocatable.memory'
+Invoke-Ch024Kubectl describe nodes
 @'
 apiVersion: v1
 kind: Pod
@@ -281,18 +317,21 @@ spec:
           cpu: 500m
           memory: 128Mi
 '@ | Set-Content -Encoding ascii .\requests-demo.yaml
-kubectl --context kind-k8s-admin-ch024 apply --dry-run=server -f .\requests-demo.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\requests-demo.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024 wait --for=condition=Ready pod/requests-demo --timeout=180s
-kubectl --context kind-k8s-admin-ch024 -n ch024 get pod requests-demo -o wide
-kubectl --context kind-k8s-admin-ch024 -n ch024 get pod requests-demo -o jsonpath='{.status.qosClass}'
+Invoke-Ch024Kubectl apply --dry-run=server -f .\requests-demo.yaml
+Invoke-Ch024Kubectl apply -f .\requests-demo.yaml
+Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/requests-demo --timeout=180s
+Invoke-Ch024Kubectl -n ch024 get pod requests-demo -o wide
+$demo = Get-Ch024Pod requests-demo
+if (!$demo.spec.nodeName -or $demo.status.qosClass -ne 'Burstable') { throw 'Check admitted Pod and placement' }
+$demo.spec.containers[0].resources | ConvertTo-Json
+Invoke-Ch024Kubectl describe node $demo.spec.nodeName
 ```
 
 **Expected:** Pod Ready, assigned node, QoS `Burstable`. Inspect the assigned node's allocated resources to see the request contribution.
 
 ## 12. Lab B — Impossible CPU request and safe correction
 
-Create a Pod with a CPU request intentionally larger than any realistic kind node:
+Confirm in Lab A that every node has less than 1,000 allocatable CPUs. Stop if that assumption fails. Create a Pod with an intentionally oversized request.
 
 ```powershell
 @'
@@ -311,20 +350,25 @@ spec:
           cpu: "1000"
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\cpu-blocked.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\cpu-blocked.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024 get pod cpu-blocked -o wide
-kubectl --context kind-k8s-admin-ch024 -n ch024 describe pod cpu-blocked
+Invoke-Ch024Kubectl apply -f .\cpu-blocked.yaml
+$blockedUid = Wait-Ch024Blocked cpu-blocked 'Insufficient cpu'
+Invoke-Ch024Kubectl -n ch024 get pod cpu-blocked -o wide
+Invoke-Ch024Kubectl -n ch024 describe pod cpu-blocked
 ```
 
 **Expected:** Pending, no `spec.nodeName`, `FailedScheduling` event with `Insufficient cpu`. The unscheduled Pod does not consume the requested CPU at runtime.
 
-Correct the immutable Pod spec by deleting **only this disposable Pod** and recreating:
+Use a replacement for this standalone lab Pod. Supported clusters can also resize CPU and memory through the resize subresource. A normal Pod update is not the resize API. For a managed workload, review the controller template.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch024 -n ch024 delete pod cpu-blocked
 (Get-Content .\cpu-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\cpu-fixed.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\cpu-fixed.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024 wait --for=condition=Ready pod/cpu-blocked --timeout=180s
+$fixed = Invoke-Ch024Kubectl create --dry-run=client -f .\cpu-fixed.yaml -o json | ConvertFrom-Json
+if ($fixed.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Review CPU replacement' }
+Invoke-Ch024Kubectl -n ch024 delete pod cpu-blocked --timeout=120s
+Invoke-Ch024Kubectl apply -f .\cpu-fixed.yaml
+Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/cpu-blocked --timeout=180s
+$placed = Get-Ch024Pod cpu-blocked
+if (!$placed.spec.nodeName -or $placed.metadata.uid -eq $blockedUid -or $placed.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Check corrected placement' }
 ```
 
 **Expected:** corrected Pod becomes Ready.
@@ -379,11 +423,17 @@ spec:
       image: busybox:1.36.1
       command: ["sh", "-c", "sleep 3600"]
 '@ | Set-Content -Encoding ascii .\qos.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\qos.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024 wait --for=condition=Ready pod/qos-guaranteed --timeout=180s
-kubectl --context kind-k8s-admin-ch024 -n ch024 wait --for=condition=Ready pod/qos-burstable --timeout=180s
-kubectl --context kind-k8s-admin-ch024 -n ch024 wait --for=condition=Ready pod/qos-besteffort --timeout=180s
-kubectl --context kind-k8s-admin-ch024 -n ch024 get pods -o custom-columns='NAME:.metadata.name,QOS:.status.qosClass,STATUS:.status.phase'
+Invoke-Ch024Kubectl apply -f .\qos.yaml
+Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/qos-guaranteed --timeout=180s
+Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/qos-burstable --timeout=180s
+Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/qos-besteffort --timeout=180s
+Invoke-Ch024Kubectl -n ch024 get pods -o custom-columns='NAME:.metadata.name,QOS:.status.qosClass,STATUS:.status.phase'
+$classes = @{'qos-guaranteed'='Guaranteed'; 'qos-burstable'='Burstable'; 'qos-besteffort'='BestEffort'}
+foreach ($name in $classes.Keys) {
+    $pod = Get-Ch024Pod $name
+    $pod.spec.containers[0].resources | ConvertTo-Json
+    if ($pod.status.qosClass -ne $classes[$name]) { throw "Check defaults or injection on $name" }
+}
 ```
 
 **Expected:** `Guaranteed`, `Burstable`, `BestEffort` respectively. Compare the admitted specs and note that QoS does not by itself measure application reliability.
@@ -415,10 +465,16 @@ spec:
         limits:
           memory: 32Mi
 '@ | Set-Content -Encoding ascii .\oom-demo.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\oom-demo.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024 get pod oom-demo
-kubectl --context kind-k8s-admin-ch024 -n ch024 describe pod oom-demo
-kubectl --context kind-k8s-admin-ch024 -n ch024 get pod oom-demo -o jsonpath='{.status.containerStatuses[0].state.terminated.reason}'
+Invoke-Ch024Kubectl apply -f .\oom-demo.yaml
+Invoke-Ch024Kubectl -n ch024 wait --for=jsonpath='{.status.containerStatuses[0].state.terminated.reason}' pod/oom-demo --timeout=180s
+$oom = Get-Ch024Pod oom-demo
+$end = $oom.status.containerStatuses[0].state.terminated
+$end | Format-List reason,exitCode,startedAt,finishedAt
+if ($end.reason -ne 'OOMKilled' -or $oom.status.containerStatuses[0].restartCount -ne 0) {
+    Write-Warning 'Capture the actual result. A05 remains unverified.'
+}
+Invoke-Ch024Kubectl -n ch024 describe pod oom-demo
+Invoke-Ch024Kubectl -n ch024 get pod oom-demo -o jsonpath='{.status.containerStatuses[0].state.terminated.reason}'
 ```
 
 **Expected:** after the allocation attempt, the container should terminate with `OOMKilled` on a typical Linux/cgroup kind environment. If the process exits for another reason or the image cannot be pulled, record the actual result and investigate rather than marking success. Because `restartPolicy: Never`, the container is not repeatedly restarted.
@@ -426,7 +482,7 @@ kubectl --context kind-k8s-admin-ch024 -n ch024 get pod oom-demo -o jsonpath='{.
 **Recovery:** In a real incident, measure peak working set and investigate memory growth before adjusting limits. For this disposable demonstration, delete the Pod:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch024 -n ch024 delete pod oom-demo --ignore-not-found
+Invoke-Ch024Kubectl -n ch024 delete pod oom-demo --ignore-not-found
 ```
 
 ## 15. Lab E — LimitRange defaulting and admission rejection
@@ -434,7 +490,9 @@ kubectl --context kind-k8s-admin-ch024 -n ch024 delete pod oom-demo --ignore-not
 Create a separate namespace to avoid changing resource defaults for earlier labs:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch024 create namespace ch024-policy
+Invoke-Ch024Kubectl create namespace ch024-policy
+$policyUid = Invoke-Ch024Kubectl get namespace ch024-policy -o jsonpath='{.metadata.uid}'
+if (!$policyUid) { throw 'Missing policy namespace identity' }
 @'
 apiVersion: v1
 kind: LimitRange
@@ -457,8 +515,8 @@ spec:
         cpu: 500m
         memory: 256Mi
 '@ | Set-Content -Encoding ascii .\limitrange.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\limitrange.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy describe limitrange app-limits
+Invoke-Ch024Kubectl apply -f .\limitrange.yaml
+Invoke-Ch024Kubectl -n ch024-policy describe limitrange app-limits
 @'
 apiVersion: v1
 kind: Pod
@@ -471,13 +529,31 @@ spec:
       image: busybox:1.36.1
       command: ["sh", "-c", "sleep 3600"]
 '@ | Set-Content -Encoding ascii .\defaulted.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\defaulted.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy get pod defaulted -o jsonpath='{.spec.containers[0].resources}'
+function Test-Ch024Defaults {
+    param($Pod)
+    $r = $Pod.spec.containers[0].resources
+    return ($r.requests.cpu -eq '50m' -and $r.requests.memory -eq '32Mi' -and
+            $r.limits.cpu -eq '250m' -and $r.limits.memory -eq '128Mi')
+}
+$deadline = (Get-Date).AddSeconds(60)
+do {
+    $preview = Invoke-Ch024Kubectl create --dry-run=server -f .\defaulted.yaml -o json | ConvertFrom-Json
+    if (Test-Ch024Defaults $preview) { break }
+    if ((Get-Date) -ge $deadline) { throw 'Inspect LimitRange defaults' }
+    Start-Sleep 2
+} while ($true)
+Invoke-Ch024Kubectl create -f .\defaulted.yaml
+Invoke-Ch024Kubectl -n ch024-policy wait --for=condition=Ready pod/defaulted --timeout=180s
+$defaulted = Invoke-Ch024Kubectl -n ch024-policy get pod defaulted -o json | ConvertFrom-Json
+$defaulted.spec.containers[0].resources | ConvertTo-Json
+if (!(Test-Ch024Defaults $defaulted) -or $defaulted.status.qosClass -ne 'Burstable') { throw 'Inspect admitted resources' }
 ```
 
 **Expected:** admission inserts CPU/memory requests and limits from the LimitRange.
 
-Try a Pod exceeding the namespace maximum:
+The admitted container requests 50m CPU and 32Mi memory with limits of 250m and 128Mi. Compare with the BestEffort Pod in Lab C, which also omitted resources.
+
+Use server dry runs for both negative tests. A dry run exercises admission without saving the proposed object. The helper captures the nonzero exit and checks the error text. If wording varies, inspect the full response and record the actual cause.
 
 ```powershell
 @'
@@ -499,10 +575,20 @@ spec:
           cpu: "1"
           memory: 128Mi
 '@ | Set-Content -Encoding ascii .\exceeds-limitrange.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\exceeds-limitrange.yaml
+function Assert-Ch024Denied {
+    param([string]$Path,[string]$Name,[string]$Pattern)
+    $PSNativeCommandUseErrorActionPreference = $false
+    $message = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch024 -n ch024-policy create --dry-run=server -f $Path 2>&1
+    $code = $LASTEXITCODE
+    $detail = $message -join ' '
+    $detail
+    if ($code -eq 0 -or $detail -notmatch $Pattern) { throw "Unexpected admission result for $Name" }
+    if (Invoke-Ch024Kubectl -n ch024-policy get pod $Name --ignore-not-found -o name) { throw 'Unexpected existing Pod' }
+}
+Assert-Ch024Denied .\exceeds-limitrange.yaml exceeds-limitrange 'maximum cpu usage.*500m'
 ```
 
-**Expected:** API admission **rejects** the object because 1 CPU exceeds the LimitRange maximum of 500m. The command's nonzero result is the expected negative-test evidence; no Pod is created.
+**Expected:** API admission **rejects** the object because 1 CPU exceeds the LimitRange maximum of 500m. Confirm the error identifies the CPU maximum. A permissions error is a different failure.
 
 ## 16. Lab F — ResourceQuota admission failure and recovery
 
@@ -523,25 +609,54 @@ spec:
     limits.cpu: "1"
     limits.memory: 512Mi
 '@ | Set-Content -Encoding ascii .\quota.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\quota.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy describe resourcequota team-budget
+Invoke-Ch024Kubectl apply -f .\quota.yaml
+function Wait-Ch024Budget {
+    param([int]$Count)
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $q = Invoke-Ch024Kubectl -n ch024-policy get resourcequota team-budget -o json | ConvertFrom-Json
+        $used = $q.status.used
+        if ($q.status.hard.pods -eq '2' -and $used.pods -eq "$Count" -and
+            $used.'requests.cpu' -eq "$($Count * 50)m" -and $used.'requests.memory' -eq "$($Count * 32)Mi" -and
+            $used.'limits.cpu' -eq "$($Count * 250)m" -and $used.'limits.memory' -eq "$($Count * 128)Mi") {
+            $used | ConvertTo-Json
+            return
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw 'Review quota status, non-terminal Pods and admitted resources'
+}
+Wait-Ch024Budget 1
+Invoke-Ch024Kubectl -n ch024-policy describe resourcequota team-budget
 ```
 
 The existing `defaulted` Pod consumes one Pod and its admitted default resources. Create one additional Pod:
 
 ```powershell
 (Get-Content .\defaulted.yaml -Raw).Replace('name: defaulted','name: quota-second') | Set-Content -Encoding ascii .\quota-second.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\quota-second.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy describe resourcequota team-budget
+Invoke-Ch024Kubectl create -f .\quota-second.yaml
+Invoke-Ch024Kubectl -n ch024-policy wait --for=condition=Ready pod/quota-second --timeout=180s
+Wait-Ch024Budget 2
+Invoke-Ch024Kubectl -n ch024-policy describe resourcequota team-budget
 ```
 
 **Expected:** two Pods admitted, using two slots of the Pod-count quota and their corresponding aggregate requests/limits.
 
-Attempt a third Pod:
+Predict the third Pod’s effect on the quota. The `pods` key counts non-terminal Pods, including Pending Pods. Each row uses the admitted defaults.
+
+| Scenario | Pods | CPU requests | Memory requests | CPU limits | Memory limits |
+|---|---:|---:|---:|---:|---:|
+| Hard quota | 2 | 200m | 128Mi | 1000m | 512Mi |
+| One admitted | 1 | 50m | 32Mi | 250m | 128Mi |
+| Two admitted | 2 | 100m | 64Mi | 500m | 256Mi |
+| Projected third | **3** | 150m | 96Mi | 750m | 384Mi |
+
+Only the Pod count would exceed its budget. Test this prediction.
 
 ```powershell
 (Get-Content .\defaulted.yaml -Raw).Replace('name: defaulted','name: quota-third') | Set-Content -Encoding ascii .\quota-third.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\quota-third.yaml
+Assert-Ch024Denied .\quota-third.yaml quota-third 'exceeded quota: team-budget.*requested: pods=1.*used: pods=2.*limited: pods=2'
+Wait-Ch024Budget 2
 ```
 
 **Expected:** API rejects the third Pod with a ResourceQuota exceeded message. This is an **admission** failure, not a Pending Pod. Inspect quota used/hard counters and the returned error.
@@ -549,10 +664,12 @@ kubectl --context kind-k8s-admin-ch024 apply -f .\quota-third.yaml
 Recover by deleting the disposable second Pod and retrying:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy delete pod quota-second
-kubectl --context kind-k8s-admin-ch024 apply -f .\quota-third.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy wait --for=condition=Ready pod/quota-third --timeout=180s
-kubectl --context kind-k8s-admin-ch024 -n ch024-policy describe resourcequota team-budget
+Invoke-Ch024Kubectl -n ch024-policy delete pod quota-second --timeout=120s
+Wait-Ch024Budget 1
+Invoke-Ch024Kubectl create -f .\quota-third.yaml
+Invoke-Ch024Kubectl -n ch024-policy wait --for=condition=Ready pod/quota-third --timeout=180s
+Wait-Ch024Budget 2
+Invoke-Ch024Kubectl -n ch024-policy describe resourcequota team-budget
 ```
 
 **Expected:** third Pod is now admitted and becomes Ready. If quota accounting has not converged yet, wait briefly and inspect actual usage before retrying; do not increase the quota blindly.
@@ -569,10 +686,13 @@ metadata:
   name: cpu-throttle
   namespace: ch024
 spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 180
+  terminationGracePeriodSeconds: 2
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "while true; do :; done"]
+      command: ["timeout", "-s", "KILL", "60", "sh", "-c", "while true; do :; done"]
       resources:
         requests:
           cpu: 25m
@@ -581,27 +701,48 @@ spec:
           cpu: 100m
           memory: 64Mi
 '@ | Set-Content -Encoding ascii .\cpu-throttle.yaml
-kubectl --context kind-k8s-admin-ch024 apply -f .\cpu-throttle.yaml
-kubectl --context kind-k8s-admin-ch024 -n ch024 wait --for=condition=Ready pod/cpu-throttle --timeout=180s
-kubectl --context kind-k8s-admin-ch024 -n ch024 describe pod cpu-throttle
-kubectl --context kind-k8s-admin-ch024 -n ch024 top pod cpu-throttle
+function Get-Ch024CpuStat {
+    $lines = Invoke-Ch024Kubectl -n ch024 exec cpu-throttle -- cat /sys/fs/cgroup/cpu.stat
+    $stats = @{}
+    foreach ($line in $lines) {
+        $key,$number = $line -split '\s+',2
+        $stats[$key] = [long]$number
+    }
+    if (!$stats.ContainsKey('nr_throttled') -or !$stats.ContainsKey('throttled_usec')) {
+        throw 'Missing cgroup v2 throttling counters'
+    }
+    return $stats
+}
+Invoke-Ch024Kubectl create -f .\cpu-throttle.yaml
+try {
+    Invoke-Ch024Kubectl -n ch024 wait --for=condition=Ready pod/cpu-throttle --timeout=120s
+    $cpuPod = Get-Ch024Pod cpu-throttle
+    if ($cpuPod.spec.containers[0].resources.limits.cpu -ne '100m') { throw 'Review admitted CPU limit' }
+    $cpuPod.metadata.uid
+    $cpuPod.spec.containers[0].resources | ConvertTo-Json
+    $max = Invoke-Ch024Kubectl -n ch024 exec cpu-throttle -- cat /sys/fs/cgroup/cpu.max
+    $max
+    $quota,$period = $max -split '\s+',2
+    if ($quota -eq 'max' -or [long]$period -le 0 -or [long]$quota * 10 -ne [long]$period) {
+        throw 'Cannot verify a 100m quota at this cgroup path'
+    }
+    $start = Get-Ch024CpuStat
+    Start-Sleep 5
+    $finish = Get-Ch024CpuStat
+    $periods = $finish.nr_throttled - $start.nr_throttled
+    $micros = $finish.throttled_usec - $start.throttled_usec
+    Write-Output "Throttled periods added=$periods, throttled microseconds added=$micros"
+    if ($periods -le 0 -or $micros -le 0) { Write-Warning 'Throttling not demonstrated' }
+} finally {
+    Invoke-Ch024Kubectl -n ch024 delete pod cpu-throttle --ignore-not-found --timeout=90s
+}
 ```
 
-**Expected:** Pod Ready with CPU limit 100m. `kubectl top` works only if Metrics Server is installed; an unavailable metrics API is an **observability limitation**, not a Pod failure.
+BusyBox sends KILL after 60 seconds if the disposable loop is still running. This fallback can itself produce exit 137, another reason to check termination context. The Pod also has a deadline and cannot restart. Run the block together. If interrupted, verify removal and delete only the lab Pod if it remains.
 
-On Linux cgroup v2 environments, inspect throttling from inside the container if exposed:
+**Interpretation.** On cgroup v2, `cpu.max` reports quota and period in microseconds. For example, 10000 divided by 100000 gives 0.1 CPU. Positive changes in both counters support throttling during the sample. A single cumulative reading cannot establish when throttling occurred. If the relevant cgroup is hidden or the platform uses v1, record the measurement as Blocked. If counters remain flat, record the observed deltas and investigate.
 
-```powershell
-kubectl --context kind-k8s-admin-ch024 -n ch024 exec cpu-throttle -- cat /sys/fs/cgroup/cpu.stat
-```
-
-**Expected where available:** counters such as `nr_throttled` and `throttled_usec` increase during CPU saturation. Cgroup v1 exposes different files; the container may not expose the cgroup path. If metrics are unavailable, mark **throttling measurement Blocked**, not Passed.
-
-Stop the CPU loop promptly:
-
-```powershell
-kubectl --context kind-k8s-admin-ch024 -n ch024 delete pod cpu-throttle
-```
+`kubectl top` samples usage and depends on the metrics API. It cannot establish throttling by itself. Correlate throttling with latency before changing a production CPU limit.
 
 ## 18. Troubleshooting matrix
 
@@ -614,7 +755,7 @@ kubectl --context kind-k8s-admin-ch024 -n ch024 delete pod cpu-throttle
 | Quota exceeded | API error, `describe quota` | Debugging scheduler for nonexistent Pod | Adjust workload or reviewed quota |
 | LimitRange denied | API error, `describe limitrange` | Assuming manifest resources were accepted | Correct values or approved policy |
 | Unexpected QoS | Effective admitted Pod resources | Ignoring init containers/defaults | Inspect every container and admission defaults |
-| Rollout stalled after quota | Deployment events, quota used/hard | Ignoring maxSurge budget | Reserve quota for rollout surge |
+| Rollout stalled after quota | ReplicaSet FailedCreate events, quota used/hard | Ignoring maxSurge budget | Reserve quota for rollout surge |
 
 ## 19. SRE/DBRE production runbook
 
@@ -653,14 +794,14 @@ Redis, PostgreSQL, MongoDB, Kafka and Elasticsearch often use substantial caches
 | A02 | Requests/allocatable | Assigned Pod and node resource snapshot |
 | A03 | CPU scheduling rejection | FailedScheduling then successful correction |
 | A04 | QoS classes | Guaranteed, Burstable, BestEffort statuses |
-| A05 | OOM fault injection | Observed OOMKilled or documented environment block |
+| A05 | OOM fault injection | Observed OOMKilled with zero restarts |
 | A06 | LimitRange defaults | Effective admitted resource fields |
 | A07 | LimitRange rejection | Expected API denial |
 | A08 | ResourceQuota enforcement | Third Pod denied, then admitted after cleanup |
-| A09 | CPU limit/throttling | Limit confirmed; counters captured or measurement blocked |
+| A09 | CPU limit/throttling | Admitted 100m limit and positive counter deltas. Record each result separately |
 | A10 | Handover and cleanup | Sanitized evidence and deleted disposable cluster |
 
-**Pass criteria:** A01–A04, A06–A08 and A10 must pass. A05 and the throttling-measurement portion of A09 may be recorded as **Blocked** if the environment prevents deterministic observation; a full validation requires rerunning those tests on a compatible disposable environment. Do not mark blocked tests passed.
+**Pass criteria:** A01–A04, A06–A08, the A09 limit check and A10 must pass. A05 and the throttling-measurement portion of A09 may be recorded as **Blocked** if the environment prevents deterministic observation; a full validation requires rerunning those tests on a compatible disposable environment. Do not mark blocked tests passed.
 
 ### Acceptance report template
 
@@ -696,18 +837,38 @@ Reviewer decision:
 
 ## 21. Cleanup and rollback
 
-**Destructive operations below are restricted to the disposable kind cluster.** Verify context:
+Save the evidence before cleanup. Verify the local engine, three nodes and original kube-system namespace UID.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch024 get nodes
-kubectl --context kind-k8s-admin-ch024 delete namespace ch024 ch024-policy --ignore-not-found
-kind delete cluster --name k8s-admin-ch024
-kind get clusters
-Remove-Item .\kind-config.yaml, .\requests-demo.yaml, .\cpu-blocked.yaml, .\cpu-fixed.yaml, .\qos.yaml, .\oom-demo.yaml, .\limitrange.yaml, .\defaulted.yaml, .\exceeds-limitrange.yaml, .\quota.yaml, .\quota-second.yaml, .\quota-third.yaml, .\cpu-throttle.yaml -ErrorAction SilentlyContinue
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch024)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch024Kubectl get nodes
+$currentUid = Invoke-Ch024Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch024Kubectl get namespace ch024 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+$policyNow = Invoke-Ch024Kubectl get namespace ch024-policy --ignore-not-found -o jsonpath='{.metadata.uid}'
+if ($policyNow -ne $policyUid) { throw 'Check policy namespace identity' }
+Invoke-Ch024Kubectl get pods -A
 ```
 
-Retain the sanitized acceptance report before cleanup. Never remove namespace quota or resource policies from production to make a lab pass.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+if ($policyUid) { Invoke-Ch024Kubectl delete namespace ch024-policy --timeout=180s }
+Invoke-Ch024Kubectl delete namespace ch024 --timeout=180s
+kind delete cluster --name k8s-admin-ch024 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch024') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 22. Knowledge check
 
@@ -722,8 +883,37 @@ Retain the sanitized acceptance report before cleanup. Never remove namespace qu
 9. How do rollout surge Pods affect namespace quota requirements?
 10. What should you measure before changing PostgreSQL or Elasticsearch memory limits?
 
+### Answer key
+
+1. The scheduler checks requests against remaining allocatable capacity. Low current usage does not free committed requests.
+2. Capacity is the reported total. Allocatable is the portion available for workloads after node reservations.
+3. A CPU quota can delay execution. A memory allocation that cannot be satisfied after reclaim can trigger an OOM kill.
+4. An OOM kill terminates a process and may lead to a container restart. Node-pressure eviction ends the Pod. Check both Pod and container status.
+5. In the container-level examples, every regular and init container needs positive CPU and memory requests matching its corresponding limits. Partial or unequal settings generally yield Burstable.
+6. Yes. Guaranteed does not protect against every eviction, OOM or node failure.
+7. Admission can fill omitted requests and limits. That can change scheduling cost, quota consumption and QoS.
+8. Quota can prevent creation. FailedScheduling concerns an admitted Pod awaiting placement.
+9. Each additional non-terminal Pod can consume a Pod slot and compute budgets. Include surge and terminating overlap.
+10. Measure peak memory, working set, cache, native allocations and node pressure. Account for PostgreSQL connection concurrency and per-operation memory or Elasticsearch heap and off-heap usage. Check latency and recovery under load.
+
 ## 23. Status and next chapter
 
-**Draft published.** Commands and acceptance expectations are instructional; they have **not** been executed in a live kind cluster. Keep the tracker at Draft until lab execution and technical review.
+### Primary references
 
-**Next:** Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab, the Part 05 capstone.
+- [Resource management and units](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [Pod QoS](https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/)
+- [Node-pressure eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+- [LimitRange admission](https://kubernetes.io/docs/concepts/policy/limit-range/)
+- [ResourceQuota accounting](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Node allocatable](https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/)
+- [Memory limit exercises](https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/)
+- [In-place container resize](https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/)
+- [API dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [CPU requests and limits](https://kubernetes.io/docs/tasks/configure-pod-container/assign-cpu-resource/)
+- [Linux cgroup v2 CPU controls](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+
+### Validation status
+
+**Draft.** All seven labs and cleanup require live evidence. The chapter does not inject node-wide pressure.
+
+**Next:** [Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab](025-scheduling-and-resource-pressure-troubleshooting-lab.md), the Part 05 capstone.
