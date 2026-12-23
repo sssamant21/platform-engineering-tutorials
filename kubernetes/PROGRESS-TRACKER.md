@@ -110,4 +110,32 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. **Draft chapters:** 001–105 (all 21 parts and 105 chapters drafted; lab execution, technical review and acceptance pending). **Next:** Validate labs, perform independent review and close identified gaps.
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 002](chapters/002-containers-images-and-container-runtimes.md).
+
+## Validation log • 2026-12-22
+
+Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/commit/382917e7ed9c0646e0c3f028105b03bf81a847da). Review changes remain separate from lab acceptance.
+
+| Chapter | Review scope | Evidence and open work |
+|---|---|---|
+| [001](chapters/001-what-is-kubernetes.md) | First content review across sections 1–11 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c0f4ca2394f32472fc1daa0e7ed25f28109feea2) covers Pod identity, controller ownership, isolated configuration and the limits of port-forward. Official sources are in the chapter. Run both terminals, the replacement drill and cleanup on Windows before accepting. |
+| [002](chapters/002-containers-images-and-container-runtimes.md) | Local port exposure only | [Both runs](https://github.com/sssamant21/platform-engineering-tutorials/commit/1db53b165f2d4e934fcde0e505fb0706bad723a0) bind to IPv4 loopback. Check the full image lifecycle, manifest and failure drill next. |
+| [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
+| 003–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Repository checks
+
+- Retrieved all 105 chapter paths from the README in order. Each chapter starts with its numbered title and has paired triple-backtick fences.
+- Parsed the contents of standalone Markdown fences labeled `yaml` or `yml` with PyYAML 6.0.3 using `safe_load_all`. After the repair, 209 of 213 blocks parsed. The other four are unrendered Helm templates in 038 and 040, two each. Render with the intended chart values before checking their output. This scan excludes YAML embedded in scripts and does not validate API schemas.
+- These 34 chapters contain no literal HTTPS URL after this pass. Check for relevant primary sources and add them where missing. URL presence elsewhere does not establish reliability or reachability.
+
+[003](chapters/003-kubernetes-architecture-and-components.md), [005](chapters/005-kubernetes-objects-yaml-and-declarative-management.md), [009](chapters/009-containerd-cni-and-coredns-configuration.md), [010](chapters/010-cluster-installation-and-verification-project.md), [011](chapters/011-kubernetes-api-and-api-resources.md), [013](chapters/013-kubectl-advanced-administration.md), [014](chapters/014-resource-lifecycle-finalizers-and-garbage-collection.md), [015](chapters/015-resource-management-and-administration-lab.md), [016](chapters/016-pod-architecture-and-lifecycle.md), [017](chapters/017-init-containers-sidecars-and-probes.md), [018](chapters/018-deployments-replicasets-and-rollouts.md), [019](chapters/019-statefulsets-daemonsets-jobs-and-cronjobs.md), [020](chapters/020-workload-administration-and-recovery-lab.md), [021](chapters/021-kubernetes-scheduler-internals.md), [022](chapters/022-node-selectors-and-affinity-rules.md), [023](chapters/023-taints-tolerations-and-topology-spread.md), [024](chapters/024-resource-requests-limits-qos-and-quotas.md), [025](chapters/025-scheduling-and-resource-pressure-troubleshooting-lab.md), [026](chapters/026-kubernetes-networking-architecture-and-cni.md), [027](chapters/027-services-and-load-balancing.md), [028](chapters/028-coredns-and-service-discovery.md), [093](chapters/093-multi-tenancy-and-namespace-governance.md), [094](chapters/094-kubernetes-cost-management-and-finops.md), [095](chapters/095-gitops-and-governance-project.md), [096](chapters/096-crds-operators-and-custom-controllers.md), [097](chapters/097-gpu-scheduling-and-ai-workloads.md), [098](chapters/098-multi-cluster-administration-and-fleet-management.md), [099](chapters/099-production-change-management-and-sre-runbooks.md), [100](chapters/100-advanced-production-recovery-project.md), [101](chapters/101-build-a-production-ready-kubernetes-cluster.md), [102](chapters/102-deploy-a-highly-available-stateful-application.md), [103](chapters/103-simulate-complex-kubernetes-failures.md), [104](chapters/104-upgrade-recover-and-validate-a-production-cluster.md), [105](chapters/105-kubernetes-administrator-and-sre-final-assessment.md).
+
+### Review criteria for each chapter
+
+1. Explain the concept, prerequisites and limits. Connect each objective to an observable result and give learners an answer or a way to check their reasoning.
+2. Check the technical claims, versions, defaults and commands against official references. Verify links and consistency with earlier lessons.
+3. Inspect context, permissions, secrets, destructive steps, failure recovery and cleanup. Validate generated manifests separately from static examples.
+4. Record the environment, versions, commands, expected and actual results, cleanup evidence and remaining issues. Keep lab execution and independent review separate from editorial changes.
+
+No live cluster, PowerShell, Docker or Helm execution has been recorded in this pass. No chapter has passed final acceptance.
