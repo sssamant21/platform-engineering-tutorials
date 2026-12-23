@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 058](chapters/058-grafana-dashboards-and-alertmanager.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 059](chapters/059-opentelemetry-and-distributed-tracing.md).
 
 ## Validation log • 2026-12-22
 
@@ -175,7 +175,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [055](chapters/055-high-availability-failure-simulation-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/b5f518b479dcd56d7dd6f37c21632a0bb03a0498) adds an independent HTTP observer, UID-bound eviction, timed replica checks and separate tabletop decisions. Live labs pending. |
 | [056](chapters/056-kubernetes-metrics-logs-and-events.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/ed8499d9e977bf710652fc62b1b0f45f16ee2542) scopes triage by UID, normalizes Event timestamps and distinguishes admission, placement, OOM and eviction. Live labs pending. |
 | [057](chapters/057-metrics-server-and-prometheus.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f781d7791f958bfde7f8d95ed6fb639b4101db16) corrects Metrics API access checks, failed scrape counts, readiness and zero-denominator handling. Includes offline rule fixtures. Live labs pending. |
-| 058–105 | Automated inventory only | Technical and educational review pending. |
+| [058](chapters/058-grafana-dashboards-and-alertmanager.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9480d16c4902bbb0eb3f44098ca5200b55d50959) corrects inhibition, adds a loopback receiver and separates delivery tests from rule evaluation. Live labs pending. |
+| 059–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 058 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences, six PowerShell blocks for delimiter balance and the Chapter 059 destination. Parsed 14 PromQL expression occurrences and both YAML files. A Python model checked receiver selection, eight inhibition cases and burn-rate arithmetic. Ran the embedded webhook handler on an ephemeral loopback port for grouped firing and resolved requests plus four rejection cases. No external notifications sent. Native promtool and amtool validation, PowerShell serialization, Grafana rendering, live Prometheus evaluation, Alertmanager routing, timing, silences and independent review remain unverified.
 
 ### Chapter 057 offline checks (2026-12-23)
 
