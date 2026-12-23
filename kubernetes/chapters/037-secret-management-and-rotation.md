@@ -142,10 +142,10 @@ spec:
             exec:
               command: ["sh", "-c", "grep -Fxq \"$APP_TOKEN\" /authority/versions"]
             periodSeconds: 5
-        volumes:
-          - name: authority
-            configMap:
-              name: accepted-versions
+      volumes:
+        - name: authority
+          configMap:
+            name: accepted-versions
 ```
 
 ```powershell
