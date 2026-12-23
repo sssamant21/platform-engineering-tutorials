@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 033](chapters/033-dynamic-provisioning-and-volume-access-modes.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 034](chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md).
 
 ## Validation log • 2026-12-22
 
@@ -150,8 +150,13 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [030](chapters/030-kubernetes-networkpolicies-and-network-security.md) | First content review across sections 1–15 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/9fd96e3aab10c1292e26765f2f3f851b47cf5c78) compares DNS, Pod IP and VIP paths, tests each direction and namespace label independently and restores targeted permissions. Live labs pending. |
 | [031](chapters/031-kubernetes-volumes-pvs-and-pvcs.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/49a55f72eeedfb3c67d678a2da5ae025043c8c63) separates restart from replacement, checks claim and PV UIDs, tests a retained marker and distinguishes missing from unbound claims. Live labs pending. |
 | [032](chapters/032-storageclasses-and-csi-drivers.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6fea9c8b854464278c2b1f146569363d88894a4a) distinguishes dynamic from static CSI binding, checks volume identity, separates online expansion and tracks backend disposal. Live labs pending. |
+| [033](chapters/033-dynamic-provisioning-and-volume-access-modes.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d3ffac18af4404240aaed911535138a017dc3d55) tests same-node RWO, RWOP conflict and handoff, two-node RWX and ROX, and a controlled selector mismatch. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 033–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 034–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 033 offline checks (2026-12-23)
+
+Checked 16 sections, paired fences and Chapter 034 target. Scanned 21 PowerShell blocks for kubectl targeting and cleanup order. Rendered YAML templates offline in Python for four dynamic claims and nine Pod creation cases, including writer recreation. Parsed the classless claim and illustrative raw Block pair. Checked references, mount flags, placement selectors and handoff order. Two shell snippets passed sh -n. Local writes to four temporary marker files succeeded and repeated writes were rejected. PowerShell, admission, CSI provisioning, concurrent mounts, exclusion, handoff, cross-node visibility and reclaim behavior require live testing. Raw Block remains a design exercise.
 
 ### Chapter 032 offline checks (2026-12-23)
 
