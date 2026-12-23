@@ -2,112 +2,251 @@
 
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
 **Status:** Draft — runtime validation and technical review pending  
-**Audience:** SRE, DBRE, Kubernetes administrators, platform engineers
+**Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
+**Prerequisites:** Chapter 048, kubectl, PowerShell 7.3+, Python 3.11+ and authorized read access to a staging cluster.
 
 ## 1. Production scenario
-An admission webhook's TLS certificate is renewed, but the API server rejects new Pods with an unknown-authority error. Separately, a kubelet client certificate approaches expiry. Investigate ownership, expiry, trust, SANs and safe rotation without disabling TLS verification or weakening admission controls.
 
-**Learning objectives:** map Kubernetes PKI, inspect public certificates and CSRs, distinguish leaf renewal from CA rotation, assess provider ownership, monitor expiry, troubleshoot x509 errors, and execute a staged rotation runbook.
+A webhook operator reports a successful renewal. Existing Pods are still serving, yet a ReplicaSet cannot create replacements because the API server reports an unknown certificate authority. Separately, a worker's kubelet client certificate is approaching expiry. Which incident can block new Pods, and which can interrupt node heartbeats?
+
+By the end of this chapter you should be able to identify the TLS client and server, verify the name and certificate chain the client expects, distinguish renewal from a trust change, assess certificate signing requests (CSRs) and plan a staged recovery. The seven labs collect evidence and rehearse decisions. They make no changes to certificates, approval state or cluster policy.
 
 ## 2. PKI and trust boundaries
 
-```text
-API server serving certificate -> kubectl, controllers and clients
-Kubelet client certificate -> API server client authentication
-etcd peer/client/server certificates -> etcd cluster and API server
-Admission webhook serving certificate -> API server trusts caBundle
-Ingress/application certificate -> external/internal clients
-Cloud workload identity OIDC tokens -> separate from X.509 rotation
-```
+Start with the direction of the connection. A certificate presented by the API server to kubectl is different from the client credential a kubelet presents to the API server. Even when the same certificate authority (CA) issues both, they serve different purposes.
 
-| Certificate | Typical owner | Key risk |
+| Connection | Certificate checked | Trust and ownership to confirm |
 |---|---|---|
-| API server TLS | Managed provider or control-plane administrator | API outage and client trust |
-| etcd peer/client/server | Control-plane/etcd administrator | Quorum and storage availability |
-| Kubelet client | Kubelet and CSR signer/approver | Node authentication |
-| Admission webhook TLS | Webhook operator | New workload admission failures |
-| Ingress/application TLS | Application/platform team | Client handshake failures |
-| Service mesh mTLS | Mesh operator | Service-to-service trust failures |
+| kubectl to API server | API serving certificate | Client CA bundle and expected DNS name or IP. Platform or provider owns the endpoint. |
+| Kubelet to API server | Kubelet client certificate | API server client CA, node identity and authorized signer. |
+| API server to kubelet | Kubelet serving certificate | API server's kubelet trust configuration and selected node address. |
+| API server to webhook | Webhook serving certificate | Webhook configuration, issuer and serving process. |
+| API server to etcd and etcd peer connections | Server, client and peer certificates as applicable | Control-plane and etcd operators must preserve mutual trust and quorum. |
+| Client to ingress or gateway | Certificate served at the TLS termination point | Listener owner, DNS names, intermediates and client trust roots. |
+| Mesh workloads | Peer identities for mutual TLS | Mesh issuer, workload identity and trust distribution. |
 
-**Important:** a leaf certificate renewal is not equivalent to rotating a certificate authority. CA rotation requires identifying all relying parties, staging overlapping trust where supported, and coordinating cutover.
+A **leaf** certificate identifies an endpoint or client. A new leaf under an already trusted chain often needs only issuance, installation and reload. A **CA rotation** can require every relying party to receive new trust before the issuer switches. A changed intermediate does not necessarily require replacing the root. ServiceAccount bearer tokens and cloud federation have separate lifecycles.
 
 ## 3. Lab safety and setup
 
-All core labs are read-only. Never print private keys, kubeconfig client key data, bearer tokens or TLS Secret key material. Use Windows PowerShell and an approved context.
+Use an approved kubeconfig and keep it unchanged during the session. Do not display raw kubeconfigs, private keys, Secret bodies or authorization headers. Public certificate metadata can reveal internal names. Keep evidence in an approved location.
 
 ```powershell
-kubectl config current-context
-kubectl version
-kubectl cluster-info
-kubectl auth can-i list certificatesigningrequests.certificates.k8s.io
-kubectl auth can-i list validatingwebhookconfigurations.admissionregistration.k8s.io
+kubectl config get-contexts
+$ctx = (Read-Host 'Exact approved staging context').Trim()
+if (!$ctx) { throw 'Context required' }
+function Invoke-Ch049Kubectl {
+    & kubectl --context $ctx --request-timeout=30s @args
+    if ($LASTEXITCODE -ne 0) { throw 'Record the API error. The check remains unverified.' }
+}
+python --version
 ```
 
-## 4. Lab 1 — Inventory API endpoint and CA configuration
+Run the local configuration checks first. Run API queries only after confirming the endpoint. If access is denied, record the missing evidence and continue with independent checks. Do not grant yourself additional permissions to finish the lab.
+
+## 4. Lab 1 — Determine the expected API identity
 
 ```powershell
-$server = kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
-$caData = kubectl config view --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}'
-$caPath = kubectl config view --minify -o jsonpath='{.clusters[0].cluster.certificate-authority}'
-Write-Output "API endpoint: $server"
-Write-Output "Embedded CA configured: $([bool]$caData)"
-Write-Output "CA file configured: $([bool]$caPath)"
-Remove-Variable caData
-```
-
-**Expected:** identify API endpoint and trust configuration without exposing authentication material. Some clusters use provider-managed authentication or different kubeconfig formats. Do not run `kubectl config view --raw` in tickets or logs.
-
-## 5. Lab 2 — Inspect public certificate expiry, SAN and issuer
-
-On a machine with OpenSSL and connectivity to the authorized API endpoint:
-
-```powershell
+function Get-Ch049Setting($field) {
+    Invoke-Ch049Kubectl config view --minify -o "jsonpath={.clusters[0].cluster.$field}"
+}
+$server = Get-Ch049Setting 'server'
 $uri = [uri]$server
-$hostName = $uri.Host
-$port = if ($uri.IsDefaultPort) { 443 } else { $uri.Port }
-'' | openssl s_client -connect "${hostName}:$port" -servername $hostName -showcerts 2>$null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo) { throw 'Review endpoint' }
+$connectHost = $uri.DnsSafeHost
+$tlsName = Get-Ch049Setting 'tls-server-name'
+if (!$tlsName) { $tlsName = $connectHost }
+$embedded = [bool](Get-Ch049Setting 'certificate-authority-data')
+$caFile = Get-Ch049Setting 'certificate-authority'
+$useProxy = [bool](Get-Ch049Setting 'proxy-url')
+if ((Get-Ch049Setting 'insecure-skip-tls-verify') -eq 'true') { throw 'Repair insecure client configuration' }
+[pscustomobject]@{
+    Address = $connectHost
+    Port = $uri.Port
+    ExpectedName = $tlsName
+    EmbeddedCA = $embedded
+    FileCA = [bool]$caFile
+    ExplicitProxy = $useProxy
+}
 ```
 
-**Expected:** subject, issuer, notBefore, notAfter and SANs for the presented certificate. This inspection alone does **not** verify the full trust chain; validate with the approved CA and hostname checks separately. Private endpoints may require a bastion or provider tooling. Never use insecure TLS options as a fix.
-
-## 6. Lab 3 — Inspect kubelet CSRs and approval workflow
+Compare the address and expected name with the approved cluster record. A TLS name override can differ from the connection address. Embedded CA data takes precedence over a configured file. Redacted output can indicate presence but does not validate contents. If neither is configured, investigate the client's system trust store.
 
 ```powershell
-kubectl get csr
-kubectl get csr -o custom-columns=NAME:.metadata.name,SIGNER:.spec.signerName,USER:.spec.username
-kubectl get nodes -o wide
+Invoke-Ch049Kubectl version
+Invoke-Ch049Kubectl auth can-i list certificatesigningrequests.certificates.k8s.io
 ```
 
-**Expected:** CSR inventory, possibly empty if no requests are pending. Pending requests require identity verification and signer/approver review. Approved-but-not-issued requests require signer investigation. Never blindly approve all CSRs: they can grant powerful client identities.
+A working API operation is useful evidence for this client and route. An authorization refusal after a successful handshake is a separate failure. If the API is down, use the approved endpoint verification path in Lab 2 and the platform's recovery channel.
+
+## 5. Lab 2 — Verify the serving certificate
+
+Save `check_tls.py` locally. This direct TLS probe sends no Kubernetes credentials or application request. It verifies the certificate against a trusted CA source, checks validity and requires a matching subject alternative name (SAN). It uses the configured TLS name for verification even if the connection goes to a different address.
+
+```python
+import argparse
+import hashlib
+import socket
+import ssl
+from datetime import datetime, timezone
+
+
+def verify(address, port, name, ca_file=None):
+    context = ssl.create_default_context(cafile=ca_file)
+    context.hostname_checks_common_name = False
+    with socket.create_connection((address, port), timeout=8) as sock:
+        with context.wrap_socket(sock, server_hostname=name) as tls:
+            cert = tls.getpeercert()
+            der = tls.getpeercert(binary_form=True)
+            expiry = datetime.fromtimestamp(
+                ssl.cert_time_to_seconds(cert["notAfter"]), timezone.utc
+            )
+            print("Verified name", name)
+            print("Subject", cert["subject"])
+            print("Issuer", cert["issuer"])
+            print("SANs", cert.get("subjectAltName", ()))
+            print("Valid from", cert["notBefore"])
+            print("Expires UTC", expiry.isoformat())
+            print("Hours remaining", int((expiry - datetime.now(timezone.utc)).total_seconds() // 3600))
+            print("Leaf SHA-256", hashlib.sha256(der).hexdigest())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("address")
+    parser.add_argument("port", type=int)
+    parser.add_argument("name")
+    parser.add_argument("--ca-file")
+    args = parser.parse_args()
+    try:
+        verify(args.address, args.port, args.name, args.ca_file)
+    except ssl.SSLCertVerificationError as error:
+        raise SystemExit(f"Certificate verification failed: {error.verify_message}")
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"TLS probe failed: {error}")
+```
+
+Use this only from an authorized network path. This socket client does not use kubectl proxy settings, environment proxies or client certificates. If the endpoint requires a proxy or mutual TLS, follow the approved client-specific diagnostic procedure. Never change the expected name just to obtain a passing result.
+
+```powershell
+if ($useProxy) { throw 'Use the approved proxy-aware diagnostic path' }
+$trustArgs = @()
+if ($embedded -or $caFile) {
+    $pem = (Read-Host 'Path to the approved public CA bundle in PEM format').Trim()
+    if (!$pem -or !(Test-Path -LiteralPath $pem -PathType Leaf)) { throw 'Public CA bundle required' }
+    $trustArgs = @('--ca-file', $pem)
+}
+python .\check_tls.py $connectHost $uri.Port $tlsName @trustArgs
+if ($LASTEXITCODE -ne 0) { throw 'Do not proceed as if TLS was verified' }
+```
+
+Obtain the public bundle independently from the platform owner or approved trust distribution channel. Do not trust a certificate merely because the endpoint presented it. Without a CA file Python uses its default trust sources, which may differ from kubectl. A successful result covers the observed endpoint and trust path at this time. It does not establish client authorization, revocation status, every backend's certificate or the expiry of each intermediate.
+
+## 6. Lab 3 — Follow a kubelet CSR from request to use
+
+```powershell
+$requests = Invoke-Ch049Kubectl get csr -o json | ConvertFrom-Json
+foreach ($csr in $requests.items) {
+    [pscustomobject]@{
+        Name = $csr.metadata.name
+        Created = $csr.metadata.creationTimestamp
+        Signer = $csr.spec.signerName
+        Requester = $csr.spec.username
+        Usages = $csr.spec.usages -join ','
+        Conditions = $csr.status.conditions.type -join ','
+        Issued = [bool]$csr.status.certificate
+    }
+}
+Invoke-Ch049Kubectl get nodes -o wide
+```
+
+The requester is the authenticated submitter. It may be a bootstrap identity and need not equal the subject requested inside the CSR. Before any approval, the authorized reviewer must independently verify node ownership, requested subject, SANs, usages and signer policy. This lab contains no approval commands.
+
+| Evidence | Next action |
+|---|---|
+| No retained CSR | Inspect rotation configuration, node logs, retained audit records and actual certificate lifetime. Old requests may have been garbage-collected. |
+| Pending | Check the approver, requesting principal and signer requirements. |
+| Approved without an issued certificate | Investigate the signer, its CA availability and any Failed condition. |
+| Denied or Failed | Read the reason. Resolve the identity or issuance issue through the owner. |
+| Issued | Verify installation and use by the kubelet, authentication errors, node Lease progress and Ready state. |
+
+The built-in kubelet client signer `kubernetes.io/kube-apiserver-client-kubelet` can participate in automatic approval for eligible requests. The built-in controller manager does not automatically approve `kubernetes.io/kubelet-serving` requests. A separate approver may exist. Check the actual cluster configuration.
 
 ## 7. Lab 4 — Audit admission webhook trust
 
 ```powershell
-kubectl get validatingwebhookconfigurations
-kubectl get mutatingwebhookconfigurations
-kubectl get validatingwebhookconfigurations -o yaml
-kubectl get mutatingwebhookconfigurations -o yaml
-kubectl get services -A
+foreach ($kind in @('validatingwebhookconfigurations','mutatingwebhookconfigurations')) {
+    $configs = Invoke-Ch049Kubectl get $kind -o json | ConvertFrom-Json
+    foreach ($config in $configs.items) {
+        foreach ($hook in $config.webhooks) {
+            $client = $hook.clientConfig
+            $svc = $client.service
+            $expected = if ($svc) { "$($svc.name).$($svc.namespace).svc" } else { ([uri]$client.url).DnsSafeHost }
+            [pscustomobject]@{
+                Kind = $kind
+                Configuration = $config.metadata.name
+                Webhook = $hook.name
+                ExpectedTLSName = $expected
+                ServiceNamespace = $svc.namespace
+                ServiceName = $svc.name
+                CustomCA = [bool]$client.caBundle
+                FailurePolicy = $hook.failurePolicy
+                TimeoutSeconds = $hook.timeoutSeconds
+            }
+        }
+    }
+}
 ```
 
-**Expected:** identify webhook Service reference, CA bundle, timeout and failure policy. Check that the serving certificate SAN matches the actual service DNS name, that the configured CA trusts its chain, and that the webhook has Ready endpoints. Do not print or decode webhook TLS private keys.
+For a Service reference, verify the exact service.namespace.svc name, even when testing a backend address. For a URL reference use its host. A missing caBundle means the API server uses its system trust roots. A present bundle can still be stale. Check who reconciles it before proposing a repair.
 
-**Failure distinctions:** `certificate signed by unknown authority` indicates trust mismatch; `certificate has expired or is not yet valid` indicates validity/clock issue; `certificate is valid for X, not Y` indicates SAN mismatch. Also investigate clock synchronization.
-
-## 8. Lab 5 — Inventory application TLS and renewal ownership
+For a Service-backed webhook, choose the matching row above.
 
 ```powershell
-kubectl get ingress -A
-kubectl get secrets -A --field-selector type=kubernetes.io/tls
-kubectl get certificates -A
-kubectl get gateway -A
+$ns = (Read-Host 'Webhook Service namespace').Trim()
+$service = (Read-Host 'Webhook Service name').Trim()
+if ($ns -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or $service -cnotmatch '^[a-z0-9][a-z0-9-]*$') {
+    throw 'Review Service reference'
+}
+Invoke-Ch049Kubectl -n $ns get service $service -o wide
+Invoke-Ch049Kubectl -n $ns get endpointslices -l "kubernetes.io/service-name=$service" -o wide
 ```
 
-**Expected:** inventory TLS Secret names, Ingress/Gateway references and cert-manager Certificates where installed. Missing Gateway/cert-manager APIs are expected in clusters without those extensions. Secret metadata can be inspected without revealing `tls.key`.
+Map the Service port to the actual backend port and inspect endpoint readiness. Have the operator compare each replica's served chain with the effective trust bundle using the expected Service name. The Lab 2 probe is suitable only where the network path and client requirements allow it. A successful workstation handshake cannot establish the API server's network reachability or trust configuration.
 
-**Rotation plan:** confirm owner/issuer, SANs, trust chain, replacement Secret mechanism, controller reload behavior, monitoring, old/new CA overlap if needed, and rollback authority.
+## 8. Lab 5 — Inventory application TLS without reading Secrets
 
-## 9. Lab 6 — Certificate expiry monitoring and alert design
+Start from a known workload namespace. Query references rather than listing Secret objects. Kubernetes Secret list access can return credentials even when the default table hides them.
+
+```powershell
+$appNs = (Read-Host 'Approved application namespace').Trim()
+if ($appNs -cnotmatch '^[a-z0-9][a-z0-9-]*$') { throw 'Review namespace' }
+$ingresses = Invoke-Ch049Kubectl -n $appNs get ingresses.networking.k8s.io -o json | ConvertFrom-Json
+foreach ($ingress in $ingresses.items) {
+    foreach ($entry in $ingress.spec.tls) {
+        [pscustomobject]@{
+            Ingress = $ingress.metadata.name
+            Hosts = $entry.hosts -join ','
+            SecretReference = $entry.secretName
+        }
+    }
+}
+Invoke-Ch049Kubectl api-resources --api-group=cert-manager.io
+Invoke-Ch049Kubectl api-resources --api-group=gateway.networking.k8s.io
+```
+
+Run each optional query only if the API is installed and accessible.
+
+```powershell
+Invoke-Ch049Kubectl -n $appNs get certificates.cert-manager.io -o 'custom-columns=NAME:.metadata.name,ISSUER:.spec.issuerRef.name,SECRET:.spec.secretName,EXPIRY:.status.notAfter,RENEWAL:.status.renewalTime'
+Invoke-Ch049Kubectl -n $appNs get gateways.gateway.networking.k8s.io -o 'custom-columns=GATEWAY:.metadata.name,LISTENERS:.spec.listeners[*].name,REFS:.spec.listeners[*].tls.certificateRefs[*].name'
+```
+
+Treat flattened Gateway columns as discovery hints. Inspect each listener's TLS mode and full reference, including namespace, group and kind. A passthrough listener may terminate TLS at the backend. Include external load balancers, managed certificates, default controller certificates and mesh identities that these queries miss.
+
+For each endpoint, record the serving component, expected names, issuer, renewal owner, source reference, reload mechanism, last verified handshake and recovery procedure. An issuer reporting Ready does not prove all serving replicas have reloaded.
+
+## 9. Lab 6 — Design actionable expiry alerts
 
 | Severity | Illustrative threshold | Response |
 |---|---|---|
@@ -116,48 +255,46 @@ kubectl get gateway -A
 | Critical | 7 days | Escalate and validate recovery plan |
 | Incident | Expired / active TLS errors | Restore service and trust safely |
 
-Thresholds are examples, not universal SLOs. Monitor endpoint certificate expiry, cert-manager readiness/renewal errors, kubelet CSR Pending/Denied trends, webhook handshake errors, API admission failures, and synthetic TLS checks. Document issuer, renewal process, owner and alert destination for every certificate class.
+Choose lead times from actual certificate lifetime, renewal schedule, retry window and response time. A 30-day threshold would continuously warn for a 24-hour credential. For short-lived credentials, alert on missed refresh and the remaining recovery margin. Track issuer errors, failed handshakes, pending CSRs, admission failures and missing probe results separately.
 
-## 10. Lab 7 — Webhook certificate rotation incident
+**Worked example.** A 90-day certificate expires on June 30 at 12:00 UTC. Its planned renewal was May 31 at 12:00 UTC. On June 16 at 12:00 UTC the old leaf is still served. Fourteen days remain and the planned renewal is 16 days overdue. Escalate now. Check whether issuance failed, distribution stalled or one backend retained the old leaf. A probe that cannot verify TLS must report a failure even if no expiry value can be collected.
 
-**Scenario:** the webhook's serving certificate rotates to a new issuer, but the API server still trusts the old CA bundle. New Pods fail admission while existing Pods continue running.
+## 10. Lab 7 — Webhook rotation incident
+
+A validating webhook switched to a new CA. The API server still trusts only the previous CA. Existing Pods serve traffic, but the ReplicaSet reports FailedCreate. Assume the webhook is configured to fail closed on call errors.
+
+Use the actual affected application namespace from Lab 5. Admission rejection can leave no Pending Pod to inspect.
 
 ```powershell
-kubectl get validatingwebhookconfigurations
-kubectl get mutatingwebhookconfigurations
-kubectl get deployments -A
-kubectl get pods -A --field-selector=status.phase=Pending
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get apiservices
+Invoke-Ch049Kubectl -n $appNs get deployments,replicasets,pods -o wide
+$rs = (Read-Host 'Affected ReplicaSet name').Trim()
+if ($rs -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Check ReplicaSet name' }
+$uid = Invoke-Ch049Kubectl -n $appNs get replicaset $rs -o jsonpath='{.metadata.uid}'
+if (!$uid) { throw 'Missing ReplicaSet UID' }
+Invoke-Ch049Kubectl -n $appNs get events --field-selector "involvedObject.uid=$uid" --sort-by=.metadata.creationTimestamp
 ```
 
-**Required response:**
-1. Freeze unrelated deployments and capture the exact API error.
-2. Identify the webhook, backing Service, endpoints and controller.
-3. Compare the serving certificate issuer, SAN and validity against the webhook caBundle.
-4. Confirm whether the leaf renewal unexpectedly changed CA or a CA cutover was incomplete.
-5. Repair the trust configuration using the webhook operator's supported reconciliation process.
-6. Avoid disabling TLS verification or globally weakening the webhook failure policy.
-7. Verify new Pods can be admitted, workloads become Ready and application SLIs recover.
-8. Document owner, timeline, blast radius, alerting and prevention.
+### Worked response
 
-## 11. Platform-specific rotation responsibilities
+1. Pause additional rollouts and protect serving capacity. Record the admission error, webhook name, UTC timeline and affected request types.
+2. Map that webhook entry to its configuration, service and issuer. Compare the trust bundle, served chain, expected DNS name and clocks across replicas. Unknown authority can also indicate a missing intermediate.
+3. Identify the controller that owns certificate and bundle distribution. Verify whether the CA change was authorized. Do not trust an unexpected issuer simply to clear the error.
+4. For an authorized migration, use the supported reconciliation process to distribute the approved trust anchors. If the old CA is still trusted and uncompromised, use overlap where supported. If the webhook blocks its own repair, escalate through the documented emergency change path.
+5. Verify a correctly configured request succeeds and a prohibited request still fails for the intended policy reason. A webhook call error differs from an explicit policy denial. Changing failurePolicy cannot override a successful denial response.
+6. In authorized staging, confirm a new workload reaches Ready and a representative transaction succeeds. Record remaining gaps, error rates and time to recovery. This tabletop does not demonstrate a real rotation.
 
-### kubeadm / self-managed
+**Separate kubelet case.** A worker's client certificate is close to expiry. Check node-specific rotation settings, CSR history, signer health and Lease renewals. Replacing a webhook serving certificate will not renew that client credential.
 
-Authorized control-plane administrators can use `kubeadm certs check-expiration` and version-specific kubeadm renewal procedures. Back up etcd and PKI securely before changes; coordinate HA control-plane component restarts. **Do not run `kubeadm certs renew all` as a generic incident fix.** External CAs and etcd certificates may require separate procedures.
+## 11. Platform-specific responsibilities
 
-### Amazon EKS
+| Environment | Ownership and verification |
+|---|---|
+| kubeadm | Authorized control-plane operators can inventory locally managed expiry with `kubeadm certs check-expiration` on each control-plane node. Check kubelet rotation separately. Identify external CA dependencies. After manual renewal, follow the release-specific restart procedure because some components do not dynamically reload certificates. |
+| Amazon EKS | Use the [managed control-plane boundary](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html) and provider diagnostics. Inventory customer-operated ingress, webhook and add-on certificates separately. |
+| Azure AKS | Review [AKS certificate rotation](https://learn.microsoft.com/en-us/azure/aks/certificate-rotation) for the cluster configuration. Distinguish automatic renewal from manual CA and client credential changes. Plan node and client impact. |
+| Google GKE | Follow the [GKE credential rotation workflow](https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation). Inventory clients and endpoints that must move before completing rotation. |
 
-EKS manages the managed control plane's certificates. Teams remain responsible for webhook, ingress, application and add-on TLS. Use AWS-supported diagnostics; do not attempt direct access to managed control-plane PKI.
-
-### Azure AKS
-
-AKS manages major control-plane PKI lifecycles; cluster credential/certificate rotation follows AKS-specific documented workflows. Teams manage their own webhook and application TLS. Validate node-pool and identity impacts.
-
-### Google GKE
-
-GKE manages control-plane PKI, with provider-specific credential/CA rotation workflows. Application TLS and third-party webhook certificates remain separately owned. Do not apply kubeadm commands to managed control planes.
+Do not use kubeadm renewal commands on a provider-managed control plane. On self-managed HA systems, protect etcd and PKI backups and coordinate one failure domain at a time. A blanket renewal is inappropriate for a single webhook trust error. kubeadm does not provide general CA rotation through its leaf renewal workflow.
 
 ## 12. Troubleshooting matrix
 
@@ -165,48 +302,42 @@ GKE manages control-plane PKI, with provider-specific credential/CA rotation wor
 |---|---|---|
 | Expired certificate | Renewal failed | notAfter, issuer/controller logs |
 | Not yet valid | Clock skew / issuance issue | notBefore, time sync |
-| Unknown authority | Missing/wrong CA | Issuer and trust bundle |
+| Unknown authority | Wrong trust anchor or incomplete chain | Effective trust bundle and served intermediates |
 | Hostname mismatch | Incorrect SAN | Endpoint versus SAN |
 | Kubelet auth errors | Client cert/CSR issue | Kubelet logs, CSR signer |
 | Webhook outage after Secret update | Trust or reload issue | caBundle, Service endpoints |
 | API outage after CA rotation | Incomplete propagation | Component trust stores |
 | Only some clients fail | Different trust stores | Client CA settings |
-| cert-manager not renewing | Issuer or challenge failure | Certificate/Order/Challenge events |
+| cert-manager not renewing | Issuer or challenge failure | Certificate and CertificateRequest conditions, plus Order and Challenge for ACME |
 
 ## 13. Production rotation runbook
 
 ### Prepare
 
-1. Identify certificate, issuer, SANs, expiry, owner and dependent clients.
-2. Distinguish leaf renewal from CA rotation and enumerate all trust bundles.
-3. Confirm backup/restore, staging rehearsal, maintenance approval and abort conditions.
-4. Prepare overlapping trust for CA cutover when supported.
-5. Baseline TLS errors, webhook admission latency and customer-facing SLIs.
+1. Identify the TLS direction, owner, issuer, SANs, extended key usage, serial, leaf fingerprint, validity and dependent clients. Include intermediate and root expiry.
+2. Determine whether this is routine renewal, a planned CA migration or suspected compromise. A compromised CA needs incident containment and an explicit distrust plan.
+3. Test the supported procedure and recovery in staging. Confirm backups, quorum safeguards, approval, abort criteria and baseline TLS errors, admission latency and application health.
 
-### Execute
+### Execute the appropriate path
 
-1. Capture current public certificate fingerprint and validity (never private keys).
-2. Issue new certificate with correct SANs, EKU and chain.
-3. Install via supported provider/operator or Secret rotation workflow.
-4. Reconcile trust bundles and reload/restart serving processes as required.
-5. Verify trusted TLS handshakes, API operations and new Pod admission.
-6. Monitor errors, readiness and application traffic.
+| Stage | Leaf under existing trust | Planned CA migration |
+|---|---|---|
+| Before cutover | Verify the replacement chain, intended names and usages against existing trust. | Distribute old and new trusted CAs where supported. Verify every client group can validate the new chain before switching. |
+| Canary | Install the replacement on a controlled instance and confirm reload. | Switch a controlled serving instance only after trust propagation is confirmed. For mutual TLS, plan both verification directions. |
+| Expand | Validate each instance and monitor clients before moving on. | Migrate the remaining serving and client identities, tracking old and new fingerprints. |
+| Retire | Retire the old credential under the issuer's procedures. | Remove the old anchor only after all dependencies have migrated. Verify new trust still works and the retired chain is rejected where required. |
 
-### Validate and close
+### Abort and validate
 
-1. Confirm new certificate is served and trusted by every relying party.
-2. Confirm expected issuer, SANs and expiry.
-3. Verify kubelet/API, webhook, ingress and workload flows as applicable.
-4. Remove old CA trust only after safe migration and verification.
-5. Update inventory, renewal automation, incident documentation and alert ownership.
+Pause if a critical peer loses connectivity, webhook calls fail, certificate names are wrong, client trust is incomplete or application health degrades. Revert only to an approved, valid and uncompromised credential still accepted by relying parties. Otherwise repair the trust path or issue a corrected replacement. Never bypass TLS verification.
 
-**Abort:** stop if quorum-critical components lose connectivity, webhook failures rise, trust propagation is incomplete, or certificate SANs are wrong. CA rotation may require staged forward-fix rather than a simple rollback.
+Close with observed evidence from fresh connections, both positive and negative admission tests where applicable, node or application health, actual recovery times and the next renewal date. Record missing evidence explicitly. Keep private keys and Secret payloads out of incident records.
 
 ## 14. Acceptance checklist
 
 - [ ] Certificate classes and owners inventoried.
 - [ ] API endpoint and CA configuration inspected without credential exposure.
-- [ ] Public certificate issuer, SAN and expiry inspected.
+- [ ] Endpoint chain and expected identity verified, with issuer, SAN, fingerprint and expiry recorded.
 - [ ] CSR workflow reviewed without indiscriminate approval.
 - [ ] Webhook serving certificate and caBundle trust reviewed.
 - [ ] Application TLS inventory created without private keys.
@@ -224,6 +355,10 @@ GKE manages control-plane PKI, with provider-specific credential/CA rotation wor
 - [Certificate Signing Requests](https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/)
 - [Kubeadm Certificate Management](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/)
 - [Dynamic Admission Control](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
-- [cert-manager](https://cert-manager.io/docs/)
+- [Kubeconfig TLS options](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/)
+- [Kubelet client certificate rotation](https://kubernetes.io/docs/tasks/tls/certificate-rotation/)
+- [RBAC and Secret access](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
+- [Python TLS verification](https://docs.python.org/3/library/ssl.html)
+- [cert-manager Certificate lifecycle](https://cert-manager.io/docs/usage/certificate/)
 
 **Next:** Chapter 050 — Cluster Upgrade and Maintenance Project (Part 10 capstone).
