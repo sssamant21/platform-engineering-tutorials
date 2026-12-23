@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 039](chapters/039-kustomize-and-environment-overlays.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 040](chapters/040-configuration-management-and-rollback-lab.md).
 
 ## Validation log • 2026-12-22
 
@@ -156,7 +156,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [036](chapters/036-configmaps-and-secrets.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/67c03920b35e7132e83e1c075f369d061592a36c) tests envFrom, projected and subPath delivery, a value-free comparison of synthetic credentials, missing-key repair and rollout limits. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1c00d81db8387d96c6fb59bea3829002e6edf03f) builds on the [manifest repair](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db) with two controls, per-replica checks, planned rollback and explicit rejection after revocation. Live labs pending. |
 | [038](chapters/038-helm-installation-charts-and-releases.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/65b9a156cf8492768062bf277f7645e57760d6de) scopes Helm 4 to kind, checks HTTP, diagnoses a missing local image and restores a verified revision. Live labs pending. |
-| 039–105 | Automated inventory only | Technical and educational review pending. |
+| [039](chapters/039-kustomize-and-environment-overlays.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/68af14657ce325dad5ee54d9444ee268a262ac70) isolates overlays, tests the patch target, verifies environment injection and restores staging from saved source. Live labs pending. |
+| 040–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 039 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences and Chapter 040 destination. Reviewed the 21 PowerShell blocks for command scope and the rejected candidate path. Parsed kind configuration and all 12 YAML blocks with PyYAML. Combined the envFrom and generator fragments with both sets of overlay inputs and checked names, namespaces, requests, replicas, selectors, port mappings and image change. Traversed the JSON patch paths against the base, tested the container name, added the delay and checked the zero-replica edit separately. These checks do not execute Kustomize. Actual merging, hash generation, name rewriting, PowerShell execution, server validation, diff, rollout, Pod environment, recovery and cleanup remain unverified.
 
 ### Chapter 038 offline checks (2026-12-23)
 
