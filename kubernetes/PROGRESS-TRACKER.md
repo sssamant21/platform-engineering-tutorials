@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 047](chapters/047-cordon-drain-and-node-maintenance.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 048](chapters/048-kubernetes-version-upgrades.md).
 
 ## Validation log • 2026-12-22
 
@@ -164,7 +164,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [044](chapters/044-admission-policies-and-image-security.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c45b5745be60756a10e77d24e0a9bd900e523903) scopes a reviewed image reference to ch044, tests warning before denial and repairs the controller template under enforcement. Live labs pending. |
 | [045](chapters/045-kubernetes-security-hardening-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/fc26af7388a25dd088d33d9936181d3d078a57c2) separates web and diagnostic identities, isolates PSA and image policy denials and checks the replacement while retaining the primary. Live labs pending. |
 | [046](chapters/046-node-architecture-kubelet-and-node-conditions.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f07f3a83ff7a4bb5d5db8a68cbc4dd5cceed6820) checks node identity, compares Lease samples, separates assigned Pods from replacements and adds a stateful incident exercise. Live labs pending. |
-| 047–105 | Automated inventory only | Technical and educational review pending. |
+| [047](chapters/047-cordon-drain-and-node-maintenance.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6286f9da496ae9add38ebf2913727141cb76b947) rehearses a blocked eviction, scales the demo under an unchanged PDB and verifies selected Pod movement and guarded uncordon. Live labs pending. |
+| 048–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 047 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences and Chapter 048 destination. Parsed the kind topology, Deployment, PDB and Service. Checked worker labels, selectors, ports, requests and budget. Simulated one and two initial replicas on the selected worker with two healthy Pods, scale-out to three and sequential healthy replacement under minAvailable 2. Both arithmetic models passed. Checked delimiters in 15 PowerShell blocks, command ordering, bounded selector-limited drains and absence of bypass flags in commands. These checks do not execute PowerShell or model controller timing. Live scheduling, PDB refusal, eviction, HTTP, Lease, uncordon and cleanup remain unverified. The lab rehearses a partial drain only.
 
 ### Chapter 046 offline checks (2026-12-23)
 
