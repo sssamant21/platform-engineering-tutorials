@@ -7,7 +7,7 @@
 
 ## 1. Production scenario
 
-A customer-facing API's 5xx error rate rises while two replicas become unavailable. Grafana displays a latency spike, but one dashboard panel silently excludes an unhealthy Prometheus target. Alertmanager sends duplicate pages to two teams, while a planned maintenance alert should have been inhibited.
+A customer-facing API's 5xx error rate rises while two replicas become unavailable. Grafana displays a latency spike, but one dashboard panel silently excludes an unhealthy Prometheus target. Alertmanager sends duplicate pages to two teams, while a maintenance window was missing its scoped silence.
 
 **Goal:** build trustworthy dashboards, implement SLO-oriented alert rules, configure reliable notification routing, and prove the entire detection-to-response path with a controlled test.
 
@@ -23,112 +23,107 @@ A customer-facing API's 5xx error rate rises while two replicas become unavailab
 
 ## 2. Architecture and responsibility boundaries
 
-```text
-Kubernetes / exporters / application instrumentation
-                      |
-                 Prometheus
-            scrape + rule evaluation
-                 /          \
-                /            \
-          Grafana          Alertmanager
-       visualization      group / route /
-       annotations        inhibit / silence
-                                |
-                       approved receivers
-                    on-call / email / ticket
-                                |
-                       incident response
-```
+Follow one request failure through two paths. Grafana queries the configured data source and renders a panel. Independently, Prometheus evaluates rules at scheduled intervals and sends firing alerts to Alertmanager. Alertmanager groups and routes notifications, applies inhibition and silences, and calls the receiver. A dashboard refresh does not trigger Prometheus evaluation.
 
-Grafana can also evaluate **Grafana-managed alerts**, which use Grafana's own evaluation and notification configuration. This chapter focuses on **Prometheus-managed alert rules sent to Alertmanager**. Avoid assuming Grafana notification policies and Alertmanager routes are interchangeable; document which engine owns each rule.
+| Checkpoint | Evidence to collect |
+|---|---|
+| Instrumentation and scrape | Expected target inventory, scrape outcome and fresh samples |
+| Grafana | Data source UID, expanded query, UTC interval and raw response |
+| Prometheus | Rule owner, evaluation health, pending or firing state and alert labels |
+| Alertmanager | Received labels, selected receiver, group and suppression state |
+| Receiver | Delivery timestamp, alert identities and resolved status |
+
+Grafana-managed alerts have their own evaluation and notification configuration. Identify the evaluator and destination Alertmanager for each alert. Running equivalent rules in two engines can generate duplicate incidents.
 
 ## 3. Safety and access
 
-Labs 1–5 are read-only/design-oriented. Lab 6 uses a **dedicated non-production Alertmanager receiver**. Lab 7 is an incident tabletop. Do not send synthetic alerts to production paging routes, disable real alerts, or silence an entire production namespace.
-
-```powershell
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get pods -A | Select-String 'grafana|prometheus|alertmanager'
-kubectl get services -A | Select-String 'grafana|prometheus|alertmanager'
-```
-
-Record Grafana and Prometheus ownership, version, authentication method, data-source permissions, alerting engine and change approval. If no stack exists, perform design/tabletop labs without deploying monitoring software to production.
+Use approved read access for inventory. Build panels in an unsaved sandbox and validate files locally. Lab 6 is optional and restricted to an isolated training stack with no production integrations. Lab 7 is a tabletop. Never paste credentials, internal target addresses or customer data into a shared dashboard or ticket.
 
 ## 4. Lab 1 — Inspect observability components and access
 
 ```powershell
-kubectl get pods -A | Select-String 'grafana|prometheus|alertmanager'
-kubectl get services -A | Select-String 'grafana|prometheus|alertmanager'
-kubectl get prometheusrules -A
-kubectl get alertmanagerconfigs -A
+$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+$ctx
+$monitoring = 'REPLACE_WITH_APPROVED_NAMESPACE'
 ```
 
-**Expected:** inventory installed components and optional Prometheus Operator CRDs. The last two commands can fail if the Operator's CRDs are not installed; that is not itself a monitoring outage.
+Verify the context and namespace before continuing.
 
-Check approved endpoints with existing authenticated access. For an authorized Prometheus endpoint:
+```powershell
+kubectl --context $ctx -n $monitoring get pods,services
+kubectl --context $ctx api-resources --api-group=monitoring.coreos.com
+```
+
+If the corresponding Prometheus Operator resources exist, inspect selected PrometheusRules and AlertmanagerConfigs in authorized namespaces. Managed installations may keep rules outside Kubernetes. Record the actual configuration owner and version.
+
+Use your approved authenticated gateway or client. The example assumes the gateway already authenticates this session.
 
 ```powershell
 $prom = 'https://REPLACE_WITH_APPROVED_PROMETHEUS'
-$query = [uri]::EscapeDataString('up')
-Invoke-RestMethod -Uri "$prom/api/v1/query?query=$query"
+$query = [uri]::EscapeDataString('up{job="ch058-training"}')
+$result = Invoke-RestMethod -Uri "$prom/api/v1/query?query=$query" -TimeoutSec 15 -ErrorAction Stop
+if ($result.status -ne 'success') { throw "Query failed" }
+$result.warnings
+$result.data.result
 ```
 
-**Expected:** data-source connectivity and active scrape targets. Never put long-lived credentials in URLs or commit Grafana API keys to a repository.
+Compare the same query at the same evaluation time in Grafana Explore. A successful direct request verifies your client path. Grafana can use different credentials, a different tenant or a different backend. Confirm the expected target labels in Prometheus before diagnosing an empty result.
 
 ## 5. Lab 2 — Design a Kubernetes workload dashboard
 
-Build a Grafana dashboard with the following panels and a consistent time range:
+Choose a single-cluster Prometheus data source and one scrape source per metric. The examples assume a dedicated namespace `ch058`, a Deployment `api` and a training scrape job. Replace these values with verified labels. In a shared backend scope every selector by cluster. Aggregation across duplicate scrape sources can double the result.
 
-| Panel | Example PromQL | Interpretation |
+1. In a new sandbox dashboard choose the Prometheus data source. Set UTC and a fixed incident window that includes a healthy baseline.
+2. Add a time-series panel with the desired and available queries. Set legends to Desired and Available. Compare the latest values with the Deployment status at the same time.
+3. Add the remaining panels. For Pod series use a Pod legend and verify the ReplicaSet owner before attributing a spike to a Deployment.
+4. Show missing samples as gaps. Compare the panel inspector's expanded query and response with Explore. Add deployment annotations and link the relevant runbook.
+
+| Panel | PromQL | Unit |
 |---|---|---|
-| Available replicas | `kube_deployment_status_replicas_available` | Current available replicas |
-| Desired replicas | `kube_deployment_spec_replicas` | Expected workload size |
-| CPU usage | `sum by(namespace,pod)(rate(container_cpu_usage_seconds_total{container!="",image!=""}[5m]))` | CPU cores consumed |
-| Memory working set | `sum by(namespace,pod)(container_memory_working_set_bytes{container!="",image!=""})` | Memory pressure trend |
-| Restarts | `sum by(namespace,pod)(increase(kube_pod_container_status_restarts_total[15m]))` | Recent restart increase |
-| Scrape health | `up` | Target availability |
+| Desired | `kube_deployment_spec_replicas{job="kube-state-metrics",namespace="ch058",deployment="api"}` | Replicas |
+| Available | `kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="ch058",deployment="api"}` | Replicas |
+| CPU by Pod | `sum by (pod) (rate(container_cpu_usage_seconds_total{job="kubelet",namespace="ch058",container!="",container!="POD"}[5m]))` | Cores |
+| Working set by Pod | `sum by (pod) (container_memory_working_set_bytes{job="kubelet",namespace="ch058",container!="",container!="POD"})` | Bytes |
+| Restarts | `sum by (pod,uid) (increase(kube_pod_container_status_restarts_total{job="kube-state-metrics",namespace="ch058"}[15m]))` | Estimated count |
+| Scrape health | `up{job="ch058-training"}` | 1 success, 0 failure |
 
-### Grafana dashboard design
+### Verify variables and coverage
 
-1. Create variables for cluster, namespace and workload from available labels.
-2. Restrict query labels to avoid accidentally mixing multiple clusters.
-3. Use units: CPU cores, bytes, requests/second, seconds or percent.
-4. Include thresholds only where SLOs or validated operational limits exist.
-5. Add deployment/change annotations and relevant runbook links.
-6. Use an explicit No Data presentation; do not silently convert missing telemetry to zero.
-7. Validate panel queries and labels against the actual Prometheus installation.
+Create a query variable named `namespace` using label values for `namespace` on `kube_deployment_spec_replicas`. Start with a single selection. Replace the literal namespace matcher with `namespace="$namespace"`. For multi-value selection use `namespace=~"${namespace:regex}"` and preserve namespace in aggregations and legends. Inspect the expanded expression for two selections. Dashboard variables are unavailable in standalone Prometheus rules.
 
-**Expected:** a dashboard that allows an on-call engineer to identify unhealthy workloads, their resource context and missing telemetry within minutes.
+Compare targets with an independent inventory. If two of three expected instances return one and the third disappears, observed scrapes are green while coverage is only two thirds. Use Chapter 057's instance-specific absence check. Do not fill missing data with zero.
 
 ## 6. Lab 3 — Build a customer-impact dashboard
 
-An SRE dashboard should lead with customer-facing SLIs rather than node CPU.
+Assume one eligible request per counter increment, a three-digit HTTP status label, and a classic duration histogram in seconds with identical buckets across instances. Count all eligible responses and classify 5xx as failures. Requests that never reach this instrumentation need a separate edge or synthetic signal.
 
-### Request rate
+### Request rate in requests per second
 
 ```promql
-sum(rate(http_requests_total{service="example-api"}[5m]))
+sum(rate(http_requests_total{job="ch058-training",service="example-api"}[5m]))
 ```
 
 ### Error ratio
 
 ```promql
-sum(rate(http_requests_total{service="example-api",status=~"5.."}[5m]))
+sum(rate(http_requests_total{job="ch058-training",service="example-api",status=~"5[0-9][0-9]"}[5m]))
 /
-clamp_min(sum(rate(http_requests_total{service="example-api"}[5m])), 1e-9)
+(sum(rate(http_requests_total{job="ch058-training",service="example-api"}[5m])) > 0)
 ```
 
-### p95 request latency (classic histogram)
+Choose Grafana's percent unit for fractions from zero to one. A rate of two errors per second among 200 requests per second gives 0.01, displayed as 1%. The denominator filter drops zero traffic. If the exporter creates error series only after the first failure, a missing numerator can also produce an empty panel. Verify instrumentation and initialize known counters before interpreting absence as success.
+
+### p95 latency in seconds
 
 ```promql
 histogram_quantile(
   0.95,
-  sum by (le) (rate(http_request_duration_seconds_bucket{service="example-api"}[5m]))
+  sum by (le) (rate(http_request_duration_seconds_bucket{job="ch058-training",service="example-api"}[5m]))
 )
 ```
 
-These metric names and labels are **illustrative**. Adapt to actual application instrumentation, histogram type, status label and scrape configuration. Native histograms require different PromQL than classic `_bucket` histograms.
+Apply rate before aggregation, retain the bucket boundary label and check for the cumulative +Inf bucket. The percentile is estimated from the combined distribution. Averaging instance percentiles gives a different statistic. For native histograms use the base histogram metric without the bucket suffix or boundary grouping.
 
 ### Acceptance questions
 
@@ -149,12 +144,14 @@ groups:
     rules:
       - alert: Ch058DeploymentUnavailable
         expr: |
-          kube_deployment_spec_replicas{namespace="ch058"}
-          - kube_deployment_status_replicas_available{namespace="ch058"} > 0
+          kube_deployment_spec_replicas{job="kube-state-metrics",namespace="ch058",deployment="api"}
+          - kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="ch058",deployment="api"} > 0
         for: 10m
         labels:
           severity: warning
           team: training
+          cluster: lab
+          service: example-api
         annotations:
           summary: "Training deployment has unavailable replicas"
           description: "Check scheduling, readiness, events and recent changes."
@@ -165,13 +162,15 @@ groups:
         labels:
           severity: warning
           team: training
+          cluster: lab
+          service: example-api
         annotations:
           summary: "Training scrape target is down"
 ```
 
 **Important:** this file is a **Prometheus rule-file format**, not a Kubernetes `PrometheusRule` custom resource. If using Prometheus Operator, wrap the groups under `spec.groups` of a `monitoring.coreos.com/v1` `PrometheusRule` and ensure the Prometheus rule selector selects it. Do not apply this example to production without a reviewed route and actual test namespace.
 
-Validate with `promtool check rules ch058-rules.yaml` where `promtool` is available.
+Run `promtool check rules ch058-rules.yaml`. Evaluate the expressions independently in the isolated environment. A missing operand yields no Deployment alert. A vanished target can make the down alert disappear. Keep inventory and rule evaluation health checks separate. The fixed training labels assume a dedicated single-cluster evaluator. Preserve true source identity when adapting rules.
 
 ### Alert design principles
 
@@ -184,98 +183,167 @@ Validate with `promtool check rules ch058-rules.yaml` where `promtool` is availa
 
 ## 8. Lab 5 — Alertmanager routing, grouping and inhibition
 
-The following is an **illustrative Alertmanager configuration fragment**, not a complete production file:
+Save as `ch058-alertmanager.yml` for a **disposable, isolated** Alertmanager only. The receiver is a local capture service with no forwarding integration. It must share the Alertmanager network namespace. The empty fallback discards unmatched training notifications. Never replace a shared configuration with this file.
 
 ```yaml
 route:
   receiver: training-null
-  group_by: ['alertname', 'cluster', 'service']
-  group_wait: 30s
-  group_interval: 5m
-  repeat_interval: 4h
+  group_by: [alertname, cluster, service, exercise]
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 1h
   routes:
     - receiver: training-webhook
       matchers:
-        - team="training"
+        - 'team="training"'
+        - 'cluster="lab"'
+        - 'service="example-api"'
       continue: false
-
 receivers:
   - name: training-null
   - name: training-webhook
     webhook_configs:
-      - url: 'http://training-receiver.ch058.svc.cluster.local:8080/alerts'
+      - url: 'http://127.0.0.1:18080/alerts'
         send_resolved: true
-
 inhibit_rules:
   - source_matchers:
-      - alertname="Ch058ParentIncident"
-  - target_matchers:
-      - severity="warning"
-    equal: ['cluster', 'service']
-```
-
-**Correction before use:** an `inhibit_rules` entry must contain `source_matchers`, `target_matchers` and `equal` in the **same mapping**. The intended form is:
-
-```yaml
-inhibit_rules:
-  - source_matchers:
-      - alertname="Ch058ParentIncident"
+      - 'alertname="Ch058ParentIncident"'
+      - 'team="training"'
+      - 'cluster="lab"'
+      - 'service="example-api"'
+      - 'exercise=~".+"'
     target_matchers:
-      - severity="warning"
-    equal: ['cluster', 'service']
+      - 'alertname="Ch058SyntheticAlert"'
+      - 'severity="warning"'
+      - 'team="training"'
+      - 'cluster="lab"'
+      - 'service="example-api"'
+      - 'exercise=~".+"'
+    equal: [cluster, service, exercise]
 ```
 
-The webhook URL is a placeholder for an approved isolated receiver; it is not a live endpoint. Do not deploy this fragment as-is.
+Run `amtool check-config ch058-alertmanager.yml` locally. Confirm the effective configuration before sending anything.
 
-### Operational semantics
-
-| Feature | Purpose | Risk |
-|---|---|---|
-| Routing | Send alerts to owning team | Wrong labels can misroute pages |
-| Grouping | Consolidate related alerts | Over-grouping hides independent incidents |
-| Inhibition | Suppress child alerts when parent is firing | Broad match can hide real failures |
-| Silence | Temporarily suppress matched notifications | Expiry and match scope must be explicit |
-| Repeat interval | Control repeat notifications | Too frequent causes noise; too slow hides prolonged issues |
-| HA Alertmanager | Improve notification availability | Requires correct clustering and deduplication |
-
-**Silence versus inhibition:** a silence is time-bounded and explicitly configured; inhibition is conditional on another firing alert. Neither should be used to conceal unresolved incidents.
+- **Routing.** The root matches everything. The first matching child stops sibling evaluation unless it enables `continue`. A second route can create an intentional or accidental second delivery.
+- **Grouping.** Different instance labels can share a notification when the grouping labels match. Different alert names remain separate in this configuration. The initial wait is 15 seconds. Changes to a notified group are checked at one-minute intervals. Unchanged firing groups can repeat after one hour.
+- **Inhibition.** One rule contains both matcher sets and the equality list. Missing and empty labels can compare equal. Requiring a nonempty exercise ID prevents unrelated alerts without IDs from suppressing each other. The parent suppresses only a matching synthetic warning. It cannot suppress the deployment or scrape alerts in Lab 4.
+- **Silence.** Use narrowly scoped matchers, an owner, a reason and an expiration for planned maintenance. Silences and inhibition suppress notifications while rule evaluation continues.
 
 ## 9. Lab 6 — Test alert lifecycle without production paging
 
-**Non-production only.** Establish a training-only receiver and route, then test a synthetic alert through an approved Alertmanager endpoint. For a dedicated isolated Alertmanager instance:
+### Prerequisites and stop conditions
 
-```powershell
-$am = 'https://REPLACE_WITH_NONPROD_ALERTMANAGER'
-$payload = @(
-  @{
-    labels = @{
-      alertname = 'Ch058SyntheticAlert'
-      team = 'training'
-      severity = 'warning'
-      cluster = 'lab'
-      service = 'ch058'
-    }
-    annotations = @{
-      summary = 'Synthetic training alert'
-    }
-    startsAt = (Get-Date).ToUniversalTime().ToString('o')
-    endsAt = (Get-Date).ToUniversalTime().AddMinutes(10).ToString('o')
-  }
-) | ConvertTo-Json -Depth 6
+Use only a disposable local stack. Verify that the API on loopback port 19093 belongs to this isolated instance, the loaded configuration matches Lab 5, there are no production peers and the only delivery integration is the local capture service. If any check fails, stop at offline validation. Never use a production port-forward. Run these examples only with synthetic data.
 
-Invoke-RestMethod -Method Post -Uri "$am/api/v2/alerts" -ContentType 'application/json' -Body $payload
+### Capture the webhook
+
+Save as `capture.py` and run `python capture.py` in the same network namespace as Alertmanager. This short-lived Python 3 listener prints a limited summary. Stop it with Ctrl+C after the lab.
+
+```python
+import json
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+class Capture(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path != "/alerts":
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 65536:
+                raise ValueError
+            data = json.loads(self.rfile.read(size))
+            if data["receiver"] != "training-webhook" or not data["alerts"]:
+                raise ValueError
+            rows = []
+            for alert in data["alerts"]:
+                labels = alert["labels"]
+                rows.append([alert["status"], labels["alertname"],
+                             labels.get("exercise"), labels.get("instance")])
+        except (KeyError, ValueError, TypeError, AttributeError):
+            self.send_error(400)
+            return
+        print(datetime.now(timezone.utc).isoformat(), json.dumps(rows), flush=True)
+        self.send_response(200)
+        self.end_headers()
+
+
+if __name__ == "__main__":
+    with HTTPServer(("127.0.0.1", 18080), Capture) as server:
+        server.serve_forever()
 ```
 
-**Expected:** the synthetic alert appears in the non-production Alertmanager API/UI and routes only to the training receiver. Directly posting an alert tests **Alertmanager routing**, not Prometheus rule evaluation. Separately test rule evaluation in an isolated Prometheus environment if full end-to-end coverage is required.
+### Submit a bounded test batch
 
-### Acceptance evidence
+The v2 API expects a JSON array even for a single alert. Passing the array through `-InputObject` preserves that shape in Windows PowerShell. Each new run uses a unique exercise label. The instance label identifies distinct alerts inside a group.
 
-1. Alert received and labeled correctly.
-2. Grouping behavior observed.
-3. Notification delivered to the training receiver.
-4. Resolved notification behavior confirmed.
-5. Silence/inhibition behavior tested only with synthetic labels.
-6. No production pager or unrelated team received a notification.
+```powershell
+$am = 'http://127.0.0.1:19093'
+$exercise = [guid]::NewGuid().ToString('N')
+$start = [DateTime]::UtcNow
+function New-Ch058Alert {
+    param([string]$Name, [string]$Instance, [string]$Severity)
+    @{
+        labels = @{
+            alertname = $Name
+            team = 'training'
+            cluster = 'lab'
+            service = 'example-api'
+            severity = $Severity
+            exercise = $exercise
+            instance = $Instance
+        }
+        annotations = @{ summary = 'Isolated notification test' }
+        startsAt = $start.ToString('o')
+        endsAt = $start.AddMinutes(5).ToString('o')
+    }
+}
+function Send-Ch058Batch {
+    param([hashtable[]]$Batch)
+    if (!$Batch -or $am -ne 'http://127.0.0.1:19093') { throw "Check training destination" }
+    $body = ConvertTo-Json -InputObject $Batch -Depth 6 -Compress
+    if (!$body.StartsWith('[')) { throw "Expected JSON array" }
+    Invoke-RestMethod -Method Post -Uri "$am/api/v2/alerts" -ContentType 'application/json' -Body $body -TimeoutSec 10 -MaximumRedirection 0 -ErrorAction Stop
+}
+$batch = @(
+    New-Ch058Alert 'Ch058SyntheticAlert' 'a' 'warning'
+    New-Ch058Alert 'Ch058SyntheticAlert' 'b' 'warning'
+)
+Send-Ch058Batch -Batch $batch
+```
+
+Look for both instances in a single firing group after the initial wait. Confirm receipt before resolving. A successful API response alone does not prove delivery. To resolve the group, keep the labels identical and update the end time.
+
+```powershell
+$end = [DateTime]::UtcNow.ToString('o')
+foreach ($item in $batch) { $item.endsAt = $end }
+Send-Ch058Batch -Batch $batch
+```
+
+Allow a group interval and delivery time. Confirm both alerts resolve at the receiver. These one-off posts are for a short, uninterrupted demonstration. Real clients refresh firing alerts and resend resolutions to tolerate restarts and transport failures.
+
+### Test inhibition separately
+
+Start a fresh exercise after the first batch has resolved. Send the following three alerts together. After observing the result, repeat the resolution block for this batch.
+
+```powershell
+$exercise = [guid]::NewGuid().ToString('N')
+$start = [DateTime]::UtcNow
+$batch = @(
+    New-Ch058Alert 'Ch058ParentIncident' 'parent' 'critical'
+    New-Ch058Alert 'Ch058SyntheticAlert' 'child' 'warning'
+    New-Ch058Alert 'Ch058SyntheticAlert' 'control' 'critical'
+)
+Send-Ch058Batch -Batch $batch
+```
+
+Expect the parent and critical control to reach the receiver. Verify the warning child's inhibition in Alertmanager before classifying an absent notification as intentional. A child in a different exercise must remain eligible. For a separate silence exercise, match the exact exercise ID, alert name and instance, set a short expiry and confirm the control instance remains visible. Remove the test silence afterward.
+
+### Verify the evaluator separately
+
+Direct posts skip Prometheus. To verify the full path, use a disposable Prometheus configured to send only to this training Alertmanager. In an isolated fixture, use one dedicated `ch058-training` scrape target and the Lab 4 rule file. Verify `up=1` first. Stop only the disposable fixture exporter while keeping it in discovery. Inspect `up=0`, pending state, firing after five continuous minutes and receipt by the local listener. Restart the fixture, verify a successful scrape and confirm resolution. Restore the training configuration and shut down disposable services. Record each timestamp. If the fixture is unavailable, mark this path untested.
 
 ## 10. Lab 7 — Dashboard gap and duplicate paging tabletop
 
@@ -297,17 +365,31 @@ Invoke-RestMethod -Method Post -Uri "$am/api/v2/alerts" -ContentType 'applicatio
 
 ## 11. SLO burn-rate alerting
 
-For a 99.9% availability SLO, the error budget fraction is 0.001. A burn rate compares the observed error ratio against this budget. For example, an observed error ratio of 1% corresponds to a burn rate of 10.
+For a request-based 99.9% availability objective, the allowed error fraction is 0.001. Divide the observed bad-request fraction by 0.001. A 1% error fraction burns budget at 10 times the sustainable rate.
+
+### Five-minute burn rate
 
 ```promql
 (
-  sum(rate(http_requests_total{service="example-api",status=~"5.."}[5m]))
+  sum(rate(http_requests_total{job="ch058-training",service="example-api",status=~"5[0-9][0-9]"}[5m]))
   /
-  clamp_min(sum(rate(http_requests_total{service="example-api"}[5m])), 1e-9)
+  (sum(rate(http_requests_total{job="ch058-training",service="example-api"}[5m])) > 0)
 ) / 0.001
 ```
 
-Use multiple windows to distinguish fast severe outages from slower sustained degradation. Set burn thresholds and windows from the service SLO and paging policy. Beware low-traffic services where a handful of requests can cause volatile ratios; use traffic gating and appropriate statistical judgment.
+### Worked two-window decision
+
+For a 30-day objective, 2% of the budget over one hour corresponds to a burn rate of 0.02 × 720 = 14.4 under steady traffic. This is a 1.44% error fraction. Actual budget consumption for a request-based objective depends on the share of requests served in that hour.
+
+Save the five-minute expression as a recording rule named `ch058:api_burn:ratio5m` and a second expression with **both** ranges changed to `[1h]` as `ch058:api_burn:ratio1h`. The following illustration assumes one service in a single-cluster evaluator and matching labels on both records.
+
+```promql
+(ch058:api_burn:ratio1h > 14.4)
+and
+(ch058:api_burn:ratio5m > 14.4)
+```
+
+For a one-hour burn of 16 and a five-minute burn of 20, investigate immediately. If the short window has recovered to 2, this condition clears. A missing window also removes the result. Verify scrape coverage and traffic before declaring recovery. Calibrate thresholds, minimum traffic and any slower warning windows against the service's paging policy.
 
 ## 12. Production dashboard and alert standards
 
@@ -396,7 +478,14 @@ Record alert detection delay, notification latency, false positives, duplicate p
 - [Prometheus Alerting Rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [Prometheus Recording Rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/)
 - [Alertmanager Configuration](https://prometheus.io/docs/alerting/latest/configuration/)
-- [Alertmanager API](https://prometheus.io/docs/alerting/latest/management_api/)
+- [Alertmanager management API](https://prometheus.io/docs/alerting/latest/management_api/)
 - [Prometheus Best Practices for Alerting](https://prometheus.io/docs/practices/alerting/)
+- [Alertmanager Alerts API](https://prometheus.io/docs/alerting/latest/alerts_api/)
+- [Alertmanager v2 schema](https://github.com/prometheus/alertmanager/blob/main/api/v2/openapi.yaml)
+- [PromQL functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [Google SRE Workbook on SLO alerts](https://sre.google/workbook/alerting-on-slos/)
+- [Grafana Prometheus variables](https://grafana.com/docs/grafana/latest/datasources/prometheus/template-variables/)
+- [Windows PowerShell JSON serialization](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/convertto-json?view=powershell-5.1)
+- [Alertmanager concepts](https://prometheus.io/docs/alerting/latest/alertmanager/)
 
 **Next:** Chapter 059 — OpenTelemetry and Distributed Tracing.
