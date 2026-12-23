@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 045](chapters/045-kubernetes-security-hardening-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 046](chapters/046-node-architecture-kubelet-and-node-conditions.md).
 
 ## Validation log • 2026-12-22
 
@@ -162,7 +162,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [042](chapters/042-serviceaccounts-and-workload-identity.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/63cdf75ad2e6b45330e53d1dc8c4c0ae9049041e) compares three mount configurations, tests Pod identity and access across refresh, and distinguishes provider credential paths. Live labs pending. |
 | [043](chapters/043-pod-security-standards-and-security-contexts.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0888ce7b620d7141202e72978bda00ff93214cd7) isolates one Restricted violation, checks Linux process and mount evidence, and traces ReplicaSet rejection through recovery. Live labs pending. |
 | [044](chapters/044-admission-policies-and-image-security.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c45b5745be60756a10e77d24e0a9bd900e523903) scopes a reviewed image reference to ch044, tests warning before denial and repairs the controller template under enforcement. Live labs pending. |
-| 045–105 | Automated inventory only | Technical and educational review pending. |
+| [045](chapters/045-kubernetes-security-hardening-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/fc26af7388a25dd088d33d9936181d3d078a57c2) separates web and diagnostic identities, isolates PSA and image policy denials and checks the replacement while retaining the primary. Live labs pending. |
+| 046–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 045 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences and Chapter 046 destination. Parsed kind configuration and ten objects from seven YAML blocks with a synthetic digest. Checked role references and subjects, named ConfigMap rule, token settings, security contexts, volume references, image variable and binding selector. Compiled the adapted Chapter 042 verifier and checked its expected identity and two ConfigMap paths using mocked responses. Compiled the HTTP server and tested its handler on loopback using a temporary directory and ephemeral port. GET /health returned 200 with body ready. No registry image was resolved or verified. PowerShell, RBAC decisions, token delivery and rotation, admission and CEL execution, container runtime, cross-Pod requests, audit capture, recovery and cleanup remain unverified. Cloud review is design-only.
 
 ### Chapter 044 offline checks (2026-12-23)
 
