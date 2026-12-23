@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 004](chapters/004-control-plane-worker-nodes-and-etcd.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 005](chapters/005-kubernetes-objects-yaml-and-declarative-management.md).
 
 ## Validation log • 2026-12-22
 
@@ -121,8 +121,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [001](chapters/001-what-is-kubernetes.md) | First content review across sections 1–11 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c0f4ca2394f32472fc1daa0e7ed25f28109feea2) covers Pod identity, controller ownership, isolated configuration and the limits of port-forward. Official sources are in the chapter. Run both terminals, the replacement drill and cleanup on Windows before accepting. |
 | [002](chapters/002-containers-images-and-container-runtimes.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c22bd82b51f09fb2217405010e039df3429f0d25) covers Docker and node image stores, CRI, resource units, isolated context and recovery from ErrImageNeverPull. Official references are in the chapter. Live execution and independent review pending. |
 | [003](chapters/003-kubernetes-architecture-and-components.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1d9e1d97137903167e4006d46f5afad8bd363552) traces API bindings, both owner UIDs, Pod conditions and selector recovery. Official and provider sources are linked in the chapter. Live execution and independent review pending. |
+| [004](chapters/004-control-plane-worker-nodes-and-etcd.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0d9ee5c104fb88f71e0b2d83a78a44737273e99) covers quorum, recovery boundaries, node Leases and HTTP readiness. Official references are linked in the chapter. Live execution and independent review pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 004–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 005–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 004 offline checks
+
+Verified 16 sequential sections, paired fences and Chapter 005 target. Scanned 13 PowerShell blocks for direct kubectl calls outside the dedicated configuration except client version inspection. Confirmed the stop and restart appear around the finally boundary. PyYAML 6.0.3 parsed the kind configuration and Deployment. Checked roles, resource identity, replica count, label matching, worker selector and HTTP probe port. All five quorum and failure counts matched the majority formula.
+
+No PowerShell execution, Kubernetes schema check, etcd endpoint test or worker stop was performed. Record the worker identity, condition transition, advancing Lease after restart, two ready replicas and cleanup during live validation. If the transition is missed, keep the drill open.
 
 ### Chapter 003 offline checks
 
