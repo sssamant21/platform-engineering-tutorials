@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 063](chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 064](chapters/064-node-network-dns-and-control-plane-failures.md).
 
 ## Validation log • 2026-12-22
 
@@ -180,7 +180,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [060](chapters/060-production-observability-and-alerting-project.md) | First content review across sections 1–19 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/773aef5041024363780a129fefee9863357d5fc4) adds a synthetic metrics source, separate detection and notification timing, Chapter 058 route alignment and bounded crash observation. Live labs pending. |
 | [061](chapters/061-kubernetes-troubleshooting-methodology.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/fd5b0c6b10e699242755f9faca34f83e89eb5f69) scopes diagnostics by UID and separates admission, placement, container startup and endpoint health. Includes a worked revision comparison. Live labs pending. |
 | [062](chapters/062-container-startup-and-image-pull-failures.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a972fc15ea51cac73972d69f103f4b59d182a1e) separates image retrieval, configuration, process startup and probes. Adds bounded staging checks and same-UID repair evidence. Live labs pending. |
-| 063–105 | Automated inventory only | Technical and educational review pending. |
+| [063](chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d93bef4c71327510bd0fa0ac083d5ea98a6d2555) separates Pod and container evidence, clarifies eviction ranking and bounds staging exercises. Live labs pending. |
+| 064–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 063 offline checks (2026-12-23)
+
+Checked 19 ordered sections, paired fences and Chapter 064 destination. Parsed 13 PowerShell blocks individually and together with tree-sitter-powershell, five PromQL expressions and three Pod manifests. Checked context scope, staging-only writes, selector, deadlines, restart policies and memory limit. Local /bin/sh produced the expected message and exit 42. A simulated bytearray allocator verified 12 chunks totaling 96 MiB of requested payload with 2,048 page touches each. Checked the 40% shortfall and 1.67× traffic example. No real memory exhaustion was induced. Native PowerShell, kubectl, scheduling, eviction, cgroup OOM behavior, actual restart backoff, exporter results, cleanup and independent review remain unverified.
 
 ### Chapter 062 offline checks (2026-12-23)
 
