@@ -1,9 +1,9 @@
 # Chapter 026 — Kubernetes Networking Architecture and CNI
 
 **Track:** Kubernetes Administration · **Part 06 — Kubernetes Networking**  
-**Status:** Draft — hands-on validation and technical review pending  
+**Status:** Draft — first content review complete, runtime acceptance pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisites:** Chapters 001–025; Windows PowerShell, Docker Desktop, kind, kubectl
+**Prerequisites:** Chapters 001–025; PowerShell 7.3+ on Windows, Docker Desktop, kind, kubectl
 
 ## 1. Production scenario and learning objectives
 
@@ -26,8 +26,8 @@ By the end of this chapter, you will:
 
 The conventional Kubernetes networking model aims to provide:
 
-- Each Pod with a distinct IP address in the cluster networking domain.
-- Direct Pod-to-Pod communication across nodes without application-level address translation in the normal Pod networking model.
+- Each ordinary Pod with a unique address per configured IP family. Containers in one Pod share its addresses and ports.
+- Direct Pod-to-Pod communication across nodes without NAT in the ordinary Pod network, subject to traffic policy.
 - Node-to-Pod and Pod-to-node reachability as supported by the cluster network implementation.
 - Stable Service virtual addresses and names that decouple clients from changing Pod IPs.
 
@@ -35,22 +35,12 @@ The conventional Kubernetes networking model aims to provide:
 
 ### Four traffic paths
 
-```text
-A. Same-node Pod -> Pod
-   Pod A -> veth / node datapath -> Pod B
-
-B. Cross-node Pod -> Pod
-   Pod A -> node A datapath -> underlay / tunnel / route
-         -> node B datapath -> Pod B
-
-C. Pod -> Service -> Pod
-   Pod -> Service VIP or DNS-resolved ClusterIP
-       -> service implementation -> selected backend Pod
-
-D. Pod -> external destination
-   Pod -> node / CNI egress datapath -> cloud or on-prem network
-       -> NAT / firewall / route as configured
-```
+| Destination | Typical path | What a successful HTTP probe establishes |
+|---|---|---|
+| Same-node Pod IP | Source namespace through local forwarding to the peer namespace | The local path and listener worked for that request |
+| Cross-node Pod IP | Local datapath, underlay or tunnel, remote datapath | The sampled route and return path worked |
+| Service name | DNS lookup followed by ClusterIP forwarding to a backend | One selected backend answered |
+| External host | Egress routing, policy, firewall and optional source NAT | The tested destination was reachable from that source |
 
 Pod-to-Pod traffic can work while Service traffic fails, or vice versa. Diagnose them separately.
 
@@ -61,7 +51,7 @@ Pod-to-Pod traffic can work while Service traffic fails, or vice versa. Diagnose
 | CNI plugin | Configure Pod interfaces, IP allocation and connectivity | Kubernetes API admission and application DNS records |
 | Container runtime + kubelet | Create sandbox and invoke network setup via runtime integration | Choose Service backends |
 | CoreDNS | Resolve Kubernetes Service and Pod-related DNS names | Forward packets to backend Pods |
-| Service controller / EndpointSlice controllers | Maintain desired Service and endpoint objects | Configure the CNI for every Pod directly |
+| EndpointSlice controller | Reconcile endpoints for Services with selectors | Configure the CNI for every Pod directly |
 | kube-proxy | Implement Service routing in clusters using kube-proxy | Pod IP allocation |
 | eBPF Service datapath | May replace kube-proxy's Service forwarding | Automatically replace every CNI or DNS function |
 | NetworkPolicy controller/datapath | Enforce supported ingress/egress policy | Guarantee enforcement when CNI lacks policy support |
@@ -75,13 +65,7 @@ On Linux, a Pod normally has a network namespace shared by its containers. Conta
 
 A common CNI implementation creates a **virtual Ethernet (veth) pair**:
 
-```text
-+-------------------------+       +------------------------------+
-| Pod network namespace   |       | Host network namespace       |
-| eth0 <------------------+-------+--> veth peer -> bridge/route  |
-| 10.x.y.z                |       |             -> other Pods     |
-+-------------------------+       +------------------------------+
-```
+One end, often named `eth0`, sits inside the Pod network namespace. Its peer sits in the node network namespace. A packet transmitted on one end arrives on the other, where the configured bridge, routes or kernel programs determine its next hop.
 
 This is a useful mental model, **not a universal topology**. Some CNIs use different device types or datapath architectures. A `hostNetwork: true` Pod uses the host network namespace and does not behave like an ordinary isolated Pod.
 
@@ -102,13 +86,15 @@ A typical flow:
 
 1. Kubelet requests creation of a Pod sandbox from the container runtime.
 2. The runtime prepares the sandbox/network namespace.
-3. The runtime invokes configured CNI plugin(s) for network setup.
+3. The runtime invokes the configured CNI plugins with `ADD` for the network attachment.
 4. IPAM assigns an IP or delegates allocation to a provider-specific mechanism.
 5. The plugin configures interfaces, addresses, routes and optional datapath state.
 6. The runtime reports the sandbox network result and Pod IP to kubelet.
-7. On teardown, the runtime invokes network cleanup.
+7. On teardown, the runtime invokes `DEL` to release attachment state and allocated addresses.
 
 A failure can surface as `ContainerCreating` or `FailedCreatePodSandBox`, with events referring to CNI setup, IPAM exhaustion, missing plugin binaries, or network agent health.
+
+The CNI calls configure networking. Application packets subsequently traverse the configured datapath. A new sandbox can fail because an address pool is exhausted while established Pods continue exchanging traffic.
 
 ### Configuration and installation paths
 
@@ -137,7 +123,7 @@ Representative implementations include **Calico**, **Cilium**, **Flannel**, **AW
 
 ### Platform differences
 
-- **Amazon EKS:** Often uses Amazon VPC CNI for Pod networking; Pod IP and ENI allocation can become scheduling constraints.
+- **Amazon EKS:** Often uses Amazon VPC CNI for Pod networking; check both the node Pod limit and available subnet addresses. IP allocation can fail during sandbox setup after scheduling.
 - **Azure AKS:** Network behavior varies by Azure CNI mode and network datapath; overlay and VNet-native models have different IP and routing considerations.
 - **Google GKE:** VPC-native alias IPs and Dataplane V2 change the relevant control and packet paths.
 - **Self-managed kind/kubeadm:** Inspect the actual CNI and kube-proxy configuration installed in that cluster.
@@ -165,14 +151,9 @@ Use vendor-specific runbooks for managed environments; never apply kind-specific
 
 ## 8. Service networking versus Pod networking
 
-A Service selects backends through labels and EndpointSlices. A ClusterIP is usually implemented by kube-proxy or a replacement Service datapath.
+For a Service with a selector, the EndpointSlice controller tracks matching Pods in the same namespace and publishes endpoint addresses, ports and conditions. A selectorless Service can use separately managed EndpointSlices. A ClusterIP is usually implemented by kube-proxy or a replacement Service datapath.
 
-```text
-Client Pod
-  -> DNS resolves api.namespace.svc.cluster.local to ClusterIP
-  -> Service datapath selects ready endpoint
-  -> destination Pod IP and port
-```
+For a normal ClusterIP Service, DNS returns the virtual IP. The Service datapath then forwards a connection to an eligible endpoint. DNS is outside the packet forwarding path after resolution. A headless Service instead has no ClusterIP and can publish backend addresses directly.
 
 An application can have:
 - Working direct Pod IP connectivity but failing Service DNS.
@@ -207,7 +188,7 @@ spec:
           port: 80
 ```
 
-This example allows selected ingress **only when the CNI supports NetworkPolicy enforcement** and the selected Pods are otherwise isolated by the policy. It does not automatically create a universal default-deny for all Pods.
+This is a reading example. With enforcement active, the policy isolates Pods labeled `app=api` for ingress and allows TCP port 80 from Pods labeled `role=client` in the same namespace. Other applicable policies can add allowed sources. If the source is isolated for egress, its outbound policy must also allow the connection. Traffic from the Pod's own node has special treatment. Use a separate client Pod for the test.
 
 **Security warning:** The default kind networking configuration should not be assumed to enforce NetworkPolicy. Do not use a successful or failed NetworkPolicy connectivity test in kind as proof of production policy enforcement unless the actual CNI datapath supports and enables it.
 
@@ -215,7 +196,7 @@ NetworkPolicy also does not replace cloud firewalls, workload identity, TLS or a
 
 ## 10. Network MTU, fragmentation and performance
 
-Overlay headers reduce effective payload MTU. A path that supports 1500-byte underlay frames may need a smaller Pod MTU when encapsulation is present. Misconfiguration can cause intermittent large-payload failures while small pings or TCP handshakes succeed.
+Overlay headers reduce effective payload MTU. A path that supports a 1500-byte underlay IP MTU may need a smaller Pod MTU when encapsulation is present. Misconfiguration can cause intermittent large-payload failures while small pings or TCP handshakes succeed.
 
 Investigate:
 - CNI configured MTU and underlying node interface MTU.
@@ -228,14 +209,25 @@ Do not change MTU cluster-wide during an incident without a controlled rollout a
 
 ## 11. Lab environment and safety
 
-Use **Windows PowerShell**, Docker Desktop and kind. The lab creates one control-plane node and two worker nodes.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to `busybox:1.36.1` and `nginx:stable`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch026 | Out-Null
-Set-Location .\k8s-ch026
+```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch026') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch026 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 @'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -244,34 +236,59 @@ nodes:
   - role: worker
   - role: worker
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
-kind create cluster --name k8s-admin-ch026 --config .\kind-config.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch026 get nodes -o wide
-kubectl --context kind-k8s-admin-ch026 create namespace ch026
+kind create cluster --name k8s-admin-ch026 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch026Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch026 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch026Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch026Kubectl get nodes -o wide
+Invoke-Ch026Kubectl version
+$clusterUid = Invoke-Ch026Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-**Expected:** `kind-k8s-admin-ch026` and three Ready nodes. If Docker capacity, networking, or image pulling fails, record Blocked; do not switch to a production context.
+Verify `kind-k8s-admin-ch026`, one control plane and two workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
+
+```powershell
+$expected = @('k8s-admin-ch026-control-plane','k8s-admin-ch026-worker','k8s-admin-ch026-worker2')
+$inventory = Invoke-Ch026Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+$workerNodes = @($inventory.items | Where-Object {
+    !$_.metadata.labels.PSObject.Properties['node-role.kubernetes.io/control-plane']
+} | Sort-Object { $_.metadata.name })
+$workers = @($workerNodes | ForEach-Object { $_.metadata.name })
+if ($workers.Count -ne 2) { throw 'Expected two workers' }
+$hostnames = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' })
+$hostLabels = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' } | Where-Object { $_ } | Sort-Object -Unique)
+if ($hostLabels.Count -ne 2) { throw 'Expected two distinct hostname domains' }
+Invoke-Ch026Kubectl create namespace ch026
+$nsUid = Invoke-Ch026Kubectl get namespace ch026 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+```
+
+Start the report in section 22 now. Record UTC timestamps, image IDs, Pod UIDs and addresses at each step. Save transient failures before recovery.
 
 ## 12. Lab A — Discover CNI, Pod CIDRs and node networking
 
 ```powershell
-kubectl --context kind-k8s-admin-ch026 get nodes -o wide
-kubectl --context kind-k8s-admin-ch026 get nodes -o custom-columns='NAME:.metadata.name,PODCIDR:.spec.podCIDR,INTERNALIP:.status.addresses[0].address'
-kubectl --context kind-k8s-admin-ch026 -n kube-system get pods -o wide
-kubectl --context kind-k8s-admin-ch026 -n kube-system get daemonsets
-kubectl --context kind-k8s-admin-ch026 get pods -A -o wide
+Invoke-Ch026Kubectl get nodes -o wide
+foreach ($node in $inventory.items) {
+    $internal = $node.status.addresses | Where-Object type -eq InternalIP
+    [pscustomobject]@{Node=$node.metadata.name; InternalIP=($internal.address -join ','); PodCIDRs=($node.spec.podCIDRs -join ',')}
+}
+Invoke-Ch026Kubectl -n kube-system get pods -o wide
+Invoke-Ch026Kubectl -n kube-system get daemonsets
+Invoke-Ch026Kubectl get pods -A -o wide
 ```
 
 **Expected:** node addresses and, in typical kind setups, Pod CIDRs; system components depend on kind version. The CNI may not appear as a separately named DaemonSet in all distributions. Record the actual CNI rather than guessing from a Pod name.
 
-For deeper inspection, `docker exec` targets the **disposable kind node container**, not a production host:
-
-```powershell
-docker exec k8s-admin-ch026-worker sh -c "ls -l /etc/cni/net.d/ 2>/dev/null || true"
-docker exec k8s-admin-ch026-worker sh -c "ip -brief addr; ip route"
-```
-
-**Expected:** node interface/route information and CNI configuration where available. Exact interface names and route shapes are implementation-dependent.
+Use Lab F to cross-check plugin types and routes inside the disposable kind nodes. Record unknowns explicitly.
 
 ## 13. Lab B — Pod network namespace and localhost
 
@@ -290,6 +307,9 @@ spec:
       image: nginx:stable
       ports:
         - containerPort: 80
+      readinessProbe:
+        httpGet: {path: /, port: 80}
+        periodSeconds: 3
       resources:
         requests:
           cpu: 20m
@@ -303,21 +323,19 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\shared-network.yaml
 
-kubectl --context kind-k8s-admin-ch026 apply -f .\shared-network.yaml
-kubectl --context kind-k8s-admin-ch026 -n ch026 wait --for=condition=Ready pod/shared-network --timeout=180s
-kubectl --context kind-k8s-admin-ch026 -n ch026 get pod shared-network -o wide
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec shared-network -c client -- wget -qO- http://127.0.0.1/
+Invoke-Ch026Kubectl apply -f .\shared-network.yaml
+Invoke-Ch026Kubectl -n ch026 wait --for=condition=Ready pod/shared-network --timeout=180s
+Invoke-Ch026Kubectl -n ch026 get pod shared-network -o wide
+Invoke-Ch026Kubectl -n ch026 exec shared-network -c client -- wget -T 4 -qO- http://127.0.0.1/
 ```
 
 **Expected:** NGINX default HTML is returned over `localhost` from the second container. This demonstrates network namespace sharing, not cross-Pod routing.
 
 ## 14. Lab C — Same-node and cross-node Pod connectivity
 
-Discover the worker names and create two web Pods pinned to different workers:
+Use the hostname label values collected in section 11 to create two web Pods pinned to different workers:
 
 ```powershell
-$workers = @((kubectl --context kind-k8s-admin-ch026 get nodes -l '!node-role.kubernetes.io/control-plane' -o json | ConvertFrom-Json).items | ForEach-Object { $_.metadata.name })
-if ($workers.Count -ne 2) { throw "Expected exactly two workers" }
 @'
 apiVersion: v1
 kind: Pod
@@ -328,12 +346,15 @@ metadata:
     app: crossnode-web
 spec:
   nodeSelector:
-    kubernetes.io/hostname: NODE_A
+    kubernetes.io/hostname: "NODE_A"
   containers:
     - name: web
       image: nginx:stable
       ports:
         - containerPort: 80
+      readinessProbe:
+        httpGet: {path: /, port: 80}
+        periodSeconds: 3
       resources:
         requests:
           cpu: 20m
@@ -348,22 +369,25 @@ metadata:
     app: crossnode-web
 spec:
   nodeSelector:
-    kubernetes.io/hostname: NODE_B
+    kubernetes.io/hostname: "NODE_B"
   containers:
     - name: web
       image: nginx:stable
       ports:
         - containerPort: 80
+      readinessProbe:
+        httpGet: {path: /, port: 80}
+        periodSeconds: 3
       resources:
         requests:
           cpu: 20m
           memory: 32Mi
-'@.Replace('NODE_A', $workers[0]).Replace('NODE_B', $workers[1]) | Set-Content -Encoding ascii .\web-pods.yaml
+'@.Replace('NODE_A', $hostnames[0]).Replace('NODE_B', $hostnames[1]) | Set-Content -Encoding ascii .\web-pods.yaml
 
-kubectl --context kind-k8s-admin-ch026 apply -f .\web-pods.yaml
-kubectl --context kind-k8s-admin-ch026 -n ch026 wait --for=condition=Ready pod/web-a --timeout=180s
-kubectl --context kind-k8s-admin-ch026 -n ch026 wait --for=condition=Ready pod/web-b --timeout=180s
-kubectl --context kind-k8s-admin-ch026 -n ch026 get pods -l app=crossnode-web -o wide
+Invoke-Ch026Kubectl apply -f .\web-pods.yaml
+Invoke-Ch026Kubectl -n ch026 wait --for=condition=Ready pod/web-a --timeout=180s
+Invoke-Ch026Kubectl -n ch026 wait --for=condition=Ready pod/web-b --timeout=180s
+Invoke-Ch026Kubectl -n ch026 get pods -l app=crossnode-web -o wide
 ```
 
 Create a disposable client Pod pinned to the same worker as web-a:
@@ -377,7 +401,7 @@ metadata:
   namespace: ch026
 spec:
   nodeSelector:
-    kubernetes.io/hostname: NODE_A
+    kubernetes.io/hostname: "NODE_A"
   containers:
     - name: client
       image: busybox:1.36.1
@@ -386,14 +410,23 @@ spec:
         requests:
           cpu: 10m
           memory: 16Mi
-'@.Replace('NODE_A', $workers[0]) | Set-Content -Encoding ascii .\net-client.yaml
+'@.Replace('NODE_A', $hostnames[0]) | Set-Content -Encoding ascii .\net-client.yaml
 
-kubectl --context kind-k8s-admin-ch026 apply -f .\net-client.yaml
-kubectl --context kind-k8s-admin-ch026 -n ch026 wait --for=condition=Ready pod/net-client --timeout=180s
-$ipA = kubectl --context kind-k8s-admin-ch026 -n ch026 get pod web-a -o jsonpath='{.status.podIP}'
-$ipB = kubectl --context kind-k8s-admin-ch026 -n ch026 get pod web-b -o jsonpath='{.status.podIP}'
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -qO- "http://$ipA/"
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -qO- "http://$ipB/"
+Invoke-Ch026Kubectl apply -f .\net-client.yaml
+Invoke-Ch026Kubectl -n ch026 wait --for=condition=Ready pod/net-client --timeout=180s
+$a = Invoke-Ch026Kubectl -n ch026 get pod web-a -o json | ConvertFrom-Json
+$b = Invoke-Ch026Kubectl -n ch026 get pod web-b -o json | ConvertFrom-Json
+$client = Invoke-Ch026Kubectl -n ch026 get pod net-client -o json | ConvertFrom-Json
+$ipA = $a.status.podIP
+$ipB = $b.status.podIP
+if ($client.spec.nodeName -ne $workers[0] -or $a.spec.nodeName -ne $workers[0] -or
+    $b.spec.nodeName -ne $workers[1] -or !$ipA -or !$ipB -or $ipA -eq $ipB) { throw 'Inspect node assignments and IPs' }
+function Test-Ch026Http {
+    param([string]$Destination)
+    Invoke-Ch026Kubectl -n ch026 exec net-client -- wget -T 4 -qO- "http://$Destination/"
+}
+Test-Ch026Http $ipA
+Test-Ch026Http $ipB
 ```
 
 **Expected:** HTTP succeeds to both Pod IPs; `web-a` tests same-node reachability and `web-b` cross-node reachability. Verify actual node assignments before interpreting results.
@@ -418,41 +451,95 @@ spec:
       targetPort: 80
 '@ | Set-Content -Encoding ascii .\web-service.yaml
 
-kubectl --context kind-k8s-admin-ch026 apply -f .\web-service.yaml
-kubectl --context kind-k8s-admin-ch026 -n ch026 get service web -o wide
-kubectl --context kind-k8s-admin-ch026 -n ch026 get endpointslices -l kubernetes.io/service-name=web -o wide
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -qO- http://web.ch026.svc.cluster.local/
+Invoke-Ch026Kubectl apply -f .\web-service.yaml
+Invoke-Ch026Kubectl -n ch026 get service web -o wide
+$service = Invoke-Ch026Kubectl -n ch026 get service web -o json | ConvertFrom-Json
+$vip = $service.spec.clusterIP
+$fqdn = 'web.ch026.svc.cluster.local'
+function Wait-Ch026Targets {
+    param([int]$Count)
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        $slices = Invoke-Ch026Kubectl -n ch026 get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
+        $ready = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating
+        })
+        $ids = @($ready | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+        if ($Count -eq 0 -and $ready.Count -eq 0) { return }
+        if ($Count -eq 2 -and $ids.Count -eq 2 -and
+            !(Compare-Object @($a.metadata.uid,$b.metadata.uid) $ids)) {
+            $ready | ConvertTo-Json -Depth 8
+            return
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw 'Inspect Pod labels, readiness and EndpointSlice targets'
+}
+Wait-Ch026Targets 2
+Test-Ch026Http $vip
+Test-Ch026Http $fqdn
 ```
 
-**Expected:** Service resolves and HTTP succeeds. EndpointSlices contain ready endpoints for the web Pods.
+Both paths should return the NGINX page. Check that the two ready target UIDs and addresses correspond to web-a and web-b. One Service request samples one backend. Endpoint updates and forwarding rules converge asynchronously.
 
-### Negative test: wrong Service selector
+### Negative test — Wrong Service selector
 
-Temporarily change the selector to a label that matches no Pods:
+The next helper runs a fresh HTTP request inside the client. It captures the remote wget result separately from kubectl errors. Review the diagnostic text for timeout or refusal. An HTTP error response still means a server answered.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch026 -n ch026 patch service web --type=merge -p '{"spec":{"selector":{"app":"no-such-app"}}}'
-kubectl --context kind-k8s-admin-ch026 -n ch026 get endpointslices -l kubernetes.io/service-name=web -o yaml
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -T 3 -qO- http://web.ch026.svc.cluster.local/
+function Get-Ch026Probe {
+    param([string]$Destination)
+    $script = 'wget -T 3 -O /dev/null "http://$1/" 2>&1; echo "result=$?"'
+    $output = Invoke-Ch026Kubectl -n ch026 exec net-client -- sh -c $script probe $Destination
+    $detail = $output -join ' '
+    $state = if ($detail -match 'result=0$') { 'Success' }
+             elseif ($detail -match 'timed out|refused|timeout|unreachable') { 'Connection failure' }
+             else { 'Inconclusive' }
+    [pscustomobject]@{Destination=$Destination; State=$state; Detail=$detail}
+}
+'{"spec":{"selector":{"app":"no-such-app"}}}' | Set-Content -Encoding ascii .\broken.json
+'{"spec":{"selector":{"app":"crossnode-web"}}}' | Set-Content -Encoding ascii .\restore.json
+try {
+    Invoke-Ch026Kubectl -n ch026 patch service web --type=merge --patch-file .\broken.json
+    Wait-Ch026Targets 0
+    Invoke-Ch026Kubectl -n ch026 get endpointslices -l kubernetes.io/service-name=web -o yaml > .\evidence\broken-slices.yaml
+    Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup $fqdn
+    Test-Ch026Http $ipA
+    Test-Ch026Http $ipB
+    $deadline = (Get-Date).AddSeconds(30)
+    do {
+        $bad = Get-Ch026Probe $vip
+        if ($bad.State -eq 'Connection failure') { break }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    $bad | Format-List
+    $bad | ConvertTo-Json | Set-Content .\evidence\broken-vip.json
+    if ($bad.State -ne 'Connection failure') { throw 'A07 failure not established' }
+} finally {
+    Invoke-Ch026Kubectl -n ch026 patch service web --type=merge --patch-file .\restore.json
+}
 ```
 
-**Expected:** Service has no usable ready endpoints and the HTTP request fails. Exact error may be timeout or connection refusal depending on datapath. This is a **Service selector/endpoint failure**, not necessarily a CNI routing failure.
-
-Restore the selector:
+The selector change should remove usable backends while leaving both direct Pod paths and the DNS record intact. If the block stops, inspect the evidence and confirm the selector was restored. Run the recovery checks separately.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch026 -n ch026 patch service web --type=merge -p '{"spec":{"selector":{"app":"crossnode-web"}}}'
-kubectl --context kind-k8s-admin-ch026 -n ch026 get endpointslices -l kubernetes.io/service-name=web
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -qO- http://web.ch026.svc.cluster.local/
+Wait-Ch026Targets 2
+Test-Ch026Http $vip
+Test-Ch026Http $fqdn
 ```
+
+If a request fails immediately after the target change, allow forwarding to converge and repeat the check. Record the time to confirmed recovery.
 
 ## 16. Lab E — DNS diagnosis: name versus IP
 
 ```powershell
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- cat /etc/resolv.conf
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- nslookup web.ch026.svc.cluster.local
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- nslookup kubernetes.default.svc.cluster.local
-kubectl --context kind-k8s-admin-ch026 -n kube-system get pods -l k8s-app=kube-dns -o wide
+Test-Ch026Http $vip
+Invoke-Ch026Kubectl -n ch026 exec net-client -- cat /etc/resolv.conf
+Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup web.ch026.svc.cluster.local
+Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup kubernetes.default.svc.cluster.local
+Invoke-Ch026Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+$vip
+Test-Ch026Http $fqdn
 ```
 
 **Expected:** DNS resolves Service names to ClusterIPs. Compare the Service ClusterIP with the DNS answer.
@@ -470,11 +557,25 @@ Do not delete CoreDNS or restart networking agents in a shared cluster as a firs
 Use read-only inspection against the disposable kind worker containers:
 
 ```powershell
-docker exec k8s-admin-ch026-worker sh -c "ip -brief addr; ip route"
-docker exec k8s-admin-ch026-worker2 sh -c "ip -brief addr; ip route"
-docker exec k8s-admin-ch026-worker sh -c "ls -la /etc/cni/net.d/ 2>/dev/null || true"
-docker exec k8s-admin-ch026-worker2 sh -c "ls -la /etc/cni/net.d/ 2>/dev/null || true"
-kubectl --context kind-k8s-admin-ch026 -n kube-system get pods -o wide
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or $current -ne $engine) { throw 'Docker context changed' }
+foreach ($worker in $workers) {
+    docker exec $worker ip -brief addr
+    if ($LASTEXITCODE -ne 0) { throw 'Interface inspection unavailable' }
+    docker exec $worker ip route
+    if ($LASTEXITCODE -ne 0) { throw 'Route inspection unavailable' }
+    $files = docker exec $worker sh -c 'for f in /etc/cni/net.d/*.conf /etc/cni/net.d/*.conflist; do if test -f "$f"; then echo "$f"; fi; done'
+    if ($LASTEXITCODE -ne 0 -or !$files) { throw 'Check runtime configuration paths' }
+    foreach ($file in $files) {
+        $raw = docker exec $worker cat $file
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read configuration' }
+        $config = ($raw -join ' ') | ConvertFrom-Json
+        $plugins = if ($config.plugins) { $config.plugins } else { $config }
+        $plugins | Select-Object type,@{n='IPAM';e={$_.ipam.type}}
+        Remove-Variable raw,config,plugins
+    }
+}
+Invoke-Ch026Kubectl -n kube-system get pods -o wide
 ```
 
 **Expected:** network interfaces, routes and available CNI configuration. Compare node-to-node routes and Pod subnet reachability.
@@ -508,48 +609,49 @@ spec:
     - Ingress
 '@ | Set-Content -Encoding ascii .\web-deny.yaml
 
-kubectl --context kind-k8s-admin-ch026 apply -f .\web-deny.yaml
-kubectl --context kind-k8s-admin-ch026 -n ch026 get networkpolicy
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -T 3 -qO- http://web.ch026.svc.cluster.local/
+$policies = Invoke-Ch026Kubectl -n ch026 get networkpolicies -o json | ConvertFrom-Json
+if ($policies.items.Count -ne 0) { throw 'Inspect existing policies' }
+Test-Ch026Http $ipA
+Test-Ch026Http $ipB
+Test-Ch026Http $vip
+Invoke-Ch026Kubectl create -f .\web-deny.yaml
+try {
+    Invoke-Ch026Kubectl -n ch026 get networkpolicy web-deny-ingress -o yaml > .\evidence\policy.yaml
+    $samples = foreach ($round in 1..3) {
+        Start-Sleep 3
+        foreach ($address in $ipA,$ipB,$vip) {
+            Get-Ch026Probe $address | Select-Object @{n='Round';e={$round}},Destination,State,Detail
+        }
+    }
+    $samples | Export-Csv .\evidence\policy.csv -NoTypeInformation
+    $samples | Format-Table Round,Destination,State
+    Wait-Ch026Targets 2
+} finally {
+    Invoke-Ch026Kubectl -n ch026 delete networkpolicy web-deny-ingress --ignore-not-found --timeout=90s
+}
 ```
 
-**Expected:** If the installed CNI enforces NetworkPolicy, ingress to selected web Pods is denied. If the kind networking implementation does not enforce policies, HTTP may still succeed. **A NetworkPolicy object being accepted by the API is not proof of enforcement.**
+Consistent failures with ready backends followed by recovery support enforcement on these paths. Success throughout means blocking was not observed. Mixed results or missing recovery are inconclusive. Policy propagation takes time. Verify the installed policy engine before claiming enforcement.
 
-Remove the policy and retest:
+### Verify recovery
 
 ```powershell
-kubectl --context kind-k8s-admin-ch026 -n ch026 delete networkpolicy web-deny-ingress
-kubectl --context kind-k8s-admin-ch026 -n ch026 exec net-client -- wget -qO- http://web.ch026.svc.cluster.local/
+Wait-Ch026Targets 2
+Test-Ch026Http $ipA
+Test-Ch026Http $ipB
+Test-Ch026Http $vip
+Test-Ch026Http $fqdn
 ```
 
-**Expected:** connectivity is restored or remains available, depending on enforcement capability. Mark this lab **Capability Observed**, not Pass for enforcement, unless you have independently confirmed a policy-capable CNI.
+Allow policy removal to propagate. If interrupted, verify the training policy has been removed before continuing.
 
 ## 19. Production troubleshooting decision tree
 
-```text
-Connectivity problem
-  |
-  +-- Pod Ready and application listening?
-  |     No -> application/container/probe
-  |
-  +-- DNS resolves target Service?
-  |     No -> resolv.conf, CoreDNS, DNS policy
-  |
-  +-- Service has ready EndpointSlices?
-  |     No -> selector, labels, readiness, target port
-  |
-  +-- Direct destination Pod IP reachable?
-  |     No -> CNI, NetworkPolicy, node route, firewall, MTU
-  |
-  +-- Direct Pod IP works, Service IP fails?
-  |     Yes -> kube-proxy/eBPF Service datapath, conntrack
-  |
-  +-- Only cross-node fails?
-  |     Yes -> underlay, tunnel, route, cloud security, MTU
-  |
-  +-- Only external egress fails?
-        Yes -> NAT, routing, firewall, DNS, egress policy
-```
+1. **Is the listener reachable?** Check readiness and direct Pod IP requests. If only the remote Pod fails, compare routes, policy, node firewalls and MTU in both directions.
+2. **Are usable backends published?** Compare selectors, Pod labels, readiness, target ports and endpoint addresses.
+3. **Does the numeric Service IP work?** If direct requests succeed and the VIP fails with valid endpoints, inspect Service forwarding, traffic policies and node-specific state.
+4. **Does the name work?** Compare the DNS answer with the ClusterIP. Inspect resolver configuration, cluster DNS and DNS egress rules.
+5. **Is the problem external only?** Check upstream DNS, egress policy, NAT, routes and firewall logs.
 
 ## 20. Incident symptom matrix
 
@@ -578,13 +680,13 @@ Connectivity problem
 ### Phase B — Read-only evidence
 
 ```powershell
-kubectl --context kind-k8s-admin-ch026 get nodes -o wide
-kubectl --context kind-k8s-admin-ch026 -n ch026 get pods -o wide
-kubectl --context kind-k8s-admin-ch026 -n ch026 get services
-kubectl --context kind-k8s-admin-ch026 -n ch026 get endpointslices
-kubectl --context kind-k8s-admin-ch026 -n ch026 get events --sort-by=.lastTimestamp
-kubectl --context kind-k8s-admin-ch026 -n kube-system get pods -o wide
-kubectl --context kind-k8s-admin-ch026 -n ch026 get networkpolicies
+Invoke-Ch026Kubectl get nodes -o wide
+Invoke-Ch026Kubectl -n ch026 get pods -o wide
+Invoke-Ch026Kubectl -n ch026 get services
+Invoke-Ch026Kubectl -n ch026 get endpointslices
+Invoke-Ch026Kubectl -n ch026 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch026Kubectl -n kube-system get pods -o wide
+Invoke-Ch026Kubectl -n ch026 get networkpolicies
 ```
 
 For production, prefer explicit context and namespace and use your approved access workflow. Avoid dumping Secrets or unrelated workloads.
@@ -611,11 +713,11 @@ For production, prefer explicit context and namespace and use your approved acce
 ```powershell
 New-Item -ItemType Directory -Force .\evidence | Out-Null
 (Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
-kubectl --context kind-k8s-admin-ch026 get nodes -o wide > .\evidence\nodes.txt
-kubectl --context kind-k8s-admin-ch026 -n ch026 get pods -o wide > .\evidence\pods.txt
-kubectl --context kind-k8s-admin-ch026 -n ch026 get services,endpointslices > .\evidence\services-endpoints.txt
-kubectl --context kind-k8s-admin-ch026 -n ch026 get events --sort-by=.lastTimestamp > .\evidence\events.txt
-kubectl --context kind-k8s-admin-ch026 -n ch026 get networkpolicies > .\evidence\networkpolicies.txt
+Invoke-Ch026Kubectl get nodes -o wide > .\evidence\nodes.txt
+Invoke-Ch026Kubectl -n ch026 get pods -o wide > .\evidence\pods.txt
+Invoke-Ch026Kubectl -n ch026 get services,endpointslices > .\evidence\services-endpoints.txt
+Invoke-Ch026Kubectl -n ch026 get events --sort-by=.metadata.creationTimestamp > .\evidence\events.txt
+Invoke-Ch026Kubectl -n ch026 get networkpolicies > .\evidence\networkpolicies.txt
 ```
 
 Review files for sensitive addresses and metadata before sharing. Do not export Secrets.
@@ -674,21 +776,37 @@ Cleanup confirmation:
 Reviewer decision:
 ```
 
-## 23. Cleanup
+## 23. Cleanup and rollback
 
-**Destructive operations apply only to the disposable kind cluster.**
+Save the evidence before cleanup. Verify the local engine, three nodes and original kube-system namespace UID.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch026 get nodes
-kubectl --context kind-k8s-admin-ch026 -n ch026 delete networkpolicy web-deny-ingress --ignore-not-found
-kubectl --context kind-k8s-admin-ch026 delete namespace ch026 --ignore-not-found
-kind delete cluster --name k8s-admin-ch026
-kind get clusters
-Remove-Item .\kind-config.yaml, .\shared-network.yaml, .\web-pods.yaml, .\net-client.yaml, .\web-service.yaml, .\web-deny.yaml -ErrorAction SilentlyContinue
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch026)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch026Kubectl get nodes
+$currentUid = Invoke-Ch026Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch026Kubectl get namespace ch026 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch026Kubectl get pods -A
 ```
 
-Retain the sanitized evidence and acceptance report. Never delete production CNI DaemonSets, modify node routes, or disable NetworkPolicy enforcement to complete a lab.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Invoke-Ch026Kubectl delete namespace ch026 --timeout=180s
+kind delete cluster --name k8s-admin-ch026 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch026') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 24. Knowledge check
 
@@ -703,8 +821,38 @@ Retain the sanitized evidence and acceptance report. Never delete production CNI
 9. How can MTU mismatch produce intermittent application errors?
 10. Which CNI-specific constraints matter in EKS, AKS and GKE?
 
+### Answer key
+
+1. The runtime invokes CNI plugins, which may delegate address allocation to IPAM. Cluster DNS, commonly CoreDNS, resolves names. Kube-proxy or another Service implementation programs forwarding.
+2. A remote destination adds the underlay, remote routing and possibly encapsulation. Compare both paths from the same source before isolating the fault.
+3. The network namespace contains the Pod’s interfaces, routes and ports. A veth pair can link it to the node network.
+4. An overlay adds an outer header for transit. A routed implementation can forward using Pod network routes without that tunnel.
+5. A plugin can allocate from its own pools or cloud subnet rather than a Node Pod CIDR.
+6. The Service can retain its VIP while a selector mismatch or readiness failure leaves no usable backend.
+7. Compare direct Pod IP, numeric VIP, resolver output and named HTTP from the same Pod. A working VIP with a failed lookup points toward DNS.
+8. A policy-aware controller and datapath must implement the admitted rules. Compare fresh connections before, during and after the test.
+9. Encapsulation reduces room for the inner packet. Large transfers can stall when path MTU discovery fails even though small requests work.
+10. Check EKS subnet addresses and ENI capacity, AKS network mode and VNet routes, and GKE secondary ranges and Dataplane V2 configuration.
+
 ## 25. Status and next chapter
 
-**Draft published.** The labs and expected outputs are instructional; no cluster execution or technical review has been performed. Keep the chapter at Draft until evidence-based validation is complete.
+### Primary references
 
-**Next:** Chapter 027 — Services and Load Balancing.
+- [Kubernetes network model](https://kubernetes.io/docs/concepts/services-networking/)
+- [Services](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [DNS for Services and Pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [NetworkPolicy semantics](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Network plugin integration](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/)
+- [CNI specification](https://www.cni.dev/docs/spec/)
+- [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
+- [AKS networking](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
+- [GKE VPC-native addressing](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [GKE Dataplane V2](https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
+- [kind network configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
+
+### Validation status
+
+**Draft.** The first content review is complete. Live networking, policy observations and cleanup remain unverified.
+
+**Next:** [Chapter 027 — Services and Load Balancing](027-services-and-load-balancing.md).
