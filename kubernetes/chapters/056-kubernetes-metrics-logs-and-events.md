@@ -23,21 +23,14 @@ A production API shows intermittent 5xx errors and high p95 latency. Some Pods r
 
 ## 2. Observability architecture
 
-```text
-Application / Pod / Node / Control plane
-              |       |        |
-           Metrics   Logs    Events
-              |       |        |
-   Metrics Server   Log agents  Kubernetes API
-     (kubectl top)    |             |
-              |    Log backend   Event collector
-              |       |             |
-        Prometheus / Grafana / APM / alerting
-                        |
-             Correlated incident timeline
-```
+Start with the customer symptom. Use the request rate, error fraction and latency distribution to bound the incident. Then look for a change in the affected workload that explains the timing and scope.
 
-**Important:** Metrics Server primarily supplies short-term CPU/memory resource metrics for autoscaling and `kubectl top`; it is **not** a long-term metrics database or a substitute for Prometheus. Prometheus scraping and retention are separate responsibilities. Events are best-effort, short-lived diagnostic records, not durable audit logs.
+- **Resource usage.** Metrics Server reads kubelet resource metrics and serves the aggregated Metrics API used by `kubectl top` and resource-based autoscaling.
+- **Time series.** A monitoring system such as Prometheus independently scrapes configured endpoints. Application instrumentation supplies request counts and duration distributions. kube-state-metrics describes API objects.
+- **Container output.** The runtime captures standard output and error on the node. The kubelet serves retained container logs through the API. A separate collector can preserve them beyond Pod deletion.
+- **Kubernetes Events.** Controllers, the scheduler and kubelets report observations to the API. Retention and aggregation limit the timeline you can reconstruct.
+
+Keep the cluster, namespace, object UID and UTC window with every observation. A Pod name can be reused after deletion. A container can restart while its Pod UID stays the same.
 
 | Signal | Answers | Common source | Limitation |
 |---|---|---|---|
@@ -49,31 +42,49 @@ Application / Pod / Node / Control plane
 
 ## 3. Safety and access prerequisites
 
-Core labs are read-only. Do not dump entire cluster logs or Secret values into tickets. Mask credentials, patient information, tokens and identifiers. Restrict `kubectl logs`, `kubectl describe` and monitoring queries to approved namespaces and workloads.
+Labs 1–6 are read-only. Use one PowerShell session. Substitute the approved namespace, Pod and regular container below. Verify the displayed context against your inventory before reading workload data. Keep raw records inside the authorized environment. Redact patient data, tokens, customer identifiers and sensitive log messages before sharing.
 
 ```powershell
-kubectl config current-context
-kubectl version
-kubectl get nodes -o wide
-kubectl auth can-i get pods -A
-kubectl auth can-i get pods/log -n default
-kubectl auth can-i list events -A
+$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+$ctx
+$ns = 'REPLACE_WITH_NAMESPACE'
+$pod = 'REPLACE_WITH_POD'
+$container = 'REPLACE_WITH_CONTAINER'
 ```
-
-**Expected:** known context and sufficient least-privilege access. If an API call is denied, record the RBAC gap and request scoped permissions rather than escalating to cluster-admin by default.
-
-## 4. Lab 1 — Build a baseline cluster health snapshot
 
 ```powershell
-Get-Date -Format o
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
-kubectl get deployments,statefulsets,daemonsets -A
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get --raw /readyz
+kubectl --context $ctx version
+kubectl --context $ctx auth can-i get pods -n $ns
+kubectl --context $ctx auth can-i list pods -n $ns
+kubectl --context $ctx auth can-i get pods --subresource=log -n $ns
+kubectl --context $ctx auth can-i list events -n $ns
+kubectl --context $ctx auth can-i get pods.metrics.k8s.io -n $ns
 ```
 
-**Expected:** current health, workload placement, control-plane reachability and recent Events. `lastTimestamp` can be absent for newer Event representations; also inspect `eventTime`, `series.lastObservedTime` and `metadata.creationTimestamp` where relevant.
+Record denied checks as evidence gaps. Skip inaccessible steps and request only the missing scope. Controller, Node, API health and Metrics API access can differ. The optional staging lab requires separate write permissions.
+
+## 4. Lab 1 — Establish a baseline and pin the Pod identity
+
+```powershell
+[DateTime]::UtcNow.ToString('o')
+kubectl --context $ctx -n $ns get pods -o wide
+kubectl --context $ctx -n $ns get deployments,statefulsets,daemonsets
+kubectl --context $ctx get --raw /readyz
+function Get-Ch056Pod {
+    $raw = kubectl --context $ctx -n $ns get pod $pod -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read selected Pod" }
+    $raw | ConvertFrom-Json
+}
+$p = Get-Ch056Pod
+$podUid = $p.metadata.uid
+if (!$podUid -or $container -notin $p.spec.containers.name) { throw "Check Pod and container" }
+$p.metadata | Select-Object name,uid,creationTimestamp
+$p.status | Select-Object phase,reason,startTime
+$p.spec.nodeName
+```
+
+API readiness describes the server answering that request. Independently check the customer path. If the Pod disappears, preserve its UID for historical searches and start a new record for its replacement.
 
 ### Evidence requirements
 
@@ -86,21 +97,16 @@ kubectl get --raw /readyz
 ## 5. Lab 2 — Inspect CPU and memory metrics
 
 ```powershell
-kubectl top nodes
-kubectl top pods -A
-kubectl top pods -n kube-system --containers
-kubectl get nodes -o wide
+kubectl --context $ctx -n $ns top pod $pod --containers
+kubectl --context $ctx get --raw "/apis/metrics.k8s.io/v1beta1/namespaces/$ns/pods/$pod"
+$p.spec.containers | Where-Object { $_.name -eq $container } | Select-Object name,resources | ConvertTo-Json -Depth 6
 ```
 
-**Expected:** recent CPU and memory usage if Metrics Server and its API are functioning. If `kubectl top` fails, verify metrics API availability and use the organization's approved monitoring platform.
+Check the Metrics API timestamp and window. CPU is an average over that window. Memory is an estimate of the working set at collection time. A newly created Pod may lack a sample. A 403 suggests access restrictions. If the API is unavailable, ask the platform owner to check APIService availability and kubelet collection. Missing values are unknown.
 
-```powershell
-kubectl get apiservice v1beta1.metrics.k8s.io
-kubectl describe apiservice v1beta1.metrics.k8s.io
-kubectl get --raw /apis/metrics.k8s.io/v1beta1/nodes
-```
+**Worked example.** A container averages 250m over 30 seconds, requests 200m and has a 500m CPU limit. It used 0.25 cores on average, 125% of its request and 50% of its limit. Exceeding a request is allowed. The average can hide short bursts. Check throttled time and throttled periods alongside latency and node contention before diagnosing CPU throttling.
 
-**Important:** `kubectl top` shows measured resource usage, **not** CPU throttling, memory limits, historical p95, or guaranteed node headroom. Compare usage with requests, limits, capacity and allocatable resources.
+A 384 MiB working set against a 512 MiB limit is 75% at that instant. The difference is not guaranteed headroom. A prior spike can disappear after restart. Compare historical usage and enforcement evidence with the termination time. For placement, compare effective Pod requests with remaining node allocatable resources and scheduling constraints.
 
 ### Node pressure interpretation
 
@@ -114,45 +120,100 @@ kubectl get --raw /apis/metrics.k8s.io/v1beta1/nodes
 
 ## 6. Lab 3 — Inspect application logs and restarts
 
-Select an approved namespace and Pod:
+Capture termination details before another restart changes them. The previous instance and current instance can have different outcomes.
 
 ```powershell
-$ns = 'REPLACE_WITH_NAMESPACE'
-$pod = 'REPLACE_WITH_POD'
-kubectl -n $ns get pod $pod -o wide
-kubectl -n $ns describe pod $pod
-kubectl -n $ns logs $pod --all-containers=true --since=30m --timestamps --tail=200
-kubectl -n $ns logs $pod --all-containers=true --previous --timestamps --tail=100
+$p = Get-Ch056Pod
+if ($p.metadata.uid -ne $podUid) { throw "Pod replaced" }
+$c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
+if (!$c) { throw "No regular container status yet. Check init containers and scheduling." }
+$c | Select-Object name,ready,restartCount,imageID
+$c.state | ConvertTo-Json -Depth 4
+$c.lastState.terminated | Select-Object reason,exitCode,signal,startedAt,finishedAt
+kubectl --context $ctx -n $ns logs $pod -c $container --since=30m --timestamps --tail=200 --limit-bytes=65536
+if ($c.lastState.terminated) {
+    kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps --tail=100 --limit-bytes=32768
+}
+$check = Get-Ch056Pod
+$latest = $check.status.containerStatuses | Where-Object { $_.name -eq $container }
+if ($check.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount) {
+    throw "Identity or restart count changed. Recheck log attribution."
+}
 ```
 
-**Expected:** current and previous container logs when available. `--previous` is only useful if the runtime retains a terminated container instance. For multi-container Pods, narrow to `-c CONTAINER` if logs are too large or sensitive.
+`--previous` requests the most recent terminated instance of that named container if retained. Rotation can remove earlier lines even within the requested window. Search the central log store by UID, container and UTC interval when local logs are incomplete. Check `initContainerStatuses` separately when initialization stalls.
 
-### Restart diagnosis
-
-```powershell
-kubectl -n $ns get pod $pod -o jsonpath='{range .status.containerStatuses[*]}{.name}{" restarts="}{.restartCount}{" lastReason="}{.lastState.terminated.reason}{" lastExit="}{.lastState.terminated.exitCode}{"`n"}{end}'
-```
-
-**Interpretation:** `OOMKilled` indicates a memory-related termination, but distinguish container memory-limit enforcement from node memory pressure and eviction. A nonzero exit code alone does not establish root cause. Compare application logs, kubelet Events and metrics before concluding.
+**Distinguish three outcomes.** A container reported as OOMKilled needs memory investigation. Check the cgroup limit, kernel or runtime records and node pressure. Exit 137 alone cannot identify an OOM. A node-pressure eviction terminates the Pod and can leave a Failed Pod with reason Evicted. An application exiting with a nonzero code can restart inside the same Pod. CrashLoopBackOff describes the delay between attempts.
 
 ## 7. Lab 4 — Analyze Kubernetes Events
 
+Use the core v1 API and the UID captured in Lab 1. The result can include multiple Event objects about the same Pod.
+
 ```powershell
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl -n $ns get events --field-selector involvedObject.name=$pod
-kubectl -n $ns describe pod $pod
-kubectl -n $ns get events -o yaml
+$eventPath = "/api/v1/namespaces/$ns/events?fieldSelector=involvedObject.uid%3D$podUid"
+$events = kubectl --context $ctx get --raw $eventPath
+if ($LASTEXITCODE -ne 0) { throw "Event query failed" }
+($events | ConvertFrom-Json).items | Select-Object type,reason,count,eventTime,lastTimestamp,series
 ```
 
-**Expected:** scheduling, image pull, probe, eviction, mount and restart clues where still retained. Event schemas vary between core/v1 and events.k8s.io/v1, and Events can be aggregated or expired.
+An Event series summarizes occurrences up to its latest report. Use `series.lastObservedTime` when present, then legacy `lastTimestamp`. If only `eventTime` exists it denotes the **first** observation. Creation time describes API storage. Never present it as exact incident onset. Missing Events can reflect expiry or incomplete reporting. Avoid adding counts from repeated reads of the same Event.
+
+### Optional UTC timeline helper
+
+Save as `event_timeline.py` and use Python 3.11 or newer. This helper processes the core v1 list above, filters by UID again, labels the timestamp source and omits free-text messages. The separate events.k8s.io/v1 schema uses `regarding` and different legacy field names.
+
+```python
+import json
+import sys
+from datetime import datetime, timezone
+
+
+def timeline(document, uid):
+    if not uid or document.get("apiVersion") != "v1" or document.get("kind") != "EventList":
+        raise ValueError("Expected a core v1 EventList and a Pod UID")
+    rows = []
+    for event in document["items"]:
+        ref = event.get("involvedObject", {})
+        if ref.get("kind") != "Pod" or ref.get("uid") != uid:
+            continue
+        series = event.get("series") or {}
+        choices = [
+            ("series-last", series.get("lastObservedTime")),
+            ("legacy-last", event.get("lastTimestamp")),
+            ("first", event.get("eventTime")),
+            ("created", event["metadata"].get("creationTimestamp")),
+        ]
+        label, raw = next(((k, v) for k, v in choices if v), ("unknown", None))
+        stamp = None
+        if raw:
+            dt = datetime.fromisoformat(raw)
+            if dt.utcoffset() is None:
+                raise ValueError("Timestamp requires a UTC offset")
+            stamp = dt.astimezone(timezone.utc).isoformat(timespec="microseconds")
+        count = series.get("count") or event.get("count") or 1
+        rows.append((stamp, label, event.get("reason", ""), count))
+    return sorted(rows, key=lambda r: (r[0] is None, r[0]))
+
+
+if __name__ == "__main__":
+    for row in timeline(json.load(sys.stdin), sys.argv[1]):
+        print(*row, sep="\t")
+```
+
+```powershell
+$events | python .\event_timeline.py $podUid
+if ($LASTEXITCODE -ne 0) { throw "Check schema and timestamps" }
+```
+
+Output columns are UTC timestamp, source, reason and reported occurrences. Unknown times sort last. Empty output means no matching records were returned. Use the timestamps to locate the relevant log window.
 
 | Event/reason | Investigation path |
 |---|---|
-| FailedScheduling | Requests, taints, affinity, topology, PVC, quotas |
-| BackOff | Container crash and restart logs |
+| FailedScheduling | Requests, taints, affinity, topology and PVC binding |
+| BackOff | Read the message to distinguish a restart from an image retry |
 | Unhealthy | Probe path, timeout, dependency, CPU pressure |
 | FailedMount | CSI, PVC, PV zone affinity, credentials |
-| FailedPull / ImagePullBackOff | Registry, auth, image reference, network |
+| Failed or BackOff during pull | Check waiting reasons ErrImagePull and ImagePullBackOff, registry access and image name |
 | Evicted | Node pressure, eviction threshold |
 | Killing | Lifecycle termination reason and controller actions |
 
@@ -160,15 +221,28 @@ kubectl -n $ns get events -o yaml
 
 ## 8. Lab 5 — Correlate workload, node and controller evidence
 
+Follow controller references instead of inferring ownership from a Pod name. This example applies to Deployment Pods. For a StatefulSet or Job, follow its actual owner and record its UID.
+
 ```powershell
-kubectl -n $ns get deployment -o wide
-kubectl -n $ns get replicasets
-kubectl -n $ns get pods -o wide
-kubectl get node REPLACE_WITH_NODE -o yaml
-kubectl get events -A --sort-by=.lastTimestamp
+$owner = $p.metadata.ownerReferences | Where-Object { $_.controller }
+$owner | Select-Object kind,name,uid
+if ($owner.kind -eq 'ReplicaSet') {
+    $raw = kubectl --context $ctx -n $ns get rs $owner.name -o json
+    if ($LASTEXITCODE -ne 0) { throw "ReplicaSet unavailable" }
+    $rs = $raw | ConvertFrom-Json
+    if ($rs.metadata.uid -ne $owner.uid) { throw "ReplicaSet replaced" }
+    $rs.metadata.ownerReferences | Where-Object { $_.controller } | Select-Object kind,name,uid
+    $rs.metadata.annotations.'deployment.kubernetes.io/revision'
+}
+if ($p.spec.nodeName) {
+    $raw = kubectl --context $ctx get node $p.spec.nodeName -o json
+    if ($LASTEXITCODE -ne 0) { throw "Node inventory unavailable" }
+    $node = $raw | ConvertFrom-Json
+    $node.status.conditions | Select-Object type,status,reason,lastTransitionTime
+}
 ```
 
-**Expected:** map a failing Pod to its owning ReplicaSet/Deployment, node, rollout revision and resource pressure. For production evidence, prefer targeted `kubectl describe node` or selected JSONPath over collecting full Node YAML if it contains unnecessary metadata.
+Compare the ReplicaSet revision with rollout records and the image ID actually running. A node condition's last transition time is the latest change of that condition. Use historical monitoring for earlier transitions.
 
 ### Timeline example
 
@@ -187,17 +261,26 @@ kubectl get events -A --sort-by=.lastTimestamp
 **Scenario:** a Deployment has two Pending Pods, one existing Pod is OOMKilled, and a node has MemoryPressure. Perform read-only triage:
 
 ```powershell
-kubectl get pods -A --field-selector=status.phase=Pending -o wide
-kubectl get nodes -o wide
-kubectl describe node REPLACE_WITH_NODE
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl top nodes
-kubectl top pods -A --containers
+kubectl --context $ctx -n $ns get pods --field-selector=status.phase=Pending -o wide
+kubectl --context $ctx -n $ns get replicasets
+kubectl --context $ctx -n $ns get resourcequota
+kubectl --context $ctx -n $ns get pvc
 ```
+
+Repeat Labs 1–4 for each affected UID. Check `PodScheduled` and `spec.nodeName` before choosing a branch.
+
+| Observation | Next check |
+|---|---|
+| No Pod created for a desired replica | Inspect ReplicaSet FailedCreate Events and admission responses. A quota violation can reject creation with HTTP 403. |
+| Pending, unassigned, PodScheduled=False | Read FailedScheduling details for requests, affinity, untolerated taints or volume binding. |
+| Pending, assigned | Check init containers, image pulls, volume mounts and sandbox networking. |
+| Running after an OOM | Align the previous termination with that node's memory and workload history. |
+
+**Decision example.** If a replacement requests 2 GiB and each eligible node has only 1 GiB of uncommitted allocatable memory, the replacement cannot span nodes. Investigate capacity or a reviewed request change. This establishes a placement constraint. It does not explain the earlier OOM. A rollback needs separate evidence linking a revision to the regression.
 
 ### Required decisions
 
-1. Determine whether Pending Pods are blocked by memory requests, taints, affinity, quota, PV or image issues.
+1. Determine whether Pending Pods are blocked by memory requests, taints, affinity, PV or image issues.
 2. Inspect actual memory usage, memory limits, restarts and node pressure.
 3. Check for recent rollout, batch-job or autoscaler changes.
 4. Distinguish OOMKilled from eviction and application crash.
@@ -208,20 +291,17 @@ kubectl top pods -A --containers
 
 ## 10. Lab 7 — Isolated observability failure demonstration
 
-**Optional staging-only exercise.** Create a namespace and a deliberately failing Pod to observe Events and logs. Save `ch056-failure.yaml`:
+**Optional staging-only exercise.** Use a separate PowerShell session on a disposable Linux cluster. Verify the context, permission to create and delete the dedicated namespace and permission to create and read Pods, logs and Events. Stop if the namespace already exists. Save the Pod as `ch056-failure.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch056
----
 apiVersion: v1
 kind: Pod
 metadata:
   name: intentional-failure
   namespace: ch056
 spec:
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 180
   restartPolicy: Always
   containers:
     - name: demo
@@ -237,19 +317,42 @@ spec:
 ```
 
 ```powershell
-kubectl apply -f .\ch056-failure.yaml
-kubectl -n ch056 get pods -w
-kubectl -n ch056 describe pod intentional-failure
-kubectl -n ch056 logs intentional-failure -c demo --previous --timestamps --tail=30
-kubectl -n ch056 get events --sort-by=.lastTimestamp
+$lab = 'REPLACE_WITH_VERIFIED_STAGING_CONTEXT'
+$created = kubectl --context $lab create namespace ch056 -o json
+if ($LASTEXITCODE -ne 0) { throw "Namespace creation failed" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Missing namespace UID" }
+$raw = kubectl --context $lab -n ch056 create -f .\ch056-failure.yaml -o json
+if ($LASTEXITCODE -ne 0) { throw "Inspect setup and perform cleanup" }
+$demoUid = ($raw | ConvertFrom-Json).metadata.uid
+if (!$demoUid) { throw "Missing Pod UID" }
+$timer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Seconds 3
+    $raw = kubectl --context $lab --request-timeout=10s -n ch056 get pod intentional-failure -o json
+    if ($LASTEXITCODE -ne 0) { throw "Read failed. Check context before cleanup" }
+    $demo = $raw | ConvertFrom-Json
+    if ($demo.metadata.uid -ne $demoUid) { throw "Demo Pod replaced" }
+    $status = $demo.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+    $status | Select-Object restartCount,state,lastState | ConvertTo-Json -Depth 5
+} until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
+kubectl --context $lab -n ch056 get events --field-selector "involvedObject.uid=$demoUid"
+if ($status.restartCount -ge 1) {
+    kubectl --context $lab -n ch056 logs intentional-failure -c demo --previous --timestamps --tail=30
+}
 ```
 
-**Expected:** container exits with code 42, restarts under `Always`, and eventually shows BackOff/CrashLoopBackOff behavior. Exact timing and Event aggregation vary. This is a **simulated application crash**, not an OOM or node-failure test.
+**Expected evidence** — the same Pod UID, a restart count of at least one, exit code 42 and the previous log line `simulated application failure`. If any is missing, record the gap. Scheduling or image retrieval can consume the observation window. BackOff timing varies. The process exits deliberately and does not exhaust memory. The active deadline limits runtime after Pod start. It does not delete the namespace or guarantee scheduling.
 
-Clean up after collecting evidence:
+### Cleanup after success or failure
+
+Use only the original staging session. Check the namespace contains solely the disposable exercise and its normal system-created resources. Namespace deletion removes all contents.
 
 ```powershell
-kubectl delete namespace ch056
+kubectl --context $lab -n ch056 get pods
+$uid = kubectl --context $lab get namespace ch056 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Verify namespace identity" }
+kubectl --context $lab delete namespace ch056 --timeout=120s
 ```
 
 ## 11. Metrics collection architecture and retention
@@ -287,6 +390,8 @@ Use Event collectors/exporters if longer history is required. Events are ephemer
 | Logs | Collector backlog/drop rate | Detect blind spots |
 | Events | Critical reasons and trends | Enrich diagnosis |
 
+For example, 40 server errors among 2,000 eligible requests give a 2% error rate in that window. Aggregate error and request counts before dividing. For p95, aggregate compatible histogram buckets before computing the percentile. Averaging per-Pod percentiles can obscure a busy, slow replica. Keep request IDs in logs or traces to avoid unbounded metric labels.
+
 Set thresholds from measured baselines, service SLOs and error budgets. Avoid paging on every transient restart or Warning Event; alert on sustained customer-impacting conditions and actionable infrastructure failures.
 
 ## 13. Troubleshooting matrix
@@ -297,7 +402,7 @@ Set thresholds from measured baselines, service SLOs and error budgets. Avoid pa
 | High CPU latency | CPU and throttling | Request timing | Node pressure if any |
 | Pods Pending | Allocatable and requests | Scheduler logs if accessible | FailedScheduling |
 | Pod CrashLoopBackOff | Restart count | Previous container | BackOff |
-| ImagePullBackOff | Registry/network | Runtime/kubelet | FailedPull |
+| ImagePullBackOff | Registry/network | Runtime/kubelet | Pull failure message |
 | PVC mount failure | CSI and storage metrics | CSI controller/node | FailedMount |
 | Probe failures | App latency and CPU | App startup/errors | Unhealthy |
 | API timeout | API latency/error | API/controller logs | Independent control-plane metrics |
@@ -355,5 +460,13 @@ Capture timeline, contributing factors, root-cause confidence, missing telemetry
 - [Debug Running Pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
 - [Kubernetes Events](https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/)
 - [Prometheus Documentation](https://prometheus.io/docs/introduction/overview/)
+- [Event field selectors](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/)
+- [Container log retention](https://kubernetes.io/docs/concepts/cluster-administration/logging/)
+- [Node-pressure eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+- [Pod lifecycle and restarts](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
+- [Container resource management](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [Authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
+- [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Kubernetes object state metrics](https://kubernetes.io/docs/concepts/cluster-administration/kube-state-metrics/)
 
 **Next:** Chapter 057 — Metrics Server and Prometheus.
