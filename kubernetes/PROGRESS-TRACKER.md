@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 055](chapters/055-high-availability-failure-simulation-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 056](chapters/056-kubernetes-metrics-logs-and-events.md).
 
 ## Validation log • 2026-12-22
 
@@ -172,7 +172,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [052](chapters/052-etcd-operations-quorum-and-recovery.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/519a88f225febfcafb9dba9cbbeb11a9c3080ca9) separates temporary and permanent majority loss, explains watch recovery and tests point-in-time rollback with synthetic data. Live labs pending. |
 | [053](chapters/053-poddisruptionbudgets-and-graceful-shutdown.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d878ff187afd9908e4ad68184f9b2d7b932534a1) covers healthy and unhealthy eviction, budget rounding, a UID-bound request and an observable HTTP shutdown. Live labs pending. |
 | [054](chapters/054-multi-zone-availability-and-failure-domains.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/dc95ce0f4e181c466265599b3a7f8d8b893f881e) distinguishes eligible zones from available capacity, checks Ready replica placement and models CPU after each zone loss. Live labs pending. |
-| 055–105 | Automated inventory only | Technical and educational review pending. |
+| [055](chapters/055-high-availability-failure-simulation-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/b5f518b479dcd56d7dd6f37c21632a0bb03a0498) adds an independent HTTP observer, UID-bound eviction, timed replica checks and separate tabletop decisions. Live labs pending. |
+| 056–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 055 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences, 11 PowerShell blocks for delimiter balance and the Chapter 056 destination. Parsed Deployment, PDB, Service and observer Pod YAML. Checked namespace, selectors, observer exclusion, minimum domains, replica count, budget and ports. Ran the embedded Python probe function against a local HTTP server for correct content, wrong content, HTTP 503 and a socket timeout. Verified summaries for 420 successes, one failure, no successes and empty input, including nearest-rank p95 and the 99.9% boundary. Checked the two-core surge deficit. Part 11 has a first content review only. PowerShell, images, the full cluster sampling window, eviction, endpoint recovery, zone loss, database recovery and independent review remain unverified.
 
 ### Chapter 054 offline checks (2026-12-23)
 
