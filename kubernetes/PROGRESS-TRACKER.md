@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 032](chapters/032-storageclasses-and-csi-drivers.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 033](chapters/033-dynamic-provisioning-and-volume-access-modes.md).
 
 ## Validation log • 2026-12-22
 
@@ -149,8 +149,13 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [029](chapters/029-ingress-controllers-and-gateway-api.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a32a949228e40e2349bb0ede2718543912876d79) replaces retired Ingress NGINX with pinned Traefik, tests distinct hosts, TLS trust, Route generation and recovery. Live labs pending. |
 | [030](chapters/030-kubernetes-networkpolicies-and-network-security.md) | First content review across sections 1–15 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/9fd96e3aab10c1292e26765f2f3f851b47cf5c78) compares DNS, Pod IP and VIP paths, tests each direction and namespace label independently and restores targeted permissions. Live labs pending. |
 | [031](chapters/031-kubernetes-volumes-pvs-and-pvcs.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/49a55f72eeedfb3c67d678a2da5ae025043c8c63) separates restart from replacement, checks claim and PV UIDs, tests a retained marker and distinguishes missing from unbound claims. Live labs pending. |
+| [032](chapters/032-storageclasses-and-csi-drivers.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6fea9c8b854464278c2b1f146569363d88894a4a) distinguishes dynamic from static CSI binding, checks volume identity, separates online expansion and tracks backend disposal. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 032–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 033–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 032 offline checks (2026-12-23)
+
+Verified 16 sections, paired fences and Chapter 033 target. Scanned 14 PowerShell blocks for kubeconfig targeting and deletion order. Parsed five YAML documents including the illustrative class and a substituted test class name. Checked mount and claim references, invalid class pairing and delayed binding sequence. Modeled three resize patch cases. The original 1Gi claim advanced to 2Gi, while a different UID and changed starting size were rejected. Two shell snippets passed sh -n. A temporary local marker write succeeded and a second write was rejected. PowerShell, API admission, CSI provisioning, topology, attachment, filesystem expansion and backend disposal remain unverified.
 
 ### Chapter 031 offline checks (2026-12-23)
 
