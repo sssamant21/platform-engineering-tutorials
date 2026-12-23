@@ -151,14 +151,16 @@ docker image ls k8s-ch002-web
 
 ### Step A3 — Run locally
 
+Use a local Docker engine. Bind the host port to IPv4 loopback so the demo does not listen on every host interface. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) for the local-network caveat on engines older than 28.0.0.
+
 ```powershell
-docker run --detach --name k8s-ch002-local --publish 18080:80 k8s-ch002-web:v1
-(Invoke-WebRequest http://localhost:18080 -UseBasicParsing).StatusCode
+docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
+(Invoke-WebRequest http://127.0.0.1:18080 -UseBasicParsing).StatusCode
 docker logs k8s-ch002-local --tail 20
 docker inspect k8s-ch002-local --format '{{.State.Status}}'
 ```
 
-**Expected:** HTTP `200` and status `running`. Open `http://localhost:18080` to view the page.
+**Expected:** HTTP `200` and status `running`. Open `http://127.0.0.1:18080` to view the page.
 
 ### Step A4 — Demonstrate container ephemerality
 
@@ -166,7 +168,7 @@ docker inspect k8s-ch002-local --format '{{.State.Status}}'
 docker exec k8s-ch002-local sh -c 'echo temporary > /tmp/lab-note'
 docker exec k8s-ch002-local cat /tmp/lab-note
 docker rm --force k8s-ch002-local
-docker run --detach --name k8s-ch002-local --publish 18080:80 k8s-ch002-web:v1
+docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
 docker exec k8s-ch002-local sh -c 'test ! -e /tmp/lab-note && echo ephemeral-file-absent'
 ```
 
