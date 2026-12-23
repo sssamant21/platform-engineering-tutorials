@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 002](chapters/002-containers-images-and-container-runtimes.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 003](chapters/003-kubernetes-architecture-and-components.md).
 
 ## Validation log • 2026-12-22
 
@@ -119,9 +119,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | Chapter | Review scope | Evidence and open work |
 |---|---|---|
 | [001](chapters/001-what-is-kubernetes.md) | First content review across sections 1–11 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c0f4ca2394f32472fc1daa0e7ed25f28109feea2) covers Pod identity, controller ownership, isolated configuration and the limits of port-forward. Official sources are in the chapter. Run both terminals, the replacement drill and cleanup on Windows before accepting. |
-| [002](chapters/002-containers-images-and-container-runtimes.md) | Local port exposure only | [Both runs](https://github.com/sssamant21/platform-engineering-tutorials/commit/1db53b165f2d4e934fcde0e505fb0706bad723a0) bind to IPv4 loopback. Check the full image lifecycle, manifest and failure drill next. |
+| [002](chapters/002-containers-images-and-container-runtimes.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c22bd82b51f09fb2217405010e039df3429f0d25) covers Docker and node image stores, CRI, resource units, isolated context and recovery from ErrImageNeverPull. Official references are in the chapter. Live execution and independent review pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
 | 003–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 002 offline checks
+
+PyYAML 6.0.3 parsed the embedded Deployment, Service and failing Pod. A simulated image substitution produced the recovery Pod. Assertions passed for namespace, replica count, selector and label agreement, named Service and readiness ports, image references, unchanged Never policy and exclusion of the recovery Pod from the Service. Both Docker publish commands specify loopback. The Markdown fences are paired and the Chapter 003 target exists.
+
+These checks did not execute PowerShell or validate Kubernetes schemas. Verify server dry run, actual page content, endpoint readiness, runtime IDs, event reasons, recovery and cleanup in a disposable Windows lab.
 
 ### Repository checks
 
