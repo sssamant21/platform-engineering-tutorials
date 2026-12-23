@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 054](chapters/054-multi-zone-availability-and-failure-domains.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 055](chapters/055-high-availability-failure-simulation-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -171,7 +171,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [051](chapters/051-high-availability-control-plane-design.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e91c9eae558fd3121439c19ccda90bdfd4b90a23) distinguishes API routing, component elections and etcd consensus, with a tested zone-loss calculator and capacity decision. Live labs pending. |
 | [052](chapters/052-etcd-operations-quorum-and-recovery.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/519a88f225febfcafb9dba9cbbeb11a9c3080ca9) separates temporary and permanent majority loss, explains watch recovery and tests point-in-time rollback with synthetic data. Live labs pending. |
 | [053](chapters/053-poddisruptionbudgets-and-graceful-shutdown.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d878ff187afd9908e4ad68184f9b2d7b932534a1) covers healthy and unhealthy eviction, budget rounding, a UID-bound request and an observable HTTP shutdown. Live labs pending. |
-| 054–105 | Automated inventory only | Technical and educational review pending. |
+| [054](chapters/054-multi-zone-availability-and-failure-domains.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/dc95ce0f4e181c466265599b3a7f8d8b893f881e) distinguishes eligible zones from available capacity, checks Ready replica placement and models CPU after each zone loss. Live labs pending. |
+| 055–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 054 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences, 12 PowerShell blocks for delimiter balance and the Chapter 055 destination. Parsed Deployment, PDB and Service YAML and checked namespace, selectors, topology keys, replicas, budget, readiness and ports. Verified three skew decisions using the documented formula. Executed the Python worksheet and compared 10,368 zone-loss results against direct sums of surviving zones across 64 replica distributions, 27 CPU distributions, two surge levels and three lost zones. Six invalid inputs were rejected. The example leaves zero CPU margin without surge and a 2,000 millicore deficit with surge. PowerShell, image pulls, API admission, actual scheduling, traffic, CSI, autoscaling, database failover and independent review remain pending. No outage was induced.
 
 ### Chapter 053 offline checks (2026-12-23)
 
