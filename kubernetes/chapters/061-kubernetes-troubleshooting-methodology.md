@@ -3,7 +3,7 @@
 **Track:** Kubernetes Administration · **Part 13 — Troubleshooting and Incident Response**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, incident commanders and platform engineers  
-**Prerequisites:** Chapters 001–060; kubectl, Windows PowerShell; approved read-only cluster access; staging cluster for optional controlled exercises
+**Prerequisites:** Chapters 001–060; kubectl, Windows PowerShell; approved read-only cluster access; no production changes required
 
 ## 1. Production scenario
 
@@ -23,23 +23,17 @@ A customer-facing application is intermittently unavailable. Some Pods are Pendi
 
 ## 2. Core troubleshooting framework
 
-```text
-Customer impact and incident window
-                 |
-          Confirm scope
-                 |
-      Identify failure domain
-                 |
-      Gather time-bound evidence
-                 |
-     Form competing hypotheses
-                 |
-       Test safely / compare
-                 |
-        Mitigate and verify
-                 |
-        Document and prevent
-```
+Start with one failing request path and one healthy comparison. Keep region, operation, traffic mix and time window as similar as possible. Change one dimension at a time, such as application revision or node. Use the differences to decide what to inspect next.
+
+| Evidence | First branch | What would change your mind? |
+|---|---|---|
+| Desired replica has no Pod object | Controller and admission, Lab 3 | A matching Pod UID exists |
+| Pod exists but has no node | Scheduling, Lab 4 | Node assignment appears |
+| Node assigned but startup stalls | Init, image and storage, Labs 2 and 7 | Containers start and stay healthy |
+| Running Pod receives no traffic | Readiness and routing, Lab 6 | Requests reach the intended backend |
+| Requests arrive but complete slowly | Application and dependencies, Lab 8 | Delay occurs before the application receives the request |
+
+Run independent investigations in parallel during severe incidents. Preserve enough evidence for attribution while an authorized responder mitigates immediate customer or data risk.
 
 ### The seven questions to answer first
 
@@ -55,19 +49,40 @@ Customer impact and incident window
 
 ## 3. Safety, permissions and evidence preservation
 
-Default labs are read-only. Production mutations require incident authority, a documented rollback and stateful dependency review.
+All commands in this chapter are observational. Use one PowerShell session and an approved namespace. Production changes require incident authority, a rollback plan and review of stateful dependencies. Verify the displayed context against the cluster inventory before continuing.
 
 ```powershell
-kubectl config current-context
-kubectl version
-kubectl cluster-info
-kubectl auth can-i get pods -A
-kubectl auth can-i get pods/log -n default
-kubectl auth can-i list events -A
-Get-Date -Format o
+$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+$ctx
+$ns = 'REPLACE_WITH_NAMESPACE'
+[DateTime]::UtcNow.ToString('o')
 ```
 
-**Expected:** known cluster context, sufficient least-privilege permissions and an investigation timestamp.
+```powershell
+kubectl --context $ctx version
+kubectl --context $ctx auth can-i list pods -n $ns
+kubectl --context $ctx auth can-i get pods -n $ns
+kubectl --context $ctx auth can-i get pods '--subresource=log' -n $ns
+kubectl --context $ctx auth can-i list events -n $ns
+kubectl --context $ctx auth can-i list endpointslices.discovery.k8s.io -n $ns
+```
+
+Controller, storage, Node, health endpoint and metrics permissions are separate. Skip denied steps, record the evidence gap and request scoped assistance. A failed query cannot establish that the resource is missing.
+
+Use this helper for named resources. It keeps the context explicit and stops on failed reads. Keep returned objects local because their specifications can contain sensitive values.
+
+```powershell
+function Get-Ch061Object {
+    param([string]$Kind, [string]$Name, [string]$Namespace)
+    if (!$Kind -or !$Name) { throw "Supply a resource type and name" }
+    $query = @('get', $Kind, $Name, '-o', 'json')
+    if ($Namespace) { $query += @('-n', $Namespace) }
+    $raw = kubectl --context $ctx '--request-timeout=15s' @query
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read $Kind/$Name" }
+    $raw | ConvertFrom-Json
+}
+```
 
 ### Preserve before changing
 
@@ -84,15 +99,13 @@ Do not copy Secrets, tokens, raw patient information or other sensitive applicat
 ## 4. Lab 1 — Establish incident scope and baseline
 
 ```powershell
-Get-Date -Format o
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
-kubectl get deployments,statefulsets,daemonsets -A
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get --raw /readyz
+[DateTime]::UtcNow.ToString('o')
+kubectl --context $ctx -n $ns get pods -o wide
+kubectl --context $ctx -n $ns get 'deployments,replicasets,statefulsets,daemonsets'
+kubectl --context $ctx '--request-timeout=10s' get --raw /readyz
 ```
 
-**Expected:** determine whether symptoms are isolated to one Pod, namespace, node, zone or the whole cluster. A healthy API `/readyz` response does not prove application health.
+Record the UTC interval, request count, error count and latency distribution. Compare with a healthy interval and the same operation in another failure domain. Extend the investigation to other authorized namespaces or nodes only when evidence supports it. A healthy API readiness response concerns the answering API server. Use an independent client or gateway signal for customer availability.
 
 ### Scope matrix
 
@@ -109,87 +122,132 @@ kubectl get --raw /readyz
 
 ## 5. Lab 2 — Classify Pod and workload failure
 
-Select an approved namespace and Pod:
+Select one affected Pod. Record its UID and controller before collecting logs. A replacement can reuse a name, while a container restart can occur under the same Pod UID.
 
 ```powershell
-$ns = 'REPLACE_WITH_NAMESPACE'
 $pod = 'REPLACE_WITH_POD'
-kubectl -n $ns get pod $pod -o wide
-kubectl -n $ns describe pod $pod
-kubectl -n $ns get pod $pod -o json
-kubectl -n $ns logs $pod --all-containers=true --since=30m --timestamps --tail=200
-kubectl -n $ns logs $pod --all-containers=true --previous --timestamps --tail=100
+$p = Get-Ch061Object pod $pod $ns
+$podUid = $p.metadata.uid
+if (!$podUid) { throw "Missing Pod UID" }
+$p.metadata | Select-Object -Property @('name', 'uid', 'creationTimestamp', 'deletionTimestamp')
+$p.metadata.ownerReferences | Where-Object { $_.controller } | Select-Object -Property @('kind', 'name', 'uid')
+$p.spec.nodeName
+$p.status | Select-Object -Property @('phase', 'reason', 'startTime')
+$p.status.conditions | Select-Object -Property @('type', 'status', 'reason', 'lastTransitionTime')
+$p.status.initContainerStatuses | Select-Object -Property @('name', 'ready', 'restartCount', 'state')
+$p.status.containerStatuses | Select-Object -Property @('name', 'ready', 'restartCount', 'state')
+kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
 ```
 
-**Expected:** identify Pod phase, container waiting/terminated reason, readiness, restart count and relevant Events. The `--previous` option may fail if no terminated container instance is retained.
+For an incident timeline, use the timestamp precedence and UID checks in [Chapter 056](056-kubernetes-metrics-logs-and-events.md). Event retention is limited and repeated reports may be aggregated.
 
-### Failure classification
+### Choose the next investigation
 
-| Symptom | First investigation |
+| Observation | First investigation |
 |---|---|
-| Pending | Scheduler, requests, affinity, taints, PVC, quota |
-| ImagePullBackOff | Registry auth, image reference, network |
-| CreateContainerConfigError | Missing ConfigMap/Secret key, environment |
-| CrashLoopBackOff | Previous logs, exit code, probes, dependencies |
-| OOMKilled | Memory limits, workload behavior, node pressure |
-| Running but NotReady | Readiness probe, application dependencies |
-| Terminating for too long | Finalizers, preStop, volume detach |
-| Completed unexpectedly | Job versus long-running workload intent |
+| Pending, no node assigned | PodScheduled condition, scheduling gates and FailedScheduling details |
+| Pending, node assigned | Sandbox network, volumes, init containers and image pulls |
+| ImagePullBackOff | Registry access, image reference, credentials and network |
+| CreateContainerConfigError | Missing ConfigMap or Secret reference, invalid key |
+| CrashLoopBackOff | Previous termination, startup or liveness probe failures, application logs |
+| OOMKilled | Memory limit, historical usage and node-level OOM evidence |
+| Running but unready | Readiness checks, readiness gates and dependencies |
+| Deletion timestamp persists | Grace period, shutdown hook, unreachable node and finalizers |
+| Completed unexpectedly | Compare exit status with Job or long-running workload intent |
 
-**Important:** `CrashLoopBackOff` is a backoff condition, not the root cause. An OOM kill is different from a node-pressure eviction.
+Pending and Running are Pod phases. CrashLoopBackOff and ImagePullBackOff describe container waiting reasons. Terminating is a display status. A failed readiness probe alone does not restart a container. Startup and liveness failures can trigger a restart after their configured thresholds.
+
+### Inspect one container
+
+Select the affected regular container. For a failing init container use `initContainerStatuses` in both lookups. If the container has never started, prioritize Events and waiting reasons.
+
+```powershell
+$container = 'REPLACE_WITH_CONTAINER'
+$c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
+if (!$c) { throw "Check container type and startup state" }
+$c | Select-Object -Property @('name', 'imageID', 'restartCount')
+$c.lastState.terminated | Select-Object -Property @('reason', 'exitCode', 'signal', 'startedAt', 'finishedAt')
+if ($c.lastState.terminated) {
+    kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+}
+kubectl --context $ctx -n $ns logs $pod -c $container '--since=30m' --timestamps '--tail=200' '--limit-bytes=65536'
+$again = Get-Ch061Object pod $pod $ns
+$current = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
+if ($again.metadata.uid -ne $podUid -or !$current -or $current.restartCount -ne $c.restartCount) {
+    throw "Identity or restart count changed. Recheck attribution."
+}
+```
+
+Previous logs depend on retention. A missing log does not establish a clean exit. Exit 137 alone cannot establish an OOM. A node-pressure eviction terminates the Pod, whereas a container OOM can leave the Pod running after a restart.
 
 ## 6. Lab 3 — Analyze rollout and controller behavior
 
+For a Deployment, verify both controller references. A name prefix cannot establish ownership. Skip this block for Jobs and StatefulSets and inspect their actual controller instead.
+
 ```powershell
-kubectl -n $ns get deployments,replicasets,pods -o wide
-kubectl -n $ns rollout history deployment/REPLACE_WITH_DEPLOYMENT
-kubectl -n $ns describe deployment REPLACE_WITH_DEPLOYMENT
-kubectl -n $ns get events --sort-by=.lastTimestamp
+$owner = $p.metadata.ownerReferences | Where-Object { $_.controller }
+if ($owner.kind -ne 'ReplicaSet') { throw "Follow the actual Pod controller" }
+$rs = Get-Ch061Object replicaset $owner.name $ns
+if ($rs.metadata.uid -ne $owner.uid) { throw "ReplicaSet changed" }
+$parent = $rs.metadata.ownerReferences | Where-Object { $_.controller }
+if ($parent.kind -ne 'Deployment') { throw "Check ReplicaSet ownership" }
+$deploy = Get-Ch061Object deployment $parent.name $ns
+if ($deploy.metadata.uid -ne $parent.uid) { throw "Deployment changed" }
+$rs.metadata.annotations.'deployment.kubernetes.io/revision'
+$deploy.metadata.generation
+$deploy.spec.replicas
+$deploy.status | Select-Object -Property @('observedGeneration', 'updatedReplicas', 'readyReplicas', 'availableReplicas')
+$deploy.status.conditions | Select-Object -Property @('type', 'status', 'reason', 'lastUpdateTime')
+kubectl --context $ctx -n $ns rollout history "deployment/$($parent.name)"
+kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($rs.metadata.uid)"
 ```
 
-**Expected:** establish desired versus available replicas, revision timing, image/config changes and readiness behavior.
+If observed generation trails the desired generation, the controller has not yet reported on the latest change. Compare Ready and Available with `minReadySeconds`. Check image digests and deployment records to establish timing. When no Pod exists, start from the known Deployment, identify its ReplicaSets by owner UID and inspect FailedCreate Events on the affected ReplicaSet. A quota rejection can prevent creation entirely.
 
 ### Rollback decision gate
 
 A rollback may be appropriate when evidence strongly links a recent revision to failure, the previous revision is known healthy, and database schema or API compatibility permits reversal. **Do not automatically rollback** if data migrations or irreversible side effects have occurred.
 
-A production rollback command is intentionally not executed in this read-only lab. Document the proposed change, approver, expected effect and verification plan.
+A Deployment rollback restores the Pod template. It cannot undo a database migration or restore external configuration changed under an unchanged reference. Document the proposed change, approver, expected effect and verification plan.
 
 ## 7. Lab 4 — Investigate scheduling and capacity
 
 ```powershell
-kubectl get pods -A --field-selector=status.phase=Pending -o wide
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl describe node REPLACE_WITH_NODE
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl top nodes
-kubectl top pods -A --containers
+kubectl --context $ctx -n $ns get pods '--field-selector=status.phase=Pending' -o wide
+kubectl --context $ctx -n $ns get resourcequota
+kubectl --context $ctx -n $ns get pvc
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 ```
 
-**Expected:** distinguish unschedulable requests, taints/tolerations, affinity, topology spread, quota, insufficient CPU/memory and storage topology. `kubectl top` requires a working Metrics API and shows recent usage, not requested capacity.
+Inspect each affected UID separately. Scheduler decisions depend on effective Pod requests, existing reservations and placement rules. A Pod requesting 1500m CPU cannot fit if each of three otherwise eligible nodes has only 1000m uncommitted. Their combined 3000m cannot be pooled for a single Pod. Recent utilization from `kubectl top` answers a different question.
 
 ### Scheduling hypothesis worksheet
 
-| Hypothesis | Evidence that supports it | Evidence that refutes it |
+| Hypothesis | Supporting evidence | Next check |
 |---|---|---|
-| Insufficient CPU requests capacity | FailedScheduling insufficient CPU | Eligible nodes with allocatable capacity |
-| Untolerated taint | Scheduler Event names taint | Pod has matching toleration |
-| Zone spread constraint | Topology spread scheduling rejection | Eligible domains and placement satisfied |
-| PVC topology mismatch | PV node affinity conflict | PV accessible in target zone |
-| Namespace quota | Quota exceeded Event | Quota headroom exists |
-| Autoscaler blocked | Provisioning errors, subnet/quotas | New nodes successfully join |
+| CPU shortage | FailedScheduling reports insufficient CPU | Compare effective requests with uncommitted allocatable on each eligible node |
+| Untolerated taint | Event identifies a blocking taint | Match key, value, effect and toleration operator |
+| Zone constraint | Hard spread or affinity rejection | Recompute eligible domains and skew using Chapter 054 |
+| PV topology conflict | Bound volume node affinity conflict | Compare volume requirements with eligible node labels |
+| Admission denied | ReplicaSet FailedCreate with quota message | Check quota at creation time and the requested change |
+| Autoscaling blocked | Provisioning errors | Check pool limits, subnet addresses and compatible node types |
 
 ## 8. Lab 5 — Investigate node health and resource pressure
 
+Use the assigned node from Lab 2. If no node has been assigned, stay with the scheduling branch. Node reads may require the platform owner.
+
 ```powershell
-kubectl get nodes -o wide
-kubectl describe node REPLACE_WITH_NODE
-kubectl top nodes
-kubectl get pods -A -o wide --field-selector spec.nodeName=REPLACE_WITH_NODE
-kubectl get events -A --sort-by=.lastTimestamp
+$nodeName = $p.spec.nodeName
+if (!$nodeName) { throw "Pod has no assigned node" }
+$node = Get-Ch061Object node $nodeName
+$node.metadata.labels.'topology.kubernetes.io/zone'
+$node.status.conditions | Select-Object -Property @('type', 'status', 'reason', 'lastTransitionTime')
+$node.status.allocatable
+kubectl --context $ctx top node $nodeName
+kubectl --context $ctx -n $ns get pods -o wide --field-selector "spec.nodeName=$nodeName"
 ```
 
-**Expected:** inspect Ready, MemoryPressure, DiskPressure, PIDPressure, allocatable capacity, recent evictions and workload concentration.
+Compare the affected node with a healthy peer. Namespace-scoped results omit other tenants. Request platform-level reservation and eviction evidence before drawing conclusions about the entire node. A pressure condition observed now may have begun after the customer symptoms.
 
 ### Node-level investigation branches
 
@@ -204,16 +262,32 @@ Managed nodes may require approved cloud logging/SSM/diagnostics; do not assume 
 
 ## 9. Lab 6 — Investigate Services, DNS and network path
 
+Start from a normal selector-backed Service. For ExternalName or a Service without selectors, establish how DNS or an external controller supplies the destination.
+
 ```powershell
-kubectl -n $ns get services -o wide
-kubectl -n $ns get endpointslices
-kubectl -n $ns get ingress
-kubectl -n $ns get networkpolicies
-kubectl -n kube-system get pods -o wide
-kubectl -n $ns describe service REPLACE_WITH_SERVICE
+$service = 'REPLACE_WITH_SERVICE'
+$svc = Get-Ch061Object service $service $ns
+$svc.spec | Select-Object -Property @('type', 'selector', 'publishNotReadyAddresses', 'internalTrafficPolicy')
+$svc.spec.ports | Select-Object -Property @('name', 'port', 'targetPort', 'protocol')
+$raw = kubectl --context $ctx -n $ns get endpointslices -l "kubernetes.io/service-name=$service" -o json
+if ($LASTEXITCODE -ne 0) { throw "EndpointSlice query failed" }
+$slices = ($raw | ConvertFrom-Json).items
+foreach ($slice in $slices) {
+    $slice.ports | Select-Object -Property @('name', 'port', 'protocol')
+    foreach ($ep in $slice.endpoints) {
+        [pscustomobject]@{
+            Slice = $slice.metadata.name
+            TargetUID = $ep.targetRef.uid
+            Ready = $ep.conditions.ready
+            Serving = $ep.conditions.serving
+            Terminating = $ep.conditions.terminating
+        }
+    }
+}
+kubectl --context $ctx -n $ns get 'ingress,networkpolicies'
 ```
 
-**Expected:** verify Service selector, Ready EndpointSlices, ports, ingress routing and applicable NetworkPolicies.
+Compare the Pod UID with endpoint target references. Deduplicate across slices and address families when counting Pods. A missing target reference requires separate validation. Inspect readiness on individual endpoints. A blank readiness field is unspecified and normally interpreted as ready by consumers. With `publishNotReadyAddresses`, the ready flag can be true for an unready Pod. During termination check serving and terminating together. A proxy may use terminating, serving endpoints when all available endpoints are terminating.
 
 ### Layered network checklist
 
@@ -226,19 +300,29 @@ kubectl -n $ns describe service REPLACE_WITH_SERVICE
 7. Is ingress/LB routing healthy and are backends registered?
 8. Are TLS, certificates and external dependencies valid?
 
-A Service with no Ready endpoints can cause failures even when its Deployment reports Pods in the Running phase.
+Use existing approved observations from the affected client's network location. Compare name resolution, Service connectivity and direct backend health. A successful DNS answer establishes only resolution. If isolation applies, the source egress and destination ingress policies must both allow the flow. Verify CNI enforcement. A policy listing alone cannot prove packet delivery.
 
 ## 10. Lab 7 — Investigate storage and stateful dependencies
 
 ```powershell
-kubectl -n $ns get pvc
-kubectl get pv
-kubectl get storageclasses
-kubectl -n $ns get statefulsets,pods -o wide
-kubectl -n $ns get events --sort-by=.lastTimestamp
+$p.spec.volumes | Where-Object { $_.persistentVolumeClaim } |
+    ForEach-Object { $_.persistentVolumeClaim.claimName }
+$claim = 'REPLACE_WITH_AFFECTED_CLAIM'
+$pvc = Get-Ch061Object pvc $claim $ns
+$pvc.status.phase
+$pvc.spec | Select-Object -Property @('storageClassName', 'volumeName', 'accessModes')
+kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($pvc.metadata.uid)"
+if ($pvc.spec.storageClassName) {
+    $class = Get-Ch061Object storageclass $pvc.spec.storageClassName
+    $class | Select-Object -Property @('provisioner', 'volumeBindingMode', 'allowedTopologies')
+}
+if ($pvc.spec.volumeName) {
+    $pv = Get-Ch061Object pv $pvc.spec.volumeName
+    $pv.spec.nodeAffinity | ConvertTo-Json -Depth 10
+}
 ```
 
-**Expected:** identify Pending PVCs, volume attach/mount failures, PV topology, CSI controller issues and StatefulSet readiness.
+A Pending claim with `WaitForFirstConsumer` can be expected until a consumer can be scheduled. For a bound claim, inspect Pod mount and attachment Events. Binding alone establishes neither a successful mount nor healthy database I/O.
 
 ### DBRE safety gates
 
@@ -251,12 +335,12 @@ kubectl -n $ns get events --sort-by=.lastTimestamp
 ## 11. Lab 8 — Correlate metrics, logs, Events and traces
 
 ```powershell
-Get-Date -Format o
-kubectl -n $ns get pod $pod -o wide
-kubectl -n $ns logs $pod --all-containers=true --since=30m --timestamps --tail=200
-kubectl -n $ns get events --sort-by=.lastTimestamp
-kubectl top pods -n $ns --containers
+[DateTime]::UtcNow.ToString('o')
+kubectl --context $ctx -n $ns top pod $pod --containers
+kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
 ```
+
+Use the original observation window and verify that the Pod name still maps to the recorded UID. If it has changed, query retained telemetry for the original instance. Check target coverage and timestamp alignment before interpreting an apparent reduction in resource use.
 
 Use approved Prometheus/Grafana and OpenTelemetry dashboards to compare:
 
@@ -296,7 +380,24 @@ Use approved Prometheus/Grafana and OpenTelemetry dashboards to compare:
 9. Verify error rate, p95, Ready endpoints and database health.
 10. Produce a blameless incident timeline and action register.
 
-**Expected:** an evidence-based decision and recovery criteria; no production fault injection.
+### Worked decision
+
+Assume the following **synthetic** five-minute observations. Decide on a mitigation before reading the answer.
+
+| Evidence | Observation |
+|---|---|
+| Revision 41 | 20 failures among 10,000 requests |
+| Revision 42 | 1,580 failures among 10,000 comparable requests across two zones |
+| Restarting Pod | Revision 42 exits with a configuration error. No OOM termination is recorded. |
+| Pending Pods | Both unassigned. Scheduler reports insufficient CPU. |
+| Node pressure | First observed after the error spike on one node |
+| PostgreSQL | Pool checkout has slowed. Server execution time is near baseline. |
+
+**Interpretation.** The combined failure fraction is 1,600 / 20,000 = 8%. Revision 41 has 0.2% failures and revision 42 has 15.8%. The revision difference is the strongest lead. One crash log cannot explain every error. Compare failing request traces and effective configuration across both revisions. The CPU shortage limits recovery capacity. Pool waiting can amplify latency even with stable query time.
+
+**Decision.** Hold the rollout under the incident plan. If revision 41 has verified headroom, shift traffic back in a small approved step using existing routing controls. If capacity is insufficient, restore schedulable capacity or reduce noncritical load first. Confirm schema and configuration compatibility before reversing the template. Record the original traffic weights and reverse the step if healthy endpoints fall, request failures increase or data safety changes. Assign the application owner to the revision comparison and the platform owner to the placement issue.
+
+**Verify.** For this exercise require two consecutive five-minute windows below 0.5% errors and p95 below 500 ms, with representative traffic, expected endpoints, stable replication and no new restarts. At 20,000 requests, 99 failures pass the strict error threshold and 100 fail. No traffic or missing telemetry leaves recovery unverified. Replace these example thresholds with the service's agreed criteria.
 
 ## 13. Root cause and hypothesis discipline
 
@@ -411,5 +512,14 @@ Follow-up actions and owners:
 - [Resource Metrics Pipeline](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/)
 - [Pod Lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
 - [Node-pressure Eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+- [Field selectors](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/)
+- [kubectl logs](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/)
+- [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Deployment revisions and rollback](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Volume binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [Resource requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [Authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
+- [Network policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
 **Next:** Chapter 062 — Container Startup and Image Pull Failures.
