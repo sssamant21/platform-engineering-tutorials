@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 050](chapters/050-cluster-upgrade-and-maintenance-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 051](chapters/051-high-availability-control-plane-design.md).
 
 ## Validation log • 2026-12-22
 
@@ -167,7 +167,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [047](chapters/047-cordon-drain-and-node-maintenance.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6286f9da496ae9add38ebf2913727141cb76b947) rehearses a blocked eviction, scales the demo under an unchanged PDB and verifies selected Pod movement and guarded uncordon. Live labs pending. |
 | [048](chapters/048-kubernetes-version-upgrades.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6c90197de7802147ceca8e61751f16a8ef657083) covers mixed-version compatibility, deprecated clients, restore objectives, constrained capacity and webhook failures. Staging validation pending. |
 | [049](chapters/049-certificate-management-and-rotation.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/4d474b99c921e933d765b2568899e746adf0c195) verifies SAN and trust, inventories TLS references without listing Secrets and separates leaf renewal from CA migration. Live labs pending. |
-| 050–105 | Automated inventory only | Technical and educational review pending. |
+| [050](chapters/050-cluster-upgrade-and-maintenance-project.md) | First content review across sections 1–16 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0983c7a223ddcdeab56cbcf55a700462eeff169) separates staging inventory, isolated maintenance and a combined webhook, PDB and storage tabletop. Live labs pending. |
+| 051–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 050 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences and Chapter 051 destination. Reviewed 23 PowerShell blocks for balanced delimiters, read-only staging calls, selector-limited timed drains and absence of bypass flags and Secret retrieval. Parsed kind topology, Deployment, PDB and Service. Checked selectors, ports, node labels, budget and both starting placements in a local arithmetic model. The observer passed sh -n and three single-iteration tests using local sh and wget against a temporary loopback server. Expected content passed, wrong content and HTTP 503 failed as intended. Verified the 98.33% example. PowerShell, BusyBox, Kubernetes scheduling, eviction, live HTTP continuity, storage, TLS, database recovery and upgrades remain unverified. The incident is a tabletop and the rehearsal only drains the selected workload.
 
 ### Chapter 049 offline checks (2026-12-23)
 
