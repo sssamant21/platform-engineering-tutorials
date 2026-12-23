@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 006](chapters/006-kubectl-installation-and-kubeconfig.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 007](chapters/007-kubernetes-local-lab-with-kind-and-minikube.md).
 
 ## Validation log • 2026-12-22
 
@@ -123,8 +123,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [003](chapters/003-kubernetes-architecture-and-components.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1d9e1d97137903167e4006d46f5afad8bd363552) traces API bindings, both owner UIDs, Pod conditions and selector recovery. Official and provider sources are linked in the chapter. Live execution and independent review pending. |
 | [004](chapters/004-control-plane-worker-nodes-and-etcd.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e0d9ee5c104fb88f71e0b2d83a78a44737273e99) covers quorum, recovery boundaries, node Leases and HTTP readiness. Official references are linked in the chapter. Live execution and independent review pending. |
 | [005](chapters/005-kubernetes-objects-yaml-and-declarative-management.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/61506f0c64fba10b677808a6652125a6317230ce) separates namespace creation from dry runs, compares field managers and restores the saved baseline. Live execution and independent acceptance pending. |
+| [006](chapters/006-kubectl-installation-and-kubeconfig.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f1f651113295a2c027c32bfd43960890dfb02626) isolates kind and cloud credentials, distinguishes list and get, checks namespace existence directly and demonstrates temporary file merging. Live validation pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 006–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 007–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 006 offline checks
+
+Verified 17 sections, paired fences and the Chapter 007 target. PyYAML 6.0.3 parsed the illustrative configuration and its context references matched the cluster and user names. The placeholders are not usable credentials. Checked the two-server version-skew example and scanned 28 PowerShell blocks for explicit file targets, raw credential dumps, lab-only merging and restoration logic in both environment changes.
+
+Pending on Windows: installation, actual context selection and restoration, kind startup, authorization checks, negative cases and cleanup. Optional cloud examples were checked against provider documentation only. No cloud or cluster credentials were retrieved.
 
 ### Part 01 checkpoint and Chapter 005 offline checks
 
