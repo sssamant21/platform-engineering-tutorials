@@ -3,11 +3,11 @@
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management**  
 **Status:** Draft — runtime validation and technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
-**Prerequisites:** Chapters 011–020 and 036–037; kubectl, Helm 3 or compatible Helm 4 client, Windows PowerShell, isolated Kubernetes cluster
+**Prerequisites:** Chapters 011–020 and 036–037; kubectl, Helm 4, PowerShell 7.3+, Docker Desktop, kind, isolated Kubernetes cluster
 
 ## 1. Production scenario
 
-A team deploys an application through Helm. A new values file changes the container image to a nonexistent tag, and the rollout fails. Operators need to inspect rendered resources, release revisions and Kubernetes events, then restore service while preserving state and avoiding leaked credentials.
+A team deploys an application through Helm. A new values file changes the container image to a tag absent from the node, and the rollout fails. Operators need to inspect rendered resources, release revisions and Kubernetes events, then restore service while preserving state and avoiding leaked credentials.
 
 Helm is a package manager and release-management tool for Kubernetes. A **chart** packages templates and defaults; a **release** is a particular installed chart instance in a namespace.
 
@@ -21,68 +21,116 @@ Helm is a package manager and release-management tool for Kubernetes. A **chart*
 6. Perform safe rollback and understand rollback limitations.
 7. Complete seven labs and a production release acceptance project.
 
-## 2. Helm architecture
+## 2. How Helm manages a release
 
-```text
-Chart (Chart.yaml + values.yaml + templates/)
-          |
-     helm template / lint
-          |
-     helm install / upgrade
-          |
-  Kubernetes API objects
-          |
-    Release metadata
-   (namespace-scoped Secrets by default)
-          |
- helm status / history / rollback / uninstall
-```
+A chart is the reusable package. A release is a named installation such as `demo` in namespace `ch038`. Each recorded upgrade or rollback gets a revision number within that release. Scaling from two to three Pods can create a new Helm revision without changing the chart version, application version or image.
 
-Helm 3 uses a client-oriented architecture without Tiller. Helm stores release metadata in Kubernetes, typically as namespace-scoped Secrets. This metadata may contain rendered manifests and values: **do not place plaintext production credentials into Helm values or commit them to Git**. Helm release history is not a secret manager.
+| Layer | What it tells you | What to inspect |
+|---|---|---|
+| Chart and inputs | What you intend to deploy | Templates, defaults and overrides |
+| Rendered objects | What the client would submit with those inputs | `helm template` |
+| Release record | What Helm recorded for a revision | `helm history`, `helm get manifest` |
+| Live objects | What controllers are reconciling now | Deployment, ReplicaSets, Pods and EndpointSlices |
+| Application | Whether a client can use the Service | HTTP response and application metrics |
 
-## 3. Helm installation and prerequisites
+Helm 4 uses server-side apply by default for new installs. The API server handles field ownership and admission. Kubernetes controllers then work toward the desired state. The Helm CLI exits after its operation and does not continuously reconcile manual edits. Release records normally live in namespace-scoped Secrets and may contain values and rendered credentials. Restrict read access and keep sensitive output out of logs.
 
-On Windows, install Helm through an approved package manager or the official Helm release archive. Validate installation:
+## 3. Install Helm and isolate the lab
+
+On Windows, use an approved Helm 4 distribution. If using WinGet, review the package and version first. Skip installation if a compatible client is already available.
 
 ```powershell
-helm version
-helm env
-kubectl config current-context
-kubectl get nodes
-kubectl create namespace ch038
+winget show --id Helm.Helm --exact
+winget install --id Helm.Helm --exact
 ```
 
-The labs require permission to create Deployments, Services and Helm release metadata in the disposable `ch038` namespace. If Helm is unavailable, stop and install a version compatible with your organization's supported chart ecosystem. Do not modify production contexts.
-
-## 4. Chart structure and design
-
-```text
-ch038-web/
-  Chart.yaml
-  values.yaml
-  templates/
-    _helpers.tpl
-    deployment.yaml
-    service.yaml
-```
-
-Create a chart scaffold:
+Reopen PowerShell if PATH changed. Record the exact client version, compare it with the Kubernetes version support policy in section 16 and check the local flags.
 
 ```powershell
-helm create ch038-web
-Get-ChildItem .\ch038-web -Recurse
+$helmVersion = helm version --short
+if ($LASTEXITCODE -ne 0 -or $helmVersion -notmatch '^v4\.') { throw 'Use Helm 4 for this lab' }
+$helmVersion
+helm upgrade --help
+helm rollback --help
 ```
 
-The scaffold includes extra resources such as tests, service account, ingress and HPA depending on Helm version. For a reproducible lab, remove the scaffold's `templates` directory and create the minimal files below:
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to `busybox:1.36.1` and `nginx:stable-alpine`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
-Remove-Item .\ch038-web\templates -Recurse -Force
-New-Item -ItemType Directory .\ch038-web\templates
+docker context show
+docker version
+kind version
+kubectl version --client
 ```
 
-**Only run this in the newly generated lab chart folder**, not an existing application chart.
+Run one block at a time and stop on unexpected errors.
 
-Replace `ch038-web/Chart.yaml`:
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch038') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch038 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch038 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch038Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch038 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch038Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch038Kubectl get nodes -o wide
+Invoke-Ch038Kubectl version
+$clusterUid = Invoke-Ch038Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+```
+
+Verify `kind-k8s-admin-ch038`, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
+
+```powershell
+$node = 'k8s-admin-ch038-control-plane'
+$inventory = Invoke-Ch038Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch038Kubectl create namespace ch038
+$nsUid = Invoke-Ch038Kubectl get namespace ch038 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+```
+
+Use the following wrapper for every cluster-facing Helm command. Keep the default Helm Secrets storage driver. Use a clean shell without Helm driver or Kubernetes connection overrides.
+
+```powershell
+function Invoke-Ch038Helm {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & helm --kubeconfig $labConfig --kube-context kind-k8s-admin-ch038 --namespace ch038 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect Helm output before continuing' }
+}
+Invoke-Ch038Helm list
+```
+
+Expect an empty release list. The lab requires permission to manage the workload, client Pod and release Secrets, and to watch resources. Never reuse the kind administrator credentials outside this cluster.
+
+## 4. Build the chart
+
+Create only the files used below. Save each block as UTF-8 under the new working directory. For independent projects, `helm create` can generate a larger starter chart.
+
+```powershell
+New-Item -ItemType Directory -Path .\ch038-web -ErrorAction Stop
+New-Item -ItemType Directory -Path .\ch038-web\templates -ErrorAction Stop
+```
+
+`Chart.yaml` describes the package. The chart API version `v2` is independent of the Helm client major version. The chart version identifies the package and the optional appVersion is informational. Here the image comes from values. The mutable tag is for this disposable lab only.
+
+Save `ch038-web/Chart.yaml`:
 
 ```yaml
 apiVersion: v2
@@ -90,16 +138,15 @@ name: ch038-web
 description: Minimal Helm release lifecycle lab
 type: application
 version: 0.1.0
-appVersion: "1.0"
 ```
 
-Replace `ch038-web/values.yaml`:
+Save `ch038-web/values.yaml`:
 
 ```yaml
 replicaCount: 2
 image:
   repository: nginx
-  tag: "1.27"
+  tag: "stable-alpine"
   pullPolicy: IfNotPresent
 service:
   port: 80
@@ -180,35 +227,53 @@ spec:
   type: ClusterIP
 ```
 
-The helper and selector labels must remain stable across upgrades; changing a Deployment selector is generally forbidden.
+Helm reads defaults from values.yaml. The underscore file defines reusable template functions without emitting an object. With release name `demo`, both objects are named `demo-ch038-web`. The Service selects Pods using both labels and targets the named container port. The readiness probe checks the root path before Pods normally receive traffic. Keep the Deployment selector stable because it is immutable in apps/v1.
 
-## 5. Lab 1 — Lint and render without changing the cluster
-
-```powershell
-helm lint .\ch038-web
-helm template demo .\ch038-web --namespace ch038
-helm template demo .\ch038-web --namespace ch038 --set replicaCount=3
-```
-
-**Expected:** lint succeeds; rendered Deployment and Service contain no template delimiters; `replicas` changes from 2 to 3 in the overridden render. Rendering does not prove admission, image availability or runtime readiness.
-
-Use `helm template --debug` for template troubleshooting, but never enable verbose output with real secrets embedded in values.
-
-## 6. Lab 2 — Install and inspect a release
+## 5. Lab 1 — Lint and render locally
 
 ```powershell
-helm install demo .\ch038-web --namespace ch038 --wait --timeout 3m
-helm list -n ch038
-helm status demo -n ch038
-helm get values demo -n ch038
-helm get manifest demo -n ch038
-kubectl -n ch038 get deployment,pods,service -o wide
-kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
+$chart = '.\ch038-web'
+helm lint $chart --strict
+if ($LASTEXITCODE -ne 0) { throw 'Fix lint errors' }
+helm template demo $chart --namespace ch038
+if ($LASTEXITCODE -ne 0) { throw 'Fix default render' }
+helm template demo $chart --namespace ch038 --set replicaCount=3
+if ($LASTEXITCODE -ne 0) { throw 'Fix override render' }
 ```
 
-**Expected:** release `deployed`, two Ready nginx replicas and ClusterIP Service. `helm get manifest` shows rendered Kubernetes YAML. Do not run `helm get values --all` or `helm get manifest` into shared logs for real charts that embed secrets.
+Compare both outputs. Expect one Deployment and one Service, matching selectors and a replica change from two to three. Rendering cannot prove admission, image availability or runtime readiness. Use debug output only with safe inputs.
 
-## 7. Lab 3 — Values override and controlled upgrade
+## 6. Lab 2 — Install and test the Service
+
+```powershell
+Invoke-Ch038Helm install demo $chart --wait --timeout 3m
+Invoke-Ch038Helm status demo
+Invoke-Ch038Helm get values demo
+Invoke-Ch038Helm get values demo --all
+Invoke-Ch038Helm get manifest demo
+Invoke-Ch038Kubectl -n ch038 run client --image=busybox:1.36.1 --restart=Never --command -- sleep 7200
+Invoke-Ch038Kubectl -n ch038 wait --for=condition=Ready pod/client --timeout=180s
+```
+
+The first values command shows user inputs, which may be empty. The second includes computed defaults. Use this disposable client for up to two hours. It has different labels from the web Pods.
+
+```powershell
+function Test-Ch038Release([int]$count) {
+    Invoke-Ch038Kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
+    $d = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o json | ConvertFrom-Json
+    if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
+        $d.status.updatedReplicas -ne $count -or $d.spec.template.spec.containers[0].image -ne 'nginx:stable-alpine') {
+        throw 'Check desired image, updated and ready replicas'
+    }
+    Invoke-Ch038Kubectl -n ch038 get endpointslices -l kubernetes.io/service-name=demo-ch038-web
+    Invoke-Ch038Kubectl -n ch038 exec client -- wget -T 5 -S -O /dev/null http://demo-ch038-web/
+}
+Test-Ch038Release 2
+```
+
+Expect two Ready replicas and HTTP 200. Inspect the status line. If DNS or endpoints are still converging, inspect the client and EndpointSlices and repeat the test. One successful request samples one route. It cannot establish that every backend works.
+
+## 7. Lab 3 — Upgrade and record a recovery point
 
 Save `ch038-prod-like-values.yaml`:
 
@@ -224,126 +289,109 @@ resources:
 ```
 
 ```powershell
-helm upgrade demo .\ch038-web -n ch038 -f .\ch038-prod-like-values.yaml --wait --timeout 3m
-helm status demo -n ch038
-helm history demo -n ch038
-kubectl -n ch038 get deployment demo-ch038-web
-kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
+$values = '.\ch038-prod-like-values.yaml'
+helm lint $chart --strict -f $values
+if ($LASTEXITCODE -ne 0) { throw 'Fix override file' }
+helm template demo $chart -n ch038 -f $values
+if ($LASTEXITCODE -ne 0) { throw 'Inspect render errors' }
+Invoke-Ch038Helm upgrade demo $chart --reset-values -f $values --wait --timeout 3m
+Invoke-Ch038Helm history demo
+Test-Ch038Release 3
 ```
 
-**Expected:** three Ready replicas and a new release revision. Understand values precedence: chart defaults, `-f` files in order, then `--set` overrides. Use explicit values files and version-controlled non-secret configuration for reproducibility.
+With explicit reset, start from chart defaults, apply files in order and then apply command-line overrides. Later files win for overlapping keys. Here CPU requests change to 50m per container. The Pod template changes, so expect a new ReplicaSet even though the image is unchanged.
 
-## 8. Lab 4 — Inject a failed upgrade safely
-
-The lab uses a nonexistent nginx tag to simulate a bad release. **Do not use this fault injection in production.**
+After confirming HTTP 200 and three healthy replicas, save the deployed revision and record the image IDs. A mutable tag can resolve differently later.
 
 ```powershell
-helm upgrade demo .\ch038-web -n ch038 -f .\ch038-prod-like-values.yaml --set image.tag=ch038-tag-does-not-exist --wait --timeout 90s
+$history = Invoke-Ch038Helm history demo -o json | ConvertFrom-Json
+$good = [int]$history[-1].revision
+if ($good -lt 1 -or $history[-1].status -ne 'deployed') { throw 'No verified release' }
+$good
+Invoke-Ch038Kubectl -n ch038 get pods -l app.kubernetes.io/instance=demo -o jsonpath='{.items[*].status.containerStatuses[*].imageID}'
 ```
 
-**Expected:** command fails due to Pods unable to pull the image; existing healthy replicas may remain serving traffic depending on Deployment rollout behavior. Inspect:
+## 8. Lab 4 — Diagnose an unavailable image
+
+Only on this fresh kind node, request a locally absent tag with pulling disabled. This isolates an image availability error from registry and network failures. Leave automatic rollback off to preserve evidence. The wrapper throws on a nonzero exit. Investigate the cause before treating it as the intended fault.
 
 ```powershell
-helm status demo -n ch038
-helm history demo -n ch038
-kubectl -n ch038 get deployment,replicaset,pods -o wide
-kubectl -n ch038 get events --sort-by=.lastTimestamp
-kubectl -n ch038 describe deployment demo-ch038-web
+$failed = $false
+try {
+    Invoke-Ch038Helm upgrade demo $chart --reset-values -f $values --set-string image.tag=ch038-absent --set-string image.pullPolicy=Never --wait --timeout 90s
+} catch {
+    $failed = $true
+    Write-Warning $_.Exception.Message
+}
+if (!$failed) { throw 'Unexpected success. Inspect node cache and release state' }
+Invoke-Ch038Helm status demo
+Invoke-Ch038Helm history demo
+Invoke-Ch038Kubectl -n ch038 get deployment,replicaset,pods -o wide
+Invoke-Ch038Kubectl -n ch038 describe pods -l app.kubernetes.io/instance=demo
+Invoke-Ch038Kubectl -n ch038 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch038Kubectl -n ch038 get endpointslices -l kubernetes.io/service-name=demo-ch038-web
+Invoke-Ch038Kubectl -n ch038 exec client -- wget -T 5 -S -O /dev/null http://demo-ch038-web/
 ```
 
-Look for `ErrImagePull`, `ImagePullBackOff`, progress deadline and failed Helm revision. `--wait` checks readiness and times out; it does not automatically roll back unless an appropriate atomic/rollback flag is used. Avoid interpreting Helm's failed status as proof that all application traffic stopped.
+Look for a newer failed revision, a scheduled Pod requesting `nginx:ch038-absent` and `ErrImageNeverPull`. With Never, the kubelet cannot fetch a missing image. A registry pull failure with pulling enabled can instead produce ErrImagePull and ImagePullBackOff. A Helm timeout alone cannot identify the cause. The Deployment progress deadline may still be several minutes away.
 
-## 9. Lab 5 — Recover using Helm rollback
+Save the Pod event, revision, endpoint list and HTTP result before recovery. Old Ready Pods can continue serving while the new ReplicaSet stalls. If the HTTP command throws, record the outage and investigate. If the intended fault is missing, stop and check the actual error before changing state.
 
-Identify the last known-good revision from `helm history`. If revision 2 is the latest successful revision in this lab:
+## 9. Lab 5 — Roll back to the verified revision
+
+Compare the saved revision with history. Confirm that no other operation intervened and the failure matches section 8.
 
 ```powershell
-helm rollback demo 2 -n ch038 --wait --timeout 3m
-helm history demo -n ch038
-helm status demo -n ch038
-kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
-kubectl -n ch038 get pods -o wide
+$history = Invoke-Ch038Helm history demo -o json | ConvertFrom-Json
+$bad = [int]$history[-1].revision
+if (!$good -or $bad -ne ($good + 1) -or $history[-1].status -ne 'failed') { throw 'Review history first' }
+Invoke-Ch038Helm get manifest demo --revision $good
+Invoke-Ch038Helm rollback demo $good --wait --timeout 3m
+Invoke-Ch038Helm history demo
+Invoke-Ch038Helm status demo
+Test-Ch038Release 3
 ```
 
-**Expected:** deployment returns to healthy nginx tag and three Ready replicas. A rollback creates another Helm revision. Confirm actual revision numbers from your cluster before running commands; never blindly assume revision 2 in an environment with prior attempts.
+Verify a new deployed revision after the failed one, the original image and three Ready replicas with HTTP 200. Rollback reapplies an earlier release configuration. It cannot reverse database migrations, volume writes, external calls or all hook effects. Check data compatibility before choosing rollback in production.
 
-**Important:** Helm rollback re-applies earlier Kubernetes release manifests. It does not reverse database schema changes, external API calls, PV data mutations, CRD migrations or all Helm hook side effects. Plan application/data rollback separately.
-
-## 10. Lab 6 — Inspect history, metadata and release drift
+## 10. Lab 6 — Observe and repair drift
 
 ```powershell
-helm list -n ch038 --all
-helm history demo -n ch038
-helm get metadata demo -n ch038
-helm get values demo -n ch038
-helm get manifest demo -n ch038
-kubectl -n ch038 get deployment demo-ch038-web -o yaml
+Invoke-Ch038Helm get values demo
+Invoke-Ch038Helm get manifest demo
+Invoke-Ch038Kubectl -n ch038 scale deployment/demo-ch038-web --current-replicas=3 --replicas=1
+Invoke-Ch038Kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
+Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web
+Invoke-Ch038Helm history demo
 ```
 
-If your Helm version lacks `helm get metadata`, use `helm status` and `helm history`.
-
-Drift exercise: compare Helm-rendered desired replicas with the live Deployment. Manual `kubectl scale` can introduce drift:
+The live desired count is now one. Helm still records three and no new revision. Restore the single field in this lab, which has no autoscaler or GitOps reconciler.
 
 ```powershell
-kubectl -n ch038 scale deployment/demo-ch038-web --replicas=1
-kubectl -n ch038 get deployment demo-ch038-web
-helm get values demo -n ch038
+Invoke-Ch038Kubectl -n ch038 scale deployment/demo-ch038-web --current-replicas=1 --replicas=3
+Test-Ch038Release 3
 ```
 
-**Expected:** live replica count differs from the values that produced the release. Reconcile deliberately with a Helm upgrade using the known-good values:
+The precondition checks the desired count. If it fails, investigate concurrent changes. In production, inspect field ownership and autoscaling before reconciling through the responsible controller. An unchanged upgrade may encounter a field conflict. Avoid forcing ownership as a routine repair.
 
-```powershell
-helm upgrade demo .\ch038-web -n ch038 -f .\ch038-prod-like-values.yaml --wait --timeout 3m
-kubectl -n ch038 get deployment demo-ch038-web
-```
+## 11. Lab 7 — Incident acceptance exercise
 
-**Expected:** three Ready replicas. A Helm upgrade may not overwrite every out-of-band field change because Helm uses patch/merge behavior; for production drift, inspect actual desired/live resources and GitOps ownership before choosing remediation.
+Write a handover using the evidence saved before rollback. Explain why uninstalling could interrupt a still-serving application.
 
-## 11. Lab 7 — Release incident acceptance exercise
-
-Scenario: after a chart upgrade, Pods are not Ready and the on-call team considers uninstalling the release.
-
-Required investigation:
-
-```powershell
-helm list -n ch038 --all
-helm status demo -n ch038
-helm history demo -n ch038
-kubectl -n ch038 get deployment,replicaset,pods,service -o wide
-kubectl -n ch038 describe deployment demo-ch038-web
-kubectl -n ch038 get events --sort-by=.lastTimestamp
-```
-
-Document:
-1. Which revision introduced the failure?
-2. Did Helm render valid manifests?
-3. Did the Kubernetes API accept resources?
-4. Did the image pull, schedule and readiness checks succeed?
-5. What is the last verified healthy revision?
-6. What does rollback **not** restore?
-7. Which SLIs and acceptance tests demonstrate recovery?
-
-### Acceptance matrix
-
-| Check | Evidence |
+| Question | Evidence for a satisfactory answer |
 |---|---|
-| Chart structure | Chart.yaml, values.yaml, templates |
-| Render/lint | Successful lint and expected manifests |
-| Install | Deployed release, Ready replicas |
-| Upgrade | Values change and new revision |
-| Failure | Failed image pull, events and Helm history |
-| Rollback | Last good revision restored |
-| Drift | Live state compared to Helm release |
-| Security | No real credentials in values or release history |
-| Cleanup | Only lab release and namespace removed |
+| Which change failed? | Compare the healthy and failed revision numbers, image and pull policy. |
+| How far did deployment progress? | A new ReplicaSet and scheduled Pod show the template reached Kubernetes. The missing local image prevented container startup before HTTP readiness could run. |
+| Were users affected? | Compare ready endpoints and timed HTTP samples with traffic, latency and error metrics if available. Identify gaps in coverage. |
+| What recovered? | Show the rollback revision, image, three updated Ready replicas and HTTP response. State which external state still needs verification. |
+| How would you prevent recurrence? | Verify image availability under the target pull policy and run a staged rollout with an application check. |
 
 ## 12. Helm operations and production safeguards
 
 - Pin chart versions and container image digests; avoid unreviewed `latest` tags.
 - Run `helm lint`, `helm template`, schema validation and policy checks in CI.
-- Use `--wait`, `--timeout` and deliberate rollback/atomic behavior where supported.
-- Understand `--atomic` behavior for your Helm version; failed upgrades may roll back automatically, but external side effects remain.
-- Review CRDs and hooks separately: CRDs under `crds/` have special install/upgrade/delete semantics.
+- In Helm 4, use `--wait` for watcher-based readiness checks and bound waits with `--timeout`. Consider `--rollback-on-failure` only after testing recovery. A failed upgrade can return to the previous successful release. On initial installation the flag instead uninstalls the failed release.
+- Review CRDs and hooks separately: Helm installs missing CRDs from `crds/` before templates during a normal install and skips existing ones. Plan CRD upgrades and deletion separately.
 - Avoid `helm uninstall` as an incident recovery shortcut; it removes managed resources and may affect availability or persistent data.
 - Avoid passing production secrets with `--set` or plaintext values files stored in Git.
 - Restrict access to Helm release metadata Secrets.
@@ -376,16 +424,44 @@ Document:
 
 ## 14. Cleanup
 
-Only in the disposable lab:
+Save sanitized evidence outside the cluster. Retain only object names, permitted configuration values, comparison outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.
 
 ```powershell
-helm list -n ch038
-helm uninstall demo -n ch038 --wait
-kubectl -n ch038 get all
-kubectl delete namespace ch038
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch038)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch038Kubectl get nodes
+$currentUid = Invoke-Ch038Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch038Kubectl get namespace ch038 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch038Kubectl get pods -A
+Invoke-Ch038Kubectl -n ch038 get deployments,services
 ```
 
-Helm uninstall may leave CRDs, PVs/PVCs, resources annotated to keep, or external cloud assets in other charts. This minimal chart creates only a Deployment and Service; verify before deleting anything else.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Invoke-Ch038Helm list
+Invoke-Ch038Helm uninstall demo --cascade foreground --wait --timeout 3m
+Invoke-Ch038Helm list
+Invoke-Ch038Kubectl -n ch038 get deployments,services,pods
+```
+
+Expect the release, web Deployment and Service to be gone. The independent client Pod remains. Check for unexpected resources before deleting the entire disposable cluster.
+
+```powershell
+kind delete cluster --name k8s-admin-ch038 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch038') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 15. Acceptance checklist
 
@@ -394,7 +470,7 @@ Helm uninstall may leave CRDs, PVs/PVCs, resources annotated to keep, or externa
 - [ ] Lint and template rendering completed.
 - [ ] Release installed and verified.
 - [ ] Values override upgraded successfully.
-- [ ] Broken image upgrade reproduced and diagnosed.
+- [ ] Missing local image confirmed from Pod evidence and impact assessed.
 - [ ] Last healthy revision restored and verified.
 - [ ] Helm release history and live drift inspected.
 - [ ] Rollback limits and secret exposure risks documented.
@@ -404,7 +480,12 @@ Helm uninstall may leave CRDs, PVs/PVCs, resources annotated to keep, or externa
 
 ## 16. References
 
-- [Helm Documentation](https://helm.sh/docs/)
+- [Installing Helm](https://helm.sh/docs/intro/install/)
+- [Helm version support](https://helm.sh/docs/topics/version_skew/)
+- [Helm install](https://helm.sh/docs/helm/helm_install/)
+- [Helm uninstall](https://helm.sh/docs/helm/helm_uninstall/)
+- [Kubernetes image pull policies](https://kubernetes.io/docs/concepts/containers/images/)
+- [Kubernetes Deployment rollouts](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Helm Charts](https://helm.sh/docs/topics/charts/)
 - [Helm Template Guide](https://helm.sh/docs/chart_template_guide/)
 - [Helm Upgrade](https://helm.sh/docs/helm/helm_upgrade/)
