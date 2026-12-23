@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 038](chapters/038-helm-installation-charts-and-releases.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 039](chapters/039-kustomize-and-environment-overlays.md).
 
 ## Validation log • 2026-12-22
 
@@ -155,7 +155,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [035](chapters/035-storage-failure-and-recovery-lab.md) | First content review across sections 1–15 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/37ae98c6c27097c4548130050ca45dfbc9da252c) isolates a wrong mount path from an unrelated Pending claim, captures incident evidence and distinguishes recovery targets from measurements. Live labs pending. |
 | [036](chapters/036-configmaps-and-secrets.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/67c03920b35e7132e83e1c075f369d061592a36c) tests envFrom, projected and subPath delivery, a value-free comparison of synthetic credentials, missing-key repair and rollout limits. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1c00d81db8387d96c6fb59bea3829002e6edf03f) builds on the [manifest repair](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db) with two controls, per-replica checks, planned rollback and explicit rejection after revocation. Live labs pending. |
-| 038–105 | Automated inventory only | Technical and educational review pending. |
+| [038](chapters/038-helm-installation-charts-and-releases.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/65b9a156cf8492768062bf277f7645e57760d6de) scopes Helm 4 to kind, checks HTTP, diagnoses a missing local image and restores a verified revision. Live labs pending. |
+| 039–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 038 offline checks (2026-12-23)
+
+Checked 16 ordered sections, paired fences, 19 PowerShell blocks for command scope and the Chapter 039 target. Parsed kind configuration, chart metadata, defaults and override YAML. Used literal substitutions for expected helper and values output in the two templates across default, upgraded and fault cases. All three YAML pairs passed name, selector, port, probe target, CPU request, replica, image and pull policy assertions. This simulation bypasses Go template evaluation and Helm merging. Helm lint and rendering, PowerShell execution, API admission, live HTTP, failure, rollback, drift and cleanup remain unverified.
 
 ### Chapter 037 offline checks (2026-12-23)
 
