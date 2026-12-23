@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 026](chapters/026-kubernetes-networking-architecture-and-cni.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 027](chapters/027-services-and-load-balancing.md).
 
 ## Validation log • 2026-12-22
 
@@ -143,8 +143,13 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [023](chapters/023-taints-tolerations-and-topology-spread.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/541cc9f427ba6377ab8f220a0d0c883f16b03389) corrects taint inclusion, hard spread and minDomains recovery. Added UID-specific evidence, cleanup and an answer key. Live labs pending. |
 | [024](chapters/024-resource-requests-limits-qos-and-quotas.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/61e970437861f16d5ce97c91f75bccdfcde2fabb) clarifies QoS, request and quota accounting, bounded CPU sampling and OOM evidence. Live labs pending. |
 | [025](chapters/025-scheduling-and-resource-pressure-troubleshooting-lab.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/78d49f7721969ac98ff84b8e336baa2208333299) isolates six incidents and adds UID, endpoint, request, topology and quota checks. Runtime acceptance pending. |
+| [026](chapters/026-kubernetes-networking-architecture-and-cni.md) | First content review across sections 1–25 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/51e93eedbf85e8371bbb70c01d7772a93e5f0ec1) separates direct Pod, ClusterIP and DNS probes, checks EndpointSlice identities and adds policy controls and rollback. Live labs pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 026–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 027–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 026 offline checks (2026-12-23)
+
+Verified 25 sections, paired fences, matching A01–A12 checklist and report IDs and Chapter 027 target. Scanned 18 PowerShell blocks for kubectl targeting and cleanup order. Parsed eight YAML documents and two JSON patches. Checked worker placement constraints, labels, readiness ports and ingress policy selection. Modeled the Service selector change and restoration against the Pod manifests (2 → 0 → 2 matches). Four shell snippets passed sh -n. The HTTP probe reported success against a local HTTP 200 listener and failure after it closed. PowerShell execution, in-container behavior, live networking, policy enforcement and cleanup remain pending.
 
 ### Part 05 checkpoint and Chapter 025 offline checks
 
@@ -296,9 +301,9 @@ These checks did not execute PowerShell or validate Kubernetes schemas. Verify s
 
 - Retrieved all 105 chapter paths from the README in order. Each chapter starts with its numbered title and has paired triple-backtick fences.
 - Parsed the contents of standalone Markdown fences labeled `yaml` or `yml` with PyYAML 6.0.3 using `safe_load_all`. After the repair, 209 of 213 blocks parsed. The other four are unrendered Helm templates in 038 and 040, two each. Render with the intended chart values before checking their output. This scan excludes YAML embedded in scripts and does not validate API schemas.
-- These 16 chapters contain no literal HTTPS URL after this pass. Check for relevant primary sources and add them where missing. URL presence elsewhere does not establish reliability or reachability.
+- These 15 chapters contain no literal HTTPS URL after this pass. Check for relevant primary sources and add them where missing. URL presence elsewhere does not establish reliability or reachability.
 
-[026](chapters/026-kubernetes-networking-architecture-and-cni.md), [027](chapters/027-services-and-load-balancing.md), [028](chapters/028-coredns-and-service-discovery.md), [093](chapters/093-multi-tenancy-and-namespace-governance.md), [094](chapters/094-kubernetes-cost-management-and-finops.md), [095](chapters/095-gitops-and-governance-project.md), [096](chapters/096-crds-operators-and-custom-controllers.md), [097](chapters/097-gpu-scheduling-and-ai-workloads.md), [098](chapters/098-multi-cluster-administration-and-fleet-management.md), [099](chapters/099-production-change-management-and-sre-runbooks.md), [100](chapters/100-advanced-production-recovery-project.md), [101](chapters/101-build-a-production-ready-kubernetes-cluster.md), [102](chapters/102-deploy-a-highly-available-stateful-application.md), [103](chapters/103-simulate-complex-kubernetes-failures.md), [104](chapters/104-upgrade-recover-and-validate-a-production-cluster.md), [105](chapters/105-kubernetes-administrator-and-sre-final-assessment.md).
+[027](chapters/027-services-and-load-balancing.md), [028](chapters/028-coredns-and-service-discovery.md), [093](chapters/093-multi-tenancy-and-namespace-governance.md), [094](chapters/094-kubernetes-cost-management-and-finops.md), [095](chapters/095-gitops-and-governance-project.md), [096](chapters/096-crds-operators-and-custom-controllers.md), [097](chapters/097-gpu-scheduling-and-ai-workloads.md), [098](chapters/098-multi-cluster-administration-and-fleet-management.md), [099](chapters/099-production-change-management-and-sre-runbooks.md), [100](chapters/100-advanced-production-recovery-project.md), [101](chapters/101-build-a-production-ready-kubernetes-cluster.md), [102](chapters/102-deploy-a-highly-available-stateful-application.md), [103](chapters/103-simulate-complex-kubernetes-failures.md), [104](chapters/104-upgrade-recover-and-validate-a-production-cluster.md), [105](chapters/105-kubernetes-administrator-and-sre-final-assessment.md).
 
 ### Review criteria for each chapter
 
