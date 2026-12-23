@@ -7,7 +7,7 @@
 
 ## 1. Production scenario and objective
 
-A regional Kubernetes cluster runs across three availability zones. A simulated zone failure removes one worker pool, an application replica and one database voter. The Kubernetes API remains reachable, but application readiness degrades and a replacement Pod cannot schedule due to zonal storage and capacity constraints. The incident team must determine whether control-plane/etcd quorum remains intact, restore safe application availability and demonstrate recovery against SLO, RPO and RTO targets.
+A regional Kubernetes cluster runs across three availability zones. In the tabletop, a zone failure removes one worker pool, an application replica and one database voter. The Kubernetes API remains reachable, but application readiness degrades and the web replacement lacks capacity and a database replacement needs zonal storage. The incident team must determine whether control-plane/etcd quorum remains intact, restore safe application availability and demonstrate recovery against SLO, RPO and RTO targets.
 
 **Goal:** integrate control-plane HA, etcd quorum, PodDisruptionBudgets, graceful shutdown, topology spread, storage and application recovery into a measurable acceptance project.
 
@@ -23,52 +23,49 @@ A regional Kubernetes cluster runs across three availability zones. A simulated 
 
 ## 2. Reference architecture
 
-```text
-           Stable Kubernetes API endpoint
-                     |
-             HA API servers
-                     |
-        etcd voters across 3 AZs
-                     |
-          Regional worker pools
-          /         |         \
-        AZ-A       AZ-B       AZ-C
-        api-1      api-2      api-3
-        db-1       db-2       db-3
-        PV-A       PV-B       PV-C
-          \         |         /
-            Service / Ingress
-                     |
-          Synthetic availability probe
-```
+Trace three independent paths. A green result on one path cannot establish the health of the others.
 
-This diagram represents an intended design, **not evidence that any particular managed cluster exposes its control-plane topology**. EKS/AKS/GKE control planes are provider-managed; use provider documentation and metrics for HA guarantees.
+| Path | Follow the request | Evidence |
+|---|---|---|
+| Management | kubectl → API endpoint → API server → etcd for persisted changes | Readiness, request latency and consensus evidence |
+| Application | In-cluster probe → Service DNS and virtual IP → selected web Pod | Response content, status and elapsed time |
+| Data | Application → database leader → replication peers and storage | Acknowledged transactions, replication position and recoverability |
+
+Only the application path is exercised by the eviction lab. Its static page has no database dependency. External DNS, ingress, zone loss and database recovery need separate evidence. For managed control planes use published provider guarantees and incident telemetry. Record inaccessible internals as unknown.
 
 ### Explicit failure objectives
 
 | Failure | Desired outcome | Separate dependency |
 |---|---|---|
 | One application Pod | Remaining replicas serve traffic | Readiness, endpoint routing |
-| One worker node | Replacement Pod becomes Ready | Capacity, PDB, storage |
+| One worker node | Replacement Pod becomes Ready | Capacity, placement, storage |
 | One availability zone | Critical application continues | Cross-zone placement and capacity |
 | One of three etcd voters | Quorum remains | Surviving voter health |
-| Two of three etcd voters | Quorum lost | Disaster recovery required |
+| Two of three etcd voters | Quorum lost | Recover original majority if possible |
 | Regional outage | Not covered by zonal HA | Multi-region DR |
 
 ## 3. Safety, approvals and environment
 
-**No destructive control-plane or etcd fault injection is performed in this chapter.** All live mutation exercises are limited to an approved staging namespace. The optional Eviction API test terminates only a named demo Pod. Do not stop etcd members, shut down cloud zones, delete worker nodes or disrupt production infrastructure for this tutorial.
+**No destructive control-plane or etcd fault injection is performed in this chapter.** The lab creates and later removes one disposable namespace. All workload changes stay inside it. The optional Eviction API test terminates only a named demo Pod. Do not stop etcd members, shut down cloud zones, delete worker nodes or disrupt production infrastructure for this tutorial.
 
 ```powershell
-kubectl config current-context
+$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+$ctx
 kubectl version
 kubectl cluster-info
 kubectl get nodes -o wide
 kubectl get nodes -L topology.kubernetes.io/zone
-kubectl auth can-i create deployments -n default
+kubectl auth can-i create namespaces
+kubectl auth can-i delete namespaces
+foreach ($kind in 'deployments.apps','services','poddisruptionbudgets.policy','pods') {
+    kubectl auth can-i create $kind -n ch055
+}
+kubectl auth can-i create pods --subresource=exec -n ch055
+kubectl auth can-i create pods --subresource=eviction -n ch055
 ```
 
-Record environment, approval, owner, rollback authority, intended RTO/RPO and baseline customer-facing SLIs.
+Use a dedicated Linux staging cluster on Kubernetes 1.33 or newer with three eligible zones, cluster DNS and compatible kubectl. Keep the original PowerShell session for all changes. Stop on unexpected context, denied lab permissions, missing read access to the demo resources or an existing incident. Record approval, owner, stop criteria and the targets in Section 11 before starting. With fewer zones use only the tabletop and local probe tests.
 
 ## 4. Lab 1 — Inventory HA topology and failure domains
 
@@ -106,7 +103,7 @@ kubectl -n kube-system get leases
 kubectl get nodes -o wide
 ```
 
-**Expected:** current API availability and observable Lease state. A successful check proves present reachability, **not** resilience to an AZ outage. Scheduler/controller-manager Lease names and access vary by provider.
+Compare repeated observations. The live check concerns API server liveness. Readiness concerns whether it can accept traffic. Version identifies the server. Inspect the holder and renewal time of scheduler and controller-manager Leases where accessible. These elections are separate from etcd leadership. One successful response through a load balancer can come from a single healthy backend.
 
 ### Control-plane acceptance
 
@@ -121,7 +118,7 @@ kubectl get nodes -o wide
 
 **Scenario A:** a three-member etcd cluster loses one voter. Two remain healthy. **Decision:** preserve quorum and recover the failed member; do not restore a snapshot unnecessarily.
 
-**Scenario B:** a second voter fails before the first returns. Only one remains. **Decision:** stop maintenance, declare loss of quorum and invoke the approved disaster-recovery procedure. Do not force new cluster formation or perform ad hoc member removal.
+**Scenario B:** a second voter fails before the first returns. Only one remains. **Decision:** freeze maintenance. Distinguish client connectivity loss from loss of consensus. If a majority is temporarily unreachable, restore connectivity or recover original voters with intact state. Membership changes require quorum. If a majority is permanently lost, escalate to the approved Chapter 052 recovery plan. Fence old members, stop API servers and verify snapshot provenance, revision handling and decryption access before restoration. A control-plane snapshot excludes application volume data.
 
 ### Quorum worksheet
 
@@ -137,14 +134,16 @@ For managed EKS/AKS/GKE, etcd is provider-managed; do not attempt to run etcdctl
 
 ## 7. Lab 4 — Deploy a multi-zone HA demo
 
-**Approved staging cluster only.** Save `ch055-ha.yaml`:
+Create a fresh namespace. Retain its identity. Save the four resources below as `ch055-ha.yaml`. The independent probe Pod has a different label so it is excluded from the Service and budget. The mutable training tags require recording resolved image IDs. Use approved pinned images for repeatable qualification.
+
+```powershell
+$created = kubectl --context $ctx create namespace ch055 -o json
+if ($LASTEXITCODE -ne 0) { throw "Namespace creation failed" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Namespace UID missing" }
+```
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch055
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -160,9 +159,15 @@ spec:
       labels:
         app: ha-web
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
       terminationGracePeriodSeconds: 30
       topologySpreadConstraints:
         - maxSkew: 1
+          minDomains: 3
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
@@ -170,7 +175,12 @@ spec:
               app: ha-web
       containers:
         - name: web
-          image: nginx:1.27
+          image: nginx:stable-alpine
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              echo ch055-ok > /usr/share/nginx/html/index.html
+              exec nginx -g 'daemon off;'
           ports:
             - containerPort: 80
           resources:
@@ -205,52 +215,183 @@ spec:
   ports:
     - port: 80
       targetPort: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: observer
+  namespace: ch055
+  labels:
+    app: observer
+spec:
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  restartPolicy: Never
+  containers:
+    - name: observer
+      image: python:3.12-slim
+      command: ["python", "-c", "import time; time.sleep(3600)"]
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
 ```
 
 ```powershell
-kubectl apply -f .\ch055-ha.yaml
-kubectl -n ch055 rollout status deployment/ha-web --timeout=180s
+kubectl --context $ctx create -f .\ch055-ha.yaml
+if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
+kubectl --context $ctx -n ch055 wait --for=condition=Ready pod/observer --timeout=180s
+if ($LASTEXITCODE -ne 0) { throw "Observer unavailable" }
+kubectl --context $ctx -n ch055 rollout status deployment/ha-web --timeout=180s
+if ($LASTEXITCODE -ne 0) { throw "Inspect scheduling events" }
 kubectl -n ch055 get pods -o wide
 kubectl -n ch055 get pdb ha-web -o wide
 kubectl -n ch055 get endpointslices -l kubernetes.io/service-name=ha-web
 kubectl get nodes -L topology.kubernetes.io/zone
 ```
 
-**Expected:** three Ready Pods and a PDB that ordinarily allows one voluntary disruption. Verify Pod-to-node-to-zone mapping; **topology spread does not guarantee three distinct zones** unless eligible domains and constraints support that outcome.
+Match each web Pod's node to its zone. Require three Ready web Pods in three distinct zones and three ready endpoint identities. With `minDomains: 3`, two eligible zones give a global minimum of zero. Once each holds one matching Pod, the third cannot fit under skew one. This deliberate policy prioritizes separation and can delay recovery. Diagnose Pending Pods before proceeding.
 
-## 8. Lab 5 — Controlled voluntary Pod failure test
+## 8. Lab 5 — Measure one voluntary eviction
 
-This lab uses the **Eviction API** on one demo Pod; it does not simulate a real zone outage. Confirm all three Pods are Ready and `disruptionsAllowed` is at least one.
+### Start the observer first
 
-```powershell
-kubectl -n ch055 get pdb ha-web -o wide
-$pod = (kubectl -n ch055 get pods -l app=ha-web -o jsonpath='{.items[0].metadata.name}')
-kubectl -n ch055 get pod $pod -o wide
+Save as `probe.py` in plain ASCII or UTF-8 without BOM. The script makes 420 sequential attempts, starting roughly once per second. Each uses a fresh connection without retries. A timeout, bad body or non-200 response counts as a failure. Latency includes DNS, connection and response time. The socket timeout does not impose a wall-clock deadline on DNS.
+
+```python
+import http.client
+import math
+import time
+from datetime import datetime, timezone
+
+
+def sample(host):
+    start = time.monotonic()
+    conn = http.client.HTTPConnection(host, timeout=2)
+    try:
+        conn.request("GET", "/")
+        response = conn.getresponse()
+        body = response.read(128)
+        result = "ok" if response.status == 200 and body == b"ch055-ok\n" else "bad_response"
+    except (OSError, http.client.HTTPException):
+        result = "transport_error"
+    finally:
+        conn.close()
+    return result, (time.monotonic() - start) * 1000
+
+
+def summarize(rows):
+    if not rows:
+        raise ValueError("No samples")
+    good = sorted(ms for result, ms in rows if result == "ok")
+    p95 = good[math.ceil(0.95 * len(good)) - 1] if good else None
+    return len(good), len(rows), p95
+
+
+if __name__ == "__main__":
+    rows = []
+    print("attempt,start_utc,result,ms")
+    for n in range(1, 421):
+        start = time.monotonic()
+        stamp = datetime.now(timezone.utc).isoformat()
+        result, ms = sample("ha-web")
+        rows.append((result, ms))
+        print(f"{n},{stamp},{result},{ms:.3f}", flush=True)
+        if n < 420:
+            time.sleep(max(0, 1 - (time.monotonic() - start)))
+    good, total, p95 = summarize(rows)
+    print(f"summary good={good} total={total} success={100*good/total:.5f}% p95_ms={p95}")
 ```
 
-Submit one eviction request:
+In a second PowerShell window, verify the exact context from Section 3. The observer shares the Service namespace, so the short name resolves through cluster DNS. The observer exits after an hour. Complete the exercise within that time.
 
 ```powershell
-$body = '{"apiVersion":"policy/v1","kind":"Eviction","metadata":{"name":"' + $pod + '","namespace":"ch055"}}'
-$body | Set-Content -Path .\ch055-eviction.json -Encoding utf8
-kubectl create --raw "/api/v1/namespaces/ch055/pods/$pod/eviction" -f .\ch055-eviction.json
+$probeContext = 'REPLACE_WITH_VERIFIED_SANDBOX_CONTEXT'
+$log = Join-Path $PWD ("ch055-" + [guid]::NewGuid().ToString() + ".log")
+Get-Content -Raw .\probe.py | kubectl --context $probeContext -n ch055 exec -i observer -- python -u - | Tee-Object -FilePath $log
+if ($LASTEXITCODE -ne 0) { throw "Probe interrupted" }
 ```
 
-Observe recovery:
+Wait for at least 30 consecutive baseline successes with latency inside the agreed limit. Confirm clocks agree, the stream is current and at least 330 seconds of sampling remain. If any baseline request failed, fix the cause and start a new run. Keep this window open during eviction and recovery. An interrupted stream, missing attempts or a gap covering the event makes the result inconclusive.
+
+### Check the target and budget
+
+In the original session use the following helper before and after the request. Check the ReplicaSet ownership against the Deployment and inspect the zone mapping before proceeding.
 
 ```powershell
-kubectl -n ch055 get pods -o wide
-kubectl -n ch055 get pdb ha-web -o wide
-kubectl -n ch055 rollout status deployment/ha-web --timeout=180s
-kubectl -n ch055 get endpointslices -l kubernetes.io/service-name=ha-web
-kubectl -n ch055 get events --sort-by=.lastTimestamp
+function Get-Ch055State {
+    $raw = kubectl --context $ctx --request-timeout=10s -n ch055 get pods -l app=ha-web -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read Pods" }
+    $pods = @(($raw | ConvertFrom-Json).items)
+    $ready = @($pods | Where-Object {
+        !$_.metadata.deletionTimestamp -and
+        ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+    })
+    $raw = kubectl --context $ctx --request-timeout=10s -n ch055 get pdb ha-web -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read budget" }
+    $pdb = $raw | ConvertFrom-Json
+    $ok = ($pods.Count -eq 3 -and $ready.Count -eq 3 -and
+        $pdb.status.observedGeneration -eq $pdb.metadata.generation -and
+        $pdb.status.currentHealthy -eq 3 -and $pdb.status.desiredHealthy -eq 2 -and
+        $pdb.status.disruptionsAllowed -eq 1)
+    [pscustomobject]@{ Healthy = $ok; Pods = $pods }
+}
+kubectl --context $ctx -n ch055 get rs,pods -o wide
+$before = Get-Ch055State
+if (!$before.Healthy) { throw "Wait for baseline" }
+$target = $before.Pods[0].metadata
+$target.name
+$target.uid
+$target.ownerReferences
 ```
 
-**Expected:** the eviction is accepted if the PDB allows it; the Deployment replaces the Pod and eventually returns to three Ready replicas. If eviction is rejected, do not bypass the PDB. Diagnose readiness, PDB status and capacity.
+### Submit once and time recovery
 
-### Application availability evidence
+Proceed only if the baseline and application checks still pass. The UID precondition prevents a request from evicting a different Pod that later takes the same name. The API server evaluates the current PDB at admission.
 
-Run an approved synthetic HTTP probe against the Service or ingress throughout the test, collecting timestamps, request successes, errors and latency. Pod readiness alone does **not** establish zero request failures.
+```powershell
+$uid = kubectl --context $ctx get namespace ch055 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Namespace changed" }
+$body = @{
+    apiVersion = 'policy/v1'
+    kind = 'Eviction'
+    metadata = @{ name = $target.name; namespace = 'ch055' }
+    deleteOptions = @{ preconditions = @{ uid = $target.uid } }
+} | ConvertTo-Json -Depth 6 -Compress
+$file = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($file, $body, [Text.UTF8Encoding]::new($false))
+    $start = [DateTime]::UtcNow
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    kubectl --context $ctx --request-timeout=15s create --raw "/api/v1/namespaces/ch055/pods/$($target.name)/eviction" -f $file
+    if ($LASTEXITCODE -ne 0) { throw "Inspect admission and Pod state before any retry" }
+} finally {
+    Remove-Item -LiteralPath $file
+}
+do {
+    Start-Sleep -Seconds 2
+    $after = Get-Ch055State
+    $ids = @($after.Pods | ForEach-Object { $_.metadata.uid })
+    $recovered = $after.Healthy -and ($ids -notcontains $target.uid)
+} until ($recovered -or $clock.Elapsed.TotalSeconds -ge 300)
+$clock.Stop()
+$start.ToString('o')
+[DateTime]::UtcNow.ToString('o')
+$clock.Elapsed.TotalSeconds
+$ids
+if (!$recovered -or $clock.Elapsed.TotalSeconds -gt 300) { throw "Recovery target missed" }
+```
+
+A 429 can mean a budget denial or throttling. A timeout leaves the outcome uncertain. Inspect the target UID, events and budget before deciding what happened. Stop further changes on probe errors, additional Pod loss or unexpected placement. Keep monitoring and let the Deployment reconcile. Never bypass the budget. Resolve image, probe, capacity or scheduling failures before another exercise.
+
+```powershell
+kubectl --context $ctx -n ch055 get pods -o wide
+kubectl --context $ctx -n ch055 get endpointslices -l kubernetes.io/service-name=ha-web -o yaml
+kubectl --context $ctx -n ch055 get events --sort-by=.lastTimestamp
+```
+
+Compare the before and after UID sets. Require both original survivors and one new UID. Match ready EndpointSlice target references to these Pod UIDs, deduplicating across address families. Verify three distinct zones again. Record at least 30 seconds of successful requests after recovery. This measures short HTTP requests through one Service client. Use Chapter 053 for long-running request completion and shutdown signal evidence.
 
 ## 9. Lab 6 — Zone-loss capacity and stateful recovery assessment
 
@@ -258,14 +399,14 @@ This is a **tabletop**; do not stop a zone.
 
 ### Example capacity
 
-| Zone | Available CPU units | Workload requests |
+| Zone | Allocatable cores | Movable workload requests |
 |---|---:|---:|
 | A | 16 | 10 |
 | B | 16 | 10 |
 | C | 16 | 10 |
 | Total | 48 | 30 |
 
-After losing Zone B, surviving nominal capacity is 32 CPU units versus 30 units of original requests, leaving only 2 units before system reservations, fragmentation and scheduling constraints. Determine whether critical services fit and whether autoscaling can add nodes before RTO expires.
+After losing B, 32 allocatable cores remain. Subtract one core of DaemonSet requests in each surviving zone. That leaves exactly 30 for the original movable requests. A two-core surge now has a two-core deficit. Do not subtract system reservations already reflected in allocatable. Check per-node fit, memory, volume limits and subnet addresses. With fixed, balanced demand each of the two web survivors must sustain 1.5 times its previous traffic.
 
 ### Stateful failure exercise
 
@@ -277,7 +418,7 @@ A three-voter database has one voter per zone. Zone B fails, leaving two voters.
 5. Whether a second zone failure would lose quorum.
 6. Whether backup/restore evidence meets RPO and RTO.
 
-**Expected:** database-specific failover decisions; do not treat StatefulSet replica count as proof of database quorum or consistency.
+**Decision** — verify that both survivors can communicate and sustain quorum. If a new leader is needed, follow the database's fencing and election procedure. Confirm the last acknowledged transaction is present on the authoritative timeline. A new PVC alone carries no prior data. Rebuild a missing member from a trusted replica or restore using the database runbook. Block further voter maintenance until redundancy returns.
 
 ## 10. Lab 7 — Combined HA incident simulation tabletop
 
@@ -303,7 +444,7 @@ kubectl get --raw /readyz
 4. Freeze unrelated maintenance and avoid evicting additional quorum members.
 5. Resolve capacity/IP blockers or activate preapproved standby node pools.
 6. Allow stateless replicas to recover only where topology constraints permit.
-7. Execute database-approved failover and replication recovery.
+7. Verify leadership and replication. Use the database recovery procedure only if needed.
 8. Verify application HTTP success, latency and database transactions.
 9. Confirm remaining redundancy and ability to tolerate further failures.
 10. Record RTO, RPO, data loss (if any), and corrective actions.
@@ -318,7 +459,7 @@ Define objectives **before** running the exercise. Example targets below are ill
 |---|---|---|
 | API server reachability | Remains reachable during one-zone loss | Independent synthetic API checks |
 | Application request success | At least 99.9% during test window | HTTP probe time series |
-| Application p95 latency | Within agreed degraded-mode SLO | Monitoring dashboard |
+| Application p95 latency | At most 250 ms | Probe samples and monitoring |
 | Replica recovery time | Within 5 minutes | Pod and event timestamps |
 | Database RPO | No acknowledged-write loss | DB replication/transaction evidence |
 | Database RTO | Within approved recovery objective | DB service health timestamps |
@@ -326,6 +467,20 @@ Define objectives **before** running the exercise. Example targets below are ill
 | Backup recoverability | Verified restore within defined cadence | Restore-test record |
 
 A successful controlled Pod eviction is **not** proof that a zone outage or etcd disaster recovery will meet these targets. Record which tests were actually executed versus tabletop only.
+
+### Score the evidence
+
+Use the full probe log, including failures. Divide successful responses by attempts. With 420 attempts, one failure gives 99.76190%, below 99.9%. All 420 must succeed for this short test. The nearest-rank p95 uses only successful durations. For 420 successes, use the 399th fastest result. If none succeed, latency is undefined. Compare the unrounded results with the target. A low request rate can miss brief outages.
+
+The stopwatch measures time from submission until the old UID disappears and replica and budget checks recover, including polling delay. Record endpoint recovery separately. For a database outage, measure from service disruption until verified transactions resume. If the last recoverable point is 10:07 UTC, disruption starts at 10:10 and service returns at 10:28, the potential loss window is three minutes and downtime is 18 minutes. Compare those observations with the agreed objectives. Backup age alone cannot prove zero lost acknowledgments.
+
+| Evidence | Mark as passed only when |
+|---|---|
+| Eviction | Accepted request, original UID gone, both survivors and one replacement confirmed |
+| Placement and routing | Three zones, ready endpoint identities and complete probe coverage |
+| Recovery | Measured duration and both HTTP objectives met |
+| Tabletop | Team explains the decision, stop conditions and owner for each failure |
+| Live zone or database recovery | Separate approved exercise supplies evidence. Otherwise mark untested. |
 
 ## 12. Production HA incident runbook
 
@@ -362,7 +517,7 @@ Record fault scope, detection delay, actual recovery duration, RPO/RTO, residual
 |---|---|---|
 | One API server fails | Other API servers continue | LB/instance remediation |
 | One of three etcd voters fails | Quorum remains | Quorum-preserving member recovery |
-| Two of three etcd voters fail | Quorum lost | Approved disaster recovery |
+| Two of three etcd voters fail | Quorum lost | Recover original majority or escalate permanent loss |
 | One app Pod evicted | PDB permits if healthy capacity exists | Replacement and readiness |
 | Zone outage | Surviving replicas serve if correctly distributed | Capacity and traffic recovery |
 | Zonal PV unavailable | Pod may remain Pending | DB-native replica rebuild/restore |
@@ -400,14 +555,17 @@ Create a review package containing:
 - [ ] RPO, RTO, SLIs, monitoring and runbook acceptance documented.
 - [ ] Independent technical review and runtime validation completed before marking Lab Validated.
 
-**Part 11 writing milestone:** Chapters 051–055 drafted; runtime validation and technical review remain pending.
+**Part 11 milestone** — Chapters 051–055 have undergone a first content review. Runtime validation and independent review remain pending.
 
 ## 16. Cleanup
 
+Save the probe log and evidence first. Delete only the namespace created for this run after confirming it contains no unrelated resources.
+
 ```powershell
-kubectl -n ch055 get deployment,pdb,service,pods
-kubectl delete namespace ch055
-Remove-Item .\ch055-eviction.json -ErrorAction SilentlyContinue
+kubectl --context $ctx -n ch055 get deployment,pdb,service,pods
+$uid = kubectl --context $ctx get namespace ch055 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+kubectl --context $ctx delete namespace ch055 --timeout=120s
 ```
 
 This chapter does not cordon, drain or delete worker nodes and does not mutate etcd or production control-plane resources. Confirm no demo resources remain after the lab.
@@ -420,6 +578,12 @@ This chapter does not cordon, drain or delete worker nodes and does not mutate e
 - [Pod Topology Spread Constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [Pod Lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
 - [Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
-- [etcd Disaster Recovery](https://etcd.io/docs/v3.5/op-guide/recovery/)
+- [etcd Disaster Recovery](https://etcd.io/docs/v3.6/op-guide/recovery/)
+- [etcd 3.6 failure modes](https://etcd.io/docs/v3.6/op-guide/failures/)
+- [API-initiated eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)
+- [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [API health endpoints](https://kubernetes.io/docs/reference/using-api/health-checks/)
+- [Leases](https://kubernetes.io/docs/concepts/architecture/leases/)
+- [Service DNS](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
 
 **Next:** Chapter 056 — Kubernetes Metrics, Logs and Events (Part 12).
