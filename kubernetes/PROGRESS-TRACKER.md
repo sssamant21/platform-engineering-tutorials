@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 044](chapters/044-admission-policies-and-image-security.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 045](chapters/045-kubernetes-security-hardening-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -161,7 +161,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [041](chapters/041-kubernetes-authentication-and-rbac.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/029ec29fbb5e11bac3a09c4bc363b6237bb28053) tests named Pod log access, group-aware impersonation, namespace boundaries and removal of temporary grants. Live labs pending. |
 | [042](chapters/042-serviceaccounts-and-workload-identity.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/63cdf75ad2e6b45330e53d1dc8c4c0ae9049041e) compares three mount configurations, tests Pod identity and access across refresh, and distinguishes provider credential paths. Live labs pending. |
 | [043](chapters/043-pod-security-standards-and-security-contexts.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0888ce7b620d7141202e72978bda00ff93214cd7) isolates one Restricted violation, checks Linux process and mount evidence, and traces ReplicaSet rejection through recovery. Live labs pending. |
-| 044–105 | Automated inventory only | Technical and educational review pending. |
+| [044](chapters/044-admission-policies-and-image-security.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/c45b5745be60756a10e77d24e0a9bd900e523903) scopes a reviewed image reference to ch044, tests warning before denial and repairs the controller template under enforcement. Live labs pending. |
+| 045–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 044 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences, Chapter 045 destination and workload-before-binding cleanup order. Parsed kind configuration, Pod, policy with a synthetic fixture substitution and binding. Checked rule operations, namespace selector, policy reference and three expression patterns. A Python model of exact image equality passed 22 cases across regular, init and ephemeral containers. Five synthetic digest-line format checks passed. No registry digest was resolved or approved. These tests did not execute CEL, PowerShell or Kubernetes. Live type checking, warning, denial, audit capture, subresource updates, controller recovery, image pulls and cleanup remain unverified.
 
 ### Chapter 043 offline checks (2026-12-23)
 
