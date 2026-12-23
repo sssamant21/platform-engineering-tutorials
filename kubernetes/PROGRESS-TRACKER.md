@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 048](chapters/048-kubernetes-version-upgrades.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 049](chapters/049-certificate-management-and-rotation.md).
 
 ## Validation log • 2026-12-22
 
@@ -165,7 +165,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [045](chapters/045-kubernetes-security-hardening-project.md) | First content review across sections 1–17 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/fc26af7388a25dd088d33d9936181d3d078a57c2) separates web and diagnostic identities, isolates PSA and image policy denials and checks the replacement while retaining the primary. Live labs pending. |
 | [046](chapters/046-node-architecture-kubelet-and-node-conditions.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f07f3a83ff7a4bb5d5db8a68cbc4dd5cceed6820) checks node identity, compares Lease samples, separates assigned Pods from replacements and adds a stateful incident exercise. Live labs pending. |
 | [047](chapters/047-cordon-drain-and-node-maintenance.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6286f9da496ae9add38ebf2913727141cb76b947) rehearses a blocked eviction, scales the demo under an unchanged PDB and verifies selected Pod movement and guarded uncordon. Live labs pending. |
-| 048–105 | Automated inventory only | Technical and educational review pending. |
+| [048](chapters/048-kubernetes-version-upgrades.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/6c90197de7802147ceca8e61751f16a8ef657083) covers mixed-version compatibility, deprecated clients, restore objectives, constrained capacity and webhook failures. Staging validation pending. |
+| 049–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 048 offline checks (2026-12-23)
+
+Checked 15 ordered sections, paired fences and Chapter 049 destination. Reviewed 10 PowerShell blocks for balanced delimiters, context selection and 32 read-only wrapper calls. Independently enumerated supported minor intersections for all nine cells in the worked skew table. Recalculated the eight-minute data-loss interval, 37-minute recovery and 500m CPU deficit. Reviewed upstream and provider documentation. No PowerShell or PromQL execution, live inventory, provider eligibility check, restore, upgrade, rollback or acceptance testing was performed.
 
 ### Chapter 047 offline checks (2026-12-23)
 
