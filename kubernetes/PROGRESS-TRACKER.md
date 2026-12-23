@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 043](chapters/043-pod-security-standards-and-security-contexts.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 044](chapters/044-admission-policies-and-image-security.md).
 
 ## Validation log • 2026-12-22
 
@@ -160,7 +160,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [040](chapters/040-configuration-management-and-rollback-lab.md) | First content review across sections 1–14 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/b59381b0e929b2599567e8d387bd0facb5a792c4) adds HTTP verification, separate fault overlay, recorded rollback target and positive and negative rotation controls. Live labs pending. |
 | [041](chapters/041-kubernetes-authentication-and-rbac.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/029ec29fbb5e11bac3a09c4bc363b6237bb28053) tests named Pod log access, group-aware impersonation, namespace boundaries and removal of temporary grants. Live labs pending. |
 | [042](chapters/042-serviceaccounts-and-workload-identity.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/63cdf75ad2e6b45330e53d1dc8c4c0ae9049041e) compares three mount configurations, tests Pod identity and access across refresh, and distinguishes provider credential paths. Live labs pending. |
-| 043–105 | Automated inventory only | Technical and educational review pending. |
+| [043](chapters/043-pod-security-standards-and-security-contexts.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0888ce7b620d7141202e72978bda00ff93214cd7) isolates one Restricted violation, checks Linux process and mount evidence, and traces ReplicaSet rejection through recovery. Live labs pending. |
+| 044–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 043 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences and Chapter 044 destination. Parsed the kind configuration and candidate Pod, reproduced the corrected and preflight YAML edits in Python and checked the single-field correction, UID/GID, seccomp, capability and scratch volume settings. Compiled the Python mount checker. Eight synthetic mountinfo cases passed, plus a local scratch write/read/cleanup smoke test adapted to temporary paths, synthetic mount data and the local UID/GID. This does not validate container isolation. PowerShell, generated Deployment objects, PSA warnings, audit capture, enforcement, controller events, live process and mount settings, recovery and cleanup remain unverified.
 
 ### Chapter 042 offline checks (2026-12-23)
 
