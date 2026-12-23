@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 062](chapters/062-container-startup-and-image-pull-failures.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 063](chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md).
 
 ## Validation log • 2026-12-22
 
@@ -179,7 +179,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [059](chapters/059-opentelemetry-and-distributed-tracing.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a859c077527a2158c2b2663fd93958595ad8a9c1) demonstrates intact and missing HTTP context, trace correlation, Collector capacity and PostgreSQL timing. Live Collector pending. |
 | [060](chapters/060-production-observability-and-alerting-project.md) | First content review across sections 1–19 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/773aef5041024363780a129fefee9863357d5fc4) adds a synthetic metrics source, separate detection and notification timing, Chapter 058 route alignment and bounded crash observation. Live labs pending. |
 | [061](chapters/061-kubernetes-troubleshooting-methodology.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/fd5b0c6b10e699242755f9faca34f83e89eb5f69) scopes diagnostics by UID and separates admission, placement, container startup and endpoint health. Includes a worked revision comparison. Live labs pending. |
-| 062–105 | Automated inventory only | Technical and educational review pending. |
+| [062](chapters/062-container-startup-and-image-pull-failures.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a972fc15ea51cac73972d69f103f4b59d182a1e) separates image retrieval, configuration, process startup and probes. Adds bounded staging checks and same-UID repair evidence. Live labs pending. |
+| 063–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 062 offline checks (2026-12-23)
+
+Checked 19 ordered sections, paired fences and the Chapter 063 destination. Parsed 14 PowerShell blocks individually and together with tree-sitter-powershell. Checked context scope, staging-only mutations and absence of Secret reads. Parsed six YAML documents across five blocks, including the merge patch and probe fragment. Verified the missing key, preservation of the existing key and the repaired value. Ran the embedded command with local /bin/sh for empty, wrong and correct inputs. Verified the nominal 120-second probe allowance and zero healthy eviction allowance. Native PowerShell, API admission, registry responses, BusyBox, kubelet retries, same-UID recovery, probes, cleanup and independent review remain unverified.
 
 ### Chapter 061 offline checks (2026-12-23)
 
