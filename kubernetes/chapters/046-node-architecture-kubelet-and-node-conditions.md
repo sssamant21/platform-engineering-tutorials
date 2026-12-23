@@ -3,7 +3,7 @@
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisites:** Chapters 006–010, 016–025 and 041–045; kubectl and Windows PowerShell; read access to nodes, Pods, events and Leases
+**Prerequisites:** Chapters 006–010, 016–025 and 041–045; kubectl and PowerShell 7.3+ with read access to Nodes, Pods, Events and node Leases. Metrics and host access are optional.
 
 ## 1. Production scenario
 
@@ -17,190 +17,222 @@ During an application incident, one worker node reports `NotReady`. Some Pods re
 2. Read Node status, conditions, capacity, allocatable resources and taints.
 3. Interpret node heartbeats and `kube-node-lease` Lease objects.
 4. Correlate Node conditions with Pod placement, events and application health.
-5. Distinguish CPU/memory/disk/PID pressure and their operational effects.
+5. Distinguish CPU saturation from memory, disk and PID pressure and their operational effects.
 6. Identify kubelet, container runtime, CNI and cloud infrastructure failure domains.
 7. Produce a node incident runbook with clear escalation and recovery criteria.
 
 ## 2. Worker node architecture
 
-```text
-                       Kubernetes control plane
-                    API server / scheduler / controllers
-                                  |
-                         Node status + Lease
-                                  |
-+----------------------------- Worker Node ----------------------------+
-| kubelet                                                             |
-|  - watches assigned Pods                                            |
-|  - coordinates container runtime through CRI                        |
-|  - performs probes, mounts volumes and reports Pod/Node status      |
-|                                                                      |
-| containerd / CRI-O          CNI plugin            CSI node plugin   |
-|  - image pulls                - Pod networking       - volume mounts |
-|  - container lifecycle       - IP / routes / policy                  |
-|                                                                      |
-| OS / kernel / cgroups / filesystem / network / VM infrastructure    |
-+----------------------------------------------------------------------+
-```
+The scheduler selects an eligible node for an unassigned Pod and records the binding through the API server. The kubelet on that node reconciles the assigned Pod with its specification. A Pod can be bound successfully and still fail to start.
 
-The kubelet is the node agent responsible for making assigned Pods run according to their specifications. The scheduler chooses placement for unscheduled Pods; kubelet does **not** schedule Pods across nodes. Container runtimes implement the Container Runtime Interface (CRI). CNI configures Pod networking; CSI provides storage integration.
+| Component | Responsibility | Evidence to inspect |
+|---|---|---|
+| Scheduler | Evaluate requests, placement constraints and available nodes | PodScheduled condition and FailedScheduling events |
+| Kubelet | Coordinate Pod startup, volume setup, probes, status and heartbeats | Node conditions, Lease and kubelet logs |
+| Container runtime | Implement the Container Runtime Interface (CRI), manage sandboxes, images and containers | Runtime version, sandbox and image events |
+| Network implementation | Configure Pod networking, typically through CNI plugins invoked by the runtime | Sandbox events, IP allocation and node network agent health |
+| Storage implementation | Coordinate attachment and node-side volume staging and publishing where required, often using CSI | Volume events, attachment state and driver health |
+| Host and infrastructure | Supply compute, filesystems, connectivity and the kernel | VM checks, host metrics, disk space and inode availability |
 
-In managed Kubernetes, the provider may manage parts of node bootstrap, upgrades, certificates, autoscaling and infrastructure repair. The investigation workflow remains applicable, but host access and log collection differ.
+The control plane observes these components through API objects. During a partition its last reported state may differ from what is still executing on the machine. Managed service operators may need provider diagnostics instead of host access.
 
 ## 3. Node conditions and meanings
 
-| Condition | Healthy interpretation | Operational meaning when unhealthy |
+The kubectl STATUS column is a summary. Inspect the actual Ready condition to distinguish False from Unknown. SchedulingDisabled reflects spec.unschedulable and is not a Node condition.
+
+| Condition | Interpretation | First follow-up |
 |---|---|---|
-| `Ready` | `True` | `False` or `Unknown` indicates node cannot reliably serve workloads |
-| `MemoryPressure` | `False` | Kubelet detects memory pressure |
-| `DiskPressure` | `False` | Node filesystem/image filesystem pressure |
-| `PIDPressure` | `False` | Process ID exhaustion risk |
-| `NetworkUnavailable` | Often `False` or absent | May indicate network not configured; behavior varies by CNI/provider |
+| Ready=True | The node reports readiness. It can still be cordoned, tainted or out of schedulable capacity. | Check placement and service health separately. |
+| Ready=False | The node reports a health problem. | Inspect reason and message, runtime and network initialization. |
+| Ready=Unknown | The control plane lacks timely health information. | Compare Lease renewals and peer nodes before inferring host failure. |
+| MemoryPressure=True | Available memory crossed a configured pressure threshold. | Check memory.available, working sets, OOM and eviction events. |
+| DiskPressure=True | Available bytes or inodes are low on a monitored filesystem. | Identify nodefs, imagefs or containerfs where supported. |
+| PIDPressure=True | Available process IDs are low. | Inspect host process counts and PID limits. |
+| NetworkUnavailable=True | Node networking is reported as incorrectly configured. | Inspect provider routes and network agents. This condition can be absent. |
 
-A missing condition is not automatically equivalent to `False`. Read the actual status, reason, message and transition timestamp.
-
-Kubernetes may add condition-related taints, including `node.kubernetes.io/not-ready`, `node.kubernetes.io/unreachable`, `node.kubernetes.io/memory-pressure`, `node.kubernetes.io/disk-pressure` and `node.kubernetes.io/pid-pressure`. Scheduling and eviction behavior depend on taint effects, tolerations, controller behavior and cluster configuration.
+Missing and Unknown are separate observations from False. There is no standard CPUPressure Node condition. CPU contention or throttling can affect latency even when Ready is True.
 
 ## 4. Lab prerequisites and safety
 
-All core labs are **read-only** and safe for a cluster where you have observation permissions. Use an approved nonproduction cluster for any optional mutation. Do not restart kubelet, delete Nodes, drain workers or remove taints during the diagnostic labs.
+All seven labs are observational. Do not induce an outage, restart services, change taints, cordon, drain or delete anything. Use an authorized context and keep sensitive node addresses, provider identifiers, Pod details and logs in an approved evidence store. Use a healthy worker for practice and the synthetic incident in Lab 7 for failure analysis.
+
+Use one PowerShell session. Compare the context and API endpoint with the intended cluster before entering the exact context name. Pin subsequent calls to that context and keep the kubeconfig unchanged throughout.
 
 ```powershell
-kubectl config current-context
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl auth can-i get nodes
-kubectl auth can-i list leases.coordination.k8s.io -n kube-node-lease
+kubectl config get-contexts
+$ctx = Read-Host 'Exact approved context name'
+if ([string]::IsNullOrWhiteSpace($ctx)) { throw 'Context required' }
+function Invoke-Ch046Kubectl {
+    & kubectl --context $ctx --request-timeout=30s @args
+    if ($LASTEXITCODE -ne 0) { throw 'Review the API error. Missing evidence is not a healthy result.' }
+}
+Invoke-Ch046Kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
 ```
 
-Set a node name from the live cluster:
+Stop on a mismatch. Confirm the scope of each permission. A named get and a collection list are different operations. Run individual blocks only where authorized.
 
 ```powershell
-$node = (kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
-if ([string]::IsNullOrWhiteSpace($node)) { throw "No nodes found" }
-"Selected node: $node"
+Invoke-Ch046Kubectl auth can-i list nodes
+Invoke-Ch046Kubectl get nodes -o wide
+$node = (Read-Host 'Affected node name from the inventory').Trim()
+if ($node -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Enter one exact node name' }
+Invoke-Ch046Kubectl auth can-i get "nodes/$node"
+$initial = Invoke-Ch046Kubectl get node $node -o json | ConvertFrom-Json
+$nodeUid = $initial.metadata.uid
+if (!$nodeUid -or $initial.metadata.name -cne $node) { throw 'Check node identity' }
+Get-Date -AsUTC -Format o
+$nodeUid
 ```
 
-**Expected:** a real node name is selected. In production, explicitly choose the affected worker instead of blindly using the first node.
+Confirm the selected machine against the incident record, node pool and provider inventory. Do not infer a worker role from row order or a missing role label. If a permission check fails, mark that evidence unavailable and continue with independent authorized observations.
 
-## 5. Lab 1 — Inventory node architecture
+## 5. Lab 1 — Identify the machine and software
 
 ```powershell
-kubectl get node $node -o wide
-kubectl describe node $node
-kubectl get node $node -o jsonpath='{.status.nodeInfo.kubeletVersion}'
-kubectl get node $node -o jsonpath='{.status.nodeInfo.containerRuntimeVersion}'
-kubectl get node $node -o jsonpath='{.status.nodeInfo.osImage}'
-kubectl get node $node -o jsonpath='{.status.nodeInfo.kernelVersion}'
-kubectl get node $node -o jsonpath='{.spec.providerID}'
+function Get-Ch046Node {
+    $currentNode = Invoke-Ch046Kubectl get node $node -o json | ConvertFrom-Json
+    if (!$nodeUid -or $currentNode.metadata.uid -ne $nodeUid) {
+        throw 'Node object changed. Start a separate timeline.'
+    }
+    return $currentNode
+}
+$info = (Get-Ch046Node).status.nodeInfo
+$info | Select-Object operatingSystem,architecture,osImage,kernelVersion,kubeletVersion,containerRuntimeVersion,bootID
+$initial.spec.providerID
+$initial.metadata.labels.'topology.kubernetes.io/zone'
+$initial.metadata.labels.'kubernetes.io/hostname'
+Invoke-Ch046Kubectl version
 ```
 
-**Expected:** kubelet version, container runtime, OS, kernel and cloud provider identity are visible where populated. Record whether the node is Linux or Windows and whether the runtime is containerd or another CRI implementation.
+Record the node UID, boot ID where available, zone, runtime and versions. The UID identifies the Kubernetes object. A changed boot ID suggests a reboot even when that object persists. Compare provider identity and infrastructure history as well, especially when a machine name is reused. Empty provider or topology fields are possible. Check version skew against the supported release policy during upgrades.
 
-### Interpretation
-
-- Kubelet version skew matters during upgrades.
-- Runtime version and OS image matter for CRI compatibility.
-- Provider ID helps correlate Kubernetes Nodes with cloud instances.
-- Node labels and topology identify zones, node pools and workload placement.
-- A `Ready` Node can still have unhealthy applications or storage/network dependencies.
-
-## 6. Lab 2 — Inspect node conditions, taints and transition times
+## 6. Lab 2 — Read conditions and placement restrictions
 
 ```powershell
-kubectl get node $node -o jsonpath='{range .status.conditions[*]}{.type}{"="}{.status}{" reason="}{.reason}{" transition="}{.lastTransitionTime}{"\n"}{end}'
-kubectl get node $node -o jsonpath='{.spec.taints}'
-kubectl describe node $node
+$snapshot = Get-Ch046Node
+$snapshot.status.conditions | Select-Object type,status,reason,lastHeartbeatTime,lastTransitionTime,message | Format-List
+$snapshot.spec.unschedulable -eq $true
+$snapshot.spec.taints | Select-Object key,value,effect,timeAdded
+Invoke-Ch046Kubectl auth can-i list events --all-namespaces
+Invoke-Ch046Kubectl get events -A --field-selector "involvedObject.uid=$nodeUid" --sort-by=.metadata.creationTimestamp
 ```
 
-**Expected:** Node condition statuses and reasons can be inspected alongside taints and events.
+lastTransitionTime records a change in condition status. A fresh heartbeat does not reset that time when the status stays the same. A missing unschedulable flag normally means the node is not cordoned. That alone does not make a Pod eligible.
 
-### Troubleshooting logic
+Expect the not-ready taint for Ready=False or unreachable for Ready=Unknown after controller reconciliation. Check the actual effect and matching tolerations. Pressure taints can independently restrict placement. Events are transient and may aggregate repeated observations. Sorting by creation time orders Event objects, not every occurrence. Inspect eventTime, series.lastObservedTime or lastTimestamp where populated. Keep an empty event history distinct from a failed query.
 
-- `Ready=False`: kubelet may be reporting unhealthy runtime/network conditions.
-- `Ready=Unknown`: the control plane may not be receiving timely heartbeats.
-- `MemoryPressure=True`: inspect working set, eviction thresholds and memory requests/limits.
-- `DiskPressure=True`: inspect image garbage collection, logs, ephemeral storage and filesystem capacity.
-- `PIDPressure=True`: inspect runaway processes and PID limits.
+## 7. Lab 3 — Compare Lease renewals with Ready
 
-**Do not remove condition taints to hide a real problem.** Identify and remediate the underlying failure.
-
-## 7. Lab 3 — Inspect kubelet heartbeats and Node Leases
-
-Kubelet reports node status and updates a lightweight Lease in `kube-node-lease`. Lease renewals are a key signal used by node-health monitoring, but they are not an application-level health check.
+A node normally has a Lease of the same name in kube-node-lease. By default the kubelet renews it about every ten seconds, independently of Node status updates. An unchanged Ready heartbeat during a short sample can be normal.
 
 ```powershell
-kubectl -n kube-node-lease get leases
-kubectl -n kube-node-lease get lease $node -o yaml
-kubectl -n kube-node-lease get lease $node -o jsonpath='{.spec.renewTime}'
-kubectl get node $node -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastHeartbeatTime}'
+Invoke-Ch046Kubectl auth can-i get "leases.coordination.k8s.io/$node" -n kube-node-lease
+function Get-Ch046Heartbeat {
+    $lease = Invoke-Ch046Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
+    $n = Get-Ch046Node
+    $ready = @($n.status.conditions | Where-Object { $_.type -eq 'Ready' })
+    if ($ready.Count -ne 1 -or !$lease.spec.renewTime -or !$lease.metadata.uid) {
+        throw 'Missing Ready condition or Lease data'
+    }
+    $owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
+    if ($owners.Count -gt 0 -and $owners[0].uid -ne $nodeUid) { throw 'Lease belongs to another Node UID' }
+    [pscustomobject]@{
+        ObservedUTC = [DateTimeOffset]::UtcNow
+        NodeUID = $n.metadata.uid
+        LeaseUID = $lease.metadata.uid
+        RenewUTC = ([DateTimeOffset]$lease.spec.renewTime).ToUniversalTime()
+        Ready = $ready[0].status
+        Reason = $ready[0].reason
+        Heartbeat = $ready[0].lastHeartbeatTime
+        Transition = $ready[0].lastTransitionTime
+    }
+}
+$first = Get-Ch046Heartbeat
+Start-Sleep -Seconds 30
+$second = Get-Ch046Heartbeat
+$first, $second | Format-List
+if ($first.LeaseUID -ne $second.LeaseUID) { throw 'Lease replaced. Rebaseline before comparing.' }
+$advance = ($second.RenewUTC - $first.RenewUTC).TotalSeconds
+"Renewal timestamp change in seconds = $advance"
 ```
 
-**Expected:** a Lease with a recent `renewTime` when node communication is healthy. Access to Leases may be restricted by RBAC.
+| Observation | Interpretation |
+|---|---|
+| Positive change | A newer renewal reached the API. Check Ready and service health independently. |
+| Zero change | No advance observed in this window. Verify the configured interval, repeat and compare peers. |
+| Negative change | Investigate clock changes, identity and sample ordering. Do not calculate outage duration from this pair. |
+| Missing, forbidden or timed-out response | No valid comparison. Record the error and use monitoring or provider evidence. |
 
-### Interpretation
+The 30-second interval is a teaching sample, not a detection threshold. These two API reads are not atomic. Check time synchronization before estimating age. If authorized, compare a healthy worker in the same pool and one in a different zone. A broad interruption suggests a shared API, network or provider fault. A single stalled Lease with advancing peers narrows the search without proving that the kubelet crashed.
 
-A stale Lease can indicate kubelet failure, network partition, API server reachability problems or control-plane issues. Correlate it with the Node's Ready condition and the health of other nodes. Do not conclude kubelet has crashed from one stale timestamp alone.
-
-If all nodes show stale Leases, investigate API server availability and broader network/control-plane health before treating each worker as an independent failure.
-
-## 8. Lab 4 — Compare capacity, allocatable and requested resources
+## 8. Lab 4 — Compare capacity, requests and usage
 
 ```powershell
-kubectl get node $node -o jsonpath='{.status.capacity}'
-kubectl get node $node -o jsonpath='{.status.allocatable}'
-kubectl describe node $node
-kubectl top node $node
+$resources = (Get-Ch046Node).status
+$resources.capacity
+$resources.allocatable
+Invoke-Ch046Kubectl auth can-i list pods --all-namespaces
+Invoke-Ch046Kubectl describe node $node
 ```
 
-**Expected:** `capacity` reflects physical/logical node resources, while `allocatable` excludes resources reserved for the OS, kubelet and eviction headroom. The `Allocated resources` section of `kubectl describe node` shows requests and limits; it is not actual consumption.
+Capacity is the node's reported total. Allocatable is its scheduling budget after configured reservations and applicable eviction headroom. In the Allocated resources section, requests and limits are derived from Pod specifications. Scheduling considers effective requests, including applicable init container and Pod overhead rules. Limits and observed consumption answer different questions.
 
-`kubectl top` requires a working Metrics Server or equivalent metrics API. If unavailable, use approved Prometheus, cloud monitoring or node metrics; do not assume resource utilization is zero.
+**Worked example.** A worker has 8 logical CPUs of capacity, 7200m allocatable and 6500m in effective CPU requests. Only 700m remains for new requests. A Pod requesting 1000m does not fit on that snapshot even if CPU usage is only 2000m. Other constraints can exclude a Pod that fits the CPU budget.
 
-### Diagnostic matrix
-
-| Metric | Source | Interpretation |
-|---|---|---|
-| Capacity | Node status | Total reported node resources |
-| Allocatable | Node status | Resources available for scheduling |
-| Requests | Pod specifications | Scheduler reservation |
-| Limits | Pod specifications | Enforcement/upper bound, where applicable |
-| Usage | Metrics Server/monitoring | Current observed consumption |
-| Eviction signals | kubelet/Node conditions | Pressure thresholds and node protection |
-
-High CPU usage does not automatically imply `Ready=False`. Memory and ephemeral-storage pressure may trigger kubelet evictions, and a node can be `Ready=True` while applications suffer latency.
-
-## 9. Lab 5 — Correlate node health with assigned Pods
+Optional when the resource metrics API is available and authorized.
 
 ```powershell
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
-kubectl get pods -A --field-selector spec.nodeName=$node --no-headers
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl describe node $node
+Invoke-Ch046Kubectl top node $node
 ```
 
-**Expected:** Pods scheduled to the selected node are listed, including system agents where visible. Inspect their phases, restarts, readiness and recent events.
+Record the measurement window and source. Missing metrics do not imply zero utilization. Inspect disk bytes and inodes, PID availability and eviction signals through approved node monitoring. CPU and memory readings alone cannot rule out those failures.
 
-### Incident correlation
+## 9. Lab 5 — Map assigned Pods and find replacements
 
-- Many Pods on one node fail simultaneously: investigate shared node, network, disk or runtime dependencies.
-- One Pod fails while others remain healthy: investigate the application's image, probes, configuration, limits and dependencies first.
-- Replacement Pods stay Pending: inspect scheduler events, taints, affinity, topology, PVC constraints and resource requests.
-- Pods are Running but service requests fail: check readiness, endpoints, CNI, DNS, NetworkPolicies and upstream services.
-
-Do not use Pod phase alone as a service-health SLI. Validate application traffic and error rates.
-
-## 10. Lab 6 — Distinguish node fault domains
-
-Use the following **read-only** evidence collection:
+First inventory assigned Pods. If you can only see one namespace, replace -A with -n followed by that namespace in the inventory command and document the narrower coverage.
 
 ```powershell
-kubectl get nodes -o wide
-kubectl get node $node -o yaml
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
-kubectl -n kube-node-lease get lease $node -o yaml
-kubectl get events -A --sort-by=.lastTimestamp
+$assigned = Invoke-Ch046Kubectl get pods -A --field-selector "spec.nodeName=$node" -o json | ConvertFrom-Json
+foreach ($pod in $assigned.items) {
+    $controller = $pod.metadata.ownerReferences | Where-Object { $_.controller -eq $true }
+    $condition = $pod.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    [pscustomobject]@{
+        Namespace = $pod.metadata.namespace
+        Pod = $pod.metadata.name
+        UID = $pod.metadata.uid
+        OwnerKind = $controller.kind
+        OwnerName = $controller.name
+        Phase = $pod.status.phase
+        Ready = $condition.status
+        Deleting = $pod.metadata.deletionTimestamp
+        Restarts = ($pod.status.containerStatuses | Measure-Object -Property restartCount -Sum).Sum
+    }
+}
 ```
+
+Blank values mean the field was unavailable. The restart sum covers regular container statuses only. Inspect init containers separately. A Deployment Pod normally points to a ReplicaSet, so follow that owner's reference before attributing impact to a Deployment. A Running phase can coexist with Ready=False or stale status.
+
+**Find the replacements separately.** A Pod without spec.nodeName cannot appear in the assigned inventory. Select an affected namespace and a real workload selector from its controller specification. Check for other workloads sharing those labels.
+
+```powershell
+$ns = (Read-Host 'Affected namespace').Trim()
+$selector = (Read-Host 'Workload label selector, for example app=orders').Trim()
+if ($ns -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or !$selector) { throw 'Review namespace and selector' }
+Invoke-Ch046Kubectl -n $ns get pods -l $selector -o wide
+$podName = (Read-Host 'Exact Pod name to investigate from this list').Trim()
+if ($podName -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Review Pod name' }
+$target = Invoke-Ch046Kubectl -n $ns get pod $podName -o json | ConvertFrom-Json
+$target.metadata.ownerReferences | Select-Object kind,name,uid,controller
+$target.spec.nodeName
+$target.status.conditions | Select-Object type,status,reason,message | Format-List
+$target.spec.tolerations | Select-Object key,operator,value,effect,tolerationSeconds
+$target.spec.volumes | Where-Object { $_.persistentVolumeClaim } | ForEach-Object { $_.persistentVolumeClaim.claimName }
+Invoke-Ch046Kubectl -n $ns get events --field-selector "involvedObject.uid=$($target.metadata.uid)" --sort-by=.metadata.creationTimestamp
+```
+
+If no replacement exists, investigate the owner's desired replica count, deletion state, admission events and controller behavior. An unassigned Pod with PodScheduled=False and FailedScheduling points toward placement. A scheduled Pending Pod may instead be waiting for a sandbox, image, volume or init container. Correlate Pod readiness with EndpointSlice membership, error rates and a representative application transaction.
+
+## 10. Lab 6 — Narrow the fault domain
 
 ### Fault isolation decision table
 
@@ -217,64 +249,57 @@ kubectl get events -A --sort-by=.lastTimestamp
 
 **Optional host-level checks (authorized node access only):**
 
-Linux systemd-based workers:
+For an authorized Linux host with systemd and containerd, first match the machine to the provider ID. Use the actual incident window. Review logs locally and redact sensitive data. These commands run on the host, outside the PowerShell session.
 
 ```bash
-sudo systemctl status kubelet
+sudo systemctl status kubelet --no-pager
 sudo journalctl -u kubelet --since "30 minutes ago" --no-pager
-sudo systemctl status containerd
+sudo systemctl status containerd --no-pager
 sudo journalctl -u containerd --since "30 minutes ago" --no-pager
 df -h
 df -i
 free -h
 ```
 
-Not all clusters use `containerd`, systemd or SSH-accessible nodes. On EKS/AKS/GKE, use approved provider diagnostics, managed logging and node pool tools. Do not restart services as a first diagnostic action.
+Compare available memory with kubelet eviction signals. The output of free alone cannot reproduce the kubelet calculation. Not all clusters use `containerd`, systemd or SSH-accessible nodes. On EKS/AKS/GKE, use approved provider diagnostics, managed logging and node pool tools. Do not restart services as a first diagnostic action.
 
 ## 11. Lab 7 — Node incident tabletop and acceptance
 
-**Scenario:** A single worker reports `Ready=Unknown`. Lease renewal is stale, several application Pods on the worker are unavailable, and replacement Pods are Pending. A team member suggests deleting the Node object immediately.
+**Synthetic incident.** At 14:00 UTC, worker-a reports Ready=True with a Lease renewal at 13:59:58. At 14:02 UTC, Ready is Unknown and the same Lease still shows 13:59:58. Two peers renewed at 14:01:57. The API shows a database Pod on worker-a as Running. Its storage attachment remains visible and the infrastructure team cannot yet confirm that the VM stopped. A separate stateless replacement has no assigned node. Its event reports insufficient CPU on two workers and an untolerated unreachable taint on the third. Customer write failures are rising.
 
-### Required response
+Before reading the answer, identify what is known, what remains uncertain and which team should act first. Decide whether deleting the Node would make a new database writer safe.
 
-1. Confirm cluster context, incident window, affected node and business impact.
-2. Check whether other nodes and Leases are healthy.
-3. Capture the selected Node's conditions, taints, Lease and events.
-4. Inventory Pods and their owners, especially StatefulSets, DaemonSets and local-storage workloads.
-5. Determine whether the worker VM is reachable and whether kubelet/CRI is running.
-6. Investigate scheduling failures for replacement Pods.
-7. Check PodDisruptionBudgets, topology, storage attachments and node group capacity before maintenance.
-8. Decide whether to wait, escalate to infrastructure, or execute an approved recovery plan.
-9. Validate application-level SLIs after recovery.
+### Worked response
 
-**Do not delete the Node object or force-delete Pods simply because the node is NotReady.** In a network partition, the underlying machine may still be running workloads; premature force deletion can create duplicate writers or storage consistency risks.
+1. Declare service impact using the write failures and timeline. The selected Lease did not advance over 120 seconds. Peer renewals make a cluster-wide heartbeat failure less likely. A network partition, node failure or kubelet failure remains possible.
+2. Ask infrastructure to verify VM power, connectivity and host health. Ask the database and storage owners to verify quorum, current writer and attachment state in parallel. A stale Running phase cannot establish that the old writer is alive or stopped.
+3. Resolve the stateless scheduling constraint independently. Check eligible capacity, effective requests and placement rules. Evaluate approved capacity expansion. Removing the unreachable taint would not make the worker healthy.
+4. Do not force-delete the database Pod or delete the Node to infer shutdown. Before authorizing a replacement writer, obtain workload-specific evidence that the former writer cannot write, such as verified fencing, and follow the database failover and storage procedures. Fencing means isolating the previous writer from the resource it could still modify.
+5. Verify one authoritative writer, replication health, successful writes, replacement readiness and stable error rates. Record unresolved evidence and who owns it. The scenario supplies no successful recovery observation, so recovery time remains unknown.
 
-### Acceptance evidence
+### Incident record
 
-| Requirement | Evidence |
+| Field | Minimum useful evidence |
 |---|---|
-| Node architecture identified | Kubelet, runtime, OS and provider |
-| Conditions interpreted | Ready and pressure statuses |
-| Heartbeat checked | Lease renewTime and status |
-| Capacity understood | Capacity, allocatable, requests, usage |
-| Pod blast radius mapped | Pods assigned to affected node |
-| Failure domain narrowed | Kubelet, runtime, network, storage or cloud |
-| Recovery decision justified | Risk assessment and approval |
-| Service restored | Application readiness and transaction SLIs |
+| Scope | Cluster, node name and UID, provider identity, zone, UTC window |
+| Health | Both Lease samples, Ready status and reason, pressure conditions and taints |
+| Impact | Affected Pod UIDs, owners, storage dependencies and user-facing errors |
+| Placement | PodScheduled result, scheduler event and capacity calculation |
+| Decision | Leading hypothesis, competing explanation, next check, owner and safety constraint |
+| Recovery | Actual service evidence or explicitly pending validation |
 
-## 12. Node conditions versus eviction and scheduling
+## 12. Scheduling, eviction and disruption protection
 
-Kubernetes may apply condition-based taints, and the node controller can react to missed heartbeats. Pods can tolerate certain taints for a period; DaemonSets and critical system workloads may have special tolerations.
+| Mechanism | What happens | Operational consequence |
+|---|---|---|
+| Cordon | Marks a node unschedulable for ordinary scheduler placement | Existing Pods stay. Some workloads, including DaemonSet Pods, can still be placed. |
+| NoSchedule | Blocks new scheduler placements without a matching toleration | Does not evict existing Pods. PreferNoSchedule is a soft preference. |
+| NoExecute | Can remove already bound Pods that lack a matching toleration or exceed its duration | Review the actual Pod tolerations and taint times. |
+| Drain | Normally requests voluntary eviction through the Eviction API | A PodDisruptionBudget (PDB) can block an eviction. Ownership, flags and local storage matter. |
+| Kubelet node-pressure eviction | The kubelet terminates selected Pods to reclaim resources | The kubelet does not honor PDBs for this mechanism. A container OOM kill is a different event. |
+| Node loss or partition | The control plane may remove Pods after detection and toleration delays | A PDB cannot prevent involuntary failure. API deletion does not prove host processes stopped. |
 
-Important operational distinctions:
-
-- **Cordon** marks a node unschedulable for ordinary new Pods; it does not evict existing Pods.
-- **Drain** requests eviction/deletion of workloads subject to flags, controller ownership and disruption protections.
-- **Eviction due to resource pressure** is kubelet-driven and differs from an administrator-initiated drain.
-- **Node unreachability** may cause controller-managed Pod replacement after configured delays; timing is not guaranteed to be immediate.
-- **Force deletion** of a Pod on an unreachable node does not prove its process stopped.
-
-Chapter 047 will cover controlled cordon/drain, PodDisruptionBudgets and maintenance execution.
+Kubernetes normally adds 300-second NoExecute tolerations for not-ready and unreachable unless explicitly configured otherwise. DaemonSet Pods normally tolerate those two taints indefinitely. The 300 seconds are neither a recovery objective nor a guaranteed time to replacement. Detection, controller rate limits, workload ownership, storage and placement constraints all matter. Chapter 047 covers maintenance execution.
 
 ## 13. Production node-health runbook
 
@@ -293,11 +318,11 @@ Monitor Node Ready state, Lease freshness, kubelet health, container runtime err
 
 ### Recover
 
-Choose a recovery path based on the verified fault domain: fix network/API connectivity, restore runtime/kubelet, resolve disk pressure, add capacity, or perform approved node replacement. Respect workload disruption budgets and stateful storage safety. Avoid manual edits to kubelet configuration without a documented change plan.
+Choose a recovery path based on the verified fault domain. Possible actions include restoring API connectivity, recovering the runtime, resolving disk pressure, adding capacity or replacing a failed machine under change control. Respect workload disruption budgets and stateful storage safety. Avoid manual edits to kubelet configuration without a documented change plan.
 
 ### Validate
 
-Require healthy Node conditions, fresh Lease renewal, expected Pod placement, no continuing eviction/restart surge, recovered application transactions and stable monitoring. Record actual detection and recovery times.
+For a repaired or replacement worker, confirm healthy conditions and advancing Leases. Verify expected Pod placement, no continuing eviction/restart surge, recovered application transactions and stable monitoring. Record actual detection and recovery times.
 
 ## 14. Troubleshooting matrix
 
@@ -308,7 +333,7 @@ Require healthy Node conditions, fresh Lease renewal, expected Pod placement, no
 | DiskPressure | Node filesystem/image pressure | Disk usage, logs, GC, eviction |
 | MemoryPressure | Low available memory | Memory metrics, OOM, requests |
 | PIDPressure | PID exhaustion | Host process metrics |
-| Pods Pending | Taints, resources, affinity or PVC | Scheduler events |
+| Pods Pending | Placement or post-binding startup issue | PodScheduled, nodeName and events |
 | ImagePullBackOff | Registry/network/auth | Pod events and runtime logs |
 | ContainerCreating | CNI/CSI/runtime | Pod events, node agents |
 | Node healthy, app down | Application/dependency failure | Probes, traces, endpoints |
@@ -322,9 +347,9 @@ The core labs are read-only and create no Kubernetes resources. Remove any local
 - [ ] Node components and kubelet responsibilities explained.
 - [ ] Node OS, runtime, kubelet and provider metadata inspected.
 - [ ] Node conditions and taints interpreted.
-- [ ] Node Lease and heartbeat behavior reviewed.
+- [ ] Two Lease samples compared with Ready and peer evidence.
 - [ ] Capacity, allocatable, requests and usage distinguished.
-- [ ] Assigned Pod blast radius inventoried.
+- [ ] Assigned Pods and unassigned replacements investigated separately.
 - [ ] Node fault domains classified without disruptive actions.
 - [ ] Stateful and storage risks considered before recovery.
 - [ ] Node incident report and validation evidence produced.
@@ -340,6 +365,10 @@ The core labs are read-only and create no Kubernetes resources. Remove any local
 - [Node-pressure Eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
 - [Taints and Tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
 - [Resource Management](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [Disruptions and PodDisruptionBudgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [StatefulSet force deletion risks](https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/)
+- [Field selectors](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [Lease API](https://kubernetes.io/docs/concepts/architecture/leases/)
 
 **Next:** Chapter 047 — Cordon, Drain and Node Maintenance.
