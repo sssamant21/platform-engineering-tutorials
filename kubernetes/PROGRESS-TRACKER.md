@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 059](chapters/059-opentelemetry-and-distributed-tracing.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 060](chapters/060-production-observability-and-alerting-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -176,7 +176,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [056](chapters/056-kubernetes-metrics-logs-and-events.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/ed8499d9e977bf710652fc62b1b0f45f16ee2542) scopes triage by UID, normalizes Event timestamps and distinguishes admission, placement, OOM and eviction. Live labs pending. |
 | [057](chapters/057-metrics-server-and-prometheus.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f781d7791f958bfde7f8d95ed6fb639b4101db16) corrects Metrics API access checks, failed scrape counts, readiness and zero-denominator handling. Includes offline rule fixtures. Live labs pending. |
 | [058](chapters/058-grafana-dashboards-and-alertmanager.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9480d16c4902bbb0eb3f44098ca5200b55d50959) corrects inhibition, adds a loopback receiver and separates delivery tests from rule evaluation. Live labs pending. |
-| 059–105 | Automated inventory only | Technical and educational review pending. |
+| [059](chapters/059-opentelemetry-and-distributed-tracing.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a859c077527a2158c2b2663fd93958595ad8a9c1) demonstrates intact and missing HTTP context, trace correlation, Collector capacity and PostgreSQL timing. Live Collector pending. |
+| 060–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 059 offline checks (2026-12-23)
+
+Checked 17 ordered sections, paired fences, eight PowerShell blocks for delimiter balance and the Chapter 060 destination. Parsed ConfigMap, Deployment and embedded Collector YAML. Checked loopback binding, port, mount source and processor order. Ran the Python SDK 1.46.2 example in all four combinations of propagated or missing context and export on or off. Verified trace counts, child log correlation and all six exported spans by decoding OTLP/HTTP protobuf at a local test receiver. Checked the W3C example and two invalid zero IDs, interval overlap and sizing calculations. PowerShell, Kubernetes port forwarding, actual Collector image and configuration acceptance, backend delivery, tail sampling, database behavior and independent review remain pending.
 
 ### Chapter 058 offline checks (2026-12-23)
 
