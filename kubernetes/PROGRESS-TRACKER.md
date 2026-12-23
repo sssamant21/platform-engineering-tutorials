@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 008](chapters/008-kubeadm-cluster-installation.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 009](chapters/009-containerd-cni-and-coredns-configuration.md).
 
 ## Validation log • 2026-12-22
 
@@ -125,8 +125,15 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [005](chapters/005-kubernetes-objects-yaml-and-declarative-management.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/61506f0c64fba10b677808a6652125a6317230ce) separates namespace creation from dry runs, compares field managers and restores the saved baseline. Live execution and independent acceptance pending. |
 | [006](chapters/006-kubectl-installation-and-kubeconfig.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f1f651113295a2c027c32bfd43960890dfb02626) isolates kind and cloud credentials, distinguishes list and get, checks namespace existence directly and demonstrates temporary file merging. Live validation pending. |
 | [007](chapters/007-kubernetes-local-lab-with-kind-and-minikube.md) | First content review across sections 1–14 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/55b2ee20a4ca14f658a0d2b4a6af8d9e4e839a8d) separates sequential and simultaneous evidence, pins cluster targets and adds in-cluster HTTP checks. Live validation pending. |
+| [008](chapters/008-kubeadm-cluster-installation.md) | First content review across sections 1–17 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d8febd70c8736c9750abe391fe29f3bc2e7cd4ab) connects package selection to the control-plane version, checks CRI and Flannel prerequisites, separates worker bootstrap and revises cleanup. Two-VM lab pending. |
 | [037](chapters/037-secret-management-and-rotation.md) | Manifest repair only | [Corrected indentation](https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db). Parsed Secret, ConfigMap and Deployment. Confirmed the [Pod volume](https://kubernetes.io/docs/concepts/storage/volumes/) matches the mount and references the supplied ConfigMap. Rotation behavior remains untested. |
-| 008–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+| 009–036, 038–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 008 offline checks
+
+Verified 17 sections, paired fences and Chapter 009 target. All 28 Bash blocks passed bash -n. Checked the example Pod and Service ranges for overlap and excluded both VM addresses. Verified the instruction order for Flannel, worker join and namespace removal. Six mock cases with shell functions replacing hostname and sudo checked both hosts for init and join plus two malformed CA hashes. No privileged commands ran.
+
+No specific release combination was certified. Verify the selected Ubuntu packages, containerd configuration, signed repository, Flannel manifest, API and worker bootstrap, DNS, HTTP and teardown on disposable VMs. The single-worker application test cannot establish cross-node overlay connectivity.
 
 ### Chapter 007 offline checks
 
