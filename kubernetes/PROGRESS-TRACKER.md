@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 089](chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 090](chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -206,7 +206,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [086](chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/ac3985149a88e9d7ec5646a69d9a2e40818d1487) covers regional capacity, VPC-native address allocation, internal API access, identity checks and a scoped HTTP smoke test. Live GKE checks pending. |
 | [087](chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/836f387e0feaeeccb634b1b99b20a5adcc007549) distinguishes regional bounds, admission changes, scheduler and autoscaler evidence, HPA sizing and disruption safety. Live checks pending. |
 | [088](chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/076f0fbf290d326a88ada6aeb47ca88524425611) and [inventory correction](https://github.com/sssamant21/platform-engineering-tutorials/commit/9eea4ba2f80e2185d3cccd30fe298d3628426a84) distinguish address exhaustion, DNS, Service and proxy failures and verify a disk checkpoint across Pods by design. Live checks pending. |
-| 089–105 | Automated inventory only | Technical and educational review pending. |
+| [089](chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a0648f364688d8afe4e2a6e77cf0ac53fe87443) checks namespace grants, workload principal mapping, secret access evidence, Ready condition alerts and surge drain risks. Live checks pending. |
+| 090–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 089 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences and Chapter 090 destination. Tree-sitter parsed 10 PowerShell blocks individually and together. PyYAML parsed the ServiceAccount, Role and RoleBinding. Verified references, token automount setting, log subresource verbs and four modeled permission cases for this binding alone. Checked cluster grouping in three PromQL examples and modeled Pending, healthy, non-ready and absent samples in Python. Checked error budget, burn rate, disruption allowance and log volume arithmetic. Native PowerShell, live RBAC and IAM, Secret Manager, audit delivery, PromQL execution, upgrades, cleanup and independent technical review remain unverified.
 
 ### Chapter 088 offline checks (2026-12-24)
 
