@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 074](chapters/074-cross-cluster-restore-and-disaster-recovery.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 075](chapters/075-disaster-recovery-simulation-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -191,7 +191,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [071](chapters/071-kubernetes-backup-strategy-and-rpo-rto.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/8ba1d69e9527c79206f42dee7a3d51270ab3c127) distinguishes WAL upload from verified recovery, pairs a snapshot with a restore claim and models recovery time. Isolated restore pending. |
 | [072](chapters/072-etcd-backup-and-restore.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/b39005be7bd16cac862f0e0695cf3ba47f45a5c8) distinguishes member repair, new etcd identity, offline reconstruction and live recovery. Actual restore pending. |
 | [073](chapters/073-velero-and-persistent-volume-backups.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/565d46b3ff38c5778139e161d33b6210f1431e41) checks a unique source marker, absence of later data, FSB operations and distinct CSI volumes. Live recovery pending. |
-| 074–105 | Automated inventory only | Technical and educational review pending. |
+| [074](chapters/074-cross-cluster-restore-and-disaster-recovery.md) | First content review across sections 1–20 | [Revised drill](https://github.com/sssamant21/platform-engineering-tutorials/commit/5ebe652a927a2ee636936ff2c17d9a3b31472dfb) checks target identity, mapped storage, marker recovery and single-writer cutover. Live cross-cluster recovery pending. |
+| 075–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 074 offline checks (2026-12-23)
+
+Checked 20 ordered sections, paired fences, Chapter 073 fixture names and paths, and Chapter 075 destination. Parsed ten PowerShell blocks individually and together with Tree-sitter and one StorageClass mapping ConfigMap. Checked explicit target context for Restore creation, identity guard, namespace mapping and absence of namespace deletion. Independently recalculated exposure, sequential and parallel recovery durations, standby compute and transfer estimates. Native PowerShell, Kubernetes admission, repository synchronization, CSI provisioning, Velero restore, marker verification on target, fencing, cutover, failback and independent review remain pending.
 
 ### Chapter 073 offline checks (2026-12-23)
 
