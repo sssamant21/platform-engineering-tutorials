@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 084](chapters/084-aks-identity-security-monitoring-and-upgrades.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 085](chapters/085-aks-production-operations-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -201,7 +201,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [081](chapters/081-azure-aks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/7819189252494250d80d850522435efe632a00f3) covers private AKS, subnet and Overlay sizing, identity boundaries, isolated kubeconfig and user pool placement. Live checks pending. |
 | [082](chapters/082-aks-node-pools-and-autoscaling.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2f0cc808094cb35de907bcfd7712973550979e0d) covers VMSS scaling modes, scheduling evidence, HPA and disruption budgets, Spot recovery and policy restoration. Live checks pending. |
 | [083](chapters/083-aks-networking-load-balancing-and-storage.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/414be911406f626515e03af986c03cf59b215e6d) separates Pod, Service and DNS checks, covers ingress lifecycle and disk topology, and verifies a checkpoint across Pods. Live AKS checks pending. |
-| 084–105 | Automated inventory only | Technical and educational review pending. |
+| [084](chapters/084-aks-identity-security-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a48c0df4c0b68e4c52e661769bd38c5c58cff73b) covers Entra and native authorization, federation, Key Vault rotation, audit delivery, missing metrics and node pool rollback. Live checks pending. |
+| 085–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 084 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences, Chapter 081 helpers and links to Chapters 081, 083 and 085. Parsed 12 PowerShell blocks separately and together with Tree-sitter, three RBAC lab resources with PyYAML and three PromQL expressions with promql-parser. Checked namespace creation before dry run, service account and RoleBinding references, four expected permission cases against isolated role rules, cluster grouping and SLO arithmetic. Native PowerShell, Azure CLI, effective permissions, federated token exchange, rotation, telemetry delivery, live PromQL results, upgrades, rollback, cleanup and independent review remain unverified.
 
 ### Chapter 083 offline checks (2026-12-24)
 
