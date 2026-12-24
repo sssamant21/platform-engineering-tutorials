@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 081](chapters/081-azure-aks-architecture-and-provisioning.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 082](chapters/082-aks-node-pools-and-autoscaling.md).
 
 ## Validation log • 2026-12-22
 
@@ -198,7 +198,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [078](chapters/078-eks-networking-load-balancers-and-storage.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/93a11a97bf3f8d3f27a06df1d167f5ee7743d2ec) distinguishes IP and instance targets, sandbox and scheduling failures, EBS topology and scoped cleanup. Live EKS checks pending. |
 | [079](chapters/079-eks-security-identity-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e3eb8a5a8ff28ae95ab840ec4500451d4b493f55) covers authentication modes, scoped RBAC tests, workload identity, audit delivery, alert semantics and conditional EKS rollback. Live checks pending. |
 | [080](chapters/080-eks-production-operations-project.md) | First content review across sections 1–20 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/37626e7320949191f64fd13d3a461dc4acba4d94) covers cross-Pod checkpoint verification, capacity and SLO calculations, incident decisions, rollback eligibility and scoped cleanup. Live EKS checks pending. |
-| 081–105 | Automated inventory only | Technical and educational review pending. |
+| [081](chapters/081-azure-aks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/7819189252494250d80d850522435efe632a00f3) covers private AKS, subnet and Overlay sizing, identity boundaries, isolated kubeconfig and user pool placement. Live checks pending. |
+| 082–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 081 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences and Chapter 082 destination. Parsed 15 PowerShell blocks individually and together with Tree-sitter and two YAML resources with PyYAML. Compared cluster and pool option names with Azure CLI documentation. Checked IPv4 reservations, /24 block counts, sample Pod and Service range separation, DNS IP membership, private API flags, explicit kubeconfig and context, user pool label, selectors, readiness and Service ports. The container command passed sh -n. Native PowerShell, Azure CLI and Terraform execution, actual account access, DNS, provisioning, image behavior, network and storage tests, cleanup and independent review remain unverified.
 
 ### Chapter 080 offline checks (2026-12-24)
 
