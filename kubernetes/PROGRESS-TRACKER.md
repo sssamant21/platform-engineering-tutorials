@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 080](chapters/080-eks-production-operations-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 081](chapters/081-azure-aks-architecture-and-provisioning.md).
 
 ## Validation log • 2026-12-22
 
@@ -197,7 +197,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [077](chapters/077-eks-node-groups-and-karpenter.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/561cad84f43c61ebb0eedcdab7644db1f40d218d) checks dedicated pool placement, claim lifecycle, disruption limits and node group update risks. Live EKS checks pending. |
 | [078](chapters/078-eks-networking-load-balancers-and-storage.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/93a11a97bf3f8d3f27a06df1d167f5ee7743d2ec) distinguishes IP and instance targets, sandbox and scheduling failures, EBS topology and scoped cleanup. Live EKS checks pending. |
 | [079](chapters/079-eks-security-identity-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e3eb8a5a8ff28ae95ab840ec4500451d4b493f55) covers authentication modes, scoped RBAC tests, workload identity, audit delivery, alert semantics and conditional EKS rollback. Live checks pending. |
-| 080–105 | Automated inventory only | Technical and educational review pending. |
+| [080](chapters/080-eks-production-operations-project.md) | First content review across sections 1–20 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/37626e7320949191f64fd13d3a461dc4acba4d94) covers cross-Pod checkpoint verification, capacity and SLO calculations, incident decisions, rollback eligibility and scoped cleanup. Live EKS checks pending. |
+| 081–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 080 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences, Chapter 079 helpers and links to Chapters 078, 079 and 081. Parsed 16 PowerShell blocks separately and together with Tree-sitter and five YAML resources with PyYAML. Checked selectors, ports, volume references, deadlines, read-only flags, writer removal order, capacity, error budget and rubric arithmetic. The web command passed sh -n. Local sh tests using a temporary directory verified the known checksum, missing-file rejection, changed-data detection and overwrite refusal. Part 16 has a first content review. Native PowerShell, BusyBox images, AWS and Kubernetes APIs, live EBS persistence, networking, IAM, incident recovery, cleanup and independent review remain unverified.
 
 ### Chapter 079 offline checks (2026-12-24)
 
