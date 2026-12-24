@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 071](chapters/071-kubernetes-backup-strategy-and-rpo-rto.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 072](chapters/072-etcd-backup-and-restore.md).
 
 ## Validation log • 2026-12-22
 
@@ -188,7 +188,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [068](chapters/068-cluster-autoscaler-and-karpenter.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0efd11bbaa4523ea6121ebc2ee406e9c8819acc1) separates scheduling from provisioning, compares provider APIs and models zonal placement and database budgets. Live labs pending. |
 | [069](chapters/069-cpu-memory-network-and-storage-capacity-planning.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/3d50677a48047b5a78eca9a2fd35e0b7a7096239) separates placement from eviction pressure and models bandwidth, storage, dependency budgets and zone loss. Live labs pending. |
 | [070](chapters/070-kubernetes-performance-and-scaling-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f1b597ac9d9ebb965bd57c9ef16bcecdfe88213b) separates the controller demo from application benchmarking and adds recovery, cost and pool checks. Live labs pending. |
-| 071–105 | Automated inventory only | Technical and educational review pending. |
+| [071](chapters/071-kubernetes-backup-strategy-and-rpo-rto.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/8ba1d69e9527c79206f42dee7a3d51270ab3c127) distinguishes WAL upload from verified recovery, pairs a snapshot with a restore claim and models recovery time. Isolated restore pending. |
+| 072–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 071 offline checks (2026-12-23)
+
+Checked all 20 ordered sections, paired fences and Chapter 072 destination. Parsed six PowerShell blocks individually and together with Tree-sitter and two design-only YAML resources. Checked read-only kubectl commands, namespace, snapshot reference, API group, distinct restore claim and example size. Independently recalculated UTC gaps including a midnight boundary, 120-minute sequential and 80-minute parallel paths against a 60-minute target, and transfer throughput. Native PowerShell, API admission, live Velero and CSI inspection, backup integrity, database replay, isolated service recovery, failover timing and independent review remain pending.
 
 ### Chapter 070 offline checks (2026-12-23)
 
