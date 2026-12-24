@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 075](chapters/075-disaster-recovery-simulation-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 076](chapters/076-amazon-eks-architecture-and-provisioning.md).
 
 ## Validation log • 2026-12-22
 
@@ -192,7 +192,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [072](chapters/072-etcd-backup-and-restore.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/b39005be7bd16cac862f0e0695cf3ba47f45a5c8) distinguishes member repair, new etcd identity, offline reconstruction and live recovery. Actual restore pending. |
 | [073](chapters/073-velero-and-persistent-volume-backups.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/565d46b3ff38c5778139e161d33b6210f1431e41) checks a unique source marker, absence of later data, FSB operations and distinct CSI volumes. Live recovery pending. |
 | [074](chapters/074-cross-cluster-restore-and-disaster-recovery.md) | First content review across sections 1–20 | [Revised drill](https://github.com/sssamant21/platform-engineering-tutorials/commit/5ebe652a927a2ee636936ff2c17d9a3b31472dfb) checks target identity, mapped storage, marker recovery and single-writer cutover. Live cross-cluster recovery pending. |
-| 075–105 | Automated inventory only | Technical and educational review pending. |
+| [075](chapters/075-disaster-recovery-simulation-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f53fe7b691e8ce6257b8952ac03abbc73bf8ef21) reuses the two-cluster file drill, exercises blocked and successful recovery decisions and checks per-dependency objectives. Live simulation pending. |
+| 076–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 075 offline checks (2026-12-23)
+
+Checked 21 ordered sections, paired fences, links to Chapters 071–074 and 076, and fixture names and paths. Parsed five PowerShell blocks individually and together with Tree-sitter. Verified explicit contexts and no source kubectl calls after the simulated outage. Ran the embedded Python exercise with both scenarios, exact and exceeded RPO/RTO limits, missing evidence, false and unknown safety gates, invalid and timezone-naive timestamps and a midnight crossing. Recalculated critical path, error threshold and cost. Native PowerShell, live backup and restore, PostgreSQL replay, fencing, service probes, regional recovery, failback, cleanup and independent review remain pending.
 
 ### Chapter 074 offline checks (2026-12-23)
 
