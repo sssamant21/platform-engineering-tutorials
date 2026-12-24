@@ -25,39 +25,35 @@ A Kubernetes platform hosts API services, background workers and stateful data s
 
 ## 2. Capacity dimensions and failure modes
 
-```text
-Workload demand
-     |
-     +-- CPU requests / limits / throttling
-     |
-     +-- Memory requests / limits / OOM / eviction
-     |
-     +-- Network bandwidth / packets / conntrack / IPs
-     |
-     +-- Storage bytes / IOPS / throughput / latency
-     |
-     +-- Pod count / DaemonSet overhead / scheduling constraints
-     |
-     +-- Availability zones / node loss / rollout surge
-     |
-     +-- Cloud quotas / node pools / autoscaling limits
-     |
-     +-- Downstream database / queue / cache capacity
-```
+Start with three separate questions. Can the scheduler place each Pod? Can the running system meet its service level objective (SLO)? Can it still do so during the agreed failure scenario? A positive answer to one does not establish the others.
 
-**Core principle:** a cluster can have spare CPU yet be unable to schedule Pods because of memory, taints, affinity, topology, Pod count, IP availability or persistent volume constraints.
+| Decision | Evidence | Common mistake |
+|---|---|---|
+| Admit a Pod | ReplicaSet events, quota, LimitRange and admitted spec | Assuming a rejected creation will appear as a Pending Pod |
+| Place a Pod | Effective requests, allocatable, slots, topology and taints | Pooling free resources across nodes |
+| Start a Pod | CNI allocation, volume attachment and image pulls | Interpreting every Pending Pod as a CPU shortage |
+| Sustain traffic | Latency, errors, working set, throttling, I/O and connections | Using average CPU as a proxy for service health |
+| Survive disruption | Surviving placements, data availability, quotas and recovery time | Counting replacement nodes before they become usable |
 
 ## 3. Lab 1 — Inventory cluster and node capacity
 
+Use one PowerShell session. Select a read-only context and verify the API endpoint and namespace before collecting evidence. Skip cluster-wide queries outside your permissions and record missing data. The worked examples are independent scenarios unless explicitly linked.
+
 ```powershell
-kubectl config current-context
+kubectl config get-contexts
+$lab = Read-Host 'Approved cluster context'
+$ns = Read-Host 'Workload namespace'
+if ([string]::IsNullOrWhiteSpace($lab) -or [string]::IsNullOrWhiteSpace($ns)) { throw 'Context and namespace required' }
+kubectl --context $lab cluster-info
+if ($LASTEXITCODE -ne 0) { throw 'Check cluster access' }
 Get-Date -Format o
-kubectl get nodes -L topology.kubernetes.io/zone -o wide
-kubectl describe nodes
-kubectl top nodes
-kubectl get pods -A -o wide
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab get nodes -L topology.kubernetes.io/zone -o wide
+kubectl --context $lab top nodes
+kubectl --context $lab -n $ns get pods -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
+
+`kubectl top` needs a working resource metrics API. Missing samples mean unknown usage. Events expire and can combine repeated occurrences. Keep time-series history for trends.
 
 ### Node capacity versus allocatable
 
@@ -71,20 +67,27 @@ kubectl get events -A --sort-by=.lastTimestamp
 | Headroom | Remaining usable capacity after policy and failure reserve |
 
 ```powershell
-kubectl get nodes -o custom-columns=NAME:.metadata.name,CPU_CAP:.status.capacity.cpu,CPU_ALLOC:.status.allocatable.cpu,MEM_CAP:.status.capacity.memory,MEM_ALLOC:.status.allocatable.memory,PODS_ALLOC:.status.allocatable.pods
+kubectl --context $lab get nodes -o 'custom-columns=NAME:.metadata.name,CPU_CAP:.status.capacity.cpu,CPU_ALLOC:.status.allocatable.cpu,MEM_CAP:.status.capacity.memory,MEM_ALLOC:.status.allocatable.memory,PODS_ALLOC:.status.allocatable.pods'
 ```
 
-**Expected:** node allocatable differs from raw instance capacity. Record cluster and zone totals, not only averages.
+Record individual nodes by pool and zone. Start with allocatable. Kubelet reservations already reflected there must not be subtracted again. Subtract effective requests for all assigned active Pods, including system Pods and DaemonSets, exactly once. Track cordoned and unhealthy nodes separately from capacity eligible for new placements.
 
 ## 4. Lab 2 — Calculate CPU requests and utilization
 
 ```powershell
-$ns = 'REPLACE_WITH_NAMESPACE'
-kubectl -n $ns get deployments,statefulsets,daemonsets -o wide
-kubectl -n $ns get pods -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,PHASE:.status.phase
-kubectl -n $ns top pods --containers
-kubectl describe node REPLACE_WITH_NODE
+$node = Read-Host 'Node name from inventory'
+if ([string]::IsNullOrWhiteSpace($node)) { throw 'Node required' }
+kubectl --context $lab -n $ns get 'deployments,statefulsets,daemonsets' -o wide
+kubectl --context $lab -n $ns get pods -o 'custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,PHASE:.status.phase'
+kubectl --context $lab -n $ns top pods --containers
+kubectl --context $lab describe node $node
 ```
+
+### Which request counts?
+
+Use admitted Pod specs, including injected containers and defaults. For each resource, compute the largest concurrent request during initialization and compare it with the sum for the steady state. Add Pod overhead to the larger value. A restartable init sidecar continues running alongside later init containers and the application. Where supported, an explicit Pod-level request replaces the container aggregation for that resource before overhead.
+
+For example, a 100m sidecar starts before an 800m migration init container. The app requests 500m and Pod overhead is 20m. Initialization requires 900m and normal operation requires 600m. The effective request remains 920m after startup. A CPU request of 1000m equals one CPU. Use the same phase comparison independently for memory.
 
 ### CPU capacity model
 
@@ -97,26 +100,33 @@ Remaining schedulable request headroom: 0.8 cores
 
 A node may show 40% actual CPU usage but still be unable to schedule a Pod requesting 1 core because the scheduler evaluates requests and placement constraints.
 
+The 920m example also fails to fit by 120m. Check the node's Allocated resources table against the following optional scheduler metric. It sums bound Pod CPU requests in cores. An absent series could mean missing telemetry. Inspect the exported resource and unit labels before use.
+
+```promql
+sum by (node) (kube_pod_resource_request{resource="cpu",unit="core",node!=""})
+```
+
 ### CPU throttling investigation
+
+For all queries, select a single cluster with deduplicated sources. Filter to the relevant scrape job if several jobs export the same metrics. The first expression below gives average cores over five minutes. The second gives the fraction of enforcement periods with throttling. For example, 30 throttled periods out of 200 means 15% of periods saw throttling. Inspect only series with positive period rates.
 
 CPU throttling is associated with CPU quota enforcement, not simply high CPU utilization. Compare CPU demand, limits and throttling metrics.
 
 ```promql
 sum by (namespace, pod, container) (
-  rate(container_cpu_usage_seconds_total{container!="",image!=""}[5m])
+  rate(container_cpu_usage_seconds_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
 )
 ```
 
 ```promql
 sum by (namespace, pod, container) (
-  rate(container_cpu_cfs_throttled_periods_total{container!="",image!=""}[5m])
+  rate(container_cpu_cfs_throttled_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
 )
 /
-clamp_min(
+(
   sum by (namespace, pod, container) (
-    rate(container_cpu_cfs_periods_total{container!="",image!=""}[5m])
-  ),
-  1e-9
+    rate(container_cpu_cfs_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+  ) > 0
 )
 ```
 
@@ -127,11 +137,11 @@ Metric availability and labels depend on the container runtime and monitoring pi
 ## 5. Lab 3 — Model memory capacity and eviction risk
 
 ```powershell
-kubectl top nodes
-kubectl -n $ns top pods --containers
-kubectl describe node REPLACE_WITH_NODE
-kubectl get nodes -o wide
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab top nodes
+kubectl --context $lab -n $ns top pods --containers
+kubectl --context $lab describe node $node
+kubectl --context $lab get nodes -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 ### Memory model
@@ -142,13 +152,15 @@ System / DaemonSet requests: 2 GiB
 Application requests: 24 GiB
 Schedulable request headroom: 4 GiB
 
-Observed working set peak: 28 GiB
-Memory pressure risk: high despite request headroom
+Observed concurrent Pod working set peak: 28 GiB
+Eviction risk: requires node-level evidence
 ```
+
+The 4 GiB is request headroom. Subtracting 28 GiB from allocatable gives no reliable eviction margin. For a simplified Linux example without hugepages, take node capacity of 32 GiB and a node-wide working set of 31.25 GiB at the same instant, including host activity. The kubelet's `memory.available` signal is about 768 MiB. With a hypothetical hard threshold of 1 GiB, the signal is 256 MiB below that threshold. Check actual kubelet settings, event timing and reclamation. The signal alone cannot tell you which Pod will be evicted.
 
 ### Memory-specific cautions
 
-- Memory is not CPU: sustained memory overuse cannot be time-shared safely.
+- A process can wait for CPU time. A failed memory allocation can lead to an OOM kill.
 - Requests affect scheduling and eviction priority; limits can trigger container OOM.
 - Page cache and reclaimable memory require careful interpretation.
 - `kubectl top` is a point-in-time snapshot, not peak usage history.
@@ -159,19 +171,19 @@ Memory pressure risk: high despite request headroom
 
 ```promql
 sum by (namespace, pod, container) (
-  container_memory_working_set_bytes{container!="",image!=""}
+  container_memory_working_set_bytes{namespace!="",pod!="",container!="",container!="POD"}
 )
 ```
 
-**Expected:** estimate working-set peaks, OOM history, eviction exposure and memory headroom per zone.
+The query returns a current working-set estimate in bytes. To capture a concurrent node peak, first sum the relevant Pod series at each timestamp and then take the maximum over time. Adding independent container peaks can exaggerate demand. Use a separate node-level signal for host pressure. Inspect termination reasons, memory limits and node events to distinguish a container limit breach from a node-wide OOM or eviction.
 
 ## 6. Lab 4 — Pod density and scheduling fragmentation
 
 ```powershell
-kubectl get nodes -o custom-columns=NAME:.metadata.name,PODS_ALLOC:.status.allocatable.pods
-kubectl get pods -A -o wide
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get daemonsets -A
+kubectl --context $lab get nodes -o 'custom-columns=NAME:.metadata.name,PODS_ALLOC:.status.allocatable.pods'
+kubectl --context $lab get pods -A -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+kubectl --context $lab get daemonsets -A
 ```
 
 ### Pod density constraints
@@ -184,7 +196,9 @@ kubectl get daemonsets -A
 6. PVC/volume attachment limits and zone placement.
 7. OS and runtime limits, including PID and conntrack capacity.
 
-**Expected:** a Pod may be Pending even when CPU and memory are available.
+### Placement exercise
+
+A replica requests 500m and 2 GiB. Node A has 1500m and 1 GiB free in its request budget. Node B has 400m and 6 GiB free. Neither fits. If a new node offers 3200m, 12 GiB, eight Pod slots and five usable Pod addresses after overhead, the simple upper bound is min(6, 6, 8, 5) = 5 replicas. Twelve replicas require at least three such nodes. Recheck per-zone rules. IP readiness here is an operational constraint that the scheduler may not directly observe.
 
 ## 7. Lab 5 — Network bandwidth, packets and IP capacity
 
@@ -201,36 +215,42 @@ kubectl get daemonsets -A
 | DNS | CoreDNS queries, latency, errors and upstream timeouts |
 
 ```powershell
-kubectl -n kube-system get pods -o wide
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab -n kube-system get pods -o wide
+kubectl --context $lab get nodes -o wide
+kubectl --context $lab get pods -A -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
+
+### Estimate the traffic envelope
+
+At 2500 requests/s with a 40 KiB response, egress payload is 102,400,000 bytes/s or 819.2 Mbit/s in decimal units. A hypothetical 20% allowance for overhead and retries raises the estimate to 983.04 Mbit/s. On a measured 1 Gbit/s path that leaves only 16.96 Mbit/s. Validate with the real traffic mix. Model ingress, replication and recovery traffic separately. At 1000 payload bytes per packet the response stream alone would need about 102,400 packets/s before overhead.
 
 ### Prometheus network examples
 
+Read the results as receive bytes/s, transmit bytes/s and receive errors/s respectively. Inspect interface labels before summing. Select the intended data interfaces and exclude duplicate network namespace observations. Host-network Pods may share node counters. Summing both ends of an internal transfer counts the same payload twice.
+
 ```promql
 sum by (namespace, pod) (
-  rate(container_network_receive_bytes_total[5m])
+  rate(container_network_receive_bytes_total{namespace!="",pod!="",interface!="lo"}[5m])
 )
 ```
 
 ```promql
 sum by (namespace, pod) (
-  rate(container_network_transmit_bytes_total[5m])
+  rate(container_network_transmit_bytes_total{namespace!="",pod!="",interface!="lo"}[5m])
 )
 ```
 
 ```promql
 sum by (namespace, pod) (
-  rate(container_network_receive_errors_total[5m])
+  rate(container_network_receive_errors_total{namespace!="",pod!="",interface!="lo"}[5m])
 )
 ```
 
 ### EKS and AKS notes
 
-- **EKS:** verify AWS VPC CNI mode, subnet free IPs, ENI/prefix capacity, security groups and per-instance Pod limits.
-- **AKS:** verify Azure CNI or overlay mode, subnet/IP allocation, VMSS limits and NSG/routing constraints.
+- **EKS** with VPC CNI IPv4 prefix delegation needs contiguous /28 blocks. Sixteen scattered free addresses need not form a usable prefix. Budget node addresses, warm allocations, rollout surge and zone recovery separately.
+- **AKS** with Azure CNI Overlay uses a separate Pod address space. Check both the Pod CIDR and node subnet, plus VM scale set limits and routing. Determine the actual networking mode before using any per-Pod subnet calculation.
 - Network bandwidth is instance-dependent and shared across workload traffic, storage and cluster operations.
 - High packet rate or conntrack exhaustion can degrade services even below nominal byte-throughput limits.
 
@@ -239,11 +259,11 @@ sum by (namespace, pod) (
 ## 8. Lab 6 — Storage capacity, IOPS, throughput and latency
 
 ```powershell
-kubectl get storageclasses
-kubectl get pv
-kubectl get pvc -A
-kubectl get pods -A -o wide
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab get storageclasses
+kubectl --context $lab get pv
+kubectl --context $lab get pvc -A
+kubectl --context $lab get pods -A -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 ### Storage capacity dimensions
@@ -259,6 +279,12 @@ kubectl get events -A --sort-by=.lastTimestamp
 | Zone topology | Stateful placement and recovery |
 | Snapshot/backup capacity | Recovery and data protection |
 
+### Space and time to exhaustion
+
+A 1000 GiB volume holds 650 GiB. Reserve 150 GiB for operational headroom and 80 GiB for temporary merge files. At 10 GiB/day net growth, (1000 − 650 − 150 − 80) / 10 = 12 days until the planned boundary. With five days to expand and verify, start by day seven at the latest under these assumptions. Recalculate for growth spikes and recovery. PVC requested capacity alone cannot tell you filesystem free space.
+
+Track local ephemeral storage separately. Container logs, writable layers and disk-backed `emptyDir` consume node storage. A memory-backed `emptyDir` counts toward memory usage. Inspect inode availability, DiskPressure and ephemeral-storage requests. For supported storage drivers, `WaitForFirstConsumer` can align initial provisioning with Pod placement. It cannot move an existing zonal disk to another zone.
+
 ### Throughput and IOPS illustration
 
 ```text
@@ -270,7 +296,7 @@ A disk rated for 5,000 IOPS but only 50 MiB/s throughput
 may saturate throughput before reaching its IOPS limit.
 ```
 
-These are illustrative figures. Real storage limits vary by cloud volume, provisioned performance, instance caps, queueing and workload pattern.
+At fixed 16 KiB per operation, 50 MiB/s permits only 3200 IOPS, 800 below demand. Check the lower of volume and instance throughput, then correlate queue depth with p99 latency. These are illustrative figures. Real storage limits vary by cloud volume, provisioned performance, instance caps, queueing and workload pattern.
 
 **Expected:** identify which resource is the binding constraint rather than interpreting free disk space as sufficient storage capacity.
 
@@ -313,7 +339,9 @@ These are illustrative figures. Real storage limits vary by cloud volume, provis
 - Retention, ISR health and recovery capacity.
 - Zone-aware placement and broker failure reserve.
 
-**Rule:** do not increase application replicas without checking downstream datastore and queue capacity.
+### Dependency gate
+
+Suppose a database allows 500 connections. Reserve 50 for operations and 90 for other clients. At 24 API replicas, four surge Pods and two terminating Pods still connected, 360 / 30 = 12 connections per Pod. Two independent worker pools per Pod get six each with an equal split. Treat this as a ceiling. Test queue waits, transaction latency and failover capacity before approving higher concurrency.
 
 ## 10. Lab 8 — Forecast growth and reserve headroom
 
@@ -329,7 +357,15 @@ Headroom after forecast peak = 110 - 78 = 32 vCPU
 Headroom fraction = 32 / 110 = 29.1%
 ```
 
-The 30% growth rate is an example. Use measured trends, known launches, batch schedules and confidence ranges.
+This is a runtime forecast using tested sustainable throughput expressed in equivalent CPU cores. Build a separate placement forecast using requests. Do not subtract the same failure reserve twice.
+
+| Six-month growth | Peak CPU demand | Spare out of 110 | Spare fraction |
+|---|---:|---:|---:|
+| 10% | 66 | 44 | 40.0% |
+| 30% | 78 | 32 | 29.1% |
+| 50% | 90 | 20 | 18.2% |
+
+A policy requiring 25% spare after forecast demand needs at least 78 / 0.75 = 104 usable cores in the central case and 120 in the high case. Round up to feasible node shapes and repeat for memory and other constraints. The growth rates are examples. Use measured trends, known launches, batch schedules and confidence ranges.
 
 ### Required forecasts
 
@@ -357,6 +393,10 @@ Remaining after zone loss = 5 vCPU
 
 The arithmetic indicates potential capacity, but workload placement, Pod IPs, storage zone constraints, PDBs and actual node allocatable resources still determine recoverability.
 
+### Compare failure scenarios
+
+Assume each zone has three nodes providing 10 usable cores each. Losing one node leaves 80 cores and 25 spare at peak. Losing a zone leaves only 5 / 60 = 8.3% spare. If the service requires 15% spare during zone loss, the two surviving zones need 55 / 0.85 ≈ 64.71 cores together. For equal zones and whole 10-core nodes, round up to four nodes per zone. If a concurrent rollout adds 8 cores of load, the original 60-core plan falls short by 3 cores. Decide whether rollouts must stop during failover.
+
 ### Resilience checks
 
 - Can replacement Pods schedule in surviving zones?
@@ -372,11 +412,11 @@ The arithmetic indicates potential capacity, but workload placement, Pod IPs, st
 ## 12. Lab 10 — HPA, VPA and node autoscaler coordination
 
 ```powershell
-kubectl get hpa -A
-kubectl get vpa -A
-kubectl get nodes -o wide
-kubectl get pods -A --field-selector=status.phase=Pending
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab get hpa -A
+kubectl --context $lab get vpa -A
+kubectl --context $lab get nodes -o wide
+kubectl --context $lab get pods -A '--field-selector=status.phase=Pending'
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 The VPA command requires the VPA CRD; skip if not installed.
@@ -390,7 +430,7 @@ The VPA command requires the VPA CRD; skip if not installed.
 | Cluster Autoscaler | Node group size | Adds/removes nodes |
 | Karpenter | NodeClaims and nodes | Dynamic instance provisioning |
 
-**Expected:** identify cases where HPA demand, VPA request changes and node autoscaling create Pending Pods or unexpected cloud spend.
+A Deployment at 24 desired replicas with 25% maxSurge permits six surge replicas. At 500m each, budget 15 cores for 30 Pods. A VPA adjustment to 750m raises that to 22.5 cores once all 30 use the new request. Track terminating Pods separately while they still consume resources. During transition, sum the actual old and new requests. Recheck HPA utilization targets when requests change and compare node startup time against the burst duration.
 
 ## 13. Lab 11 — Capacity incident tabletop
 
@@ -409,7 +449,11 @@ The VPA command requires the VPA CRD; skip if not installed.
 9. Verify recovery across applications and data services.
 10. Document preventive headroom and alert thresholds.
 
-**Expected:** distinguish the multiple independent bottlenecks and avoid assuming that more CPU solves the incident.
+### Worked decision
+
+Confirm the eight Pods have an unschedulable condition and inspect their effective requests. At 2 GiB each, they need 16 GiB across eligible nodes with at least 2 GiB per placement. Check address availability in those same zones. Additional CPU alone cannot address either constraint.
+
+With the batch owner, reduce ingestion concurrency in a reversible step if replay and lag budgets permit. Hold rollout expansion while checking Redis evictions, Elasticsearch merge backlog, volume latency and the API error budget. If memory requests remain committed after batch throttling, reducing traffic alone will not release scheduler capacity. Evaluate approved node expansion or controlled batch scale-down. Restore ingestion gradually once placement and customer latency recover. Reverse the last increase if dependency latency or backlog crosses the agreed limit.
 
 ## 14. Lab 12 — Build the capacity report
 
@@ -435,6 +479,10 @@ Recommended changes:
 Change owner / target date:
 Validation and rollback plan:
 ```
+
+### Example decision record
+
+For the independent zone exercise in section 11, record **fails the 15% reserve target**. The platform owner should price one extra node per zone before the next release and verify that the proposed shape fits quotas and address space. Compare the extra three node-hours per hour with the cost of an approved reduced-service plan. Validate recovery time and workload placement in staging. Retain existing capacity until the new plan passes. Record each untested assumption explicitly.
 
 ### Acceptance evidence
 
@@ -525,5 +573,11 @@ This chapter uses read-only commands and paper-based modeling; no cluster resour
 - [Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Cluster Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler)
 - [Karpenter Documentation](https://karpenter.sh/docs/)
+- [Effective Pod requests and limits](https://kubernetes.io/docs/concepts/resource-management/effective-pod-requests-limits/)
+- [Kubernetes metrics reference](https://kubernetes.io/docs/reference/instrumentation/metrics/)
+- [cAdvisor Prometheus metrics](https://raw.githubusercontent.com/google/cadvisor/master/docs/storage/prometheus.md)
+- [AWS VPC CNI prefix mode](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
+- [Azure CNI Overlay](https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay)
+- [StorageClass binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 
-**Next:** Chapter 070 — Kubernetes Performance and Scaling Project (Part 14 capstone).
+**Next:** [Chapter 070 — Kubernetes Performance and Scaling Project](070-kubernetes-performance-and-scaling-project.md) (Part 14 capstone).
