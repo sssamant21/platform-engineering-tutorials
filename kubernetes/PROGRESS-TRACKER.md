@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 085](chapters/085-aks-production-operations-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 086](chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md).
 
 ## Validation log • 2026-12-22
 
@@ -202,7 +202,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [082](chapters/082-aks-node-pools-and-autoscaling.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2f0cc808094cb35de907bcfd7712973550979e0d) covers VMSS scaling modes, scheduling evidence, HPA and disruption budgets, Spot recovery and policy restoration. Live checks pending. |
 | [083](chapters/083-aks-networking-load-balancing-and-storage.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/414be911406f626515e03af986c03cf59b215e6d) separates Pod, Service and DNS checks, covers ingress lifecycle and disk topology, and verifies a checkpoint across Pods. Live AKS checks pending. |
 | [084](chapters/084-aks-identity-security-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a48c0df4c0b68e4c52e661769bd38c5c58cff73b) covers Entra and native authorization, federation, Key Vault rotation, audit delivery, missing metrics and node pool rollback. Live checks pending. |
-| 085–105 | Automated inventory only | Technical and educational review pending. |
+| [085](chapters/085-aks-production-operations-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a050eefff5970ce9997c6019a25641c453ecc52b) checks Service endpoints and disk persistence, separates storage and scheduling failures and defines incident, DR and handover evidence. Live checks pending. |
+| 086–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 085 offline checks (2026-12-24)
+
+Checked 21 ordered sections, paired fences, Chapter 081 helpers and links to Chapters 081–084 and 086. Parsed 16 PowerShell blocks separately and together with Tree-sitter and five YAML resources with PyYAML. Checked selectors, port mapping, placement, claim references, deadlines, read-only settings, removal order, capacity, SLO, recovery, cost arithmetic and scoring weights. The HTTP server command passed sh -n. Local shell tests in a temporary directory verified the expected hash, missing-file failure, altered-file detection and overwrite refusal. Part 17 has received a first content review. Native PowerShell, Azure CLI, actual images, AKS networking, storage persistence, identity, monitoring, upgrades, recovery, cleanup and independent technical review remain unverified.
 
 ### Chapter 084 offline checks (2026-12-24)
 
