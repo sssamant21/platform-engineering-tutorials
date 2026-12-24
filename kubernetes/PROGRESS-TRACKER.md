@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 088](chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 089](chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md).
 
 ## Validation log • 2026-12-22
 
@@ -205,7 +205,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [085](chapters/085-aks-production-operations-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a050eefff5970ce9997c6019a25641c453ecc52b) checks Service endpoints and disk persistence, separates storage and scheduling failures and defines incident, DR and handover evidence. Live checks pending. |
 | [086](chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/ac3985149a88e9d7ec5646a69d9a2e40818d1487) covers regional capacity, VPC-native address allocation, internal API access, identity checks and a scoped HTTP smoke test. Live GKE checks pending. |
 | [087](chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/836f387e0feaeeccb634b1b99b20a5adcc007549) distinguishes regional bounds, admission changes, scheduler and autoscaler evidence, HPA sizing and disruption safety. Live checks pending. |
-| 088–105 | Automated inventory only | Technical and educational review pending. |
+| [088](chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/076f0fbf290d326a88ada6aeb47ca88524425611) and [inventory correction](https://github.com/sssamant21/platform-engineering-tutorials/commit/9eea4ba2f80e2185d3cccd30fe298d3628426a84) distinguish address exhaustion, DNS, Service and proxy failures and verify a disk checkpoint across Pods by design. Live checks pending. |
+| 089–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 088 offline checks (2026-12-24)
+
+Verified 21 ordered sections, paired fences, Chapter 086 helper definitions and Chapter 089 destination. Tree-sitter parsed 16 PowerShell blocks individually and together. PyYAML parsed six resources. Checked selectors, readiness and target ports, internal annotation, storage class, claim references, read-only flags, Pod block arithmetic and absence of namespace deletion. The HTTP command passed sh -n. Local sh with a temporary directory confirmed missing-file failure, matching writer and reader hashes, detection of changed content and overwrite refusal. Native PowerShell, BusyBox, gcloud, GKE admission, traffic, policy, disk lifecycle, cleanup and independent technical review remain unverified.
 
 ### Chapter 087 offline checks (2026-12-24)
 
