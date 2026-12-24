@@ -65,51 +65,8 @@ $vpc = ($gke.network -split '/')[-1]
 $subnet = ($gke.subnetwork -split '/')[-1]
 if (!$vpc -or !$subnet) { throw 'Verify network ownership' }
 Invoke-Ch086Cloud compute networks subnets describe $subnet --region $region '--format=yaml(network,region,ipCidrRange,secondaryIpRanges,privateIpGoogleAccess)'
-Invoke-Ch086Cloud compute routes list "--filter=network~'/networks/${vpc}`" '--format=table(name,network,destRange,nextHopGateway)'
-Invoke-Ch086Cloud compute firewall-rules list "--filter=network~'/networks/$vpc$'" '--format=table(name,network,direction,priority,disabled)'
-```
-
-### IP capacity worksheet
-
-```text
-VPC and subnet:
-Node primary range:
-Pod secondary range and name:
-Service CIDR and allocation source:
-Max nodes and Pods per node:
-Current Pod IP allocations:
-Upgrade surge and scale-out headroom:
-Future clusters sharing ranges:
-Hybrid VPN/Interconnect overlaps:
-Private Google Access and Cloud NAT:
-Firewall and route owners:
-```
-
-**Expected:** no overlap with connected networks, documented range utilization and growth thresholds. Avoid editing a shared subnet solely for a tutorial.
-
-" '--format=table(name,network,destRange,nextHopGateway)'
-Invoke-Ch086Cloud compute firewall-rules list "--filter=network~'/networks/${vpc}`" '--format=table(name,network,direction,priority,disabled)'
-```
-
-### IP capacity worksheet
-
-```text
-VPC and subnet:
-Node primary range:
-Pod secondary range and name:
-Service CIDR and allocation source:
-Max nodes and Pods per node:
-Current Pod IP allocations:
-Upgrade surge and scale-out headroom:
-Future clusters sharing ranges:
-Hybrid VPN/Interconnect overlaps:
-Private Google Access and Cloud NAT:
-Firewall and route owners:
-```
-
-**Expected:** no overlap with connected networks, documented range utilization and growth thresholds. Avoid editing a shared subnet solely for a tutorial.
-
-" '--format=table(name,network,direction,priority,disabled)'
+Invoke-Ch086Cloud compute routes list "--filter=network~'/networks/${vpc}`$'" '--format=table(name,network,destRange,nextHopGateway)'
+Invoke-Ch086Cloud compute firewall-rules list "--filter=network~'/networks/${vpc}`$'" '--format=table(name,network,direction,priority,disabled)'
 ```
 
 ### IP capacity worksheet
