@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 082](chapters/082-aks-node-pools-and-autoscaling.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 083](chapters/083-aks-networking-load-balancing-and-storage.md).
 
 ## Validation log • 2026-12-22
 
@@ -199,7 +199,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [079](chapters/079-eks-security-identity-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e3eb8a5a8ff28ae95ab840ec4500451d4b493f55) covers authentication modes, scoped RBAC tests, workload identity, audit delivery, alert semantics and conditional EKS rollback. Live checks pending. |
 | [080](chapters/080-eks-production-operations-project.md) | First content review across sections 1–20 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/37626e7320949191f64fd13d3a461dc4acba4d94) covers cross-Pod checkpoint verification, capacity and SLO calculations, incident decisions, rollback eligibility and scoped cleanup. Live EKS checks pending. |
 | [081](chapters/081-azure-aks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/7819189252494250d80d850522435efe632a00f3) covers private AKS, subnet and Overlay sizing, identity boundaries, isolated kubeconfig and user pool placement. Live checks pending. |
-| 082–105 | Automated inventory only | Technical and educational review pending. |
+| [082](chapters/082-aks-node-pools-and-autoscaling.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2f0cc808094cb35de907bcfd7712973550979e0d) covers VMSS scaling modes, scheduling evidence, HPA and disruption budgets, Spot recovery and policy restoration. Live checks pending. |
+| 083–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 082 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences, Chapter 081 helpers and Chapter 083 destination. Parsed 12 PowerShell blocks individually and together with Tree-sitter. PyYAML parsed the placement excerpt, Deployment, illustrative HPA and PDB. Checked pool selector, spread labels, readiness port, HPA target, request totals, per-node fit, replica calculation, disruption allowances and incremental VM-hours. The container command passed sh -n. Native PowerShell, Azure CLI, image behavior, scheduling, live scaling, eviction, upgrades, cleanup, policy restoration and independent technical review remain unverified.
 
 ### Chapter 081 offline checks (2026-12-24)
 
