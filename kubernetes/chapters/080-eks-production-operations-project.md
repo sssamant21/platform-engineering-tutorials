@@ -7,7 +7,7 @@
 
 ## 1. Capstone mission and scenario
 
-A customer-facing application on Amazon EKS experiences intermittent 5xx errors during batch ingestion. Some Pods cannot schedule because of subnet IP pressure, a newly launched Karpenter node fails to become Ready, and a stateful component cannot attach an EBS volume in the wrong availability zone. Meanwhile, the team must verify IAM access, alert coverage, upgrade readiness, cost limits and disaster recovery procedures.
+A customer-facing application on Amazon EKS experiences intermittent 5xx errors during batch ingestion. Some Pods have a node but fail sandbox creation as subnet addresses run low, a newly launched Karpenter node fails to become Ready, and a stateful component cannot schedule because replacement nodes are outside its EBS volume’s availability zone. Meanwhile, the team must verify IAM access, alert coverage, upgrade readiness, cost limits and disaster recovery procedures.
 
 **Mission:** operate and troubleshoot an EKS staging cluster as a production platform: establish baselines, validate networking and storage, recover from simulated failures, enforce identity boundaries, measure SLIs, review capacity/cost, and produce an evidence-based readiness report.
 
@@ -28,29 +28,15 @@ A customer-facing application on Amazon EKS experiences intermittent 5xx errors 
 
 ## 2. Reference architecture
 
-```text
-                    Clients / synthetic probes
-                              |
-                         Route 53 / TLS
-                              |
-                          ALB or NLB
-                              |
-                     Ingress / Services
-                              |
-+--------------------------- EKS VPC ----------------------------+
-| Private subnets across availability zones                     |
-|                                                                 |
-| Managed node group (baseline)     Karpenter NodePool (elastic)  |
-|   CoreDNS / controller Pods        Stateless app / batch Pods   |
-|                                                                 |
-| VPC CNI + kube-proxy + CSI drivers                              |
-| EBS volumes (AZ scoped) / optional EFS shared storage          |
-+-----------------------------------------------------------------+
-                              |
-           CloudWatch / Prometheus / Grafana / CloudTrail
-                              |
-                Backup repository / DR runbooks
-```
+| Dependency | Request or control path | Evidence |
+|---|---|---|
+| External traffic | DNS and listener to target group, then Pod IP or instance NodePort | Match target type, health reason and backend port |
+| Internal traffic | CoreDNS resolves the Service, then the Service dataplane selects a ready backend | Compare HTTP response, EndpointSlices and readiness |
+| Capacity | Scheduler evaluates requests and constraints. Karpenter can provision nodes for eligible unscheduled Pods | Pod events, NodeClaim conditions, node registration and readiness |
+| Persistent state | Scheduler respects PV topology, CSI attaches and mounts the volume | Node AZ, PV affinity, EBS ID and verified data after remount |
+| Identity | EKS authenticates operators. Workloads obtain AWS credentials separately | Access entries, RBAC, role sessions and audit records |
+
+Use [Chapter 078](078-eks-networking-load-balancers-and-storage.md) to trace data paths. Collect metrics and logs independently of the backup repository. A successful internal HTTP request covers neither public DNS nor load balancer routing.
 
 The AWS-managed EKS control plane is not a substitute for workload backups, application monitoring, IAM governance or node lifecycle management.
 
@@ -79,7 +65,7 @@ The AWS-managed EKS control plane is not a substitute for workload backups, appl
 | Unauthorized access | Denied and auditable |
 | Cost | Within approved test budget |
 
-These are example objectives, **not measured results**.
+Agree on targets before starting. Record UTC onset, first actionable alert and first sustained recovery using the same clock. Define the required healthy interval, for example five consecutive one-minute checks. These targets are illustrative. A short staging run cannot establish monthly compliance.
 
 ### Stop conditions
 
@@ -92,34 +78,39 @@ These are example objectives, **not measured results**.
 
 ## 4. Lab 1 — Verify account, cluster and operational baseline
 
+Run [Chapter 079](079-eks-security-identity-monitoring-and-upgrades.md) section 3 in a fresh PowerShell session first. Keep its isolated kubeconfig, identity variables and helpers in that session. Use standard EKS with Linux EC2 workers and VPC CNI for the hands-on path. Adapt read-only observations to the actual installation. Only run sections 8, 10 and 18 with approval for the named staging resources and costs. Keep inventory and logs private.
+
 ```powershell
-$ErrorActionPreference = 'Stop'
-$profile = 'REPLACE_WITH_APPROVED_AWS_PROFILE'
-$region = 'us-east-1'
-$cluster = 'REPLACE_WITH_APPROVED_STAGING_EKS_CLUSTER'
-aws sts get-caller-identity --profile $profile
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.{Name:name,Status:status,Version:version,Endpoint:endpoint,Access:accessConfig,Logging:logging}' --output json
-kubectl config current-context
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
+Confirm-Ch079Target
+Invoke-Ch079Kube auth whoami
+Invoke-Ch079Kube cluster-info
+Invoke-Ch079Kube get nodes -o wide
+Invoke-Ch079Kube get pods -A -o wide
+$vpcId = $eks.resourcesVpcConfig.vpcId
+if (!$vpcId) { throw 'Missing cluster VPC' }
 ```
+
+Match the user and groups to the charter. Stop on unexpected identity, missing evidence or command errors. Record optional tests as Not run when prerequisites are absent. A permission error does not establish absence.
 
 **Expected:** account, region, kubeconfig and EKS cluster identities match the approved exercise charter. A profile name does not guarantee that kubeconfig uses the same AWS identity.
 
 ## 5. Lab 2 — Inventory managed nodes and Karpenter
 
 ```powershell
-aws eks list-nodegroups --cluster-name $cluster --region $region --profile $profile
-aws eks list-addons --cluster-name $cluster --region $region --profile $profile
-kubectl get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
-kubectl get nodepools
-kubectl get nodeclaims
-kubectl get ec2nodeclasses
-kubectl get pdb -A
+$groups = Invoke-Ch079Aws eks list-nodegroups --cluster-name $cluster | ConvertFrom-Json
+foreach ($group in $groups.nodegroups) {
+    Invoke-Ch079Aws eks describe-nodegroup --cluster-name $cluster --nodegroup-name $group
+}
+Invoke-Ch079Aws eks list-addons --cluster-name $cluster
+Invoke-Ch079Kube get nodes -L 'eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone'
+$apis = Invoke-Ch079Kube api-resources -o name
+foreach ($api in @('nodepools.karpenter.sh','nodeclaims.karpenter.sh','ec2nodeclasses.karpenter.k8s.aws')) {
+    if ($apis -contains $api) { Invoke-Ch079Kube get $api -o wide }
+}
+Invoke-Ch079Kube get pdb -A
 ```
 
-Karpenter resources are optional; `the server doesn't have a resource type` means its CRDs are absent. Record Not installed instead of treating that as a broken cluster.
+Check the controller owner and deployment separately. Discovery identifies served APIs, which can outlive their controllers. Trace a claim through launch, registration and initialization. An EC2 instance without a registered node warrants bootstrap, endpoint and node authentication checks. For a registered node inspect Ready, network plugin health, startup taints and expected resources.
 
 ### Inventory
 
@@ -140,16 +131,21 @@ Owner and monthly compute budget:
 ## 6. Lab 3 — Measure resource, scheduling and IP capacity
 
 ```powershell
-kubectl top nodes
-kubectl top pods -A
-kubectl get pods -A --field-selector=status.phase=Pending
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get resourcequotas -A
-kubectl get limitranges -A
-aws ec2 describe-subnets --region $region --profile $profile --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,FreeIPs:AvailableIpAddressCount,Vpc:VpcId}' --output table
+Invoke-Ch079Kube describe nodes
+if ($apis -contains 'nodes.metrics.k8s.io') {
+    Invoke-Ch079Kube top nodes
+    Invoke-Ch079Kube top pods -A
+}
+Invoke-Ch079Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch079Kube get events -A '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch079Kube get resourcequotas -A
+Invoke-Ch079Kube get limitranges -A
+Invoke-Ch079Aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpcId" --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,FreeIPs:AvailableIpAddressCount,Vpc:VpcId}' --output table
 ```
 
-Metrics Server is required for `kubectl top`. Restrict subnet results to the cluster VPC when interpreting IP headroom.
+The resource metrics API supplies current usage. For placement, subtract scheduled requests including DaemonSets from allocatable capacity, avoiding double-counting reserved resources. Check per-node fit, Pod slots and eligible zones. Events here sort by creation time. Inspect the latest observation separately.
+
+**Worked example.** One eligible node has 2,000m CPU, 4 GiB and five Pod slots left. Each replica requests 400m and 1 GiB. CPU fits five, memory four and slots five. If only three additional Pod addresses are available after reserves and there is no warm capacity, at most three replicas fit. A six-replica surge is short by three. Map actual Pod subnets separately in a shared VPC. Prefix mode also requires contiguous IPv4 /28 blocks.
 
 ### Capacity model
 
@@ -171,13 +167,13 @@ Expected peak and steady-state cost:
 ## 7. Lab 4 — Inspect VPC CNI, CoreDNS and service discovery
 
 ```powershell
-kubectl -n kube-system get daemonset aws-node
-kubectl -n kube-system get deployment coredns
-kubectl -n kube-system get service kube-dns
-kubectl -n kube-system get pods -o wide
-kubectl get services -A
-kubectl get endpointslices -A
-kubectl -n kube-system logs deployment/coredns --tail=100
+Invoke-Ch079Kube -n kube-system get daemonset aws-node
+Invoke-Ch079Kube -n kube-system get deployment coredns
+Invoke-Ch079Kube -n kube-system get service kube-dns
+Invoke-Ch079Kube -n kube-system get pods -o wide
+Invoke-Ch079Kube get services -A
+Invoke-Ch079Kube get endpointslices -A
+Invoke-Ch079Kube -n kube-system logs deployment/coredns '--tail=100'
 ```
 
 ### Validation questions
@@ -185,7 +181,7 @@ kubectl -n kube-system logs deployment/coredns --tail=100
 1. Are Pod IPs allocated from expected subnets?
 2. Does the CNI have enough ENI/IP capacity for scaling?
 3. Are CoreDNS Pods spread and available?
-4. Are Services backed by ready EndpointSlices?
+4. Do the Service EndpointSlices contain ready endpoints?
 5. Are private AWS endpoints/NAT paths available?
 6. Is NetworkPolicy enforcement actually configured?
 
@@ -193,14 +189,9 @@ kubectl -n kube-system logs deployment/coredns --tail=100
 
 ## 8. Lab 5 — Deploy a disposable staging application
 
-Save `ch080-app.yaml`:
+Use a new exclusive namespace. Review the manifests locally and substitute approved immutable BusyBox digests with the required applets throughout. Save `ch080-app.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch080
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -216,15 +207,27 @@ spec:
       labels:
         app: web
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: nginx:stable
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site && echo ch080-ok > /tmp/site/index.html && exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           readinessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
+            initialDelaySeconds: 3
             periodSeconds: 5
           resources:
             requests:
@@ -244,38 +247,74 @@ spec:
     app: web
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080
   type: ClusterIP
 ```
 
 ```powershell
-kubectl apply -f .\ch080-app.yaml
-kubectl -n ch080 rollout status deployment/web --timeout=180s
-kubectl -n ch080 get pods,services,endpointslices -o wide
-kubectl -n ch080 get events --sort-by=.lastTimestamp
+Confirm-Ch079Target
+$labUid = Invoke-Ch079Kube create namespace ch080 -o 'jsonpath={.metadata.uid}'
+$ids = @{}
+function Confirm-Ch080Lab {
+    Confirm-Ch079Target
+    $currentUid = Invoke-Ch079Kube get namespace ch080 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $currentUid -cne $labUid) { throw 'Namespace changed' }
+}
+function New-Ch080Resources($file, $names) {
+    Confirm-Ch080Lab
+    Invoke-Ch079Kube -n ch080 create '--dry-run=server' -f $file
+    Invoke-Ch079Kube -n ch080 create -f $file
+    foreach ($name in $names) {
+        $ids[$name] = Invoke-Ch079Kube -n ch080 get $name -o 'jsonpath={.metadata.uid}'
+    }
+}
+function Remove-Ch080Resource($name) {
+    Confirm-Ch080Lab
+    $uid = Invoke-Ch079Kube -n ch080 get $name -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$name]) { throw 'Object changed' }
+    Invoke-Ch079Kube -n ch080 delete $name '--cascade=foreground' '--timeout=120s'
+}
+New-Ch080Resources '.\ch080-app.yaml' @('deployment/web','service/web')
+Invoke-Ch079Kube -n ch080 rollout status deployment/web '--timeout=180s'
+Invoke-Ch079Kube -n ch080 get pods -o wide
+Invoke-Ch079Kube -n ch080 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+$body = Invoke-Ch079Kube -n ch080 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
+if ($body -cne 'ch080-ok') { throw 'Service probe failed' }
 ```
 
-**Expected:** two Ready Pods and a Service with ready endpoints. No AWS load balancer is created by this ClusterIP test.
+Expect two Ready Pods, two distinct ready backend IPs on port 8080 and the expected response via port 80. Record actual node and zone distribution. A single request cannot demonstrate both replicas served traffic. This ClusterIP test creates no AWS load balancer. Never reuse an existing namespace. UID comparisons cannot prevent concurrent replacements. Stop on partial creation or concurrent edits and reconcile the inventory with the owner.
 
 ## 9. Lab 6 — Validate ingress and load balancer operational health
 
 ```powershell
-kubectl get ingress -A
-kubectl get ingressclasses
-kubectl -n kube-system get deployment aws-load-balancer-controller
-kubectl get services -A
-kubectl get targetgroupbindings -A
+Invoke-Ch079Kube get ingress -A
+Invoke-Ch079Kube get ingressclasses
+Invoke-Ch079Kube -n kube-system get deployment aws-load-balancer-controller '--ignore-not-found'
+Invoke-Ch079Kube get services -A
+if ($apis -contains 'targetgroupbindings.elbv2.k8s.aws') {
+    Invoke-Ch079Kube get targetgroupbindings.elbv2.k8s.aws -A
+}
 ```
 
 Controller-specific resources are optional. If no staging ALB/NLB exists, run the following as a tabletop instead of creating a billable load balancer.
+
+For an existing approved target group follow Chapter 078 section 10 using its AWS profile and Region settings, or use the equivalent read-only calls below. Match the ARN to the expected account, VPC and listener before interpreting results.
+
+```powershell
+$tg = Read-Host 'Approved target group ARN or blank for tabletop'
+if ($tg) {
+    Invoke-Ch079Aws elbv2 describe-target-groups --target-group-arns $tg
+    Invoke-Ch079Aws elbv2 describe-target-health --target-group-arn $tg
+}
+```
 
 ### ALB/NLB acceptance
 
 - Controller reconciliation healthy.
 - Expected target type (IP or instance).
 - Subnet discovery and security groups reviewed.
-- TLS and certificate chain valid.
-- Target health check path and port correct.
+- For TLS listeners, verify hostname, chain and expiration.
+- Check protocol and port, plus path and success codes for HTTP checks.
 - No unexpected internet-facing ingress.
 - Error rate and latency visible in monitoring.
 - Ownership tags and teardown plan recorded.
@@ -283,14 +322,16 @@ Controller-specific resources are optional. If no staging ALB/NLB exists, run th
 ## 10. Lab 7 — Validate EBS CSI and data integrity
 
 ```powershell
-kubectl get csidrivers
-kubectl get storageclasses -o yaml
-kubectl get pv
-kubectl get pvc -A
-kubectl get volumesnapshotclasses
+Invoke-Ch079Kube get csidrivers
+Invoke-Ch079Kube get storageclasses -o yaml
+Invoke-Ch079Kube get pv
+Invoke-Ch079Kube get pvc -A
+if ($apis -contains 'volumesnapshotclasses.snapshot.storage.k8s.io') {
+    Invoke-Ch079Kube get volumesnapshotclasses
+}
 ```
 
-For an approved EBS CSI StorageClass, save `ch080-pvc.yaml`:
+Optional billable exercise after section 8. Use a fresh dynamic volume with the standard EBS CSI driver on EC2. Review encryption, KMS grants, zone capacity, reclaim policy and teardown authorization first. Auto Mode uses a separate provisioner. Replace `approved-gp3` in the class check and manifest together. Save `ch080-write.yaml`.
 
 ```yaml
 apiVersion: v1
@@ -300,7 +341,7 @@ metadata:
   namespace: ch080
 spec:
   accessModes: ["ReadWriteOnce"]
-  storageClassName: REPLACE_WITH_APPROVED_EBS_STORAGECLASS
+  storageClassName: approved-gp3
   resources:
     requests:
       storage: 1Gi
@@ -308,48 +349,143 @@ spec:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: data-check
+  name: writer
   namespace: ch080
 spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
   containers:
     - name: check
       image: busybox:1.36
       command:
         - /bin/sh
-        - -c
+        - -ec
         - |
-          if [ ! -f /data/checkpoint ]; then
-            printf 'ch080-eks-data-checkpoint\n' > /data/checkpoint
-          fi
-          sleep 360000
+          set -C
+          printf 'ch080-eks-data-checkpoint\n' > /data/checkpoint
+          sync
+          sha256sum /data/checkpoint
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
       volumeMounts:
         - name: data
           mountPath: /data
+          readOnly: false
   volumes:
     - name: data
       persistentVolumeClaim:
         claimName: data
+        readOnly: false
 ```
+
+Save `ch080-read.yaml`. The reader cannot create a missing checkpoint.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+  namespace: ch080
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command:
+        - /bin/sh
+        - -ec
+        - |
+          test -f /data/checkpoint
+          sha256sum /data/checkpoint
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: true
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data
+        readOnly: true
+```
+
+With WaitForFirstConsumer, a claim can stay Pending until a consumer is scheduled. Create both writer and claim before waiting. ReadWriteOnce restricts read-write mounting to one node and does not enforce a single Pod writer.
 
 ```powershell
-kubectl apply -f .\ch080-pvc.yaml
-kubectl -n ch080 get pvc,pods -o wide
-kubectl -n ch080 wait --for=condition=Ready pod/data-check --timeout=180s
-kubectl -n ch080 exec data-check -- sha256sum /data/checkpoint
+$scName = 'approved-gp3'
+$sc = Invoke-Ch079Kube get storageclass $scName -o json | ConvertFrom-Json
+if ($sc.provisioner -ne 'ebs.csi.aws.com' -or $sc.parameters.type -ne 'gp3' -or $sc.parameters.encrypted -ne 'true' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete') { throw 'Check storage class' }
+$expectedHash = '46fe11482d683e5534fc1ad022aa5d7feca4d62fbf0c4370a7d54ac3aa79d6e6'
+function Test-Ch080Checkpoint($pod) {
+    Invoke-Ch079Kube -n ch080 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $line = Invoke-Ch079Kube -n ch080 logs $pod -c check
+    if (!$line -or ($line -split '\s+')[0] -cne $expectedHash) { throw 'Unexpected checkpoint' }
+    $line
+}
+New-Ch080Resources '.\ch080-write.yaml' @('pvc/data','pod/writer')
+Test-Ch080Checkpoint 'pod/writer'
+$claim = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json
+if ($claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
+$pvName = $claim.spec.volumeName
+$pv = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
+$volume = $pv.spec.csi.volumeHandle
+if ($pv.spec.claimRef.uid -cne $claim.metadata.uid -or $pv.spec.csi.driver -ne 'ebs.csi.aws.com' -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check binding' }
+Invoke-Ch079Aws ec2 describe-volumes --volume-ids $volume
+Invoke-Ch079Kube -n ch080 get pod/writer -o wide
 ```
 
-**Expected:** PVC Bound and checksum captured. Reclaim policy and backup method must be documented before cleanup. This is a volume smoke test, not a database-consistent backup.
+Record the PV UID, volume ID, AZ, encryption and node. Stop on mismatches. After the writer is removed, verify CSI unmount evidence on the node before claiming a remount. The reader may run on the same node.
+
+```powershell
+Remove-Ch080Resource 'pod/writer'
+New-Ch080Resources '.\ch080-read.yaml' @('pod/reader')
+Test-Ch080Checkpoint 'pod/reader'
+Invoke-Ch079Kube -n ch080 get pod/reader -o wide
+```
+
+Both hashes must match the known fixture including the final LF. This checks cross-Pod persistence. It cannot prove cross-node failover, backup recovery or database consistency. An expired Pod leaves storage billable. On failure preserve events and logs, then reconcile charges and cleanup with the owner.
 
 ## 11. Lab 8 — Audit IAM, access entries and workload identity
 
 ```powershell
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.accessConfig'
-aws eks list-access-entries --cluster-name $cluster --region $region --profile $profile
-aws eks list-pod-identity-associations --cluster-name $cluster --region $region --profile $profile
-kubectl get clusterrolebindings
-kubectl get rolebindings -A
-kubectl get serviceaccounts -A
+Invoke-Ch079Aws eks describe-cluster --name $cluster --query 'cluster.accessConfig'
+$mode = $eks.accessConfig.authenticationMode
+if ($mode -notin @('API','API_AND_CONFIG_MAP','CONFIG_MAP')) { throw 'Unknown authentication mode' }
+if ($mode -ne 'CONFIG_MAP') { Invoke-Ch079Aws eks list-access-entries --cluster-name $cluster }
+if ($mode -ne 'API') { Invoke-Ch079Kube -n kube-system get configmap aws-auth '--ignore-not-found' -o yaml }
+Invoke-Ch079Aws eks list-pod-identity-associations --cluster-name $cluster
+Invoke-Ch079Kube get clusterrolebindings
+Invoke-Ch079Kube get rolebindings -A
+Invoke-Ch079Kube get serviceaccounts -A
 ```
+
+Use Chapter 079 sections 4–9 to inspect actual policy scopes, effective privileges, workload credentials and audit events. An identity inventory alone cannot prove that access is restricted. Record one allowed and one denied operation on synthetic resources, with the principal and audit evidence.
 
 ### Security gates
 
@@ -366,18 +502,18 @@ kubectl get serviceaccounts -A
 ## 12. Lab 9 — Build an actionable observability scorecard
 
 ```powershell
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.logging'
-aws logs describe-log-groups --log-group-name-prefix "/aws/eks/$cluster/" --region $region --profile $profile
-kubectl get nodes
-kubectl get pods -A --field-selector=status.phase=Pending
-kubectl get events -A --sort-by=.lastTimestamp
+Invoke-Ch079Aws eks describe-cluster --name $cluster --query 'cluster.logging'
+Invoke-Ch079Aws logs describe-log-groups --log-group-name-prefix "/aws/eks/$cluster/"
+Invoke-Ch079Kube get nodes
+Invoke-Ch079Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch079Kube get events -A '--sort-by=.metadata.creationTimestamp'
 ```
 
 ### Scorecard
 
 | SLI or operational signal | Evidence | Owner |
 |---|---|---|
-| API availability and error rate | Synthetic endpoint checks | App/SRE |
+| Application API success rate | Eligible request counts and failures, separate synthetic probes | App/SRE |
 | Node Ready and pressure | Kubernetes/CloudWatch metrics | Platform |
 | Pending Pod duration | kube-state-metrics/Events | Platform |
 | Pod IP allocation failures | VPC CNI logs/metrics | Network |
@@ -386,6 +522,8 @@ kubectl get events -A --sort-by=.lastTimestamp
 | EBS CSI attach failures | CSI logs/PVC Events | DBRE/platform |
 | IAM changes/auth failures | CloudTrail/EKS audit | Security |
 | Cost anomaly | AWS Budgets/Cost Explorer | FinOps |
+
+**Example calculation.** Define eligible requests and failure classes in advance. In a 10-minute window with 20,000 eligible requests and 60 failures, success is 99.7%. The 0.3% failure rate consumes budget at three times the rate allowed by a 99.9% request-based SLO. This sample does not establish a monthly breach. With zero requests report no traffic, and investigate missing telemetry separately.
 
 Each alert should include severity, actionable threshold, runbook, dashboard, owner and escalation.
 
@@ -396,10 +534,10 @@ Each alert should include severity, actionable threshold, runbook, dashboard, ow
 | Inject | Expected diagnosis |
 |---|---|
 | Subnet free IPs fall below scaling requirement | CNI/IP capacity investigation |
-| Pending Pods after batch scale-out | Requests, taints, quotas, NodePool limits |
+| FailedScheduling without node assignment | Requests, taints, volume affinity and NodePool limits |
 | Karpenter NodeClaim launched but node NotReady | Bootstrap, IAM, CNI, security groups |
 | ALB targets unhealthy | Readiness, EndpointSlices, SG, health path |
-| EBS PVC cannot attach after node replacement | AZ topology and VolumeAttachment |
+| Assigned Pod with FailedAttachVolume | Prior attachment, CSI errors and node attachment limits |
 | Workload cannot read S3 | Pod Identity/IRSA permissions |
 | Audit log gap discovered | EKS logging and retention configuration |
 | Upgrade reveals deprecated API | Compatibility and rollback decision |
@@ -414,18 +552,20 @@ Each alert should include severity, actionable threshold, runbook, dashboard, ow
 6. Validate SLOs, data integrity and security after each action.
 7. Record root cause, contributing factors and prevention owners.
 
-**Expected:** an evidence-based incident timeline, not a generic list of possible failures.
+**Worked incident.** At 12:00 UTC failures begin. At 12:03 an alert fires. Existing replicas serve traffic but new Pods show FailedCreatePodSandBox on assigned nodes. Check the local aws-node logs and subnet allocations before blaming the scheduler. In the tabletop, pause further batch expansion and restore approved IP headroom. If checks remain healthy from 12:21 through confirmation at 12:26, detection took three minutes and confirmed restoration took 26 minutes. Keep the unrelated EBS placement issue open until same-AZ capacity and data integrity are verified. Label all simulated timestamps explicitly.
 
 ## 14. Lab 11 — Prepare EKS upgrade and maintenance readiness
 
 ```powershell
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.{Version:version,Status:status,Platform:platformVersion}'
-aws eks list-addons --cluster-name $cluster --region $region --profile $profile
-aws eks list-nodegroups --cluster-name $cluster --region $region --profile $profile
-aws eks list-updates --name $cluster --region $region --profile $profile
-kubectl get pdb -A
-kubectl get apiservices
-kubectl get crds
+Invoke-Ch079Aws eks describe-cluster --name $cluster --query 'cluster.{Version:version,Status:status,Platform:platformVersion}'
+Invoke-Ch079Aws eks list-addons --cluster-name $cluster
+Invoke-Ch079Aws eks list-nodegroups --cluster-name $cluster
+Invoke-Ch079Aws eks list-updates --name $cluster
+Invoke-Ch079Aws eks list-insights --cluster-name $cluster
+Invoke-Ch079Aws eks describe-cluster-versions
+Invoke-Ch079Kube get pdb -A
+Invoke-Ch079Kube get apiservices
+Invoke-Ch079Kube get crds
 ```
 
 ### Upgrade gates
@@ -437,7 +577,9 @@ kubectl get crds
 - Valid workload and database backups.
 - Observability and application acceptance checks.
 - Approved change window and owner communications.
-- Recovery plan acknowledging **EKS control-plane downgrades are unsupported**.
+- Advance one minor at a time. Rehearse in staging, validate API access and admission, then canary compatible add-ons and workers according to the tested dependency order.
+- Record the completion time and review Chapter 079 section 13. Eligible in-place upgrades allow rollback to the preceding supported minor within seven days of completion. Check ACTIVE status, support policy, feature compatibility, worker skew and rollback readiness insights. Stop on unresolved blockers.
+- A rollback preserves cluster state and persistent data. It does not revert migrations or add-ons. Prepare a tested fix or fenced recovery into a separate cluster when rollback is unsafe or unavailable.
 
 **Expected:** a staged upgrade runbook. No control-plane upgrade is performed by this chapter.
 
@@ -456,6 +598,8 @@ Use Chapters 071–075 as the disaster recovery baseline.
 7. Define DNS/ingress cutover authority.
 8. Measure RPO/RTO during a separately approved staging DR exercise.
 
+If the outage began at 10:00 UTC and the last verified recoverable commit was at 09:56, the potential data loss is four minutes. Validated service at 10:24 gives 24 minutes of recovery time. Compare both with agreed objectives. A five-minute RPO passes this example while a 20-minute RTO fails. Treat this as a worked example only.
+
 ### Cost worksheet
 
 ```text
@@ -471,7 +615,7 @@ Budget alert threshold:
 Resource tags and cleanup owner:
 ```
 
-**Expected:** an operationally justified platform with budget and DR ownership.
+Calculate each usage quantity times its approved regional unit rate. For example, three extra workers for two hours add six instance-hours. Include resources that survive the exercise, avoid counting the same instance twice and reconcile estimates with billing after teardown.
 
 ## 16. Lab 13 — Final acceptance and operational handover
 
@@ -510,19 +654,19 @@ Overall outcome: Pass / Fail / Not run
 | Monitoring and incident response | 15% |
 | Upgrade, DR and cost readiness | 15% |
 
-A score is meaningful only when supported by evidence. A critical data-integrity or unauthorized-access failure blocks overall Pass regardless of weighted score.
+Record Pass, Fail or Not run per domain with a timestamp, evidence link and accountable owner. Award the full weight only for a verified Pass. Report earned points out of 100 without renormalizing skipped domains. A failed required check means Fail. Otherwise any missing required evidence means Not run. Overall Pass requires all seven domains and every required safety gate to pass. A tabletop can meet a planning objective only. Missing runtime or independent review evidence keeps the chapter Draft.
 
 ## 17. Troubleshooting matrix
 
 | Symptom | Likely domain | Investigation |
 |---|---|---|
 | API unreachable | Endpoint/network/IAM | EKS endpoint, STS, kubeconfig |
-| Pods Pending | Scheduling/quotas/IPs | Events, requests, NodePool |
+| Pods Pending | Scheduling or sandbox creation | Check nodeName and Events before diagnosing IP pressure |
 | Nodes NotReady | Bootstrap/CNI/EC2 | Node conditions, EC2 logs |
 | CoreDNS timeouts | DNS/CNI/network policy | CoreDNS, routes, Service |
 | ALB target unhealthy | App/SG/ingress | EndpointSlices, target health |
 | PVC Pending | CSI/StorageClass | PVC Events, driver |
-| EBS attachment conflict | AZ or attachment limit | PV topology, VolumeAttachment |
+| EBS attachment conflict | Prior attachment or attachment limit | PV topology, VolumeAttachment |
 | S3 AccessDenied | Pod Identity/IRSA/IAM | Association, trust, CloudTrail |
 | Monitoring gaps | Exporter/log config | Targets, retention, EKS logging |
 | Upgrade regression | Add-on/API/webhook incompatibility | Compatibility matrix, Events |
@@ -530,21 +674,36 @@ A score is meaningful only when supported by evidence. A critical data-integrity
 
 ## 18. Cleanup and cost safeguards
 
-Before cleanup, record test evidence and inspect PVC reclaim policy.
+Save evidence first. In the same exclusive session inspect all objects and verify no other consumers exist. On partial runs or ownership changes stop and reconcile with the staging owner. Never remove finalizers or delete the namespace to clear an error.
 
 ```powershell
-kubectl config current-context
-kubectl -n ch080 get deployments,pods,services,pvc
-kubectl get pv
+Confirm-Ch080Lab
+Invoke-Ch079Kube -n ch080 get 'deployments,pods,services,pvc' -o wide
 ```
 
-Only after approval, in the verified staging cluster:
+Only after a successful storage exercise and explicit disposal approval, check the original claim, PV and EBS identities. Skip this block if storage was not provisioned.
 
 ```powershell
-kubectl delete namespace ch080
+Confirm-Ch080Lab
+$now = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json
+$bound = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
+if (!$volume -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -cne $volume -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
+if ((Read-Host 'Enter approved disposable EBS ID') -cne $volume) { throw 'Cancelled' }
+Remove-Ch080Resource 'pod/reader'
+Remove-Ch080Resource 'pvc/data'
+Invoke-Ch079Kube get pv $pvName '--ignore-not-found'
+Invoke-Ch079Aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume"
 ```
 
-Deleting a namespace can delete PVCs and their underlying volumes depending on reclaim policy. Never delete shared NodePools, managed node groups, AWS load balancers, IAM roles, KMS keys, backups or production clusters as part of this tutorial.
+After reconciliation confirm successful reads show no PV and an empty Volumes list. Investigate remaining resources or permission errors. Remove the reviewed application separately.
+
+```powershell
+Remove-Ch080Resource 'service/web'
+Remove-Ch080Resource 'deployment/web'
+Invoke-Ch079Kube -n ch080 get 'deployments,pods,services,pvc'
+```
+
+Leave namespace retirement to its owner after full inventory. Retire the local kubeconfig under workstation policy. Check retained charges, including additional nodes, without deleting shared infrastructure.
 
 ## 19. Capstone acceptance checklist
 
@@ -555,7 +714,7 @@ Deleting a namespace can delete PVCs and their underlying volumes depending on r
 - [ ] VPC CNI, CoreDNS and Services reviewed.
 - [ ] Disposable application deployed or marked Not run.
 - [ ] Ingress/load balancer health validated or tabletop completed.
-- [ ] EBS CSI/PVC data checksum captured or marked Not run.
+- [ ] Writer and read-only reader checksums verified or marked Not run.
 - [ ] EKS access entries, RBAC and workload identity audited.
 - [ ] Control-plane logs, alerts and application SLIs reviewed.
 - [ ] Multi-layer incident simulation documented.
@@ -564,12 +723,12 @@ Deleting a namespace can delete PVCs and their underlying volumes depending on r
 - [ ] Final handover and remediation owners documented.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Part 16 writing milestone:** Chapters 076–080 drafted. Runtime validation and independent technical review remain pending.
+**Part 16 review milestone.** Chapters 076–080 have received a first content review. Runtime validation and independent technical review remain pending.
 
 ## 20. References
 
 - [Amazon EKS User Guide](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html)
-- [Amazon EKS Best Practices Guide](https://aws.github.io/aws-eks-best-practices/)
+- [Amazon EKS Best Practices Guide](https://docs.aws.amazon.com/eks/latest/best-practices/)
 - [EKS Managed Node Groups](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html)
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
@@ -580,5 +739,11 @@ Deleting a namespace can delete PVCs and their underlying volumes depending on r
 - [EKS Control Plane Logging](https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html)
 - [EKS Update Cluster](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
+- [EKS rollback eligibility](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html)
+- [StorageClass binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [Karpenter NodeClaim lifecycle](https://karpenter.sh/docs/concepts/nodeclaims/)
+- [ALB target modes](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html)
+- [Pod lifecycle and Pending phase](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
+- [IPv4 prefix allocation](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
 
-**Next:** Chapter 081 — Azure AKS Architecture and Provisioning, beginning Part 17.
+**Next:** [Chapter 081 — Azure AKS Architecture and Provisioning](081-azure-aks-architecture-and-provisioning.md), beginning Part 17.
