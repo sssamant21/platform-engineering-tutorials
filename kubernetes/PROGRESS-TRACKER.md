@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 072](chapters/072-etcd-backup-and-restore.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 073](chapters/073-velero-and-persistent-volume-backups.md).
 
 ## Validation log • 2026-12-22
 
@@ -189,7 +189,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [069](chapters/069-cpu-memory-network-and-storage-capacity-planning.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/3d50677a48047b5a78eca9a2fd35e0b7a7096239) separates placement from eviction pressure and models bandwidth, storage, dependency budgets and zone loss. Live labs pending. |
 | [070](chapters/070-kubernetes-performance-and-scaling-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f1b597ac9d9ebb965bd57c9ef16bcecdfe88213b) separates the controller demo from application benchmarking and adds recovery, cost and pool checks. Live labs pending. |
 | [071](chapters/071-kubernetes-backup-strategy-and-rpo-rto.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/8ba1d69e9527c79206f42dee7a3d51270ab3c127) distinguishes WAL upload from verified recovery, pairs a snapshot with a restore claim and models recovery time. Isolated restore pending. |
-| 072–105 | Automated inventory only | Technical and educational review pending. |
+| [072](chapters/072-etcd-backup-and-restore.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/b39005be7bd16cac862f0e0695cf3ba47f45a5c8) distinguishes member repair, new etcd identity, offline reconstruction and live recovery. Actual restore pending. |
+| 073–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 072 offline checks (2026-12-23)
+
+Checked 21 ordered sections, paired fences and Chapter 073 destination. Parsed three PowerShell blocks individually and together with Tree-sitter and seven Bash blocks with bash -n. Used stub etcdctl, etcdutl and df commands with synthetic files to check single-endpoint capture, private permissions, separate workspaces, digest comparison and revision flags. Rejected conflicting environment settings, unsafe directory mode, missing input and malformed or mismatched digests. Recalculated quorum, revision and recovery examples. No real etcd binaries, native PowerShell, live TLS, off-host transfer, snapshot, restore, Kubernetes startup, watch validation, timed recovery or independent review.
 
 ### Chapter 071 offline checks (2026-12-23)
 
