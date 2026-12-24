@@ -40,45 +40,29 @@ Before proceeding:
 - Do not assume HPA scaling can solve network, storage or database bottlenecks.
 
 ```powershell
-Get-Date -Format o
-kubectl config current-context
-kubectl cluster-info
-kubectl get nodes -L topology.kubernetes.io/zone -o wide
-kubectl get hpa -A
-kubectl get pods -A --field-selector=status.phase=Pending
-kubectl get apiservice v1beta1.metrics.k8s.io
+kubectl config get-contexts
+$lab = Read-Host 'Approved isolated staging context'
+if ([string]::IsNullOrWhiteSpace($lab)) { throw 'Context required' }
+kubectl --context $lab cluster-info
+if ($LASTEXITCODE -ne 0) { throw 'Check cluster access' }
+[DateTime]::UtcNow.ToString('o')
+kubectl --context $lab get nodes -L topology.kubernetes.io/zone -o wide
+kubectl --context $lab top nodes
+kubectl --context $lab api-resources | Select-String -Pattern 'verticalpodautoscaler|nodepool|nodeclaim'
 ```
 
-**Expected:** the target cluster and monitoring prerequisites are confirmed. If VPA or Karpenter CRDs are absent, complete their sections as design/tabletop exercises.
+Use one PowerShell session. Check the API endpoint with the platform owner. Stop if the context is wrong. Record permissions gaps. For the executable demo require working Pod metrics, permission for a fresh namespace and approved Linux images. For a paper review use the supplied scenarios and mark unexecuted checks pending.
 
 ## 3. Reference architecture and scaling boundaries
 
-```text
-Synthetic staging clients
-          |
-     Ingress / LB
-          |
-     API Service
-          |
-     API Deployment <---- HPA (CPU / custom metric)
-          |                     |
-          |                  Metrics API
-          |
-     Database / Redis / Queue
-          |
-    DB pool / IOPS / latency
+Treat the following as two separate experiments.
 
-VPA (Off) ---> CPU/memory recommendations
-Scheduler ---> Pending Pods ---> CA or Karpenter ---> Nodes
-                                             |
-                                      Cloud quota / subnet
-                                             |
-                                       Zone resilience
+| Experiment | Traffic path | What it can establish |
+|---|---|---|
+| Application benchmark, sections 5–13 | Approved generator through the staging ingress, API and test dependencies | Customer-facing throughput, latency and dependency limits under a documented traffic mix |
+| Controller demonstration, section 14 | One client Pod through an internal Service to CPU workers | Whether measured CPU changes drive a bounded HPA response and recovery |
 
-Observability: Prometheus + logs + traces + cloud metrics
-```
-
-**Scaling ownership:** HPA controls replica count; VPA can recommend or change requests; node autoscaling adds/removes capacity. Avoid uncoordinated changes to the same workload.
+The HPA writes the target replica count. The Deployment manages ReplicaSets, and the scheduler places their Pods. If an eligible Pod cannot fit, a node autoscaler may provision capacity. VPA in `Off` mode supplies sizing advice. An increase in desired replicas is only the first step. Record admission, scheduling, readiness and successful requests separately.
 
 ## 4. Deliverables and evidence
 
@@ -97,17 +81,18 @@ Observability: Prometheus + logs + traces + cloud metrics
 
 ## 5. Lab 1 — Establish customer SLOs and the baseline
 
-Choose a staging service and record a 15–30 minute representative baseline before changes.
+For the application benchmark, choose an authorized staging service. Capture 15 minutes at steady baseline load after warm-up. Use the same build, request mix, datasets and observation windows for comparison runs. If you only have the demo cluster, proceed to section 14 and use the other labs as tabletop exercises.
 
 ```powershell
-$ns = 'REPLACE_WITH_STAGING_NAMESPACE'
-$deployment = 'REPLACE_WITH_DEPLOYMENT'
-kubectl -n $ns get deployment $deployment -o wide
-kubectl -n $ns get pods -o wide
-kubectl -n $ns get services,endpointslices
-kubectl -n $ns get hpa
-kubectl -n $ns top pods --containers
-kubectl top nodes
+$ns = Read-Host 'Staging application namespace'
+$deployment = Read-Host 'Deployment name'
+if (!$ns -or !$deployment) { throw 'Namespace and deployment required' }
+kubectl --context $lab -n $ns get deployment $deployment -o wide
+kubectl --context $lab -n $ns get pods -o wide
+kubectl --context $lab -n $ns get 'services,endpointslices'
+kubectl --context $lab -n $ns get hpa
+kubectl --context $lab -n $ns top pods --containers
+kubectl --context $lab top nodes
 ```
 
 ### Baseline worksheet
@@ -136,13 +121,20 @@ Use an approved load generator such as k6, Locust, or your organization's standa
 
 | Phase | Duration | Traffic | Purpose |
 |---|---|---|---|
-| Baseline | 10 min | 1× | Confirm steady behavior |
-| Ramp | 10 min | 1× → 2× | Observe HPA and node response |
+| Baseline | 15 min | 1× | Confirm steady behavior |
+| Ramp | 10 min | 1× → 3× | Observe HPA and node response |
 | Peak | 10 min | 3× | Measure SLO and capacity |
 | Recovery | 10 min | 1× | Observe scale-down and stabilization |
-| Optional burst | Approved | Short 4× burst | Test queueing and load shedding |
+
+For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. If the generator drops iterations, report the shortfall separately. A low error rate at reduced demand cannot prove peak capacity.
 
 **Abort immediately** if staging crosses agreed error, latency, memory, DB pool or spend limits; the thresholds must be set before execution. Keep test data isolated and clean up safely.
+
+### Example decision rules
+
+Replace these hypothetical values with approved thresholds before sending traffic. During each complete one-minute peak window require p95 ≤ 400 ms and fewer than 1% failed attempts. Count each timeout, transport failure or failed HTTP response once. For 3600 attempts, 35 failures pass the error threshold and 36 fail. Report successful throughput and dropped iterations separately. Compare p95 using the same population of completed requests and report timeouts alongside it.
+
+Stop the generator immediately on unexpected destination, dependency distress, lost monitoring or breach of the approved spend cap. Example early-stop thresholds are p95 above 1 s or failures at least 3% in a complete minute. An acceptance failure below an abort threshold still fails the run. Verify traffic subsides, preserve timestamps and review before resuming.
 
 ### Test quality controls
 
@@ -156,36 +148,46 @@ Use an approved load generator such as k6, Locust, or your organization's standa
 ## 7. Lab 3 — Diagnose CPU and memory constraints
 
 ```powershell
-kubectl -n $ns top pods --containers
-kubectl top nodes
-kubectl -n $ns describe deployment $deployment
-kubectl -n $ns get pods -o wide
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab -n $ns top pods --containers
+kubectl --context $lab top nodes
+kubectl --context $lab -n $ns describe deployment $deployment
+kubectl --context $lab -n $ns get pods -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 ### Prometheus examples
 
+Use one cluster and deduplicated scrape sources. Narrow the example selectors to the application namespace and Pods. Read the results in cores, bytes and fraction of CPU enforcement periods throttled. Five-minute rates can span phase boundaries. Use the generator's one-minute samples for section 6 decisions.
+
+For a classic Prometheus histogram with the following example name, pool bucket rates across replicas before estimating p95. Replace the metric and labels with the actual instrumented endpoint. The result is seconds. Do not average per-Pod percentiles.
+
 ```promql
-sum by (namespace, pod, container) (
-  rate(container_cpu_usage_seconds_total{container!="",image!=""}[5m])
+histogram_quantile(0.95,
+  sum by (le) (rate(http_request_duration_seconds_bucket{job="staging-api"}[1m]))
 )
 ```
 
 ```promql
 sum by (namespace, pod, container) (
-  container_memory_working_set_bytes{container!="",image!=""}
+  rate(container_cpu_usage_seconds_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
 )
 ```
 
 ```promql
 sum by (namespace, pod, container) (
-  rate(container_cpu_cfs_throttled_periods_total{container!="",image!=""}[5m])
+  container_memory_working_set_bytes{namespace!="",pod!="",container!="",container!="POD"}
+)
+```
+
+```promql
+sum by (namespace, pod, container) (
+  rate(container_cpu_cfs_throttled_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
 )
 /
-clamp_min(
+(
   sum by (namespace, pod, container) (
-    rate(container_cpu_cfs_periods_total{container!="",image!=""}[5m])
-  ), 1e-9
+    rate(container_cpu_cfs_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+  ) > 0
 )
 ```
 
@@ -196,11 +198,12 @@ Metric names/labels depend on the runtime and monitoring stack. Throttled period
 ## 8. Lab 4 — Validate HPA scaling decisions
 
 ```powershell
-kubectl -n $ns get hpa -o wide
-kubectl -n $ns describe hpa REPLACE_WITH_HPA
-kubectl -n $ns get hpa REPLACE_WITH_HPA -o yaml
-kubectl -n $ns get deployment $deployment -o wide
-kubectl -n $ns get events --sort-by=.lastTimestamp
+kubectl --context $lab -n $ns get hpa -o wide
+$hpa = Read-Host 'HPA targeting this Deployment'
+kubectl --context $lab -n $ns describe hpa $hpa
+kubectl --context $lab -n $ns get hpa $hpa -o yaml
+kubectl --context $lab -n $ns get deployment $deployment -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 ### Worked example
@@ -212,7 +215,7 @@ Target CPU utilization = 60%
 Illustrative recommendation = ceil(4 × 90/60) = 6
 ```
 
-The real HPA also accounts for metric availability, readiness, tolerance, policies and stabilization.
+This independent example assumes complete samples and Ready Pods. CPU utilization uses total CPU usage divided by total corresponding requests for the included Pods. For four requests of 200m each and 720m combined usage, utilization is 90%. Check that relevant containers have requests. Missing samples, startup readiness, tolerance, scaling policies and stabilization can alter the result. Inspect `AbleToScale`, `ScalingActive` and `ScalingLimited`. Compare HPA desired replicas with the Deployment's desired and Ready counts.
 
 ### HPA acceptance criteria
 
@@ -227,15 +230,15 @@ The real HPA also accounts for metric availability, readiness, tolerance, polici
 
 ## 9. Lab 5 — Review VPA recommendations without disruption
 
+Only run this block if VPA is installed and a matching object exists. Check its target and mode before interpreting changes. Leave the live policy unchanged.
+
 ```powershell
-kubectl get crd verticalpodautoscalers.autoscaling.k8s.io
-kubectl -n $ns get vpa
-kubectl -n $ns describe vpa REPLACE_WITH_VPA
+kubectl --context $lab -n $ns get vpa
+$vpa = Read-Host 'Matching VPA name'
+kubectl --context $lab -n $ns get vpa $vpa -o yaml
 ```
 
-Skip the last two commands if VPA is not installed.
-
-Use `updateMode: "Off"` for initial analysis. Compare recommended `target`, `lowerBound`, `upperBound` and `uncappedTarget` against measured workload peaks and node capacity.
+For recommendation-only analysis use an existing `Off` policy. Compare `target` with `uncappedTarget` and inspect bounds. For example, raising the request from 200m to 300m at a constant 180m usage changes CPU utilization from 90% to 60%. Recalculate HPA behavior and placement together. A low CPU request does not itself impose a CPU quota.
 
 ### Decision worksheet
 
@@ -253,18 +256,26 @@ Use `updateMode: "Off"` for initial analysis. Compare recommended `target`, `low
 ## 10. Lab 6 — Investigate Pending Pods and node provisioning
 
 ```powershell
-kubectl get pods -A --field-selector=status.phase=Pending -o wide
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get nodes -L topology.kubernetes.io/zone -o wide
-kubectl get nodepools
-kubectl get nodeclaims -o wide
+kubectl --context $lab -n $ns get pods '--field-selector=status.phase=Pending' -o wide
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
+kubectl --context $lab get nodes -L topology.kubernetes.io/zone -o wide
+kubectl --context $lab -n $ns get replicasets
+$pod = Read-Host 'One affected Pod name'
+kubectl --context $lab -n $ns describe pod $pod
 ```
 
-Karpenter commands require installed CRDs. For Cluster Autoscaler:
+If no Pod was created, inspect ReplicaSet events for admission rejection. For an unbound Pod, check `PodScheduled=False` and the reason. For a bound Pending Pod, inspect sandbox networking, volume mounts, image pulls and init containers. Run this next block only where Karpenter APIs are served.
 
 ```powershell
-kubectl -n kube-system get deployments | Select-String -Pattern 'cluster-autoscaler'
-kubectl -n kube-system get configmap cluster-autoscaler-status -o yaml
+kubectl --context $lab get nodepools.karpenter.sh
+kubectl --context $lab get nodeclaims.karpenter.sh -o wide
+```
+
+Trace claim launch, registration and initialization. For a self-managed Cluster Autoscaler in kube-system, try the following. The status ConfigMap is optional. Use provider logs for managed controllers.
+
+```powershell
+kubectl --context $lab -n kube-system get deployments | Select-String -Pattern 'cluster-autoscaler'
+kubectl --context $lab -n kube-system get configmap cluster-autoscaler-status -o yaml
 ```
 
 ### Failure-domain table
@@ -287,24 +298,24 @@ kubectl -n kube-system get configmap cluster-autoscaler-status -o yaml
 ### Network
 
 ```promql
-sum by (namespace, pod) (rate(container_network_receive_bytes_total[5m]))
+sum by (namespace, pod) (rate(container_network_receive_bytes_total{namespace!="",pod!="",interface!="lo"}[5m]))
 ```
 
 ```promql
-sum by (namespace, pod) (rate(container_network_transmit_bytes_total[5m]))
+sum by (namespace, pod) (rate(container_network_transmit_bytes_total{namespace!="",pod!="",interface!="lo"}[5m]))
 ```
 
-Inspect packet drops, retransmits, conntrack pressure, CoreDNS timeouts, Pod IP capacity and cloud networking limits where metrics are available.
+The rates are bytes/s. Verify interface labels, exclude duplicate observations and account for host networking. Inspect packet drops, retransmits, conntrack pressure, CoreDNS timeouts, Pod IP capacity and cloud networking limits where metrics are available.
 
 ### Storage
 
 Review PVC topology, cloud volume IOPS, throughput, latency, queue depth and datastore behavior.
 
 ```powershell
-kubectl get pvc -A
-kubectl get pv
-kubectl get storageclasses
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $lab -n $ns get pvc
+kubectl --context $lab get pv
+kubectl --context $lab get storageclasses
+kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 **Expected:** distinguish free disk space from available I/O performance. A disk may have free bytes while being saturated by IOPS or throughput.
@@ -319,6 +330,12 @@ Total potential connections = 400 + 100 = 500
 Budget = 350
 Potential overcommit = 150
 ```
+
+### Include rollout overlap
+
+The 350 budget already excludes emergency reserves. After other clients, 250 remain. At 20 connections per Pod, at most 12 simultaneous API Pods fit. For a Deployment with 25% maxSurge and two additional terminating Pods holding connections, eight desired replicas fit (8 + 2 + 2 = 12). Nine would require 9 + 3 + 2 = 14. The two terminating Pods are a planning assumption, not a Kubernetes guarantee.
+
+To retain 20 desired replicas under the same assumptions, budget for 20 + 5 + 2 = 27 Pods. At most floor(250 / 27) = 9 connections per Pod fit across all its processes. Test pool waits, throughput and failover before adopting this ceiling. The demo in section 14 opens no database connections.
 
 ### Required checks
 
@@ -342,6 +359,8 @@ After losing one zone = 2 × 45 = 90 vCPU
 Post-failure headroom = 90 - 75 = 15 vCPU
 ```
 
+Post-failure spare is 15 / 90 = 16.7%. If each zone contains three nodes of 15 usable cores, losing one node leaves 120 cores with 45 spare. For a 20% reserve requirement after zone loss, the two survivors need 75 / 0.8 = 93.75 cores together. The original design fails. Equal zones of identical nodes would need four nodes each. At an illustrative $0.30 per node-hour for 730 hours, three extra nodes add $657 monthly before storage and network charges. Verify per-node request placement separately.
+
 ### Validate beyond arithmetic
 
 - Pod scheduling/affinity and topology spread.
@@ -356,23 +375,33 @@ Post-failure headroom = 90 - 75 = 15 vCPU
 
 ## 14. Lab 10 — Staging-only scaling exercise
 
-This small demonstration uses CPU load to observe HPA; it is **not** a representative HTTP performance test.
+Use the [Chapter 066](066-horizontal-pod-autoscaler.md) CPU worker pattern with a separate timed client. Each request consumes approximately 40 ms of worker CPU time. One sequential client waits 200 ms after each attempt, so it cannot sustain more than five attempts per second. This closed-loop design slows down when responses slow down. It tests the controller only.
 
-Save `ch070-hpa.yaml`:
+Use a fresh isolated staging namespace. Verify the context from section 2 even if you skipped the application benchmark. Require DNS, HTTP between demo Pods, resource metrics and enough approved capacity. Replace **both** example Python tags with the same approved digest before creating objects. The tags are mutable. Stop on failed checks. If setup partially succeeds, inspect section 20.
+
+```powershell
+$stage = Read-Host 'Re-enter the approved staging context'
+if (!$stage -or $stage -cne $lab) { throw 'Verify staging context' }
+$demoNsUid = kubectl --context $lab create namespace ch070 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoNsUid) { throw 'A fresh ch070 namespace is required' }
+function Confirm-Ch070Namespace {
+    $found = kubectl --context $lab get namespace ch070 -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$demoNsUid -or $found -ne $demoNsUid) { throw 'Namespace mismatch' }
+}
+kubectl --context $lab -n ch070 get 'resourcequota,limitrange'
+```
+
+### Create the server, internal Service and HPA
+
+Save `ch070-hpa.yaml`. Leave the replica count to the HPA. With three workers and the client, the listed containers request 175m CPU and 128 MiB of memory. Their limits total 700m and 256 MiB. Account separately for injected containers and overhead.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch070
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scaling-demo
   namespace: ch070
 spec:
-  replicas: 1
   selector:
     matchLabels:
       app: scaling-demo
@@ -381,10 +410,52 @@ spec:
       labels:
         app: scaling-demo
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
       containers:
         - name: worker
-          image: busybox:1.36
-          command: ["/bin/sh", "-c", "while true; do :; done"]
+          image: python:3.12-alpine
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import time
+              from http.server import BaseHTTPRequestHandler, HTTPServer
+
+              class Handler(BaseHTTPRequestHandler):
+                  def log_message(self, *args):
+                      pass
+
+                  def do_GET(self):
+                      if self.path == "/work":
+                          until = time.process_time() + 0.04
+                          while time.process_time() < until:
+                              pass
+                      elif self.path != "/ready":
+                          self.send_error(404)
+                          return
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(b"ok")
+
+              if __name__ == "__main__":
+                  HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            timeoutSeconds: 2
+            periodSeconds: 5
           resources:
             requests:
               cpu: 50m
@@ -392,6 +463,18 @@ spec:
             limits:
               cpu: 200m
               memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scaling-demo
+  namespace: ch070
+spec:
+  selector:
+    app: scaling-demo
+  ports:
+    - port: 80
+      targetPort: 8080
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -414,25 +497,131 @@ spec:
           averageUtilization: 60
   behavior:
     scaleUp:
+      stabilizationWindowSeconds: 0
       policies:
         - type: Pods
           value: 1
           periodSeconds: 60
     scaleDown:
       stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
 ```
 
 ```powershell
-kubectl apply -f .\ch070-hpa.yaml
-kubectl -n ch070 rollout status deployment/scaling-demo --timeout=120s
-kubectl -n ch070 get deployment,hpa,pods
-kubectl -n ch070 describe hpa scaling-demo
-kubectl -n ch070 top pods --containers
+Confirm-Ch070Namespace
+kubectl --context $lab -n ch070 create '--dry-run=server' -f .\ch070-hpa.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Check admission' }
+kubectl --context $lab -n ch070 create -f .\ch070-hpa.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Inspect partial creation' }
+kubectl --context $lab -n ch070 rollout status deployment/scaling-demo '--timeout=180s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect placement and readiness' }
+kubectl --context $lab -n ch070 get hpa scaling-demo
+kubectl --context $lab -n ch070 get endpointslices -l 'kubernetes.io/service-name=scaling-demo'
 ```
 
-Observe scaling for several metrics intervals; do not assume immediate action. Stop if shared node pressure or unintended capacity impact occurs.
+Wait for one Ready worker, a ready Service endpoint and numeric CPU utilization below 60%. If metrics remain unknown, stop and inspect HPA conditions. The target is 30m per worker for the single-container template.
 
-**Expected:** demonstrate a bounded HPA scale decision, then compare with a real application load test conducted through an approved tool.
+### Generate traffic and record recovery
+
+Save `ch070-load.yaml`. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. Its Pod has a 210-second active deadline. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: load-client
+  namespace: ch070
+  labels:
+    app: load-client
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 210
+  nodeSelector:
+    kubernetes.io/os: linux
+  containers:
+    - name: load
+      image: python:3.12-alpine
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
+      command: ["python", "-u", "-c"]
+      args:
+        - |
+          import http.client
+          import time
+          import math
+
+          def run(host="scaling-demo", seconds=180, attempts=900):
+              start = time.monotonic()
+              good = bad = 0
+              times = []
+              for _ in range(attempts):
+                  if time.monotonic() - start >= seconds:
+                      break
+                  sent = time.monotonic()
+                  conn = http.client.HTTPConnection(host, timeout=3)
+                  try:
+                      conn.request("GET", "/work")
+                      reply = conn.getresponse()
+                      if reply.status == 200 and reply.read() == b"ok":
+                          good += 1
+                          times.append((time.monotonic() - sent) * 1000)
+                      else:
+                          bad += 1
+                  except (OSError, http.client.HTTPException):
+                      bad += 1
+                  finally:
+                      conn.close()
+                  if bad >= 3:
+                      break
+                  time.sleep(0.2)
+              elapsed = time.monotonic() - start
+              p95 = sorted(times)[math.ceil(0.95 * good) - 1] if good else None
+              print("success", good, "errors", bad, "seconds", round(elapsed, 2),
+                    "success_rps", good / elapsed if elapsed else 0, "success_p95_ms", p95)
+              return good > 0 and bad == 0
+
+          if __name__ == "__main__":
+              raise SystemExit(0 if run() else 1)
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+```
+
+If unrelated workloads are affected or monitoring fails, interrupt polling and run the first cleanup block in section 20 immediately. Ctrl+C alone leaves the client running.
+
+```powershell
+Confirm-Ch070Namespace
+kubectl --context $lab -n ch070 create -f .\ch070-load.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Check client admission' }
+$timer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    [DateTime]::UtcNow.ToString('o')
+    kubectl --context $lab -n ch070 '--request-timeout=10s' get 'hpa,deployment,pods'
+    if ($LASTEXITCODE -ne 0) { throw 'Stop client using section 20' }
+    Start-Sleep -Seconds 15
+} while ($timer.Elapsed.TotalSeconds -lt 600)
+kubectl --context $lab -n ch070 logs load-client --timestamps
+kubectl --context $lab -n ch070 describe hpa scaling-demo
+kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestamp'
+```
+
+Record the first high CPU sample, desired replica change, additional Ready worker, client finish time and return to one Ready worker. The policy permits one added Pod per 60 seconds. The 120-second downscale window considers recent recommendations, then the removal policy limits reductions. Neither interval promises an exact response time.
+
+Pass the demonstration only if the client succeeds without errors, at least two workers become Ready under load and the Deployment returns to one Ready worker with healthy metrics after load ends. A missing phase is inconclusive. Preserve evidence and investigate before rerunning. A client exit code of zero alone cannot establish scaling. Clean up before continuing.
 
 ## 15. Lab 11 — Production performance incident tabletop
 
@@ -451,7 +640,17 @@ Observe scaling for several metrics intervals; do not assume immediate action. S
 9. Choose one bounded mitigation with approver and rollback.
 10. Verify application SLIs and dependency stability.
 
-**Expected:** a defensible diagnosis of multiple bottlenecks without assuming that adding nodes automatically fixes latency.
+### Worked incident decision
+
+The replica gap balances exactly. Fifteen Ready plus six unscheduled plus three scheduled but unready equals 24. Test three hypotheses independently.
+
+| Hypothesis | Supporting evidence | What would weaken it? |
+|---|---|---|
+| NodePool ceiling blocks placement | Scheduler CPU shortage and rejected provisioning for that pool | Eligible capacity exists but a required zone or label excludes it |
+| Startup or probe failure removes endpoints | Probe failures on the three assigned Pods | Application traces show dependency timeouts behind the failed probes |
+| Dependency contention drives latency | Request traces spend most time waiting for a pool slot or Redis | Waits remain small during slow requests |
+
+Use approved load shedding to protect dependencies while checking the pool budget. Restore a small traffic increment only after waits and errors recover. Reverse that increment if latency worsens. Raising the NodePool limit alone cannot restore the three unhealthy endpoints.
 
 ## 16. Lab 12 — Performance and scaling acceptance report
 
@@ -471,7 +670,7 @@ Observe scaling for several metrics intervals; do not assume immediate action. S
 | Storage latency | Record | Record | Record | Within dependency SLO |
 | Cost/hour | Record | Record | Record | Within approved budget |
 
-Fill with actual measurements. Do not fabricate benchmark results.
+Repeat the same peak demand before and after one controlled change. Record offered, attempted and successful rates, retries, dropped iterations, timeout counts and phase durations. Mark each result pass, fail or untested. A missing dependency measurement leaves that gate open. Keep the synthetic demo in a separate evidence row.
 
 ### Sign-off
 
@@ -506,7 +705,8 @@ Technical review:
 | CPU low but latency high | DB/network/storage/locks | Traces, pool waits, I/O |
 | CPU throttling | CPU limits | CFS throttling and latency |
 | Memory OOM | Memory limit/working set | Previous termination, memory peaks |
-| Pods Pending despite node headroom | Affinity, taints, PVC, Pod IPs | FailedScheduling |
+| Unbound Pending Pods | Affinity, taints, PVC topology | FailedScheduling and PodScheduled condition |
+| Bound Pending Pods | Sandbox, image or mount failure | Kubelet events and CNI or CSI diagnostics |
 | NodeClaim stuck | Karpenter/cloud capacity | NodeClaim status, provider errors |
 | High DNS timeout rate | CoreDNS/CNI/upstream | Resolver and network metrics |
 | Storage p99 rises | IOPS/throughput contention | Cloud volume and DB metrics |
@@ -529,6 +729,10 @@ Technical review:
 3. Observe HPA, scheduler, node autoscaler and dependencies.
 4. Stop or roll back if customer SLIs or dependency safety degrade.
 5. Preserve change and incident timelines.
+
+### Roll back a failed canary
+
+Return traffic to the known-good version within its capacity. Restore the reviewed HPA policy and workload settings from their respective sources of truth. A Deployment revision rollback does not restore a separate HPA object. Verify effective Pod resources and live endpoints, then compare customer and dependency metrics over the same window as the baseline. Stop if the old version cannot safely handle traffic.
 
 ### Verify
 
@@ -561,14 +765,27 @@ Technical review:
 
 ## 20. Cleanup
 
-Only remove chapter-owned staging resources after capturing results:
+Use the original session. During a normal run save logs before deleting the client. During an abort prioritize stopping traffic. Verify the resources still belong to this exercise.
 
 ```powershell
-kubectl -n ch070 get deployments,hpa,pods
-kubectl delete namespace ch070
+Confirm-Ch070Namespace
+kubectl --context $lab -n ch070 delete pod/load-client --ignore-not-found '--timeout=60s'
+if ($LASTEXITCODE -ne 0) { throw 'Verify client termination with the staging owner' }
+kubectl --context $lab -n ch070 get 'deployments,hpa,services,pods'
 ```
 
-Do not delete cluster autoscaler, Karpenter, VPA CRDs, production nodes or monitoring resources.
+After preserving HPA events and verifying ownership, remove the controller before its target. Leave the namespace for the staging owner.
+
+```powershell
+Confirm-Ch070Namespace
+kubectl --context $lab -n ch070 delete hpa/scaling-demo --ignore-not-found '--timeout=60s'
+if ($LASTEXITCODE -ne 0) { throw 'Verify HPA deletion' }
+kubectl --context $lab -n ch070 delete service/scaling-demo deployment/scaling-demo --ignore-not-found '--cascade=foreground' '--timeout=120s'
+if ($LASTEXITCODE -ne 0) { throw 'Check remaining demo resources' }
+kubectl --context $lab -n ch070 get 'deployments,hpa,services,pods'
+```
+
+Confirm no demo objects remain. Do not delete cluster autoscaler, Karpenter, VPA CRDs, production nodes or monitoring resources.
 
 **Part 14 writing milestone:** Chapters 066–070 drafted. Runtime validation and independent technical review remain pending.
 
@@ -582,5 +799,9 @@ Do not delete cluster autoscaler, Karpenter, VPA CRDs, production nodes or monit
 - [Node-pressure Eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Kubernetes Observability](https://kubernetes.io/docs/concepts/cluster-administration/observability/)
+- [Deployment rollout and termination](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Service selectors and EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [Prometheus histogram functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [k6 dropped iterations](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/)
 
-**Next:** Chapter 071 — Kubernetes Backup Strategy and RPO/RTO (Part 15).
+**Next:** [Chapter 071 — Kubernetes Backup Strategy and RPO/RTO](071-kubernetes-backup-strategy-and-rpo-rto.md) (Part 15).
