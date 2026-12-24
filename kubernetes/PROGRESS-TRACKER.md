@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 073](chapters/073-velero-and-persistent-volume-backups.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 074](chapters/074-cross-cluster-restore-and-disaster-recovery.md).
 
 ## Validation log • 2026-12-22
 
@@ -190,7 +190,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [070](chapters/070-kubernetes-performance-and-scaling-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f1b597ac9d9ebb965bd57c9ef16bcecdfe88213b) separates the controller demo from application benchmarking and adds recovery, cost and pool checks. Live labs pending. |
 | [071](chapters/071-kubernetes-backup-strategy-and-rpo-rto.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/8ba1d69e9527c79206f42dee7a3d51270ab3c127) distinguishes WAL upload from verified recovery, pairs a snapshot with a restore claim and models recovery time. Isolated restore pending. |
 | [072](chapters/072-etcd-backup-and-restore.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/b39005be7bd16cac862f0e0695cf3ba47f45a5c8) distinguishes member repair, new etcd identity, offline reconstruction and live recovery. Actual restore pending. |
-| 073–105 | Automated inventory only | Technical and educational review pending. |
+| [073](chapters/073-velero-and-persistent-volume-backups.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/565d46b3ff38c5778139e161d33b6210f1431e41) checks a unique source marker, absence of later data, FSB operations and distinct CSI volumes. Live recovery pending. |
+| 074–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 073 offline checks (2026-12-23)
+
+Checked 20 ordered sections, paired fences and Chapter 074 destination. Parsed 15 PowerShell blocks individually and together with Tree-sitter and two YAML resources. Checked volume annotation, mount, claim, opt-in settings and mapping. Local shell and Python fixture checks accepted a matching copy and rejected a repeat write, missing marker, stale content, reused source directory and later file. Recalculated recovery gaps and storage estimates. Native PowerShell, API admission, container image, Velero job execution, CSI provisioning, real restore, backend independence, cleanup and independent review remain pending.
 
 ### Chapter 072 offline checks (2026-12-23)
 
