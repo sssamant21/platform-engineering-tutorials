@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 066](chapters/066-horizontal-pod-autoscaler.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 067](chapters/067-vertical-pod-autoscaler.md).
 
 ## Validation log • 2026-12-22
 
@@ -183,7 +183,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [063](chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d93bef4c71327510bd0fa0ac083d5ea98a6d2555) separates Pod and container evidence, clarifies eviction ranking and bounds staging exercises. Live labs pending. |
 | [064](chapters/064-node-network-dns-and-control-plane-failures.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9ec185d5042951171e144120c4631e85b45c5284) compares client paths, node heartbeats, endpoint conditions and admission latency. Adds a cluster-domain-aware DNS exercise. Live labs pending. |
 | [065](chapters/065-production-incident-investigation-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/723dd0be6fb664e6b39d744dcf10bc30d45c67f8) adds revision-level impact analysis, competing hypotheses, a capacity gate and recovery windows. Live labs pending. |
-| 066–105 | Automated inventory only | Technical and educational review pending. |
+| [066](chapters/066-horizontal-pod-autoscaler.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1dd384c0125edbbe3897399df6d000f95aa9a56a) models utilization, scaling behavior and database budgets with an independent bounded load client. Live labs pending. |
+| 067–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 066 offline checks (2026-12-23)
+
+Checked 18 ordered sections, paired fences and Chapter 067 destination. Parsed nine PowerShell blocks individually and together, four resource manifests and four YAML fragments. Checked target reference, selector isolation, ports, readiness and client deadline. Ran the embedded HTTP handler and client on loopback for readiness, unknown path, CPU work, three successful requests, zero time budget and the three-error stop. Verified 12 utilization, scaling and connection-budget calculations. No native PowerShell, kubectl, image execution, live HPA reconciliation, full timed load cycle, metric adapter, node autoscaler, database testing, cleanup or independent review.
 
 ### Chapter 065 offline checks (2026-12-23)
 
