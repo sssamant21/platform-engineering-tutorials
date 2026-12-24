@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 087](chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 088](chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md).
 
 ## Validation log • 2026-12-22
 
@@ -204,7 +204,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [084](chapters/084-aks-identity-security-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a48c0df4c0b68e4c52e661769bd38c5c58cff73b) covers Entra and native authorization, federation, Key Vault rotation, audit delivery, missing metrics and node pool rollback. Live checks pending. |
 | [085](chapters/085-aks-production-operations-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a050eefff5970ce9997c6019a25641c453ecc52b) checks Service endpoints and disk persistence, separates storage and scheduling failures and defines incident, DR and handover evidence. Live checks pending. |
 | [086](chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/ac3985149a88e9d7ec5646a69d9a2e40818d1487) covers regional capacity, VPC-native address allocation, internal API access, identity checks and a scoped HTTP smoke test. Live GKE checks pending. |
-| 087–105 | Automated inventory only | Technical and educational review pending. |
+| [087](chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/836f387e0feaeeccb634b1b99b20a5adcc007549) distinguishes regional bounds, admission changes, scheduler and autoscaler evidence, HPA sizing and disruption safety. Live checks pending. |
+| 088–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 087 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences, Chapter 086 helpers and Chapter 088 destination. Parsed 14 PowerShell blocks individually and together with Tree-sitter. PyYAML parsed the Deployment with and without a Standard pool selector, HPA and PDB. Checked target and selector consistency, readiness port, request totals, two HPA scenarios, three disruption allowances, total bounds, VM and Pod usage arithmetic and named cleanup. The container command passed sh -n. Native PowerShell, gcloud, actual admission, scheduling, scaling, metrics, Spot recovery, upgrades, policy restoration, cleanup and independent technical review remain unverified.
 
 ### Chapter 086 offline checks (2026-12-24)
 
