@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 077](chapters/077-eks-node-groups-and-karpenter.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 078](chapters/078-eks-networking-load-balancers-and-storage.md).
 
 ## Validation log • 2026-12-22
 
@@ -194,7 +194,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [074](chapters/074-cross-cluster-restore-and-disaster-recovery.md) | First content review across sections 1–20 | [Revised drill](https://github.com/sssamant21/platform-engineering-tutorials/commit/5ebe652a927a2ee636936ff2c17d9a3b31472dfb) checks target identity, mapped storage, marker recovery and single-writer cutover. Live cross-cluster recovery pending. |
 | [075](chapters/075-disaster-recovery-simulation-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f53fe7b691e8ce6257b8952ac03abbc73bf8ef21) reuses the two-cluster file drill, exercises blocked and successful recovery decisions and checks per-dependency objectives. Live simulation pending. |
 | [076](chapters/076-amazon-eks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f7d1e20bc7ca832a53820777e9c569508cdb3f93) covers AWS identity, subnet capacity, endpoint access, add-ons, isolated kubeconfig and an internal HTTP test. Live EKS checks pending. |
-| 077–105 | Automated inventory only | Technical and educational review pending. |
+| [077](chapters/077-eks-node-groups-and-karpenter.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/561cad84f43c61ebb0eedcdab7644db1f40d218d) checks dedicated pool placement, claim lifecycle, disruption limits and node group update risks. Live EKS checks pending. |
+| 078–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 077 offline checks (2026-12-24)
+
+Checked 19 ordered sections, paired fences, Chapter 076 helper names and links to Chapters 069, 076 and 078. Parsed 16 PowerShell blocks individually and together with Tree-sitter and three YAML resources with PyYAML. Checked profile and context selection, class reference, workload selector, taint and toleration, request totals, server dry-run flags and cleanup scope. Recalculated placement, disruption, replay and node-hour examples. Native PowerShell, AWS and Kubernetes calls, schema admission, node launch, workload placement, consolidation, interruptions, updates, cleanup and independent review remain pending.
 
 ### Chapter 076 offline checks (2026-12-23)
 
