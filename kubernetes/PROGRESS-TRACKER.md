@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 078](chapters/078-eks-networking-load-balancers-and-storage.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 079](chapters/079-eks-security-identity-monitoring-and-upgrades.md).
 
 ## Validation log • 2026-12-22
 
@@ -195,7 +195,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [075](chapters/075-disaster-recovery-simulation-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f53fe7b691e8ce6257b8952ac03abbc73bf8ef21) reuses the two-cluster file drill, exercises blocked and successful recovery decisions and checks per-dependency objectives. Live simulation pending. |
 | [076](chapters/076-amazon-eks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f7d1e20bc7ca832a53820777e9c569508cdb3f93) covers AWS identity, subnet capacity, endpoint access, add-ons, isolated kubeconfig and an internal HTTP test. Live EKS checks pending. |
 | [077](chapters/077-eks-node-groups-and-karpenter.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/561cad84f43c61ebb0eedcdab7644db1f40d218d) checks dedicated pool placement, claim lifecycle, disruption limits and node group update risks. Live EKS checks pending. |
-| 078–105 | Automated inventory only | Technical and educational review pending. |
+| [078](chapters/078-eks-networking-load-balancers-and-storage.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/93a11a97bf3f8d3f27a06df1d167f5ee7743d2ec) distinguishes IP and instance targets, sandbox and scheduling failures, EBS topology and scoped cleanup. Live EKS checks pending. |
+| 079–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 078 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences and Chapter 076 and 079 destinations. Parsed 13 PowerShell blocks separately and together with Tree-sitter and five YAML resources with PyYAML. Verified namespace, selectors, readiness and Service ports, Ingress backend, claim reference, writer deadline and two server dry-run flags. Both container scripts passed sh -n. Reviewed AWS and Kubernetes guidance on target registration, prefix allocation, EBS scheduling and EFS network access. Native PowerShell, image behavior, AWS identity, server admission, live networking, storage, recovery, cleanup and independent review remain unverified.
 
 ### Chapter 077 offline checks (2026-12-24)
 
