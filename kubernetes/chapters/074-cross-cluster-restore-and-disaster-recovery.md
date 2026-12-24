@@ -3,7 +3,7 @@
 **Track:** Kubernetes Administration · **Part 15 — Backup, Disaster Recovery and Business Continuity**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, cloud/platform engineers and incident commanders  
-**Prerequisites:** Chapters 071–073; two approved staging Kubernetes clusters; kubectl contexts; Windows PowerShell; Velero or equivalent backup tooling where installed; GitOps/IaC access; cloud IAM and storage knowledge
+**Prerequisites:** Chapters 071–073; two approved staging Kubernetes clusters; kubectl contexts; Windows PowerShell; Velero 1.18 with file-system backup (FSB) and the Chapter 073 fixture for the live exercise; GitOps/IaC access; cloud IAM and storage knowledge
 
 ## 1. Production incident scenario
 
@@ -35,37 +35,40 @@ A regional outage makes the primary Kubernetes cluster unavailable. The applicat
 | Hot standby | Preprovisioned near-production capacity | Faster cutover, higher cost |
 | Active/active | Multiple serving regions | Complex consistency, routing and failure handling |
 
-A replicated cluster is not necessarily a backup. Replication can propagate accidental deletions or corruption; independent, versioned backups remain essential.
+Cold, warm and hot describe how much capacity is ready in advance. Active/passive describes traffic and write ownership. An active/active application may still require a single database writer. Replication can propagate mistakes, so retain independent recovery points.
 
-### Recovery architecture
+### Two separate exercises
 
-```text
-Primary region / cluster                 Recovery region / cluster
-+---------------------------+             +--------------------------+
-| Ingress -> Applications   |             | Ingress -> Applications  |
-| Stateful dependencies     |             | Restored state / standby |
-| CSI volumes               |             | Compatible storage       |
-| GitOps + Secrets          |             | GitOps + Secrets         |
-+------------+--------------+             +------------+-------------+
-             |                                         ^
-             | Backup / replication / object copies    |
-             +-------------> Protected repository -----+
-                                      |
-                          KMS, IAM, DNS, runbooks
-```
+| Exercise | Starting conditions | Success criteria |
+|---|---|---|
+| Two-cluster drill | Both staging clusters available for inventory | Restore the selected files onto independent target storage without using source access during restore |
+| Regional outage tabletop | Source inaccessible | Identify a usable recovery point, establish write ownership and report gaps |
+
+Use an unexpired synthetic backup from [Chapter 073, sections 6–8](073-velero-and-persistent-volume-backups.md). Keep its name, marker SHA-256, source storage identity, completed PodVolumeBackup and evidence that the later file was created after backup. The exercise uses a 24-hour TTL. If it expired, repeat the source exercise with a new run ID. Without these prerequisites mark live checks untested.
 
 ## 3. Lab 1 — Confirm source and recovery contexts
 
+Use one PowerShell session with trusted kubeconfig files. Compare API endpoints, certificate trust and provider cluster identifiers with approved inventory. Contexts are local aliases. Use an independently recorded target kube-system namespace UID as a second check. A cloned control plane may share the source UID, so stop on ambiguity.
+
 ```powershell
 kubectl config get-contexts
-$source = 'REPLACE_WITH_SOURCE_STAGING_CONTEXT'
-$target = 'REPLACE_WITH_TARGET_STAGING_CONTEXT'
-kubectl --context $source cluster-info
-kubectl --context $target cluster-info
+$source = Read-Host 'Source staging context'
+$target = Read-Host 'Recovery staging context'
+$targetUid = Read-Host 'Approved target kube-system UID'
+if (!$source -or !$target -or !$targetUid -or $source -eq $target) { throw 'Distinct contexts and target UID required' }
+function Confirm-Ch074Target {
+    $seen = kubectl --context $target get namespace kube-system -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$seen -or $seen -cne $targetUid) { throw 'Target identity mismatch' }
+}
+$sourceUid = kubectl --context $source get namespace kube-system -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$sourceUid -or $sourceUid -eq $targetUid) { throw 'Cannot establish distinct clusters' }
+Confirm-Ch074Target
 kubectl --context $source get nodes -L topology.kubernetes.io/zone -o wide
 kubectl --context $target get nodes -L topology.kubernetes.io/zone -o wide
-Get-Date -Format o
+[DateTime]::UtcNow.ToString('o')
 ```
+
+During an actual outage, use the last verified inventory and independent recovery credentials. The two-cluster comparison is a planned drill prerequisite only.
 
 ### Preflight gates
 
@@ -82,8 +85,8 @@ Get-Date -Format o
 
 ```powershell
 kubectl --context $source get namespaces
-kubectl --context $source get deployments,statefulsets,daemonsets -A
-kubectl --context $source get pvc -A
+kubectl --context $source -n ch073-source get 'pods,pvc' -o wide
+kubectl --context $source -n ch073-source get pvc app-data -o 'jsonpath={.spec.volumeName}'
 kubectl --context $source get storageclasses
 kubectl --context $source get crds
 kubectl --context $source get ingress -A
@@ -111,7 +114,7 @@ Recovery order:
 Verification and rollback owner:
 ```
 
-**Expected:** recovery prerequisites include cloud resources and external dependencies, not only Kubernetes YAML.
+Record the source PV name, CSI driver and backing volume handle in the protected worksheet. Assign an owner to each dependency. Recover identities and keys before storage. Database and cluster recovery can overlap only if their prerequisites permit it. Keep DNS, consumers and schedules behind the cutover decision.
 
 ## 5. Lab 3 — Verify recovery cluster foundations
 
@@ -122,7 +125,7 @@ kubectl --context $target get csidrivers
 kubectl --context $target get ingressclasses
 kubectl --context $target get crds
 kubectl --context $target get pods -A
-kubectl --context $target get events -A --sort-by=.lastTimestamp
+kubectl --context $target get events -A '--sort-by=.metadata.creationTimestamp'
 ```
 
 ### Foundation checks
@@ -142,16 +145,38 @@ kubectl --context $target get events -A --sort-by=.lastTimestamp
 
 ## 6. Lab 4 — Verify backup availability from the target cluster
 
-Velero's resource backup and persistent data mechanisms may have different portability properties. A BackupStorageLocation can point to object storage, but CSI snapshots may remain tied to the source cloud account or region.
+Ask the platform owner to provide a dedicated target BackupStorageLocation (BSL) for the original bucket and prefix or a tested independent copy. Use Velero ReadOnly mode on the target to prevent accidental lifecycle changes. Verify provider permissions for the actual repository operations separately. Keep a single backup writer.
+
+Both clusters need compatible plugins and node agents. For FSB, the target must open the Kopia repository with its original password. Recover it through the protected credential process. Never replace credentials on a shared installation. Review archived images, hooks, injected resources and secrets before allowing workloads to start.
 
 ```powershell
-kubectl --context $target -n velero get backupstoragelocations
-kubectl --context $target -n velero get backups
-kubectl --context $target -n velero get restores
-kubectl --context $target get volumesnapshotclasses
+$vns = Read-Host 'Target Velero namespace'
+$bsl = Read-Host 'Target read-only backup location'
+$backup = Read-Host 'Chapter 073 backup name'
+$expected = Read-Host 'Original marker SHA-256'
+if (!$vns -or !$bsl -or $backup -cnotmatch '^ch073-b-[0-9a-f]{32}$' -or $expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid drill evidence' }
+function Get-Ch074Object([string]$Namespace, [string]$Resource, [string]$Name) {
+    $raw = kubectl --context $target -n $Namespace '--request-timeout=15s' get $Resource $Name -o json
+    if ($LASTEXITCODE -ne 0 -or !$raw) { throw "Cannot inspect $Resource $Name" }
+    return ($raw | ConvertFrom-Json)
+}
+$location = Get-Ch074Object $vns 'backupstoragelocations.velero.io' $bsl
+if ($location.spec.accessMode -ne 'ReadOnly' -or $location.status.phase -ne 'Available') { throw 'Check backup location' }
+kubectl --context $target -n $vns get backups.velero.io
+kubectl --context $target -n $vns get 'deployments,daemonsets,pods' -o wide
 ```
 
-These commands require Velero/CSI resources to be installed. If the target does not have them, document the prerequisite rather than assuming a failure.
+Wait for the target controller to synchronize the backup from storage. If missing, check sync settings, prefix, permissions and expiry. Do not submit a replacement Backup with the same name.
+
+```powershell
+$copy = Get-Ch074Object $vns 'backups.velero.io' $backup
+if ($copy.spec.storageLocation -ne $bsl -or $copy.status.phase -ne 'Completed') { throw 'Check backup location and completion' }
+if (($copy.spec.includedNamespaces -join ',') -cne 'ch073-source') { throw 'Unexpected backup scope' }
+if ($copy.status.errors -gt 0 -or $copy.status.warnings -gt 0) { throw 'Review backup problems' }
+$copy.status.expiration
+```
+
+Check retention covers the entire drill. Verify the original completed PodVolumeBackup for volume `data`. Catalog visibility alone cannot prove data recovery.
 
 ### Backup portability checklist
 
@@ -187,81 +212,111 @@ Data consistency procedure:
 Validation checksum/query:
 ```
 
-### Design-only PVC example
+### Worked StorageClass mapping
+
+Verify the provisioner and parameters even if the class names match. For different names, have the platform owner review the example below for a dedicated target installation. The mapping affects other restores using that installation. Check for existing mappings and concurrent work. This manifest is design-only.
 
 ```yaml
 apiVersion: v1
-kind: PersistentVolumeClaim
+kind: ConfigMap
 metadata:
-  name: app-data
-  namespace: ch074-restore
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: REPLACE_WITH_TARGET_STORAGE_CLASS
-  resources:
-    requests:
-      storage: 10Gi
+  name: ch074-storage-map
+  namespace: velero
+  labels:
+    velero.io/plugin-config: ""
+    velero.io/change-storage-class: RestoreItemAction
+data:
+  source-csi: recovery-csi
 ```
 
-**Do not apply** without checking target storage provisioning and ensuring it will not conflict with restored PV binding. Use Velero resource modifiers or an approved migration workflow for controlled transformations; do not blindly edit bound PVs.
+Substitute the actual Velero namespace and source and target class names. This changes a class reference. It cannot copy regional disks or translate snapshot handles. For FSB, dynamic provisioning supplies new storage. Avoid pre-creating the claim because Velero normally skips existing resources. A class using `WaitForFirstConsumer` can delay binding until the restored Pod is scheduled.
 
-**Expected:** a storage migration approach that preserves data and avoids invalid source volume handles.
+## 8. Lab 6 — Restore into an isolated namespace
 
-## 8. Lab 6 — Restore resources into an isolated namespace
+Use only the disposable Chapter 073 dataset. Confirm the target can schedule the Linux Pod and restore helper. Block production side effects and automated reconciliation. Namespace mapping cannot rewrite arbitrary URLs, identities or credentials.
 
-**Staging-only.** Before execution, verify a completed backup, volume data protection and target prerequisites.
-
-With the Velero CLI configured for the **target** cluster:
+This block creates one Restore on the explicit target. Velero may then create billable storage. Run it once. Stop if the target already exists.
 
 ```powershell
-kubectl config current-context
-velero backup get
-velero restore create ch074-recovery-test --from-backup REPLACE_WITH_BACKUP --namespace-mappings SOURCE_NAMESPACE:ch074-restore
-velero restore get
-velero restore describe ch074-recovery-test --details
-velero restore logs ch074-recovery-test
+$dst = 'ch074-restore'
+$targetClass = Read-Host 'Expected target StorageClass'
+if (!$targetClass) { throw 'Target class required' }
+kubectl --context $target get storageclass $targetClass
+if ($LASTEXITCODE -ne 0) { throw 'Check StorageClass mapping' }
+$restore = 'ch074-r-' + [guid]::NewGuid().ToString('N')
+$request = @{
+    apiVersion = 'velero.io/v1'
+    kind = 'Restore'
+    metadata = @{name=$restore; namespace=$vns}
+    spec = @{
+        backupName = $backup
+        includedNamespaces = @('ch073-source')
+        namespaceMapping = @{'ch073-source'='ch074-restore'}
+    }
+}
+Confirm-Ch074Target
+$existing = kubectl --context $target get namespace $dst --ignore-not-found -o name
+if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Target namespace must be absent' }
+$request | ConvertTo-Json -Depth 8 | kubectl --context $target -n $vns create -f '-'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect submission before retrying' }
 ```
 
-**Important:** `velero` CLI uses the current kubeconfig context. Confirm it points to the target cluster immediately before restore. The backup must be visible in the target's BackupStorageLocation, and namespace mapping must be supported by the installed Velero version.
+A timeout stops local polling only. Record the restore name and check its current state before any retry.
 
-### Restore conflict controls
-
-- Never restore over an active production namespace.
-- Review cluster-scoped resources and CRDs separately.
-- Prevent GitOps from immediately replacing restored state.
-- Avoid restoring source-region LoadBalancer addresses and provider-specific annotations unchanged.
-- Ensure Secrets reference target identities and keys.
-- Validate restored PVC data before starting write-capable applications.
-
-**Expected:** restore finishes without unreviewed conflicts, and the target namespace contains expected resources.
+```powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    $job = Get-Ch074Object $vns 'restores.velero.io' $restore
+    $phase = $job.status.phase
+    if ($phase -match 'Failed|Cancelled|Deleting') { throw "Inspect restore $restore in phase $phase" }
+    if ($phase -eq 'Completed') { break }
+    Start-Sleep -Seconds 10
+} while ($timer.Elapsed.TotalMinutes -lt 20)
+if ($phase -ne 'Completed' -or $job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Investigate restore status' }
+```
 
 ## 9. Lab 7 — Validate data and application readiness
 
+Verify the transfer belongs to the destination Pod and volume. Inspect helper container events, repository access and PVC provisioning if startup stalls.
+
 ```powershell
-kubectl --context $target -n ch074-restore get deployments,statefulsets,pods,pvc
-kubectl --context $target -n ch074-restore get events --sort-by=.lastTimestamp
-kubectl --context $target -n ch074-restore describe pvc REPLACE_WITH_PVC
-kubectl --context $target -n ch074-restore rollout status deployment/REPLACE_WITH_DEPLOYMENT --timeout=180s
+Confirm-Ch074Target
+$raw = kubectl --context $target -n $vns get podvolumerestores.velero.io -l "velero.io/restore-name=$restore" -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read volume restore evidence' }
+$operations = @(($raw | ConvertFrom-Json).items | Where-Object {
+    $_.spec.pod.namespace -eq $dst -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
+})
+if ($operations.Count -ne 1 -or $operations[0].status.phase -ne 'Completed') { throw 'Missing or ambiguous volume recovery' }
+kubectl --context $target -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
+if ($LASTEXITCODE -ne 0) { throw 'Check Pod startup' }
+$claim = Get-Ch074Object $dst 'pvc' 'app-data'
+if ($claim.status.phase -ne 'Bound' -or !$claim.spec.volumeName -or $claim.spec.storageClassName -ne $targetClass) { throw 'Check restored claim' }
+$pvName = $claim.spec.volumeName
+$pvRaw = kubectl --context $target get pv $pvName -o json
+if ($LASTEXITCODE -ne 0) { throw 'Check PV access' }
+$pv = $pvRaw | ConvertFrom-Json
+if (!$pv.spec.csi.volumeHandle -or $pv.spec.claimRef.uid -ne $claim.metadata.uid) { throw 'Unexpected CSI binding' }
+$pv.spec.csi | Select-Object -Property @('driver', 'volumeHandle')
 ```
 
-### Data validation requirements
+Compare the driver, backend account, region and volume identity with source inventory. Stop if storage independence is uncertain. The Pod only sleeps. Never run the source marker creation command on the target.
 
-- Verify known checksums or database record counts.
-- Validate application schema and migration version.
-- Confirm transaction-log replay/PITR completion.
-- Check replication status, consumer offsets and cache consistency.
-- Confirm application reads and controlled writes in staging.
-- Compare recovered timestamp against RPO.
-- Capture application latency/error SLIs.
+```powershell
+$line = kubectl --context $target -n $dst exec file-demo -c demo '--' sha256sum '/data/marker.txt'
+if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unreadable' }
+if (($line -split '\s+')[0] -ne $expected) { throw 'Recovered data mismatch' }
+kubectl --context $target -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
+if ($LASTEXITCODE -ne 0) { throw 'Later file present or verification failed' }
+[DateTime]::UtcNow.ToString('o')
+```
 
-**Expected:** data is usable and application semantics are correct—not just that Pods are Running.
+Record backup and restore IDs, independent volume evidence, digest and absence check. This exercise covers selected files across two clusters. Regional isolation, database consistency and application service recovery still require separate tests.
 
 ## 10. Lab 8 — Stateful database and queue recovery
 
 ### PostgreSQL
 
-Restore a validated base backup and WAL archive/PITR to the approved target. Verify recovery timeline, read/write role, replication slots and connection pooling. Prevent the old primary from accepting writes after cutover.
+Restore a validated base backup and WAL archive/PITR to the approved target. Verify recovery timeline, read/write role, replication slots and connection pooling. Fence the old primary before promotion. Verify it cannot automatically resume as a writer.
 
 ### MongoDB
 
@@ -283,21 +338,18 @@ Protect required messages, topic configs, ACLs, schemas and consumer recovery me
 
 ## 11. Lab 9 — Prevent split-brain and dual writers
 
-A disaster may be partial: the primary cluster can become reachable again after recovery traffic has moved to the secondary cluster. Two writable primaries can corrupt data or diverge.
+A network partition can make a healthy primary unreachable from the recovery team while local clients continue writing. For this single-writer design, fencing means preventing the old writer from accepting further writes even if connectivity returns.
 
 ### Fencing and cutover sequence
 
-1. Declare disaster and identify authoritative data source.
-2. Disable or fence primary write paths where technically possible.
-3. Confirm recovery data point and accepted data loss.
-4. Restore/promote secondary datastore using approved vendor procedure.
-5. Validate single-writer ownership and application connection routing.
-6. Enable writes in recovery cluster.
-7. Shift ingress/DNS traffic in a controlled manner.
-8. Monitor error rates, replication and data integrity.
-9. Keep old primary fenced until a formal failback plan is approved.
+1. Declare the incident, identify the current write authority and pause automatic promotion and competing reconciliation.
+2. Inventory every writer, including direct clients, existing sessions, queue consumers, retrying workers and scheduled jobs. Pause them through the approved control plane.
+3. Use the datastore's supported fencing mechanism or independently verified infrastructure isolation. Have the database owner verify the outcome through an authoritative control plane. A timeout from one client proves only that client's reachability.
+4. If fencing cannot be demonstrated, keep the target closed to writes. Offer only a separately approved read-only path with disclosed freshness if safe. Escalate the availability tradeoff.
+5. Verify the recovery point, reconcile any writes acknowledged during the partition and obtain a decision on residual loss. Promote the target under its datastore runbook only after fencing.
+6. Confirm a single write authority, reconnect pools and test an idempotent synthetic transaction through the private route. Reintroduce traffic and background clients in monitored steps. Keep the old site fenced through failback planning.
 
-**DNS changes alone do not guarantee fencing.** Long-lived connections, background jobs, queues and direct database clients may continue writing to the old environment.
+DNS controls discovery. Cached addresses and existing connections can outlive a DNS change. DNS is never sufficient evidence of fencing.
 
 ## 12. Lab 10 — DNS, ingress and traffic cutover
 
@@ -334,17 +386,24 @@ Customer communications:
 
 ```text
 Last recoverable database point: 09:55 UTC
-Disaster declared: 10:00 UTC
+Customer impact begins: 10:00 UTC
+Disaster declared: 10:10 UTC
 Recovery cluster foundation ready: 10:25 UTC
 Data restore complete: 11:05 UTC
 Application verification complete: 11:20 UTC
-Traffic cutover complete: 11:30 UTC
+Required service verified after cutover: 11:30 UTC
 
 Potential data gap: 5 minutes
-Measured customer service RTO: 90 minutes
+Elapsed service recovery: 90 minutes
 ```
 
-These are example timestamps, not test results.
+Assume the database marker is the last verified consistent point for all required transactions. With a five-minute RPO and a 60-minute RTO, exposure meets the target exactly. Service recovery misses by 30 minutes. Starting at declaration would hide ten minutes. If late writes reached the old database, reconcile them before declaring the gap known.
+
+### Critical path and cost exercise
+
+The example spends 10 minutes detecting and declaring, 15 preparing the cluster, 40 restoring data, 15 validating the application and 10 completing service cutover. If an independent managed database restore can start at declaration, total time becomes 10 + max(15, 40) + 15 + 10 = **75 minutes**. This still misses the target by 15 minutes. A PVC-dependent restore cannot assume that overlap.
+
+Suppose a warm standby requires three additional nodes at an illustrative $0.30 per node-hour for 730 hours. Compute costs $657 per month. Copying 600 GiB at an assumed $0.02 per GiB adds $12 per transfer. Model storage, monitoring and standby database charges separately. A warm cluster alone does not shorten the longer database branch of the parallel plan.
 
 ### Capacity and cost dimensions
 
@@ -371,11 +430,11 @@ Failback is **not** simply reversing DNS. The former primary may have stale data
 5. Verify workload identity, storage and network compatibility.
 6. Test restored applications on isolated endpoints.
 7. Schedule a change window and obtain application/DBRE approval.
-8. Fence writes, perform controlled cutover and verify SLIs.
+8. Pause new writes, drain clients, capture the final committed position and verify replay through that position on the rebuilt site. Fence the current writer before changing roles. Verify single-writer ownership and service indicators.
 9. Re-enable backups and replication in the final topology.
 10. Record measured failback duration and residual risks.
 
-**Expected:** no dual writers and no unreviewed data regression during failback.
+If final replay is incomplete, keep the rebuilt site passive. Before role transfer, resume only the confirmed authoritative writer. After the rebuilt site accepts writes, returning to the other site requires a new synchronization and fencing cycle.
 
 ## 15. Production incident tabletop
 
@@ -394,7 +453,11 @@ Failback is **not** simply reversing DNS. The former primary may have stale data
 9. Measure RPO/RTO and communicate any breach.
 10. Plan failback and long-term remediation.
 
-**Expected:** recognize backup portability and writer fencing as critical gates, not optional details.
+### Worked response
+
+Treat the unavailable EBS snapshots as blocked unless a usable regional copy already exists. Restoring metadata cannot create that copy. Verify the PostgreSQL base, uninterrupted WAL chain, timeline, key access and known transactions. This can recover PostgreSQL independently but leaves other snapshot-only volumes unresolved.
+
+A retrying batch client makes the old write boundary uncertain. Pause retries, obtain fencing evidence and compare acknowledged job IDs against restored records. Replay missing operations only with duplicate protection. If either fencing or required volume recovery is unresolved, defer write cutover and report the blocked dependency.
 
 ## 16. Troubleshooting matrix
 
@@ -424,10 +487,10 @@ Failback is **not** simply reversing DNS. The former primary may have stale data
 
 1. Build or validate recovery cluster foundations.
 2. Restore CRDs/operators, identities, networking and storage.
-3. Recover application-consistent database and volume state.
-4. Restore workloads into isolated target namespaces.
-5. Verify data integrity and customer-facing health.
-6. Fence old writers and authorize traffic cutover.
+3. Recover database and volume state in isolation with client writes blocked.
+4. Restore workloads with schedulers for business jobs, consumers and integrations paused.
+5. Verify integrity, fence old writers and reconcile the final recovery point before promotion.
+6. Authorize one writer, validate private transactions and shift traffic under observation.
 
 ### Stabilize and fail back
 
@@ -457,26 +520,33 @@ Failback is **not** simply reversing DNS. The former primary may have stale data
 
 ## 19. Cleanup and safety
 
-Do not delete source backups, production snapshots, primary-region resources or recovery evidence. Remove only lab-owned resources from the **verified staging target context** after owner approval:
+Preserve recovery evidence and check that no transfer is still running. Use the original session and inspect the actual Pod, claim and PV binding.
 
 ```powershell
-kubectl --context $target -n ch074-restore get all,pvc
-kubectl --context $target delete namespace ch074-restore
+Confirm-Ch074Target
+kubectl --context $target -n $dst get 'pods,pvc' -o wide
+kubectl --context $target -n $dst get events '--sort-by=.metadata.creationTimestamp'
+kubectl --context $target get pv $pvName -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec.claimRef.name,NAMESPACE:.spec.claimRef.namespace,RECLAIM:.spec.persistentVolumeReclaimPolicy'
 ```
 
-Before deletion, inspect PVC reclaim policies, snapshot retention and object storage dependencies. Avoid deleting the recovery cluster itself unless it was created specifically for the lab and a separate decommission plan is approved.
+After staging owner approval, remove only the verified demo Pod and its target claim. A Delete reclaim policy can remove the disk. Track retained volumes and charges. Review remaining namespaced objects before considering namespace removal. Coordinate any lab-specific storage mapping removal with the Velero owner. Preserve shared repositories, source backups, snapshots and primary resources.
 
 **Status:** Draft — runtime validation and independent technical review pending.
 
 ## 20. References
 
-- [Velero Documentation](https://velero.io/docs/)
-- [Velero Restore Reference](https://velero.io/docs/main/restore-reference/)
-- [Velero CSI Snapshot Data Movement](https://velero.io/docs/main/csi-snapshot-data-movement/)
+- [Velero cluster migration](https://velero.io/docs/v1.18/migration-case/)
+- [Velero Restore API](https://velero.io/docs/v1.18/api-types/restore/)
+- [Velero file-system backup](https://velero.io/docs/v1.18/file-system-backup/)
+- [PostgreSQL failover and fencing](https://www.postgresql.org/docs/current/warm-standby-failover.html)
+- [Kubernetes StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [Amazon EBS snapshot copies](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-copy-snapshot.html)
+- [Velero Restore Reference](https://velero.io/docs/v1.18/restore-reference/)
+- [Velero CSI Snapshot Data Movement](https://velero.io/docs/v1.18/csi-snapshot-data-movement/)
 - [Kubernetes Volume Snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes Disaster Recovery Considerations](https://kubernetes.io/docs/concepts/cluster-administration/)
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
 - [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
 
-**Next:** Chapter 075 — Disaster Recovery Simulation Project (Part 15 capstone).
+**Next:** [Chapter 075 — Disaster Recovery Simulation Project](075-disaster-recovery-simulation-project.md) (Part 15 capstone).
