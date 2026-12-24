@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 079](chapters/079-eks-security-identity-monitoring-and-upgrades.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 080](chapters/080-eks-production-operations-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -196,7 +196,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [076](chapters/076-amazon-eks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f7d1e20bc7ca832a53820777e9c569508cdb3f93) covers AWS identity, subnet capacity, endpoint access, add-ons, isolated kubeconfig and an internal HTTP test. Live EKS checks pending. |
 | [077](chapters/077-eks-node-groups-and-karpenter.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/561cad84f43c61ebb0eedcdab7644db1f40d218d) checks dedicated pool placement, claim lifecycle, disruption limits and node group update risks. Live EKS checks pending. |
 | [078](chapters/078-eks-networking-load-balancers-and-storage.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/93a11a97bf3f8d3f27a06df1d167f5ee7743d2ec) distinguishes IP and instance targets, sandbox and scheduling failures, EBS topology and scoped cleanup. Live EKS checks pending. |
-| 079–105 | Automated inventory only | Technical and educational review pending. |
+| [079](chapters/079-eks-security-identity-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e3eb8a5a8ff28ae95ab840ec4500451d4b493f55) covers authentication modes, scoped RBAC tests, workload identity, audit delivery, alert semantics and conditional EKS rollback. Live checks pending. |
+| 080–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 079 offline checks (2026-12-24)
+
+Checked 20 ordered sections, paired fences and the Chapter 080 destination. Parsed 11 PowerShell blocks individually and together with Tree-sitter, three RBAC lab resources with PyYAML and three PromQL expressions with promql-parser. Checked namespace creation before server dry run, binding subject and role, four expected permissions against the isolated rules, explicit kubeconfig and context, and absence of namespace deletion. Reviewed AWS rollback prerequisites and readiness insights, access policy evaluation, workload credentials, default envelope encryption, logging, Kubernetes version skew and PromQL filtering. Native PowerShell, AWS and Kubernetes API behavior, effective authorization, metric results, log delivery, live upgrade, rollback, cleanup and independent review remain unverified.
 
 ### Chapter 078 offline checks (2026-12-24)
 
