@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 076](chapters/076-amazon-eks-architecture-and-provisioning.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 077](chapters/077-eks-node-groups-and-karpenter.md).
 
 ## Validation log • 2026-12-22
 
@@ -193,7 +193,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [073](chapters/073-velero-and-persistent-volume-backups.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/565d46b3ff38c5778139e161d33b6210f1431e41) checks a unique source marker, absence of later data, FSB operations and distinct CSI volumes. Live recovery pending. |
 | [074](chapters/074-cross-cluster-restore-and-disaster-recovery.md) | First content review across sections 1–20 | [Revised drill](https://github.com/sssamant21/platform-engineering-tutorials/commit/5ebe652a927a2ee636936ff2c17d9a3b31472dfb) checks target identity, mapped storage, marker recovery and single-writer cutover. Live cross-cluster recovery pending. |
 | [075](chapters/075-disaster-recovery-simulation-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/f53fe7b691e8ce6257b8952ac03abbc73bf8ef21) reuses the two-cluster file drill, exercises blocked and successful recovery decisions and checks per-dependency objectives. Live simulation pending. |
-| 076–105 | Automated inventory only | Technical and educational review pending. |
+| [076](chapters/076-amazon-eks-architecture-and-provisioning.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/f7d1e20bc7ca832a53820777e9c569508cdb3f93) covers AWS identity, subnet capacity, endpoint access, add-ons, isolated kubeconfig and an internal HTTP test. Live EKS checks pending. |
+| 077–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 076 offline checks (2026-12-23)
+
+Checked 20 ordered sections, paired fences and Chapter 077 destination. Parsed 14 PowerShell blocks individually and together with Tree-sitter, one eksctl template and three Kubernetes resources with PyYAML. Checked profile and Region arguments, dedicated kubeconfig, selectors, readiness, ports, deadline, IP and node-hour arithmetic. Parsed two shell snippets and tested the client against a local Python HTTP server with GNU wget for expected content, wrong body and HTTP 503. No native PowerShell, AWS calls, eksctl schema or dry-run, Terraform plan, BusyBox image, live EKS provisioning, DNS, storage, cleanup or independent review.
 
 ### Chapter 075 offline checks (2026-12-23)
 
