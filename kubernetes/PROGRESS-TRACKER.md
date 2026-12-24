@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 065](chapters/065-production-incident-investigation-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 066](chapters/066-horizontal-pod-autoscaler.md).
 
 ## Validation log • 2026-12-22
 
@@ -182,7 +182,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [062](chapters/062-container-startup-and-image-pull-failures.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a972fc15ea51cac73972d69f103f4b59d182a1e) separates image retrieval, configuration, process startup and probes. Adds bounded staging checks and same-UID repair evidence. Live labs pending. |
 | [063](chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d93bef4c71327510bd0fa0ac083d5ea98a6d2555) separates Pod and container evidence, clarifies eviction ranking and bounds staging exercises. Live labs pending. |
 | [064](chapters/064-node-network-dns-and-control-plane-failures.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/9ec185d5042951171e144120c4631e85b45c5284) compares client paths, node heartbeats, endpoint conditions and admission latency. Adds a cluster-domain-aware DNS exercise. Live labs pending. |
-| 065–105 | Automated inventory only | Technical and educational review pending. |
+| [065](chapters/065-production-incident-investigation-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/723dd0be6fb664e6b39d744dcf10bc30d45c67f8) adds revision-level impact analysis, competing hypotheses, a capacity gate and recovery windows. Live labs pending. |
+| 066–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 065 offline checks (2026-12-23)
+
+Checked 22 ordered sections, paired fences and Chapter 066 destination. Parsed 13 PowerShell blocks individually and together with tree-sitter-powershell, two PromQL expressions and three staging manifests. Checked context and mutation scope, selector, deadlines, token mounting and restart and pull settings. Local /bin/sh emitted ch065-failure and exited 42. Verified combined and per-revision error rates, failure and traffic shares, redistribution load and seven recovery threshold cases. Part 13 has completed a first content review. Native PowerShell, kubectl, scheduling, registry responses, BusyBox restart behavior, live Prometheus, database and network evidence, cleanup and independent review remain unverified.
 
 ### Chapter 064 offline checks (2026-12-23)
 
