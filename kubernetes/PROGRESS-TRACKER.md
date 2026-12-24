@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 068](chapters/068-cluster-autoscaler-and-karpenter.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 069](chapters/069-cpu-memory-network-and-storage-capacity-planning.md).
 
 ## Validation log • 2026-12-22
 
@@ -185,7 +185,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [065](chapters/065-production-incident-investigation-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/723dd0be6fb664e6b39d744dcf10bc30d45c67f8) adds revision-level impact analysis, competing hypotheses, a capacity gate and recovery windows. Live labs pending. |
 | [066](chapters/066-horizontal-pod-autoscaler.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1dd384c0125edbbe3897399df6d000f95aa9a56a) models utilization, scaling behavior and database budgets with an independent bounded load client. Live labs pending. |
 | [067](chapters/067-vertical-pod-autoscaler.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/03381895da6d7d438450c338e4d6393a6d5521df) covers request caps, resize modes, HPA feedback and recovery. Live labs pending. |
-| 068–105 | Automated inventory only | Technical and educational review pending. |
+| [068](chapters/068-cluster-autoscaler-and-karpenter.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/0efd11bbaa4523ea6121ebc2ee406e9c8819acc1) separates scheduling from provisioning, compares provider APIs and models zonal placement and database budgets. Live labs pending. |
+| 069–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 068 offline checks (2026-12-23)
+
+Checked 19 ordered sections, paired fences and Chapter 069 destination. Parsed 11 PowerShell blocks individually and together with Tree-sitter, two YAML examples and four PromQL expressions. Checked the NodeClass reference, demo namespace, selector and UID checks. Verified replica shortfall, placement, compute costs and PostgreSQL connection arithmetic. Native PowerShell, kubectl, schema admission, scheduler events, cloud provisioning, disruption, live monitoring, cleanup and independent review remain pending.
 
 ### Chapter 067 offline checks (2026-12-23)
 
