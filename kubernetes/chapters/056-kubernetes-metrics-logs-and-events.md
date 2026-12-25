@@ -1,7 +1,7 @@
 # Chapter 056 — Kubernetes Metrics, Logs and Events
 
 **Track:** Kubernetes Administration · **Part 12 — Observability and Monitoring**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapters 016–020, 021–025, 046–055; kubectl, Windows PowerShell; read-only cluster access; approved isolated staging namespace for the optional failure lab
 
@@ -201,8 +201,15 @@ if __name__ == "__main__":
 ```
 
 ```powershell
-$events | python .\event_timeline.py $podUid
-if ($LASTEXITCODE -ne 0) { throw "Check schema and timestamps" }
+# Preserve Unicode in the JSON sent to Python, including on Windows PowerShell.
+$priorEncoding = $OutputEncoding
+try {
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $events | python -X utf8 .\event_timeline.py $podUid
+    if ($LASTEXITCODE -ne 0) { throw "Timeline processing failed" }
+} finally {
+    $OutputEncoding = $priorEncoding
+}
 ```
 
 Output columns are UTC timestamp, source, reason and reported occurrences. Unknown times sort last. Empty output means no matching records were returned. Use the timestamps to locate the relevant log window.
@@ -301,6 +308,8 @@ metadata:
   namespace: ch056
 spec:
   automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
   activeDeadlineSeconds: 180
   restartPolicy: Always
   containers:
@@ -337,8 +346,21 @@ do {
     $status | Select-Object restartCount,state,lastState | ConvertTo-Json -Depth 5
 } until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
 kubectl --context $lab -n ch056 get events --field-selector "involvedObject.uid=$demoUid"
+if ($timer.Elapsed.TotalSeconds -gt 90 -or $status.restartCount -lt 1 -or
+    $status.lastState.terminated.exitCode -ne 42) {
+    throw "Restart evidence incomplete within 90 seconds. Inspect and clean up the lab."
+}
 if ($status.restartCount -ge 1) {
     kubectl --context $lab -n ch056 logs intentional-failure -c demo --previous --timestamps --tail=30
+    if ($LASTEXITCODE -ne 0) { throw "Previous log unavailable. Record the gap and clean up." }
+    $raw = kubectl --context $lab -n ch056 get pod intentional-failure -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot confirm identity after logs" }
+    $check = $raw | ConvertFrom-Json
+    $latest = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+    if ($check.metadata.uid -ne $demoUid -or !$latest -or $latest.restartCount -ne $status.restartCount -or
+        $latest.lastState.terminated.containerID -ne $status.lastState.terminated.containerID) {
+        throw "Log attribution changed. Record the gap and clean up."
+    }
 }
 ```
 
@@ -449,7 +471,7 @@ Capture timeline, contributing factors, root-cause confidence, missing telemetry
 - [ ] Incident runbook and evidence package produced.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 16. References
 
