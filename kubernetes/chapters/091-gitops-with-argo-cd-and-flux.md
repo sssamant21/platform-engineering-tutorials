@@ -74,7 +74,10 @@ function Invoke-Ch091Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch091Target {
-    $url = Invoke-Ch091Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch091Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Unexpected endpoint' }
     $userNameLive = Invoke-Ch091Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($userNameLive -cne $subject) { throw 'Unexpected principal' }
@@ -322,6 +325,12 @@ $app.status.health.status
 $app.status.operationState.phase
 $app.status.operationState.syncResult.revision
 $app.status.reconciledAt
+$pin = Read-Host 'Approved full application commit from the change record'
+if ($pin -cnotmatch '^[a-f0-9]{40}$' -or $pin -match '^0+$' -or
+    $app.spec.source.targetRevision -cne $pin -or $app.status.sync.revision -cne $pin -or
+    $app.status.operationState.syncResult.revision -cne $pin -or $app.status.operationState.phase -cne 'Succeeded' -or
+    $app.status.sync.status -cne 'Synced' -or $app.status.health.status -cne 'Healthy' -or
+    $app.metadata.deletionTimestamp -or $app.operation) { throw 'Hold for fresh successful sync evidence' }
 Invoke-Ch091Kube -n ch091 get 'deployments,services,pods'
 ```
 
@@ -420,7 +429,22 @@ $src.status.artifact.revision
 $ks.spec.suspend
 $ks.status.lastAttemptedRevision
 $ks.status.lastAppliedRevision
+$pin = Read-Host 'Approved full application commit from the change record'
+$artifact = $src.status.artifact.revision
+if ($pin -cnotmatch '^[a-f0-9]{40}$' -or $pin -match '^0+$' -or $src.spec.ref.commit -cne $pin -or
+    !$artifact -or $artifact -cnotmatch "(^|@)sha1:$pin$" -or $src.spec.suspend -or $ks.spec.suspend -or
+    $ks.spec.sourceRef.kind -cne 'GitRepository' -or $ks.spec.sourceRef.name -cne $src.metadata.name -or
+    ($ks.spec.sourceRef.namespace -and $ks.spec.sourceRef.namespace -cne 'ch091') -or
+    $ks.status.lastAppliedRevision -cne $artifact -or $ks.status.lastAttemptedRevision -cne $artifact) {
+    throw 'Review Flux source, suspension or revision mismatch'
+}
 foreach ($item in @($src,$ks)) {
+    $ready = @($item.status.conditions | Where-Object { $_.type -ceq 'Ready' })
+    if ($item.metadata.deletionTimestamp -or !$item.metadata.generation -or
+        $item.status.observedGeneration -ne $item.metadata.generation -or $ready.Count -ne 1 -or
+        $ready[0].status -cne 'True' -or $ready[0].observedGeneration -ne $item.metadata.generation) {
+        throw 'Missing or stale readiness evidence'
+    }
     $item.metadata.generation
     $item.status.observedGeneration
     $item.status.conditions | Select-Object -Property @('type','status','reason','observedGeneration')
@@ -428,7 +452,7 @@ foreach ($item in @($src,$ks)) {
 Invoke-Ch091Kube -n ch091 get 'deployments,services,pods'
 ```
 
-Match the SHA portion of the artifact revision to the approved commit. Require current observed generations, Ready=True on both objects, an active Kustomization and its last applied revision matching the source artifact. A newer attempted revision can represent a failed change. With the same replica drift as section 10, active Flux normally restores its declared field on reconciliation even with pruning disabled.
+This check assumes a SHA-1 Git artifact revision and controllers that report condition generations. Verify the configured repository, path and destination independently. Match the SHA portion of the artifact revision to the approved commit. Require current observed generations, Ready=True on both objects, an active Kustomization and its last applied revision matching the source artifact. A newer attempted revision can represent a failed change. With the same replica drift as section 10, active Flux normally restores its declared field on reconciliation even with pruning disabled.
 
 ### Flux acceptance
 
