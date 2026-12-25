@@ -1,7 +1,7 @@
 # Chapter 054 — Multi-Zone Availability and Failure Domains
 
 **Track:** Kubernetes Administration · **Part 11 — High Availability and Disaster Recovery**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 021–025 and 046–053, kubectl, Windows PowerShell and an approved staging cluster with at least two zones for comparison or three for the placement target
 
@@ -69,12 +69,12 @@ Labs 1–3 and 5 inspect resources. Lab 4 creates a dedicated namespace and work
 $ctx = kubectl config current-context
 if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "No cluster context" }
 $ctx
-kubectl version
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl auth can-i create namespaces
-kubectl auth can-i create deployments.apps -n ch054
-kubectl auth can-i create services -n ch054
-kubectl auth can-i create poddisruptionbudgets.policy -n ch054
+kubectl --context $ctx version
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx auth can-i create namespaces
+kubectl --context $ctx auth can-i create deployments.apps -n ch054
+kubectl --context $ctx auth can-i create services -n ch054
+kubectl --context $ctx auth can-i create poddisruptionbudgets.policy -n ch054
 ```
 
 Verify the context against the sandbox inventory before continuing. Confirm permission to read the listed resources and delete the lab namespace. Stop before creating resources if permissions are missing. Verify zone labels against provider placement. Two usable zones allow a comparison. Three are needed for three replicas to meet the stated target. In a single zone, use the offline worksheet only.
@@ -82,8 +82,8 @@ Verify the context against the sandbox inventory before continuing. Confirm perm
 ## 5. Lab 1 — Inventory nodes, zones and workloads
 
 ```powershell
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get nodes -L topology.kubernetes.io/region
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx get nodes -L topology.kubernetes.io/region
 function Get-Ch054Items {
     param([string[]]$Query)
     $raw = kubectl --context $ctx @Query -o json
@@ -100,8 +100,8 @@ foreach ($n in $nodes) {
         Cordoned = [bool]$n.spec.unschedulable
     }
 }
-kubectl get pods -A -o wide
-kubectl get deployments,statefulsets -A
+kubectl --context $ctx get pods -A -o wide
+kubectl --context $ctx get deployments,statefulsets -A
 ```
 
 A missing Ready condition or zone is unknown. Verify labels, taints, worker-pool membership and allocatable resources before counting usable workers. Keep the helper function for Lab 5.
@@ -117,15 +117,15 @@ A missing Ready condition or zone is unknown. Verify labels, taints, worker-pool
 ## 6. Lab 2 — Review topology spread and anti-affinity
 
 ```powershell
-kubectl get deployments,statefulsets -A
-kubectl get pods -A -o wide
-kubectl get pdb -A -o wide
+kubectl --context $ctx get deployments,statefulsets -A
+kubectl --context $ctx get pods -A -o wide
+kubectl --context $ctx get pdb -A -o wide
 ```
 
 For a selected workload, inspect just its scheduling fields. Substitute the namespace, kind and name.
 
 ```powershell
-$raw = kubectl -n LAB_NAMESPACE get deployment WORKLOAD_NAME -o json
+$raw = kubectl --context $ctx -n LAB_NAMESPACE get deployment WORKLOAD_NAME -o json
 if ($LASTEXITCODE -ne 0) { throw "Check workload identity" }
 $template = ($raw | ConvertFrom-Json).spec.template.spec
 $template | Select-Object topologySpreadConstraints,affinity,nodeSelector,tolerations | ConvertTo-Json -Depth 20
@@ -147,19 +147,19 @@ With three eligible zones and one Pod in each, losing any zone leaves two. A PDB
 ## 7. Lab 3 — Inventory zonal storage and StatefulSet constraints
 
 ```powershell
-kubectl get storageclasses -o wide
-kubectl get pv -o wide
-kubectl get pvc -A
-kubectl get statefulsets -A -o wide
-kubectl get csinodes
-kubectl get csidrivers
+kubectl --context $ctx get storageclasses -o wide
+kubectl --context $ctx get pv -o wide
+kubectl --context $ctx get pvc -A
+kubectl --context $ctx get statefulsets -A -o wide
+kubectl --context $ctx get csinodes
+kubectl --context $ctx get csidrivers
 ```
 
 For a selected PV, inspect `spec.nodeAffinity`, access modes, reclaim policy and CSI driver:
 
 ```powershell
 $pv = "REPLACE_WITH_SELECTED_PV"
-kubectl describe pv $pv
+kubectl --context $ctx describe pv $pv
 ```
 
 **Expected:** understand which volumes can attach only in specific zones and which applications depend on them. Do not detach, delete or rebind production PVs as a lab.
@@ -266,10 +266,10 @@ spec:
 ```powershell
 kubectl --context $ctx create -f .\ch054-app.yaml
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
-kubectl -n ch054 rollout status deployment/zone-aware-api --timeout=180s
-kubectl -n ch054 get pods -o wide
-kubectl -n ch054 get pdb zone-aware-api -o wide
-kubectl -n ch054 get endpointslices -l kubernetes.io/service-name=zone-aware-api
+kubectl --context $ctx -n ch054 rollout status deployment/zone-aware-api --timeout=180s
+kubectl --context $ctx -n ch054 get pods -o wide
+kubectl --context $ctx -n ch054 get pdb zone-aware-api -o wide
+kubectl --context $ctx -n ch054 get endpointslices -l kubernetes.io/service-name=zone-aware-api
 ```
 
 The lab deliberately permits a 2–1 split on two zones. The image tag is mutable. Record the resolved image ID and pin an approved digest for repeatable runs. A successful rollout shows readiness at that moment. Verify the failure target separately.
@@ -277,10 +277,10 @@ The lab deliberately permits a 2–1 split on two zones. The image tag is mutabl
 ## 9. Lab 5 — Verify distribution and diagnose Pending replicas
 
 ```powershell
-kubectl -n ch054 get pods -o wide
-kubectl -n ch054 describe deployment zone-aware-api
-kubectl -n ch054 get events --sort-by=.lastTimestamp
-kubectl get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx -n ch054 get pods -o wide
+kubectl --context $ctx -n ch054 describe deployment zone-aware-api
+kubectl --context $ctx -n ch054 get events --sort-by=.lastTimestamp
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 ```
 
 Refresh the node map and count only nonterminating Ready Pods on Ready nodes. Investigate missing labels or unknown nodes before using the result.
@@ -289,7 +289,7 @@ Refresh the node map and count only nonterminating Ready Pods on Ready nodes. In
 $zones = @{}
 foreach ($n in (Get-Ch054Items -Query @('get','nodes'))) {
     $condition = $n.status.conditions | Where-Object { $_.type -eq 'Ready' }
-    if ($condition.status -eq 'True') {
+    if (!$n.metadata.deletionTimestamp -and $condition.status -eq 'True') {
         $zones[$n.metadata.name] = $n.metadata.labels.'topology.kubernetes.io/zone'
     }
 }
@@ -309,9 +309,9 @@ $rows = @(foreach ($p in $pods) {
 $rows | Format-Table Pod,Node,Zone,Counted
 $rows | Select-Object Pod,ImageID
 $healthy = @($rows | Where-Object { $_.Counted })
-$healthy | Group-Object Zone | Select-Object Name,Count
+$healthy | Group-Object Zone -CaseSensitive | Select-Object Name,Count
 if ($rows.Count -ne 3 -or $healthy.Count -ne 3) { throw "Investigate before scoring" }
-$largest = ($healthy | Group-Object Zone | Measure-Object Count -Maximum).Maximum
+$largest = ($healthy | Group-Object Zone -CaseSensitive | Measure-Object Count -Maximum).Maximum
 $survivors = $healthy.Count - $largest
 "Worst-case immediate survivors = $survivors"
 if ($survivors -lt 2) { throw "Placement misses the two-survivor objective" }
@@ -354,8 +354,8 @@ def zone_check(zones, demand, minimum=2, surge=0):
     if len(zones) < 2:
         raise ValueError("Use at least two zones")
     names = [z[0] for z in zones]
-    if any(not isinstance(n, str) or not n.strip() for n in names) or len(set(names)) != len(names):
-        raise ValueError("Use distinct nonempty zone names")
+    if any(not isinstance(n, str) or not n.strip() or n != n.strip() for n in names) or len(set(names)) != len(names):
+        raise ValueError("Use distinct nonempty zone names without surrounding spaces")
     values = [demand, minimum, surge]
     for _, ready, cpu in zones:
         values.extend([ready, cpu])
@@ -399,12 +399,12 @@ Expect two survivors in every row. The first run has zero margin and the surge r
 ### Read-only investigation
 
 ```powershell
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get pods -A -o wide
-kubectl get pdb -A -o wide
-kubectl get pvc -A
-kubectl get pv
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx get pods -A -o wide
+kubectl --context $ctx get pdb -A -o wide
+kubectl --context $ctx get pvc -A
+kubectl --context $ctx get pv
+kubectl --context $ctx get events -A --sort-by=.lastTimestamp
 ```
 
 If the API endpoint is impaired, use independent provider metrics and monitoring rather than assuming all applications have stopped.
@@ -491,7 +491,7 @@ A multi-zone regional cluster does not meet a regional disaster recovery objecti
 Only run this for the dedicated namespace created in Lab 4. Verify no unrelated resources have been added. Namespace deletion removes all contents.
 
 ```powershell
-kubectl -n ch054 get deployment,pdb,service,pods
+kubectl --context $ctx -n ch054 get deployment,pdb,service,pods
 $uid = kubectl --context $ctx get namespace ch054 -o jsonpath='{.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
 kubectl --context $ctx delete namespace ch054 --timeout=120s
@@ -499,7 +499,7 @@ kubectl --context $ctx delete namespace ch054 --timeout=120s
 
 Do not remove node zone labels, PVs, StorageClasses or shared node-pool settings as part of this lab. The read-only exercises created no resources.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 16. References
 
