@@ -204,6 +204,10 @@ if ($current.enableAutoScaling -eq $true) {
     $action = '--enable-cluster-autoscaler'
 } else { throw 'Unknown autoscaler state' }
 if ((Read-Host 'Enter approved pool resource ID to apply 2 to 4 bounds') -ine $poolId) { throw 'Cancelled' }
+$fresh = Get-Ch082Pool
+foreach ($field in @('count','minCount','maxCount','enableAutoScaling','vmSize','maxPods','vnetSubnetId')) {
+    if ($fresh.$field -ne $current.$field) { throw "Pool changed during approval ($field)" }
+}
 Invoke-Ch081Azure aks nodepool update -g $resourceGroup --cluster-name $cluster -n $pool $action --min-count $minNodes --max-count $maxNodes | Out-Null
 $after = Get-Ch082Pool
 if (!$after.enableAutoScaling -or $after.minCount -ne $minNodes -or $after.maxCount -ne $maxNodes) { throw 'Verify resulting bounds' }
@@ -286,9 +290,11 @@ function Confirm-Ch082Lab {
 }
 function New-Ch082Object($path, $name) {
     Confirm-Ch082Lab
-    Invoke-Ch081Kube -n ch082 create '--dry-run=server' -f $path
-    Invoke-Ch081Kube -n ch082 create -f $path
-    $labIds[$name] = Invoke-Ch081Kube -n ch082 get $name -o 'jsonpath={.metadata.uid}'
+    $preview = Invoke-Ch081Kube -n ch082 create '--dry-run=server' -f $path -o json | ConvertFrom-Json
+    $kind = @{ 'deployment/burst'='Deployment'; 'pdb/burst'='PodDisruptionBudget' }[$name]
+    if (!$kind -or $preview.kind -cne $kind -or $preview.metadata.name -cne 'burst' -or $preview.metadata.namespace -cne 'ch082') { throw 'Unexpected object' }
+    if ($kind -eq 'Deployment' -and ($preview.spec.replicas -ne 3 -or $preview.spec.template.spec.nodeSelector.'kubernetes.azure.com/agentpool' -cne 'apps')) { throw 'Review placement or count' }
+    $labIds[$name] = Invoke-Ch081Kube -n ch082 create -f $path -o 'jsonpath={.metadata.uid}'
     if (!$labIds[$name]) { throw 'Missing object identity' }
 }
 $started = [DateTime]::UtcNow
