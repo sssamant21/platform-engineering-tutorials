@@ -1,7 +1,7 @@
 # Chapter 039 — Kustomize and Environment Overlays
 
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 011–020 and 036–038; kubectl, PowerShell 7.3+, kind, Docker Desktop, GNU diff
 
@@ -222,7 +222,7 @@ function Set-Ch039Overlay($dir, $ns, $name, $count) {
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
     if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
         $d.status.updatedReplicas -ne $count) { throw 'Inspect rollout and replica counts' }
-    Invoke-Ch039Kubectl -n $ns get deployment,service,pods -o wide
+    Invoke-Ch039Kubectl -n $ns get 'deployment,service,pods' -o wide
     Invoke-Ch039Kubectl -n $ns get endpointslices -l "kubernetes.io/service-name=$name"
 }
 Show-Ch039Plan $stage ch039-staging
@@ -377,7 +377,11 @@ function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
     if ($active.Count -ne $count) { throw 'Check Pod transitions and retry' }
     foreach ($pod in $active) {
         $podName = $pod.metadata.name
-        $actual = @(Invoke-Ch039Kubectl -n $ns exec $podName -c nginx -- printenv APP_MODE LOG_LEVEL)
+        $nginx = @($pod.spec.containers | Where-Object name -eq nginx)
+        if ($nginx.Count -ne 1 -or $nginx[0].envFrom[0].configMapRef.name -cne $ref) {
+            throw "Stale or unexpected ConfigMap reference in $podName"
+        }
+        $actual = @(Invoke-Ch039Kubectl -n $ns exec $podName -c nginx '--' printenv APP_MODE LOG_LEVEL)
         if ($actual.Count -ne 2 -or $actual[0] -cne $mode -or $actual[1] -cne $level) {
             throw "Unexpected environment in $podName"
         }
@@ -404,7 +408,7 @@ Set-Ch039Overlay $stage ch039-staging staging-web 1
 $after = Get-Ch039Settings ch039-staging staging-web staging debug 1
 if ($after -eq $before) { throw 'Expected a new generated name' }
 if ((Get-Ch039Settings ch039-production prod-web production warn 3) -ne $prodBefore) { throw 'Production changed' }
-Invoke-Ch039Kubectl -n ch039-staging get configmaps,replicasets
+Invoke-Ch039Kubectl -n ch039-staging get 'configmaps,replicasets'
 ```
 
 Changing the generated name changes the Pod template, triggering a rollout. Editing a fixed-name ConfigMap in place leaves existing process environments unchanged. Ordinary apply can leave old generated objects behind. Retain rollback dependencies and verify ownership before pruning.
@@ -556,7 +560,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 foreach ($ns in @('ch039-staging','ch039-production')) {
     $currentNs = Invoke-Ch039Kubectl get namespace $ns -o jsonpath='{.metadata.uid}'
     if (!$uids[$ns] -or $currentNs -ne $uids[$ns]) { throw 'Namespace identity changed' }
-    Invoke-Ch039Kubectl -n $ns get deployments,services,configmaps
+    Invoke-Ch039Kubectl -n $ns get 'deployments,services,configmaps'
 }
 Invoke-Ch039Kubectl get pods -A
 ```
@@ -586,7 +590,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Rollback and GitOps ownership documented.
 - [ ] Runtime evidence and independent review completed before marking Lab Validated.
 
-**Status:** Draft; runtime validation and technical review pending.
+**Status:** Draft. Offline review complete. Live validation and independent review remain pending.
 
 ## 16. References
 
