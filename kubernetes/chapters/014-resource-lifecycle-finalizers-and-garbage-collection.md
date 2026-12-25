@@ -194,10 +194,16 @@ Invoke-Ch014Kubectl -n ch014 delete pod $pod --timeout=90s
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch014Kubectl -n ch014 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    if ($after.Count -eq 2 -and $new.Count -eq 1) { break }
+    $ready = @($after | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
+            $_.type -eq 'Ready' -and $_.status -eq 'True'
+        })
+    })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and
+        $after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) { break }
     Start-Sleep -Seconds 5
 }
-if ($after.Count -ne 2 -or $new.Count -ne 1) { throw 'Inspect ReplicaSet and events' }
+if ($before[0].metadata.uid -in $after.metadata.uid -or $after.Count -ne 2 -or $new.Count -ne 1 -or $ready.Count -ne 2) { throw 'Inspect ReplicaSet and events' }
 Invoke-Ch014Kubectl -n ch014 wait --for=condition=Ready pod -l app=web --timeout=180s
 $after.metadata | Select-Object name,uid
 ```
