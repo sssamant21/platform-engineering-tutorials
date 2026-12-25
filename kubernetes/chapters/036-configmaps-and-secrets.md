@@ -1,7 +1,7 @@
 # Chapter 036 — ConfigMaps and Secrets
 
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management**  
-**Status:** Draft — first content review complete, live validation pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 001–035; kubectl, PowerShell 7.3+ on Windows, kind and Docker Desktop
 
@@ -314,7 +314,9 @@ function Test-Ch036Config {
 function Get-Ch036Comparison {
     param($Pod)
     $script = 'set -e; test -n "$DB_PASSWORD"; test -s /etc/lab-live/password; value=$(cat /etc/lab-live/password); if test "$DB_PASSWORD" = "$value"; then echo equal; else echo different; fi'
+    Assert-Ch036Same $Pod
     $result = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name '--' sh -c $script
+    Assert-Ch036Same $Pod
     if ($result -notin 'equal','different') { throw 'Comparison failed' }
     return $result
 }
@@ -482,7 +484,7 @@ foreach ($verb in 'get','list','watch') {
     kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch036 -n ch036 auth can-i $verb secrets
 }
 kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch036 -n ch036 auth can-i create pods
-Invoke-Ch036Kubectl -n ch036 get serviceaccounts,rolebindings
+Invoke-Ch036Kubectl -n ch036 get 'serviceaccounts,rolebindings'
 Invoke-Ch036Kubectl -n ch036 get pods -o 'custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName'
 ```
 
@@ -552,7 +554,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch036Kubectl get namespace ch036 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch036Kubectl get pods -A
-Invoke-Ch036Kubectl -n ch036 get deployments,configmaps
+Invoke-Ch036Kubectl -n ch036 get 'deployments,configmaps'
 ```
 
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
@@ -592,7 +594,7 @@ Record Pass, Fail, Blocked or Not Run for each row. Keep the real cluster's encr
 4. **Can someone without direct Secret read access still obtain a value?** Workload creation, template edits or exec permissions can provide indirect access.
 5. **Why might a Deployment rollback leave a bad setting active?** The previous template may reference the same object that was edited in place.
 
-**Status:** Draft. First content review complete. Live kubelet projection, PowerShell, rollout, authorization, recovery and cleanup require cluster testing.
+**Status:** Draft. Documentation and offline checks complete. Live kubelet projection, PowerShell, rollout, authorization, recovery and cleanup require cluster testing.
 
 ## 17. References
 
