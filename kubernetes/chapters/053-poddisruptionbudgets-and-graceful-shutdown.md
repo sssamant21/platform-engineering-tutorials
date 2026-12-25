@@ -1,7 +1,7 @@
 # Chapter 053 — PodDisruptionBudgets and Graceful Shutdown
 
 **Track:** Kubernetes Administration · **Part 11 — High Availability and Disaster Recovery**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 017–020, 046–047, 051–052; kubectl and Windows PowerShell; isolated multi-node lab cluster for eviction tests
 
@@ -61,13 +61,15 @@ Labs 1, 3 and 7 inspect state. Lab 2 creates resources, Labs 4–5 exercise evic
 $labContext = kubectl config current-context
 if ($LASTEXITCODE -ne 0 -or !$labContext) { throw "No context" }
 $labContext
-kubectl get nodes -o wide
-kubectl auth can-i create namespaces
-kubectl auth can-i create deployments.apps -n ch053
-kubectl auth can-i create services -n ch053
-kubectl auth can-i create poddisruptionbudgets.policy -n ch053
-kubectl auth can-i create pods --subresource=eviction -n ch053
-kubectl auth can-i create pods --subresource=exec -n ch053
+kubectl --context $labContext get nodes -o wide
+kubectl --context $labContext auth can-i create namespaces
+kubectl --context $labContext auth can-i create deployments.apps -n ch053
+kubectl --context $labContext auth can-i create services -n ch053
+kubectl --context $labContext auth can-i create poddisruptionbudgets.policy -n ch053
+kubectl --context $labContext auth can-i create pods --subresource=eviction -n ch053
+# Check the verbs used by the approved streaming client and server. Record any denial.
+kubectl --context $labContext auth can-i create pods --subresource=exec -n ch053
+kubectl --context $labContext auth can-i get pods --subresource=exec -n ch053
 ```
 
 Verify that the displayed context is the intended sandbox. Stop on missing permissions or unexpected output. You also need read access to the listed resources and logs, and permission to remove the disposable namespace. Never bypass a PDB for this exercise.
@@ -75,12 +77,12 @@ Verify that the displayed context is the intended sandbox. Stop on missing permi
 ## 5. Lab 1 — Inventory disruption and availability risks
 
 ```powershell
-kubectl get deployments -A
-kubectl get statefulsets -A
-kubectl get pdb -A -o wide
-kubectl get pods -A -o wide
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl --context $labContext get deployments -A
+kubectl --context $labContext get statefulsets -A
+kubectl --context $labContext get pdb -A -o wide
+kubectl --context $labContext get pods -A -o wide
+kubectl --context $labContext get nodes -L topology.kubernetes.io/zone
+kubectl --context $labContext get events -A --sort-by=.lastTimestamp
 ```
 
 **Expected:** identify single replicas, PDB coverage gaps, unhealthy replicas, concentrated placement and Pending workloads.
@@ -205,10 +207,12 @@ spec:
 ```powershell
 kubectl --context $labContext create -f .\ch053-app.yaml
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup before continuing" }
-kubectl -n ch053 rollout status deployment/graceful-web --timeout=180s
-kubectl -n ch053 get pods -o wide
-kubectl -n ch053 get pdb graceful-web -o wide
-kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web
+kubectl --context $labContext -n ch053 rollout status deployment/graceful-web --timeout=180s
+if ($LASTEXITCODE -ne 0) { throw "Inspect rollout and scheduling before continuing" }
+kubectl --context $labContext -n ch053 get pods -o wide
+kubectl --context $labContext -n ch053 get pdb graceful-web -o wide
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify disruption budget" }
+kubectl --context $labContext -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web
 ```
 
 **Expected:** three Ready Pods and normally one allowed disruption. The `sleep 5` hook is **only a timing demonstration**; production applications need an application-aware shutdown protocol, not a blind sleep.
@@ -216,12 +220,12 @@ kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web
 ## 7. Lab 3 — Inspect PDB calculations and endpoint readiness
 
 ```powershell
-kubectl -n ch053 describe pdb graceful-web
-kubectl -n ch053 get pdb graceful-web -o jsonpath='{.status.currentHealthy}'
-kubectl -n ch053 get pdb graceful-web -o jsonpath='{.status.desiredHealthy}'
-kubectl -n ch053 get pdb graceful-web -o jsonpath='{.status.disruptionsAllowed}'
-kubectl -n ch053 get deployment graceful-web
-kubectl -n ch053 get pods -o wide
+kubectl --context $labContext -n ch053 describe pdb graceful-web
+kubectl --context $labContext -n ch053 get pdb graceful-web -o jsonpath='{.status.currentHealthy}'
+kubectl --context $labContext -n ch053 get pdb graceful-web -o jsonpath='{.status.desiredHealthy}'
+kubectl --context $labContext -n ch053 get pdb graceful-web -o jsonpath='{.status.disruptionsAllowed}'
+kubectl --context $labContext -n ch053 get deployment graceful-web
+kubectl --context $labContext -n ch053 get pods -o wide
 ```
 
 **Expected:** `currentHealthy=3`, `desiredHealthy=2`, and `disruptionsAllowed` commonly 1 after reconciliation. If fewer than three Pods are Ready, actual values differ.
@@ -244,7 +248,9 @@ Run this block in the setup terminal. The first three output lines give the clie
 function Get-Ch053Target {
     $raw = kubectl --context $labContext -n ch053 get pods -l app=graceful-web -o json
     if ($LASTEXITCODE -ne 0) { throw "Cannot read Pods" }
-    $ready = @(($raw | ConvertFrom-Json).items | Where-Object {
+    $all = @(($raw | ConvertFrom-Json).items)
+    if ($all.Count -ne 3) { throw "Wait for exactly three matching Pods" }
+    $ready = @($all | Where-Object {
         !$_.metadata.deletionTimestamp -and
         ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
     })
@@ -258,7 +264,7 @@ $target.status.podIP
 $pod = $target.metadata.name
 $pod
 $target.metadata.ownerReferences
-kubectl -n ch053 get rs -o wide
+kubectl --context $labContext -n ch053 get rs -o wide
 $payload = @{
     apiVersion = 'policy/v1'
     kind = 'Eviction'
@@ -270,6 +276,10 @@ $payload = @{
 Prepare the next block but **wait for the slow request in Lab 5 before running it**. The UID precondition binds the request to the selected Pod. The explicit UTF-8 encoding avoids a Windows PowerShell byte-order mark.
 
 ```powershell
+$uid = kubectl --context $labContext get namespace ch053 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Namespace changed" }
+$fresh = @(Get-Ch053Target)
+if (Compare-Object $readyPods.metadata.uid $fresh.metadata.uid) { throw "Pod set changed" }
 $raw = kubectl --context $labContext -n ch053 get pdb graceful-web -o json
 if ($LASTEXITCODE -ne 0) { throw "Cannot read PDB" }
 $pdb = $raw | ConvertFrom-Json
@@ -290,29 +300,29 @@ A 429 can indicate a PDB denial or API throttling. Inspect the response. For 403
 
 ## 9. Lab 5 — Verify a request survives termination
 
-In a second terminal on the same sandbox context, replace the placeholder with the printed Pod name and follow its logs. In a third terminal watch EndpointSlices. Stop the watches with Ctrl+C after collecting evidence.
+In each additional terminal set $labContext to the exact verified context from setup and confirm it before running kubectl. In the second terminal, replace the placeholder with the printed Pod name and follow its logs. In a third terminal watch EndpointSlices. Stop the watches with Ctrl+C after collecting evidence.
 
 ```powershell
-kubectl -n ch053 logs -f TARGET_POD -c web
+kubectl --context $labContext -n ch053 logs -f TARGET_POD -c web
 ```
 
 ```powershell
-kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web -w -o yaml
+kubectl --context $labContext -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web -w -o yaml
 ```
 
 In another terminal substitute the client Pod name and target IP from Lab 4. This sends a request directly to the target from a surviving replica. Prepare the eviction block in the first terminal for immediate execution.
 
 ```powershell
-kubectl -n ch053 exec CLIENT_POD -c web -- python -u -c "import urllib.request as u; print(u.urlopen('http://TARGET_IP:8080/slow',timeout=20).read().decode())"
+kubectl --context $labContext -n ch053 exec CLIENT_POD -c web -- python -u -c "import urllib.request as u; print(u.urlopen('http://TARGET_IP:8080/slow',timeout=20).read().decode())"
 ```
 
 When the log shows `slow started`, run the eviction block once. The hook waits five seconds, leaving roughly 35 seconds of the 40-second grace period. Look for `draining` **before** `slow completed`, followed by `stopped`. If completion precedes draining, the request missed the overlap. Require the independent client to print `ok`. If the stream ends early or logs are incomplete, mark the test inconclusive and inspect retained logs.
 
 ```powershell
-kubectl -n ch053 get pods -o wide
-kubectl -n ch053 get pdb graceful-web -o yaml
-kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web -o yaml
-kubectl -n ch053 get events --sort-by=.lastTimestamp
+kubectl --context $labContext -n ch053 get pods -o wide
+kubectl --context $labContext -n ch053 get pdb graceful-web -o yaml
+kubectl --context $labContext -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web -o yaml
+kubectl --context $labContext -n ch053 get events --sort-by=.lastTimestamp
 ```
 
 Confirm the original UID is gone, the replacement and both survivors are Ready, three ready endpoints serve the Service and the allowance returns to one before any further disruption. The terminating endpoint normally shows `terminating: true` and `ready: false`. Its `serving` condition can still indicate readiness during termination. A short transition can be missed. A direct request does not exercise Service routing. Separately sample real client traffic through the normal ingress path before, during and after maintenance and compare errors and latency with baseline.
@@ -334,11 +344,11 @@ This lab is **optional and disruptive**. Only run on a disposable worker where *
 
 ```powershell
 $node = "REPLACE_WITH_APPROVED_DISPOSABLE_WORKER"
-kubectl get node $node -o wide
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
-kubectl get pods -A -l app=graceful-web -o wide
-kubectl get pdb -A
-kubectl -n ch053 get pods -o wide
+kubectl --context $labContext get node $node -o wide
+kubectl --context $labContext get pods -A --field-selector spec.nodeName=$node -o wide
+kubectl --context $labContext get pods -A -l app=graceful-web -o wide
+kubectl --context $labContext get pdb -A
+kubectl --context $labContext -n ch053 get pods -o wide
 ```
 
 Verify the worker hosts a demo Pod, has enough replacement capacity elsewhere, and does not host unapproved workloads or irreplaceable local storage. Record its original schedulability. Stop if the selector matches any unrelated Pod or the API lacks eviction support.
@@ -347,6 +357,11 @@ Verify the worker hosts a demo Pod, has enough replacement capacity elsewhere, a
 $before = kubectl --context $labContext get node $node -o json
 if ($LASTEXITCODE -ne 0) { throw "Cannot verify node" }
 $worker = $before | ConvertFrom-Json
+if (!$worker.metadata.uid -or $worker.metadata.deletionTimestamp -or
+    $worker.metadata.labels.PSObject.Properties.Name -match '^node-role[.]kubernetes[.]io/(master|control-plane)$' -or
+    !($worker.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })) {
+    throw "Confirm a healthy disposable worker"
+}
 if ($worker.spec.unschedulable) { throw "Already cordoned" }
 kubectl --context $labContext drain $node --ignore-daemonsets --pod-selector=app=graceful-web --timeout=5m
 if ($LASTEXITCODE -ne 0) { throw "Check partial eviction and cordon state" }
@@ -354,15 +369,23 @@ if ($LASTEXITCODE -ne 0) { throw "Check partial eviction and cordon state" }
 
 Drain cordons the **whole node**. This filtered exercise only targets matching Pods across namespaces. This leaves other workloads in place and cannot certify a node for shutdown. A timeout can leave the node cordoned with evictions in progress. Inspect actual state before recovery. Drain can fail due to unmanaged Pods, `emptyDir`, PDBs, topology or storage constraints. Do **not** automatically add `--force`, `--delete-emptydir-data` or `--disable-eviction`.
 
-After verifying workloads and obtaining approval to return the node to service:
+These checks and the later node update are separate operations. Stop if another operator is changing the worker. After verifying workloads, confirming the cordon still belongs to this exercise and obtaining approval to return the node to service:
 
 ```powershell
-kubectl -n ch053 rollout status deployment/graceful-web --timeout=180s
-kubectl -n ch053 get pdb graceful-web -o wide
-$currentUid = kubectl --context $labContext get node $node -o jsonpath='{.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or $currentUid -ne $worker.metadata.uid) { throw "Check node identity" }
+kubectl --context $labContext -n ch053 rollout status deployment/graceful-web --timeout=180s
+if ($LASTEXITCODE -ne 0) { throw "Inspect rollout and scheduling before continuing" }
+kubectl --context $labContext -n ch053 get pdb graceful-web -o wide
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify disruption budget" }
+$current = kubectl --context $labContext get node $node -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify worker" }
+$current = $current | ConvertFrom-Json
+if ($current.metadata.uid -ne $worker.metadata.uid -or $current.metadata.deletionTimestamp -or
+    !$current.spec.unschedulable -or !($current.status.conditions | Where-Object {
+        $_.type -eq 'Ready' -and $_.status -eq 'True'
+    })) { throw "Reassess worker state and cordon ownership" }
 kubectl --context $labContext uncordon $node
-kubectl get node $node -o wide
+if ($LASTEXITCODE -ne 0) { throw "Verify actual scheduling state" }
+kubectl --context $labContext get node $node -o wide
 ```
 
 Never uncordon a node that was already intentionally cordoned before the lab.
@@ -374,11 +397,11 @@ Never uncordon a node that was already intentionally cordoned before the lab.
 ### Read-only evidence
 
 ```powershell
-kubectl get pdb -A -o wide
-kubectl get pods -A -o wide
-kubectl get statefulsets -A
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get nodes -o wide
+kubectl --context $labContext get pdb -A -o wide
+kubectl --context $labContext get pods -A -o wide
+kubectl --context $labContext get statefulsets -A
+kubectl --context $labContext get events -A --sort-by=.lastTimestamp
+kubectl --context $labContext get nodes -o wide
 ```
 
 ### Required response
@@ -462,7 +485,7 @@ Implement job leasing, graceful stop-accepting-work, completion checkpointing an
 Confirm this is still the dedicated disposable namespace with no unrelated resources. Deletion removes everything in it.
 
 ```powershell
-kubectl -n ch053 get deployment,pdb,service,pods
+kubectl --context $labContext -n ch053 get deployment,pdb,service,pods
 $uid = kubectl --context $labContext get namespace ch053 -o jsonpath='{.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
 kubectl --context $labContext delete namespace ch053 --timeout=120s
@@ -484,7 +507,7 @@ If the optional drain lab cordoned a node, confirm it is restored to the intende
 - [ ] Production runbook and application SLI acceptance documented.
 - [ ] Actual runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 17. References
 
