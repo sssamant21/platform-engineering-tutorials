@@ -1,7 +1,7 @@
 # Chapter 050 — Cluster Upgrade and Maintenance Project
 
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers, Kubernetes administrators  
 **Prerequisites:** Chapters 046–049; PowerShell 7.3+, kubectl, approved staging read access, Docker Desktop and kind for the disposable exercise
 
@@ -90,7 +90,7 @@ Read-Ch050Cluster api-versions
 Read-Ch050Cluster api-resources -o wide
 Read-Ch050Cluster get crds
 Read-Ch050Cluster get apiservices
-Read-Ch050Cluster -n kube-system get deployments,daemonsets -o wide
+Read-Ch050Cluster -n kube-system get 'deployments,daemonsets' -o wide
 Read-Ch050Cluster get csidrivers
 Read-Ch050Cluster get ingressclasses
 Read-Ch050Cluster get validatingwebhookconfigurations
@@ -211,7 +211,8 @@ if ($inventory.items.Count -ne 3 -or (Compare-Object $allNames $inventory.items.
 $workerIds = @{}
 foreach ($worker in $workers) {
     $item = $inventory.items | Where-Object { $_.metadata.name -eq $worker }
-    if ($item.spec.unschedulable -or $item.metadata.labels.'ch050-pool' -ne 'demo' -or
+    if (!$item.metadata.uid -or $item.metadata.labels.'kubernetes.io/hostname' -cne $worker -or
+        $item.spec.unschedulable -or $item.metadata.labels.'ch050-pool' -ne 'demo' -or
         $item.metadata.labels.PSObject.Properties.Name -contains 'node-role.kubernetes.io/control-plane') {
         throw 'Expected two schedulable demo workers'
     }
@@ -312,6 +313,8 @@ Invoke-Ch050Kubectl create --dry-run=server --validate=strict -f .\ch050-workloa
 Invoke-Ch050Kubectl create -f .\ch050-workload.yaml
 Invoke-Ch050Kubectl -n ch050 rollout status deployment/maintenance-api --timeout=180s
 Invoke-Ch050Kubectl -n ch050 get pods -o wide
+$deploymentUid = Invoke-Ch050Kubectl -n ch050 get deployment maintenance-api -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid) { throw 'Missing workload identity' }
 $demo = Invoke-Ch050Kubectl -n ch050 get pods -l $selector -o json | ConvertFrom-Json
 $node = ($demo.items | Where-Object { $_.spec.nodeName -in $workers -and !$_.metadata.deletionTimestamp } |
     Select-Object -First 1).spec.nodeName
@@ -329,7 +332,7 @@ $sample = @'
 while true
 do
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    if wget -T 3 -qO- http://maintenance-api/ | grep -qi 'Welcome to nginx'
+    if body=$(wget -T 3 -qO- http://maintenance-api/) && printf '%s\n' "$body" | grep -qi 'Welcome to nginx'
     then
         echo "$stamp pass"
     else
@@ -354,7 +357,7 @@ $client | ConvertTo-Json -Depth 12 | Set-Content .\observer.json -Encoding utf8 
 Invoke-Ch050Kubectl create -f .\observer.json
 Invoke-Ch050Kubectl -n ch050 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch050Http {
-    $body = Invoke-Ch050Kubectl -n ch050 exec observer -- wget -T 5 -qO- http://maintenance-api/
+    $body = Invoke-Ch050Kubectl -n ch050 exec observer '--' wget -T 5 -qO- http://maintenance-api/
     if (($body -join ' ') -notmatch 'Welcome to nginx') { throw 'Check Service and endpoints' }
     Get-Date -AsUTC -Format o
     'Expected nginx response received'
@@ -397,7 +400,8 @@ function Get-Ch050Worker([string]$name) {
     $uid = Invoke-Ch050Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
     $lab = Invoke-Ch050Kubectl get namespace ch050 -o jsonpath='{.metadata.uid}'
     $n = Invoke-Ch050Kubectl get node $name -o json | ConvertFrom-Json
-    if ($uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
+    if (!$workerIds[$name] -or $n.metadata.deletionTimestamp -or
+        $uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
         $n.metadata.labels.'ch050-pool' -ne 'demo') { throw 'Cluster, namespace or worker changed' }
     foreach ($kindName in @('Ready','MemoryPressure','DiskPressure','PIDPressure')) {
         $state = $n.status.conditions | Where-Object { $_.type -eq $kindName }
@@ -410,8 +414,12 @@ function Get-Ch050Targets {
     $pods = Invoke-Ch050Kubectl get pods -A -l $selector --field-selector "spec.nodeName=$node" -o json | ConvertFrom-Json
     $deployment = Invoke-Ch050Kubectl -n ch050 get deployment maintenance-api -o json | ConvertFrom-Json
     $sets = Invoke-Ch050Kubectl -n ch050 get replicasets -l $selector -o json | ConvertFrom-Json
+    if (!$deploymentUid -or $deployment.metadata.uid -ne $deploymentUid -or
+        $deployment.metadata.deletionTimestamp) { throw 'Deployment changed during maintenance' }
     $owners = @($sets.items | Where-Object {
-        $_.metadata.ownerReferences.uid -contains $deployment.metadata.uid
+        $controller = @($_.metadata.ownerReferences | Where-Object controller -eq $true)
+        $controller.Count -eq 1 -and $controller[0].kind -eq 'Deployment' -and
+            $controller[0].uid -eq $deploymentUid -and !$_.metadata.deletionTimestamp
     } | ForEach-Object { $_.metadata.uid })
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object { $_.controller -eq $true }
@@ -525,6 +533,13 @@ function Restore-Ch050Worker {
     $one = Invoke-Ch050Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     Start-Sleep -Seconds 30
     $two = Invoke-Ch050Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
+    foreach ($lease in @($one,$two)) {
+        $owners = @($lease.metadata.ownerReferences | Where-Object kind -eq Node)
+        if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+            $owners[0].uid -ne $workerIds[$node] -or $owners[0].name -cne $node) {
+            throw 'Verify the Lease belongs to this kind worker before reopening it'
+        }
+    }
     if (!$one.spec.renewTime -or !$two.spec.renewTime -or $one.metadata.uid -ne $two.metadata.uid -or
         ([DateTimeOffset]$two.spec.renewTime) -le ([DateTimeOffset]$one.spec.renewTime)) {
         throw 'Review Lease evidence'
@@ -545,6 +560,7 @@ Restore-Ch050Worker
 $cordonedHere = $false
 Invoke-Ch050Kubectl -n ch050 get pods -o wide
 Test-Ch050Http
+$recoveredAt = [DateTimeOffset]::UtcNow
 ```
 
 Uncordon does not rebalance existing Pods or reverse completed evictions. If a drain timed out, inventory both nodes and the Deployment before deciding whether to resume or abort. Stop the maintenance change, preserve the current budget, and reconcile any partial movement. If a failed application check prevents reopening the worker, escalate for a reviewed recovery decision. Do not automatically uncordon an unhealthy worker from a cleanup handler.
@@ -554,7 +570,7 @@ Uncordon does not rebalance existing Pods or reverse completed evictions. If a d
 Run this after a successful rehearsal. If it stopped early, preserve the available logs and report incomplete coverage. The sample window assumes synchronized UTC clocks between the workstation and kind nodes.
 
 ```powershell
-Start-Sleep -Seconds 6
+Start-Sleep -Seconds 10
 $observer = Invoke-Ch050Kubectl -n ch050 get pod observer -o json | ConvertFrom-Json
 if ($observer.metadata.uid -ne $observerUid -or $observer.status.containerStatuses[0].restartCount -ne 0) {
     throw 'Observer changed. Mark coverage incomplete.'
@@ -568,7 +584,14 @@ $samples = @(foreach ($line in $lines) {
         }
     }
 })
-if (!$samples.Count) { throw 'No usable observations' }
+if (!$samples.Count -or !$drainStart -or !$drainEnd -or !$recoveredAt -or
+    $samples[0].Time -ge $drainStart -or $samples[-1].Time -le $recoveredAt) {
+    throw 'Incomplete coverage. Preserve the raw observations.'
+}
+for ($i = 1; $i -lt $samples.Count; $i++) {
+    $gap = ($samples[$i].Time - $samples[$i - 1].Time).TotalSeconds
+    if ($gap -le 0 -or $gap -gt 10) { throw 'Check clock changes or gaps in observer logs' }
+}
 $failed = @($samples | Where-Object { $_.Result -eq 'fail' })
 $failed
 [pscustomobject]@{
@@ -582,7 +605,7 @@ $failed
 }
 ```
 
-Confirm the series starts before drain and continues past recovery. Investigate unexplained gaps, failed samples and clock discrepancies. For example, 118 successes in 120 attempts yield 98.33% sampled success. Two failed attempts cannot establish the outage duration. Even 100% does not prove uninterrupted service between samples. This observer cannot measure p99 latency or transaction correctness.
+Require samples before drain and after recovery. The ten-second gap limit is a local exercise threshold. If a gap exceeds it, retain the raw evidence and report incomplete coverage. Investigate unexplained gaps, failed samples and clock discrepancies. For example, 118 successes in 120 attempts yield 98.33% sampled success. Two failed attempts cannot establish the outage duration. Even 100% does not prove uninterrupted service between samples. This observer cannot measure p99 latency or transaction correctness.
 
 ## 10. Lab 7 — Combined admission and storage incident tabletop
 
@@ -693,7 +716,7 @@ Keep separate evidence for staging observations, local rehearsal and actual prod
 - [ ] Application SLO acceptance and observation plan documented.
 - [ ] Independent technical review and actual lab execution completed before marking Lab Validated.
 
-**Part 10 writing milestone:** Chapters 046–050 drafted. Runtime validation and technical review remain pending.
+**Part 10 writing milestone:** Chapters 046–050 drafted. Documentation and offline checks complete. Live validation and independent technical review remain pending.
 
 ## 15. Cleanup
 
@@ -710,7 +733,7 @@ foreach ($worker in $workers) {
     if ((Get-Ch050Worker $worker).spec.unschedulable) { throw 'Review scheduling state' }
 }
 Invoke-Ch050Kubectl get pods -A
-Invoke-Ch050Kubectl -n ch050 get deployment,pdb,service
+Invoke-Ch050Kubectl -n ch050 get 'deployment,pdb,service'
 ```
 
 Proceed only when the inventory matches this disposable exercise.
