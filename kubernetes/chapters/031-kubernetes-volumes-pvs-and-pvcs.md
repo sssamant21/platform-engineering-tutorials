@@ -1,7 +1,7 @@
 # Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims
 
 **Track:** Kubernetes Administration · **Part 07 — Kubernetes Storage**  
-**Status:** Draft — first content review complete, live validation pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 001–030; PowerShell 7.3+ on Windows, Docker Desktop, kind and kubectl
 
@@ -262,6 +262,7 @@ function Assert-Ch031Binding {
     $pv = Invoke-Ch031Kubectl get pv ch031-static-pv -o json | ConvertFrom-Json
     $ref = $pv.spec.claimRef
     if (!$claimUid -or !$pvUid -or $claim.metadata.uid -ne $claimUid -or $pv.metadata.uid -ne $pvUid -or
+        $claim.metadata.deletionTimestamp -or $pv.metadata.deletionTimestamp -or
         $claim.status.phase -ne 'Bound' -or $pv.status.phase -ne 'Bound' -or
         $claim.spec.volumeName -ne 'ch031-static-pv' -or $ref.uid -ne $claimUid -or
         $ref.namespace -ne 'ch031' -or $ref.name -ne 'data' -or
@@ -429,7 +430,7 @@ $incident = Invoke-Ch031Kubectl create -f .\ch031-pod.yaml -o json | ConvertFrom
 Invoke-Ch031Kubectl -n ch031 wait --for=condition=PodScheduled=false pod/storage-writer --timeout=120s
 Invoke-Ch031Kubectl -n ch031 describe pod storage-writer
 Invoke-Ch031Kubectl -n ch031 get events --sort-by=.metadata.creationTimestamp
-Invoke-Ch031Kubectl -n ch031 get pods,pvc -o wide
+Invoke-Ch031Kubectl -n ch031 get 'pods,pvc' -o wide
 Invoke-Ch031Kubectl describe pv ch031-static-pv
 $stuck = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
 if (!$incident.metadata.uid -or $stuck.metadata.uid -ne $incident.metadata.uid -or
@@ -539,7 +540,7 @@ For each item record Pass, Fail, Blocked or Not Run, observed UIDs, UTC time, co
 4. **Does Released prove intact data?** No. Inspect the backing asset and verify recovery independently.
 5. **Why can an empty data directory be dangerous?** Automatic initialization may create a new database on the wrong volume. Stop startup and verify identity before allowing writes.
 
-**Status:** Draft. First content review complete. Live Kubernetes lifecycle, scheduling, retention and cleanup remain unverified.
+**Status:** Draft. Documentation and offline checks complete. Live Kubernetes lifecycle, scheduling, retention and cleanup remain unverified.
 
 ## 17. References
 
