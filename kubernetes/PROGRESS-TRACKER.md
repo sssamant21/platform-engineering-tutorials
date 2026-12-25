@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 098](chapters/098-multi-cluster-administration-and-fleet-management.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 099](chapters/099-production-change-management-and-sre-runbooks.md).
 
 ## Validation log • 2026-12-22
 
@@ -215,7 +215,14 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [095](chapters/095-gitops-and-governance-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0af84aa8336891fae8f979013c72c6d2c11f28cb) connects tenant controls, GitOps rollout, admission checks, billing allocation and selector recovery. Live checks pending. |
 | [096](chapters/096-crds-operators-and-custom-controllers.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2b2612b76befbaaf43bc1c4cb144e7caaf969228) requires spec, checks status isolation, models reconciliation and verifies scoped disposal. Local API checks passed. Live operator tests pending. |
 | [097](chapters/097-gpu-scheduling-and-ai-workloads.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/215afa4c300d1b756f1631d7b9b9a2ecf4087e64) separates GPU placement, device access, computation and inference. Synthetic scheduler checks passed. GPU hardware tests pending. |
-| 098–105 | Automated inventory only | Technical and educational review pending. |
+| [098](chapters/098-multi-cluster-administration-and-fleet-management.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d411a48836e6bb3d5686301c3f05cb81aaca7281) covers target identity, GitOps waves, drift and recovery. Local API checks passed. Full fleet labs and independent review pending. |
+| 099–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 098 local API checks (2026-12-24)
+
+Reviewed 19 sections and 15 labs. Checked paired fences and links to Chapters 091 and 099. PowerShell parsed all 11 blocks individually and together. Ran 10 blocks against two isolated Kubernetes v1.34.1 API servers with separate etcd stores, trust roots and credentials, both using context name `isolated`. Rejected five duplicate fields and mismatched username, endpoint and namespace UID. Verified a missing context produced a local selection error and both authenticated checks still passed. Quoted the resource list after reproducing a PowerShell argument splitting error.
+
+Kustomize v5.7.1 rendered two overlays. Checked site labels, selectors, namespace and strict schemas. Both Deployment and Service pairs passed server dry-run. Detected a synthetic difference and an actual B-only test StorageClass, then verified parity after removal. Test identities had administrative access. No worker nodes, workload rollout, least-privilege qualification, live policy enforcement exercise, GitOps reconciliation, traffic shifting, alert delivery, upgrade or data recovery was tested. Independent review remains open.
 
 ### Chapter 097 scheduler and offline checks (2026-12-24)
 
