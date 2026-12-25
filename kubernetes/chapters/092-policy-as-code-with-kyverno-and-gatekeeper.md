@@ -32,6 +32,7 @@ Use the local files and CLIs in sections 4, 7 and 8 for offline work. Skip all c
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 $kube = Read-Host 'Absolute path to approved kubeconfig'
 $ctx = Read-Host 'Approved disposable context'
 $server = Read-Host 'Expected staging API URL'
@@ -42,7 +43,10 @@ function Invoke-Ch092Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch092Target {
-    $url = Invoke-Ch092Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch092Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Wrong endpoint' }
     $identity = Invoke-Ch092Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($identity -cne $subject) { throw 'Wrong identity' }
@@ -197,7 +201,9 @@ For Kyverno only, copy the reviewed audit file to `kyverno-deny.yaml` and change
 ```powershell
 Confirm-Ch092Object $ky
 Invoke-Ch092Kube apply '--dry-run=server' -f '.\kyverno-deny.yaml'
+Confirm-Ch092Object $ky
 Invoke-Ch092Kube apply -f '.\kyverno-deny.yaml'
+Confirm-Ch092Object $ky
 Invoke-Ch092Kube get $ky -o yaml
 ```
 
@@ -208,10 +214,13 @@ Confirm-Ch092Lab
 Invoke-Ch092Kube -n policy-lab create '--dry-run=server' -f '.\valid.yaml'
 foreach ($file in @('missing.yaml','unrelated.yaml','empty.yaml')) {
     Confirm-Ch092Lab
-    kubectl --kubeconfig $kube --context $ctx -n policy-lab create '--dry-run=server' -f $file
+    $response = kubectl --kubeconfig $kube --context $ctx -n policy-lab create '--dry-run=server' -f $file 2>&1
     $code = $LASTEXITCODE
     if ($code -eq 0) { throw "Unexpected admission of $file" }
-    "$file returned $code. Verify the policy and message."
+    $message = $response | Out-String
+    $message
+    if (!$message.Contains('ch092 requires a nonempty team label')) { throw 'Inconclusive denial' }
+    "$file returned $code. Confirm the intended policy identity in the response or audit event."
 }
 ```
 
@@ -325,7 +334,9 @@ Check enforcement status and errors on the serving replicas. Execute the shared 
 ```powershell
 Confirm-Ch092Object $con
 Invoke-Ch092Kube apply '--dry-run=server' -f '.\constraint-deny.yaml'
+Confirm-Ch092Object $con
 Invoke-Ch092Kube apply -f '.\constraint-deny.yaml'
+Confirm-Ch092Object $con
 Invoke-Ch092Kube get $con -o yaml
 ```
 
