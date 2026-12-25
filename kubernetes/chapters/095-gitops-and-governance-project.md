@@ -88,7 +88,10 @@ function Invoke-Ch095Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch095Target {
-    $url = Invoke-Ch095Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch095Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Wrong endpoint' }
     $identity = Invoke-Ch095Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($identity -cne $subject) { throw 'Wrong subject' }
@@ -249,6 +252,8 @@ function Test-Ch095Access($ns,$verb,$resource,$expected) {
     "$ns $verb $resource $result"
 }
 Test-Ch095Access $alpha get deployments.apps yes
+Test-Ch095Access $alpha list deployments.apps yes
+Test-Ch095Access $alpha watch deployments.apps yes
 Test-Ch095Access $beta get deployments.apps no
 Test-Ch095Access $alpha create deployments.apps no
 Test-Ch095Access $alpha get secrets no
@@ -370,7 +375,7 @@ spec:
         object.metadata.labels['platform.example.com/cost-center'] == (object.metadata.namespace == 'ch095-alpha' ? 'cc-alpha' : 'cc-beta')
     - message: "Use the approved repository and SHA-256 digest"
       expression: >-
-        object.spec.containers.all(c, c.image.matches('^registry[.]example[.]com/lab/busybox@sha256:[0-9a-f]{64}$'))
+        object.spec.containers.all(c, !c.image.endsWith('@sha256:' + '0000000000000000000000000000000000000000000000000000000000000000') && c.image.matches('^registry[.]example[.]com/lab/busybox@sha256:[0-9a-f]{64}$'))
     - message: "Set CPU and memory requests and limits"
       expression: >-
         object.spec.containers.all(c, has(c.resources) && has(c.resources.requests) &&
@@ -378,7 +383,7 @@ spec:
         'cpu' in c.resources.limits && 'memory' in c.resources.limits)
 ```
 
-This rule covers regular containers on the main Pod endpoint. Extend tests for init containers, ephemeral subresources, authorized service accounts and signature verification before wider use. A syntactically valid digest can still be unavailable or untrusted. LimitRange may supply missing values before validation. Check the source in CI if authors must specify them explicitly. Use restricted PSA for the security checks.
+This rule covers regular containers on the main Pod endpoint. Extend tests for init containers, ephemeral subresources, authorized service accounts and signature verification before wider use. The all-zero rendering placeholder is rejected. A syntactically valid digest can still be unavailable or untrusted. LimitRange may supply missing values before validation. Check the source in CI if authors must specify them explicitly. Use restricted PSA for the security checks.
 
 Run `kyverno apply policies/ownership.yaml --resource tests/valid.yaml` and each negative variant in section 15. For a Gatekeeper installation instead, adapt the versioned template from Chapter 092 to these same checks and both namespaces. Require matching Gator outcomes before selecting that path. Do not run both against the demo.
 
@@ -386,7 +391,7 @@ Review fresh audit results on a safe, persisted scheduling-gated fixture under t
 
 ## 11. Deploy tenant workloads (Lab 08)
 
-Save `apps/alpha/workload.yaml`. Use a Linux BusyBox build with httpd, wget, nslookup and a writable /tmp. The client is a disposable test workload. The server returns its namespace to reveal routing mistakes.
+Save `apps/alpha/workload.yaml`. Use a Linux BusyBox build with httpd, wget, timeout, nslookup, sleep and a writable /tmp. The client is a disposable test workload. The server returns its namespace to reveal routing mistakes.
 
 ```yaml
 apiVersion: apps/v1
@@ -493,29 +498,54 @@ Require exactly two Deployments and one ClusterIP Service per application. Check
 
 ```powershell
 Confirm-Ch095Lab
-$ips = @{}
+function Get-Ch095Servers($ns) {
+    Confirm-Ch095Lab
+    $pods = Invoke-Ch095Kube -n $ns get pods -l 'app=server' -o json | ConvertFrom-Json
+    $found = foreach ($pod in $pods.items) {
+        $ready = @($pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+        if ($pod.metadata.deletionTimestamp -or !$pod.metadata.uid -or $ready.Count -ne 1 -or
+            $pod.status.podIP -notmatch '^[0-9.]+$') { throw 'Require stable Ready IPv4 fixtures' }
+        "$($pod.metadata.uid)@$($pod.status.podIP)"
+    }
+    if (@($found).Count -ne 2 -or @($pods.items.status.podIP | Sort-Object -Unique).Count -ne 2) {
+        throw 'Expected two distinct ready server IPs'
+    }
+    $found | Sort-Object
+}
+$servers = @{}
 foreach ($ns in $tenants) {
     foreach ($app in @('server','client')) {
         Invoke-Ch095Kube -n $ns rollout status "deployment/$app" '--timeout=180s'
     }
     Invoke-Ch095Kube -n $ns get endpointslices -l 'kubernetes.io/service-name=web' -o wide
-    $ips[$ns] = Invoke-Ch095Kube -n $ns get pods -l 'app=server' -o 'jsonpath={.items[0].status.podIP}'
-    if (!$ips[$ns]) { throw 'Missing server address' }
-    Invoke-Ch095Kube -n $ns exec deployment/client '--' nslookup web
-    foreach ($url in @("http://$($ips[$ns]):8080/","http://web:80/")) {
-        $reply = Invoke-Ch095Kube -n $ns exec deployment/client '--' wget -T 4 -t 1 -qO- $url
-        if (@($reply).Count -ne 1 -or $reply -cne $ns) { throw 'Wrong backend or body' }
-    }
+    $servers[$ns] = @(Get-Ch095Servers $ns)
 }
-foreach ($from in $tenants) {
-    $to = if ($from -eq $alpha) { $beta } else { $alpha }
-    kubectl --kubeconfig $kube --context $ctx -n $from exec deployment/client '--' wget -T 4 -t 1 -O - "http://$($ips[$to]):8080/"
-    if ($LASTEXITCODE -eq 0) { throw 'Cross-tenant path open' }
-    "$from to $to requires CNI and endpoint evidence"
+foreach ($stage in @('before','cross','after')) {
+    foreach ($from in $tenants) {
+        $to = $from
+        if ($stage -eq 'cross') {
+            $to = if ($from -eq $alpha) { $beta } else { $alpha }
+        }
+        $current = @(Get-Ch095Servers $to)
+        if (Compare-Object $servers[$to] $current) { throw 'Backend changed. Repeat the controls.' }
+        $urls = @($current | ForEach-Object { "http://$(($_ -split '@')[1]):8080/" })
+        if ($stage -ne 'cross') {
+            Invoke-Ch095Kube -n $from exec deployment/client '--' timeout 8 nslookup web
+            $urls += 'http://web:80/'
+        }
+        foreach ($url in $urls) {
+            $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec deployment/client '--' wget -T 4 -qO- $url
+            $code = $LASTEXITCODE
+            if ($stage -eq 'cross') {
+                if ($code -eq 0) { throw 'Cross-tenant path open' }
+                "$from to $url returned $code. Require independent evidence of policy denial."
+            } elseif ($code -ne 0 -or @($reply).Count -ne 1 -or $reply -cne $from) { throw 'Local control failed' }
+        }
+    }
 }
 ```
 
-Require two distinct ready server addresses per tenant on port 8080. Verify each sampled IP still belongs to a ready server. Repeat both local controls after the cross-tenant tests. A failed exec, stale IP or broken HTTP listener is inconclusive. Require CNI or equivalent path evidence for denials. Repeat against the second server before claiming coverage of both replicas.
+Require two distinct ready server addresses per tenant on port 8080. Verify each sampled IP still belongs to a ready server. Repeat both local controls after the cross-tenant tests. A failed exec, stale IP or broken HTTP listener is inconclusive. Require CNI or equivalent path evidence for denials. This IPv4 loop checks both servers. Confirm the client Pod stayed healthy and unchanged throughout the run.
 
 ## 12. Resource budgets and scheduling (Lab 09)
 
