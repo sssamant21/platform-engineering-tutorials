@@ -1,7 +1,7 @@
 # Chapter 060 — Production Observability and Alerting Project
 
 **Track:** Kubernetes Administration · **Part 12 — Observability and Monitoring (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers, on-call responders  
 **Prerequisites:** Chapters 056–059; Kubernetes staging cluster, Windows PowerShell, approved monitoring endpoints, RBAC access
 
@@ -297,7 +297,7 @@ groups:
           summary: "Training deployment has unavailable replicas"
 ```
 
-The service rule is a training threshold, not a 30-day error-budget policy. The Deployment rule requires a separate kube-state-metrics source and Deployment named api. The local stack has neither. Record the Deployment rule as **untested** even when the rule file loads. This is a native Prometheus file. Do not apply it as a Kubernetes resource.
+The fixture continues serving HTTP 200 on /metrics during the simulated incident. Expect up=1 while the modeled error ratio rises. The service rule is a training threshold, not a 30-day error-budget policy. The Deployment rule requires a separate kube-state-metrics source and Deployment named api. The local stack has neither. Record the Deployment rule as **untested** even when the rule file loads. This is a native Prometheus file. Do not apply it as a Kubernetes resource.
 
 ```powershell
 promtool check rules ch060-rules.yaml
@@ -336,7 +336,7 @@ prometheus --config.file=ch060-prometheus.yml --web.listen-address=127.0.0.1:190
 
 | Timestamp | What to record |
 |---|---|
-| T0 | Fixture begins returning failures at minute 6 |
+| T0 | Fixture begins modeling failed application requests at minute 6 |
 | T1 | First evaluation with a five-minute error fraction strictly above 5% |
 | T2 | First firing evaluation after five continuous minutes above threshold |
 | T3 | First firing notification recorded by the capture service |
@@ -364,6 +364,12 @@ kubectl --context $ctx -n $ns logs $pod -c $container --timestamps --since=30m -
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps --tail=100 --limit-bytes=32768
 }
+$raw = kubectl --context $ctx -n $ns get pod $pod -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot recheck log attribution" }
+$check = $raw | ConvertFrom-Json
+$latest = $check.status.containerStatuses | Where-Object { $_.name -eq $container }
+if ($check.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
+    $latest.containerID -ne $c.containerID) { throw "Pod or container changed. Recollect evidence." }
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
 ```
 
@@ -396,6 +402,8 @@ metadata:
   labels:
     app: observability-failure
 spec:
+  nodeSelector:
+    kubernetes.io/os: linux
   activeDeadlineSeconds: 180
   automountServiceAccountToken: false
   restartPolicy: Always
@@ -432,8 +440,21 @@ do {
     $status = $demo.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
 } until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
 $status | Select-Object restartCount,lastState | ConvertTo-Json -Depth 5
+if ($timer.Elapsed.TotalSeconds -gt 90 -or $status.restartCount -lt 1 -or
+    $status.lastState.terminated.exitCode -ne 42) {
+    throw "Restart evidence incomplete within 90 seconds. Inspect and clean up the lab."
+}
 if ($status.restartCount -ge 1) {
     kubectl --context $lab -n ch060 logs observability-failure -c demo --previous --timestamps --tail=30
+    if ($LASTEXITCODE -ne 0) { throw "Previous log unavailable. Record the gap and clean up." }
+    $raw = kubectl --context $lab -n ch060 get pod observability-failure -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot confirm identity after logs" }
+    $check = $raw | ConvertFrom-Json
+    $latest = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+    if ($check.metadata.uid -ne $demoUid -or !$latest -or $latest.restartCount -ne $status.restartCount -or
+        $latest.lastState.terminated.containerID -ne $status.lastState.terminated.containerID) {
+        throw "Log attribution changed. Record the gap and clean up."
+    }
 }
 kubectl --context $lab -n ch060 get events --field-selector "involvedObject.uid=$demoUid"
 ```
