@@ -402,7 +402,7 @@ Invoke-Ch021Kubectl -n ch021 get pod taint-blocked -o wide
 Invoke-Ch021Kubectl taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule-
 ```
 
-**Expected:** Pod schedules on the tainted worker. Tolerations **permit** scheduling but do not by themselves **attract** Pods; the nodeSelector supplies the required placement. The last command removes only the training taint so later exercises can use both workers. NoSchedule does not evict existing Pods.
+**Expected:** Pod schedules on the tainted worker. Tolerations **permit** scheduling but do not by themselves **attract** Pods; the nodeSelector supplies the required placement. Before removal, verify the taint still belongs to the lab. kubectl matches the key and effect for removal even when you include the value. Stop if ownership or the value changed. NoSchedule does not evict existing Pods.
 
 ## 12. Lab D — Resource requests exceed node allocatable
 
