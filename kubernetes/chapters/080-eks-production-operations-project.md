@@ -1,7 +1,7 @@
 # Chapter 080 — EKS Production Operations Project
 
 **Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, cloud platform, security, networking and application engineering teams  
 **Prerequisites:** Chapters 076–079; approved EKS staging cluster; AWS CLI v2, kubectl, Windows PowerShell; optional Karpenter, AWS Load Balancer Controller, EBS CSI and Prometheus
 
@@ -140,7 +140,7 @@ Invoke-Ch079Kube get pods -A '--field-selector=status.phase=Pending'
 Invoke-Ch079Kube get events -A '--sort-by=.metadata.creationTimestamp'
 Invoke-Ch079Kube get resourcequotas -A
 Invoke-Ch079Kube get limitranges -A
-Invoke-Ch079Aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpcId" --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,FreeIPs:AvailableIpAddressCount,Vpc:VpcId}' --output table
+Invoke-Ch079Aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpcId" --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,FreeIPs:AvailableIpAddressCount,Vpc:VpcId}'
 ```
 
 The resource metrics API supplies current usage. For placement, subtract scheduled requests including DaemonSets from allocatable capacity, avoiding double-counting reserved resources. Check per-node fit, Pod slots and eligible zones. Events here sort by creation time. Inspect the latest observation separately.
@@ -278,8 +278,8 @@ New-Ch080Resources '.\ch080-app.yaml' @('deployment/web','service/web')
 Invoke-Ch079Kube -n ch080 rollout status deployment/web '--timeout=180s'
 Invoke-Ch079Kube -n ch080 get pods -o wide
 Invoke-Ch079Kube -n ch080 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
-$body = Invoke-Ch079Kube -n ch080 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
-if ($body -cne 'ch080-ok') { throw 'Service probe failed' }
+$body = Invoke-Ch079Kube -n ch080 exec deployment/web '--' wget -T 5 -qO- http://web/
+if (@($body).Count -ne 1 -or [string]$body -cne 'ch080-ok') { throw 'Service probe failed' }
 ```
 
 Expect two Ready Pods, two distinct ready backend IPs on port 8080 and the expected response via port 80. Record actual node and zone distribution. A single request cannot demonstrate both replicas served traffic. This ClusterIP test creates no AWS load balancer. Never reuse an existing namespace. UID comparisons cannot prevent concurrent replacements. Stop on partial creation or concurrent edits and reconcile the inventory with the owner.
@@ -444,8 +444,11 @@ if ($sc.provisioner -ne 'ebs.csi.aws.com' -or $sc.parameters.type -ne 'gp3' -or 
 $expectedHash = '46fe11482d683e5534fc1ad022aa5d7feca4d62fbf0c4370a7d54ac3aa79d6e6'
 function Test-Ch080Checkpoint($pod) {
     Invoke-Ch079Kube -n ch080 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $uid = Invoke-Ch079Kube -n ch080 get $pod -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
     $line = Invoke-Ch079Kube -n ch080 logs $pod -c check
-    if (!$line -or ($line -split '\s+')[0] -cne $expectedHash) { throw 'Unexpected checkpoint' }
+    $after = Invoke-Ch079Kube -n ch080 get $pod -o 'jsonpath={.metadata.uid}'
+    if ($after -cne $uid -or @($line).Count -ne 1 -or [string]$line -cnotmatch "^$expectedHash\s+/data/checkpoint$") { throw 'Unexpected checkpoint' }
     $line
 }
 New-Ch080Resources '.\ch080-write.yaml' @('pvc/data','pod/writer')
@@ -464,6 +467,11 @@ Record the PV UID, volume ID, AZ, encryption and node. Stop on mismatches. After
 
 ```powershell
 Remove-Ch080Resource 'pod/writer'
+$live = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json
+$disk = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
+if ($live.metadata.uid -cne $ids['pvc/data'] -or $live.spec.volumeName -cne $pvName -or
+    !$pv.metadata.uid -or $disk.metadata.uid -cne $pv.metadata.uid -or $disk.spec.claimRef.uid -cne $live.metadata.uid -or
+    $disk.spec.csi.volumeHandle -cne $volume) { throw 'Storage changed before remount' }
 New-Ch080Resources '.\ch080-read.yaml' @('pod/reader')
 Test-Ch080Checkpoint 'pod/reader'
 Invoke-Ch079Kube -n ch080 get pod/reader -o wide
@@ -474,8 +482,9 @@ Both hashes must match the known fixture including the final LF. This checks cro
 ## 11. Lab 8 — Audit IAM, access entries and workload identity
 
 ```powershell
-Invoke-Ch079Aws eks describe-cluster --name $cluster --query 'cluster.accessConfig'
-$mode = $eks.accessConfig.authenticationMode
+Confirm-Ch079Target
+$access = Invoke-Ch079Aws eks describe-cluster --name $cluster --query 'cluster.accessConfig' | ConvertFrom-Json
+$mode = $access.authenticationMode
 if ($mode -notin @('API','API_AND_CONFIG_MAP','CONFIG_MAP')) { throw 'Unknown authentication mode' }
 if ($mode -ne 'CONFIG_MAP') { Invoke-Ch079Aws eks list-access-entries --cluster-name $cluster }
 if ($mode -ne 'API') { Invoke-Ch079Kube -n kube-system get configmap aws-auth '--ignore-not-found' -o yaml }
