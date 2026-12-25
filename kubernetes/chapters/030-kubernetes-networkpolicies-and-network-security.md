@@ -243,7 +243,7 @@ foreach ($client in $clients.Keys) {
     Invoke-Ch030Kubectl -n ($clients[$client]) wait --for=condition=Ready "pod/$client" --timeout=180s
     Invoke-Ch030Kubectl -n ($clients[$client]) exec $client '--' cat /etc/resolv.conf
 }
-Invoke-Ch030Kubectl -n ch030-app get pods,svc,endpointslices -o wide
+Invoke-Ch030Kubectl -n ch030-app get 'pods,svc,endpointslices' -o wide
 Invoke-Ch030Kubectl -n ch030-client get pods -o wide --show-labels
 $vip = Invoke-Ch030Kubectl -n ch030-app get service api -o jsonpath='{.spec.clusterIP}'
 $api = (Invoke-Ch030Kubectl -n ch030-app get pods -l app=api -o json | ConvertFrom-Json).items[0]
@@ -251,7 +251,7 @@ $direct = $api.status.podIP
 if (!$vip -or !$direct -or !$api.metadata.uid) { throw 'Missing API identity' }
 ```
 
-Define the probes once. Each HTTP test opens a new connection to a numeric address. The remote shell prints the tool's result separately so a failed kubectl exec stops the lab. A timeout or refusal is evidence of failed connectivity. Only the controlled policy changes and recovery can link that failure to policy.
+Define the probes once. Each HTTP test opens a new connection to a numeric address. The remote shell prints the tool's result separately so a failed kubectl exec stops the lab. A timeout or refusal before any HTTP response supports a connectivity failure. An HTTP response proves a server answered even if the body later times out. Only the controlled policy changes and recovery can link that failure to policy.
 
 ```powershell
 function Test-Ch030Path {
@@ -266,6 +266,7 @@ function Test-Ch030Path {
             $ok = ($lines -match '^result=0$') -and ($lines -match 'HTTP/\S+ 200\b')
         }
         $failed = ($lines -match '^result=[1-9][0-9]*$') -and ($lines -match 'timed out|refused|no servers could be reached')
+        if ($Target -ne 'DNS' -and ($lines -match 'HTTP/\S+ [0-9]{3}\b')) { $failed = $false }
         $record = "$([DateTime]::UtcNow.ToString("o")) $Client $Target attempt=$attempt " + ($lines -join ' ')
         $record | Tee-Object -FilePath .\evidence\probes.txt -Append | Out-Host
         if (($ExpectOpen -and $ok) -or (!$ExpectOpen -and $failed)) { return }
@@ -277,7 +278,9 @@ function Test-Ch030Matrix {
     param([string]$Phase, [bool]$DnsOpen, [string[]]$Allowed)
     $Phase | Tee-Object -FilePath .\evidence\probes.txt -Append | Out-Host
     $slices = (Invoke-Ch030Kubectl -n ch030-app get endpointslices -l kubernetes.io/service-name=api -o json | ConvertFrom-Json).items
-    $ready = @($slices.endpoints | Where-Object { $_.conditions.ready -eq $true })
+    $ready = @($slices | ForEach-Object { $_.endpoints } | Where-Object {
+        $_.conditions.ready -eq $true -and !$_.conditions.terminating
+    })
     if ($ready.Count -ne 1 -or $ready[0].targetRef.uid -ne $api.metadata.uid -or
         $ready[0].addresses[0] -ne $direct) { throw 'Backend changed or unready. Recheck baseline.' }
     foreach ($client in $clients.Keys) {
@@ -565,8 +568,8 @@ foreach ($client in $both) {
 }
 Invoke-Ch030Kubectl get nodes -o wide
 Invoke-Ch030Kubectl get namespace ch030-client ch030-app kube-system --show-labels
-Invoke-Ch030Kubectl -n ch030-app get pods,svc,endpointslices,networkpolicies -o wide
-Invoke-Ch030Kubectl -n ch030-client get pods,networkpolicies -o wide
+Invoke-Ch030Kubectl -n ch030-app get 'pods,svc,endpointslices,networkpolicies' -o wide
+Invoke-Ch030Kubectl -n ch030-client get 'pods,networkpolicies' -o wide
 ```
 
 Use this as the expected matrix. Each client column covers **both** numeric HTTP paths. Record actual results separately for each address. DNS refers to the three clients, not the NGINX container.
