@@ -210,7 +210,7 @@ Invoke-Ch003Kubectl -n kube-system get daemonsets
 Invoke-Ch003Kubectl create namespace ch003
 Invoke-Ch003Kubectl -n ch003 create deployment architecture-web --image=nginx:stable --replicas=2
 Invoke-Ch003Kubectl -n ch003 rollout status deployment/architecture-web --timeout=180s
-Invoke-Ch003Kubectl -n ch003 get deployments,replicasets,pods -o wide
+Invoke-Ch003Kubectl -n ch003 get 'deployments,replicasets,pods' -o wide
 ```
 
 **Expected:** Deployment `2/2` ready and two running Pods after image pull.
@@ -297,10 +297,13 @@ Confirm the name is `unschedulable-demo`, the namespace is `ch003` and the selec
 
 ```powershell
 $oldUid = Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o jsonpath='{.metadata.uid}'
+if (!$oldUid) { throw 'Missing original Pod UID' }
 Invoke-Ch003Kubectl -n ch003 delete pod unschedulable-demo --timeout=90s
 Invoke-Ch003Kubectl -n ch003 create -f $fixed
 Invoke-Ch003Kubectl -n ch003 wait --for=condition=Ready pod/unschedulable-demo --timeout=180s
 Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,PHASE:.status.phase'
+$newUid = Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o jsonpath='{.metadata.uid}'
+if (!$newUid -or $oldUid -eq $newUid) { throw 'Replacement identity not verified' }
 $oldUid
 ```
 
