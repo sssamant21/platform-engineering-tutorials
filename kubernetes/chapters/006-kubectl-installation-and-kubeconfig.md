@@ -80,7 +80,7 @@ clusters:
   - name: demo-cluster
     cluster:
       server: https://127.0.0.1:6443
-      certificate-authority-data: BASE64_CA_DATA
+      certificate-authority: demo-ca.crt
 users:
   - name: demo-user
     user:
@@ -97,12 +97,12 @@ contexts:
 current-context: demo-context
 ```
 
-Read down from `current-context` to `demo-context`. Its `cluster` and `user` values are lookup keys. The local user name `demo-user` need not match the identity returned by the API. This example uses placeholder values and cannot connect. Actual `exec` authentication helpers have provider-specific arguments, installation requirements, and output formats.
+Read down from `current-context` to `demo-context`. Its `cluster` and `user` values are lookup keys. The local user name `demo-user` need not match the identity returned by the API. This example supports offline context inspection. The CA file and login helper are placeholders. Do not use it for API requests. Actual `exec` authentication helpers have provider-specific arguments, installation requirements, and output formats.
 
 | Entry | Meaning | Security consideration |
 |---|---|---|
 | `clusters[].cluster.server` | Kubernetes API endpoint | Verify destination and TLS |
-| `certificate-authority-data` | Trusted CA bundle | Do not bypass certificate verification |
+| `certificate-authority` or `certificate-authority-data` | CA file path or embedded Base64-encoded PEM bundle | Resolve relative paths from the kubeconfig file. Embedded data takes precedence. |
 | `users[].user` | Client credential, token, or exec plugin | May contain sensitive credential material |
 | `contexts[].context` | Selected cluster + user + namespace | Context mistakes can affect production |
 | `current-context` | Default context for requests | Never assume it points to a lab |
@@ -277,13 +277,13 @@ kubectl --kubeconfig $overlay config set-context ch006-system --cluster=$labCont
 if ($LASTEXITCODE -ne 0) { throw 'Inspect the context-only file' }
 ```
 
-The next block deliberately omits `--kubeconfig` to exercise merging. Save the previous process setting and restore it even if kubectl fails. The guard stops before changing a setting that is explicitly empty.
+The path separator is a semicolon on Windows and a colon on Linux and macOS. The next block deliberately omits `--kubeconfig` to exercise merging. Save the previous process setting and restore it even if kubectl fails. The guard stops before changing a setting that is explicitly empty.
 
 ```powershell
 $priorConfig = $env:KUBECONFIG
 if ((Test-Path Env:KUBECONFIG) -and !$priorConfig) { throw 'Use a session without an explicitly empty setting' }
 try {
-    $env:KUBECONFIG = "$labConfig;$overlay"
+    $env:KUBECONFIG = $labConfig + [IO.Path]::PathSeparator + $overlay
     kubectl config get-contexts
     if ($LASTEXITCODE -ne 0) { throw 'Inspect the two lab files' }
     kubectl --context ch006-system get pods
