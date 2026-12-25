@@ -1,7 +1,7 @@
 # Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle
 
 **Track:** Kubernetes Administration · **Part 07 — Kubernetes Storage**  
-**Status:** Draft — first content review complete, live validation pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 031–033; kubectl, PowerShell 7.3+ on Windows, disposable cluster, compatible CSI driver and StorageClass; snapshot controller/CRDs and CSI snapshotter for snapshot labs
 
@@ -201,7 +201,9 @@ function Assert-Ch034Volume {
     $v = Invoke-Ch034Kubectl get pv $pvName -o json | ConvertFrom-Json
     if (!$pvUid -or !$handle -or $priorIds -contains $pvUid -or
         $c.metadata.uid -ne $claimUid -or $c.spec.volumeName -ne $pvName -or
-        $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
+        $c.metadata.deletionTimestamp -or $v.metadata.deletionTimestamp -or
+        $c.spec.storageClassName -cne $sc -or $c.spec.volumeMode -ne 'Filesystem' -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
         $v.metadata.uid -ne $pvUid -or $v.spec.claimRef.uid -ne $claimUid -or
         $v.spec.claimRef.namespace -ne 'ch034' -or $v.spec.claimRef.name -ne 'source-data' -or
         $v.spec.storageClassName -ne $sc -or $v.spec.csi.driver -ne $driver -or
@@ -445,6 +447,11 @@ spec:
         claimName: restored-data
 '@ | Set-Content -Encoding ascii .\reader.yaml -ErrorAction Stop
 Assert-Ch034Snapshot
+$beforeRestore = (Invoke-Ch034Kubectl get pv -o json | ConvertFrom-Json).items
+if ($beforeRestore | Where-Object { $_.spec.storageClassName -eq $sc -and $_.status.phase -ne 'Bound' }) {
+    throw 'Inspect existing PVs before requesting a fresh restore'
+}
+$beforeRestoreIds = @($beforeRestore | ForEach-Object { $_.metadata.uid })
 $restored = Invoke-Ch034Kubectl create -f .\restore.yaml -o json | ConvertFrom-Json
 $restoreUid = $restored.metadata.uid
 $reader = Invoke-Ch034Kubectl create -f .\reader.yaml -o json | ConvertFrom-Json
@@ -458,7 +465,11 @@ function Assert-Ch034Restore {
     Assert-Ch034Snapshot
     $c = Invoke-Ch034Kubectl -n ch034 get pvc restored-data -o json | ConvertFrom-Json
     $v = Invoke-Ch034Kubectl get pv $restorePv -o json | ConvertFrom-Json
-    if (!$restoreUid -or $restoreUid -eq $claimUid -or $c.metadata.uid -ne $restoreUid -or
+    if ($c.metadata.deletionTimestamp -or $v.metadata.deletionTimestamp -or
+        !$v.metadata.uid -or $beforeRestoreIds -contains $v.metadata.uid -or
+        $v.spec.claimRef.namespace -ne 'ch034' -or $v.spec.claimRef.name -ne 'restored-data' -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $v.spec.storageClassName -ne $sc -or
+        !$restoreUid -or $restoreUid -eq $claimUid -or $c.metadata.uid -ne $restoreUid -or
         $c.spec.volumeMode -ne 'Filesystem' -or $c.spec.dataSource.name -ne 'source-snapshot' -or $c.spec.dataSource.kind -ne 'VolumeSnapshot' -or
         $c.spec.dataSource.apiGroup -ne 'snapshot.storage.k8s.io' -or $c.spec.storageClassName -ne $sc -or
         $c.status.phase -ne 'Bound' -or $c.spec.volumeName -ne $restorePv -or
@@ -474,7 +485,7 @@ Invoke-Ch034Kubectl -n ch034 wait --for=condition=Ready pod/restore-reader --tim
 $rp = Invoke-Ch034Kubectl -n ch034 get pod restore-reader -o json | ConvertFrom-Json
 $readerMount = @($rp.spec.containers[0].volumeMounts | Where-Object mountPath -eq /data)
 $readerVolume = @($rp.spec.volumes | Where-Object name -eq data)
-if (!$readerUid -or $rp.metadata.uid -ne $readerUid -or $readerMount.Count -ne 1 -or
+if ($rp.metadata.deletionTimestamp -or !$readerUid -or $rp.metadata.uid -ne $readerUid -or $readerMount.Count -ne 1 -or
     $readerMount[0].name -ne 'data' -or $readerMount[0].readOnly -ne $true -or
     $readerVolume.Count -ne 1 -or $readerVolume[0].persistentVolumeClaim.claimName -ne 'restored-data') { throw 'Unexpected reader' }
 $copy = Invoke-Ch034Kubectl -n ch034 exec restore-reader '--' cat /data/probe.txt
@@ -513,7 +524,7 @@ A database is nearly full, a resize is pending and a migration is planned. An op
 
 ```powershell
 Assert-Ch034Writer
-Invoke-Ch034Kubectl -n ch034 get pod,pvc -o wide
+Invoke-Ch034Kubectl -n ch034 get 'pod,pvc' -o wide
 Invoke-Ch034Kubectl -n ch034 describe pvc source-data
 Invoke-Ch034Kubectl get pv $pvName -o wide
 Invoke-Ch034Kubectl -n ch034 exec writer '--' df -Pk /data
@@ -555,7 +566,7 @@ Use only the original lab session after saving evidence. Confirm all data is dis
 
 ```powershell
 Assert-Ch034Writer
-Invoke-Ch034Kubectl -n ch034 get pods,pvc -o wide
+Invoke-Ch034Kubectl -n ch034 get 'pods,pvc' -o wide
 Write-Host "Source PV $pvName policy=$policy"
 if ($snapUid) {
     Assert-Ch034Snapshot
@@ -584,6 +595,12 @@ if ($restoreUid) {
     if (!$readerUid -or $id -ne $readerUid) { throw 'Reader identity changed' }
     Invoke-Ch034Kubectl -n ch034 delete pod restore-reader --timeout=180s
     Assert-Ch034Restore
+    $pods = (Invoke-Ch034Kubectl -n ch034 get pods -o json | ConvertFrom-Json).items
+    foreach ($pod in $pods) {
+        if ($pod.spec.volumes.persistentVolumeClaim.claimName -contains 'restored-data') {
+            throw 'Restored claim still referenced'
+        }
+    }
     Invoke-Ch034Kubectl -n ch034 delete pvc restored-data --timeout=180s
     Confirm-Ch034Disposition $restorePv $restorePolicy
 }
@@ -618,7 +635,7 @@ Confirm provider-side deletion for Delete assets. Assign an owner, deadline and 
 
 ```powershell
 Assert-Ch034Lab
-if (Invoke-Ch034Kubectl -n ch034 get pods,pvc -o name) { throw 'Unexpected storage or consumers' }
+if (Invoke-Ch034Kubectl -n ch034 get 'pods,pvc' -o name) { throw 'Unexpected storage or consumers' }
 if ($snapUid -and (Invoke-Ch034Kubectl -n ch034 get volumesnapshot -o name)) { throw 'Snapshots remain' }
 Invoke-Ch034Kubectl delete namespace ch034 --timeout=180s
 ```
@@ -646,7 +663,7 @@ For each row record Pass, Fail, Blocked, Skipped or Not Run with UTC times, vers
 4. **Does PV Retain preserve the snapshot?** Snapshot deletion follows the bound content's own policy.
 5. **What demonstrates database recoverability?** A tested restore with database recovery and application checks meeting the agreed objectives.
 
-**Status:** Draft. First content review complete. Live expansion, CSI snapshot and restore, provider disposition and cleanup remain unverified.
+**Status:** Draft. Documentation and offline checks complete. Live expansion, CSI snapshot and restore, provider disposition and cleanup remain unverified.
 
 ## 16. References
 
