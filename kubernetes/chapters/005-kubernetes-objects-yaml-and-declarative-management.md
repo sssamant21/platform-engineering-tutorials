@@ -336,6 +336,7 @@ function Show-Ch005Change($file) {
     if (!$env:KUBECTL_EXTERNAL_DIFF -and !(Get-Command diff.exe -CommandType Application -ErrorAction SilentlyContinue)) {
         throw 'Configure a trusted diff executable before continuing'
     }
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 diff -f $file
     $code = $LASTEXITCODE
     if ($code -eq 0) { throw 'No change detected. Check the live and desired counts.' }
@@ -367,8 +368,9 @@ $recovered = $false
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch005Kubectl --request-timeout=10s -n ch005 get pods -l app=web -o json | ConvertFrom-Json).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
-    if ($after.Count -eq 3 -and $new.Count -eq 1 -and $ready.Count -eq 3) {
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and
+            @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1 })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and $after.Count -eq 3 -and $new.Count -eq 1 -and $ready.Count -eq 3) {
         $recovered = $true
         break
     }
@@ -467,7 +469,7 @@ spec:
 if ($LASTEXITCODE -eq 0) { throw 'Expected the string replica count to be rejected' }
 ```
 
-**Expected:** validation or decoding error because `spec.replicas` requires an integer, not `"three"`. The exact error text varies by Kubernetes version.
+**Expected:** validation or decoding error because `spec.replicas` requires an integer, not `"three"`. The exact error text varies by Kubernetes version. Confirm the error identifies the replica field or its type. A connection, discovery or permission error leaves this test inconclusive.
 
 Fix the file and validate again:
 
@@ -489,7 +491,7 @@ Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-invalid.yaml
 | Apply conflict | Managed fields and error details | Resolve field ownership with responsible controller |
 | Changes overwritten by GitOps | Reconciler status and source revision | Change Git source of truth, not only live object |
 | Resource stuck Terminating | Finalizers and controller logs | Diagnose cleanup controller; avoid blindly removing finalizers |
-| ConfigMap update not reflected | Pod env/volume consumption method | Restart Pods if environment variables must refresh |
+| ConfigMap update not reflected | Pod env/volume consumption method | For environment variables, replace the Pods through a controlled rollout. Mounted updates propagate eventually except for subPath mounts |
 
 ### Production-safe change sequence
 
