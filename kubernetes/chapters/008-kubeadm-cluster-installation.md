@@ -90,7 +90,7 @@ stat -fc %T /sys/fs/cgroup
 
 **Expected:** distinct hostnames, correct IP routing, sufficient CPU/RAM/disk, synchronized clocks, and resolvable peer hostnames. If internal DNS is unavailable, use approved host records on both VMs.
 
-Check that MAC addresses and product UUIDs differ between clones. Keep identifiers private. Expect `cgroup2fs`. Verify that the route to the peer selects the intended source IP, especially with separate NAT and host-only adapters. If the wrong interface is selected, correct routing or use a single suitable lab interface before proceeding.
+Check that MAC addresses and product UUIDs differ between clones. Keep identifiers private. Expect `cgroup2fs`. Check the default route as well as the route to the peer. The API advertise address does not set the kubelet node IP or the Flannel interface. Verify that the route to the peer selects the intended source IP, especially with separate NAT and host-only adapters. If the wrong interface is selected, correct routing or use a single suitable lab interface before proceeding.
 
 ```bash
 ip route get "$CP_IP"
@@ -186,7 +186,7 @@ sudo test -S /run/containerd/containerd.sock
 
 ### Step A4 — Distinguish a running daemon from a working CRI
 
-A socket only indicates a potential connection. A successful CRI request demonstrates that the kubelet’s runtime interface works. Run the check in Lab B after installing cri-tools. Before CNI installation, `NetworkReady` can be false even when `RuntimeReady` is true.
+A socket only indicates a potential connection. A successful crictl request verifies that this client can reach the specified CRI endpoint. Inspect RuntimeReady separately and verify the kubelet uses that socket once the node starts. Run the check in Lab B after installing cri-tools. Before CNI installation, `NetworkReady` can be false even when `RuntimeReady` is true.
 
 ## 6. Lab B — Install kubeadm, kubelet, and kubectl
 
@@ -325,7 +325,7 @@ If the control-plane node stays NotReady, inspect Flannel events, the interface 
 Check the SHA-256 digest of the cluster CA public key against the `sha256:` value printed by init. Use a trusted channel to convey the verified digest and endpoint to the worker. The hash pins the expected CA. The temporary bootstrap token allows the worker to request credentials. Keep the token private.
 
 ```bash
-openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
+sudo openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
   openssl pkey -pubin -outform DER |
   openssl dgst -sha256
 ```
@@ -364,6 +364,7 @@ Confirm the hostname is `k8s-worker01` and the TCP command exits with status zer
 ### Step E3 — Verify from k8s-cp01
 
 ```bash
+k8lab wait --for=create node/k8s-worker01 --timeout=120s
 k8lab wait --for=condition=Ready node/k8s-worker01 --timeout=240s
 k8lab -n kube-flannel rollout status daemonset/kube-flannel-ds --timeout=240s
 k8lab -n kube-flannel get daemonset kube-flannel-ds
@@ -372,7 +373,7 @@ k8lab get nodes -o wide
 k8lab -n kube-system get pods -o wide
 ```
 
-Expect both nodes Ready, one ready Flannel agent per node and a completed CoreDNS rollout. Check node addresses against the VM network. If the worker has not registered, inspect its kubelet logs. If it registered but remains NotReady, inspect its CNI agent and CRI conditions.
+Expect both nodes Ready, one ready Flannel agent per node and a completed CoreDNS rollout. Check node addresses against the VM network. The first wait checks registration. Stop if it times out. If the worker has not registered, inspect its kubelet logs. If it registered but remains NotReady, inspect its CNI agent and CRI conditions.
 
 ## 10. Lab F — Validate application scheduling and networking
 
