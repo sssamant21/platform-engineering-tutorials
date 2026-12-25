@@ -1,7 +1,7 @@
 # Chapter 049 — Certificate Management and Rotation
 
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapter 048, kubectl, PowerShell 7.3+, Python 3.11+ and authorized read access to a staging cluster.
 
@@ -92,6 +92,8 @@ from datetime import datetime, timezone
 
 
 def verify(address, port, name, ca_file=None):
+    if not name.strip() or not address.strip() or not 1 <= port <= 65535:
+        raise ValueError("Expected an address, a TLS identity and a port from 1 to 65535")
     context = ssl.create_default_context(cafile=ca_file)
     context.hostname_checks_common_name = False
     with socket.create_connection((address, port), timeout=8) as sock:
@@ -116,7 +118,7 @@ if __name__ == "__main__":
     parser.add_argument("address")
     parser.add_argument("port", type=int)
     parser.add_argument("name")
-    parser.add_argument("--ca-file")
+    parser.add_argument("--ca-file", help="Approved public CA bundle in PEM format")
     args = parser.parse_args()
     try:
         verify(args.address, args.port, args.name, args.ca_file)
@@ -266,7 +268,7 @@ A validating webhook switched to a new CA. The API server still trusts only the 
 Use the actual affected application namespace from Lab 5. Admission rejection can leave no Pending Pod to inspect.
 
 ```powershell
-Invoke-Ch049Kubectl -n $appNs get deployments,replicasets,pods -o wide
+Invoke-Ch049Kubectl -n $appNs get 'deployments,replicasets,pods' -o wide
 $rs = (Read-Host 'Affected ReplicaSet name').Trim()
 if ($rs -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Check ReplicaSet name' }
 $uid = Invoke-Ch049Kubectl -n $appNs get replicaset $rs -o jsonpath='{.metadata.uid}'
@@ -347,7 +349,7 @@ Close with observed evidence from fresh connections, both positive and negative 
 - [ ] Incident response and rotation runbooks documented.
 - [ ] Actual runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 15. References
 
