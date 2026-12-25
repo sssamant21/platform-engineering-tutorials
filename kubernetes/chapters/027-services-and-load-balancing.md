@@ -350,7 +350,7 @@ spec:
 Invoke-Ch027Kubectl apply --dry-run=server -f .\echo.yaml
 Invoke-Ch027Kubectl apply -f .\echo.yaml
 Invoke-Ch027Kubectl -n ch027 rollout status deployment/echo --timeout=180s
-Invoke-Ch027Kubectl -n ch027 get deployment,pods,service -o wide
+Invoke-Ch027Kubectl -n ch027 get 'deployment,pods,service' -o wide
 Invoke-Ch027Kubectl -n ch027 get endpointslices -l kubernetes.io/service-name=echo -o wide
 ```
 
@@ -367,7 +367,7 @@ function Wait-Ch027Slices {
         foreach ($slice in $slices) {
             foreach ($ep in $slice.endpoints) {
                 $key = "$($ep.targetRef.uid)/$($ep.addresses[0])"
-                if ($ep.conditions.ready -eq $true) {
+                if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) {
                     if ($slice.ports[0].port -ne 8080) { throw 'Unexpected target port' }
                     $ready += $key
                 } elseif ($ep.conditions.ready -eq $false -and !$ep.conditions.terminating) {
