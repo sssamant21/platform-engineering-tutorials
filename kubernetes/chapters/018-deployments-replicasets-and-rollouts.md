@@ -158,7 +158,7 @@ Use this as a reference. Run the scoped examples in sections 8–15 in order.
 
 ## 8. Lab prerequisites and safety
 
-Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal `'--'` before a container command so PowerShell forwards the separator to kubectl.
 
 ```powershell
 docker context show
@@ -208,7 +208,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch018
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch018Kubectl create -f .\namespace.yaml
 Invoke-Ch018Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch018 --timeout=60s
 
@@ -281,13 +281,13 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-'@ | Set-Content -Encoding ascii .\web.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\web.yaml
 
 Invoke-Ch018Kubectl apply --dry-run=server -f .\web.yaml
 Invoke-Ch018Kubectl apply -f .\web.yaml
 Invoke-Ch018Kubectl -n ch018 wait --for=condition=Ready pod/client --timeout=180s
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/web --timeout=180s
-Invoke-Ch018Kubectl -n ch018 get deployment,replicaset,pod -o wide
+Invoke-Ch018Kubectl -n ch018 get 'deployment,replicaset,pod' -o wide
 Invoke-Ch018Kubectl -n ch018 get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -313,7 +313,7 @@ function Wait-Ch018Web {
         } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
-            Invoke-Ch018Kubectl -n ch018 exec client -- wget -T 5 -t 1 -qO- http://web/ | Out-Host
+            Invoke-Ch018Kubectl -n ch018 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
             return $ready
         }
         Start-Sleep 2
@@ -351,7 +351,7 @@ Invoke-Ch018Kubectl -n ch018 rollout history deployment/web
 Instead of relying on a mutable image tag, change a Pod template annotation to create a deterministic new revision.
 
 ```powershell
-'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"v2"}}}}}' | Set-Content -Encoding ascii .\v2.json
+'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"v2"}}}}}' | Set-Content -ErrorAction Stop -Encoding ascii .\v2.json
 Invoke-Ch018Kubectl -n ch018 patch deployment web --type=merge --patch-file .\v2.json
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/web --timeout=180s
 Invoke-Ch018Kubectl -n ch018 get replicasets -l app=web -o wide
@@ -376,7 +376,7 @@ For a live view, run `kubectl --kubeconfig .\kind.kubeconfig --context kind-k8s-
 ### Step C1 — Introduce a bad readiness probe
 
 ```powershell
-'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/does-not-exist"}]' | Set-Content -Encoding ascii .\bad.json
+'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/does-not-exist"}]' | Set-Content -ErrorAction Stop -Encoding ascii .\bad.json
 Invoke-Ch018Kubectl -n ch018 patch deployment web --type=json --patch-file .\bad.json
 $deadline = (Get-Date).AddSeconds(180)
 do {
@@ -457,7 +457,7 @@ Invoke-Ch018Kubectl -n ch018 rollout history deployment/web
 
 **Expected:** the prior healthy Pod template returns, three replicas become Available, and Service endpoints are ready at the recovery check. Undo can reuse a retained ReplicaSet and assign a newer revision number. Compare the template and image IDs before concluding recovery.
 
-**Production lesson:** Confirm error rate, latency, request success, and dependencies after rollback. A successful rollout status is only one recovery signal.
+**Production lesson:** Confirm error rate, latency, request success, and dependencies after rollback. A successful rollout status is only one recovery signal. Check custom Deployment annotations too. When undoing a rollout, kubectl can restore annotations from the target ReplicaSet.
 
 ## 13. Lab E — Pause, stage, resume and inspect rollout
 
@@ -465,7 +465,7 @@ Invoke-Ch018Kubectl -n ch018 rollout history deployment/web
 
 ```powershell
 Invoke-Ch018Kubectl -n ch018 rollout pause deployment/web
-'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/change":"paused-stage"}}}}}' | Set-Content -Encoding ascii .\stage.json
+'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/change":"paused-stage"}}}}}' | Set-Content -ErrorAction Stop -Encoding ascii .\stage.json
 Invoke-Ch018Kubectl -n ch018 patch deployment web --type=merge --patch-file .\stage.json
 $staged = Get-Ch018Deployment
 Invoke-Ch018Kubectl -n ch018 wait "--for=jsonpath={.status.observedGeneration}=$($staged.metadata.generation)" deployment/web --timeout=90s
@@ -544,13 +544,13 @@ spec:
               cpu: 25m
               memory: 32Mi
             limits: {cpu: 250m, memory: 128Mi}
-'@ | Set-Content -Encoding ascii .\recreate.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\recreate.yaml
 
 Invoke-Ch018Kubectl apply -f .\recreate.yaml
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/recreate-demo --timeout=180s
 $oldDemo = Invoke-Ch018Kubectl -n ch018 get pods -l app=recreate-demo -o json | ConvertFrom-Json
 $oldDemo.items.metadata | Format-Table name,uid,creationTimestamp
-'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"v2"}}}}}' | Set-Content -Encoding ascii .\v2.json
+'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"v2"}}}}}' | Set-Content -ErrorAction Stop -Encoding ascii .\v2.json
 Invoke-Ch018Kubectl -n ch018 patch deployment recreate-demo --type=merge --patch-file .\v2.json
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/recreate-demo --timeout=180s
 Invoke-Ch018Kubectl -n ch018 get replicasets -l app=recreate-demo
