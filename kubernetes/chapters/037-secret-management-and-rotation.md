@@ -1,7 +1,7 @@
 # Chapter 037 — Secret Management and Rotation
 
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management**  
-**Status:** Draft — first content review complete, live validation pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapter 036; PowerShell 7.3+ on Windows, kubectl, kind and Docker Desktop
 
@@ -276,12 +276,14 @@ function Get-Ch037Clients {
 function Wait-Ch037Decision {
     param([string]$Name, [string]$Expected)
     $initial = Invoke-Ch037Kubectl -n ch037 get pod $Name -o json | ConvertFrom-Json
-    $id = $initial.status.containerStatuses[0].containerID
+    $initialClient = @($initial.status.containerStatuses | Where-Object name -eq client)
+    if ($initialClient.Count -ne 1) { throw 'Expected one client container' }
+    $id = $initialClient[0].containerID
     if (!$id) { throw 'No running client' }
     foreach ($attempt in 1..48) {
-        $answer = Invoke-Ch037Kubectl -n ch037 exec $Name '--' python /authority/check.py inspect
+        $answer = Invoke-Ch037Kubectl -n ch037 exec $Name -c client '--' python /authority/check.py inspect
         $p = Invoke-Ch037Kubectl -n ch037 get pod $Name -o json | ConvertFrom-Json
-        $status = $p.status.containerStatuses[0]
+        $status = $p.status.containerStatuses | Where-Object name -eq client
         if ($p.metadata.uid -ne $initial.metadata.uid -or $p.metadata.deletionTimestamp -or
             $status.containerID -ne $id) { throw 'Client changed during observation' }
         if ($answer -ceq $Expected -and $status.ready -eq $Expected.EndsWith(' accepted')) {
@@ -404,8 +406,8 @@ Invoke-Ch037Kubectl -n ch037 get pods -L app
 Invoke-Ch037Kubectl -n ch037 get secret app-credential -o jsonpath='{.metadata.resourceVersion}'
 Invoke-Ch037Kubectl -n ch037 rollout history deployment/credential-client
 Invoke-Ch037Kubectl -n ch037 get events --sort-by=.metadata.creationTimestamp
-Invoke-Ch037Kubectl -n ch037 exec control-a '--' python /authority/check.py inspect
-Invoke-Ch037Kubectl -n ch037 exec control-b '--' python /authority/check.py inspect
+Invoke-Ch037Kubectl -n ch037 exec control-a -c client '--' python /authority/check.py inspect
+Invoke-Ch037Kubectl -n ch037 exec control-b -c client '--' python /authority/check.py inspect
 ```
 
 Distinguish an unavailable authority from a rejected credential. A controlled A rejection alongside B success on the same observed policy supports the stale-credential explanation. A missing file, unavailable exec or timeout is inconclusive. An unready application can still have a running process. In a real incident, verify identity and authentication through approved application metrics and authority audit events. Do not export tokens to recreate the control test.
@@ -441,7 +443,7 @@ For each stage retain the policy label, version label, sanitized decision, Pod i
 Production environments commonly use cloud secret managers, Vault or Kubernetes secret-sync integrations. These have different trust models:
 
 - **External Secrets Operator (ESO):** reconciles external provider values into Kubernetes Secret objects. Access to the resulting Kubernetes Secret remains a security concern.
-- **Secrets Store CSI Driver:** can mount provider-backed secret material into Pods; optional syncing to Kubernetes Secret is configuration-dependent. Application reload behavior remains relevant.
+- **Secrets Store CSI Driver:** can mount provider-backed secret material into Pods; optional syncing to Kubernetes Secret is configuration-dependent. Confirm that rotation is enabled and supported by the provider. Applications reading mounted files must reload changes. A process using a synced Secret through environment variables needs a new container to see new values.
 - **Workload identity:** maps Kubernetes workloads to short-lived cloud identity without embedding static cloud API keys. Examples include supported EKS/AKS provider integrations.
 - **Vault dynamic credentials:** may issue short-lived database credentials with lease and revocation semantics. Applications must handle renewal and connection rotation.
 
@@ -456,7 +458,7 @@ foreach ($verb in 'get','list','watch') {
     kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 -n ch037 auth can-i $verb secrets
 }
 kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch037 -n ch037 auth can-i create pods
-Invoke-Ch037Kubectl -n ch037 get serviceaccounts,rolebindings
+Invoke-Ch037Kubectl -n ch037 get 'serviceaccounts,rolebindings'
 Invoke-Ch037Kubectl -n ch037 get pods -o 'custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName'
 ```
 
@@ -510,7 +512,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch037Kubectl get namespace ch037 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch037Kubectl get pods -A
-Invoke-Ch037Kubectl -n ch037 get deployments,configmaps
+Invoke-Ch037Kubectl -n ch037 get 'deployments,configmaps'
 ```
 
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
@@ -543,7 +545,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 4. **Does deleting a Secret revoke the upstream credential?** No. The authority controls acceptance, and active processes can retain copies.
 5. **What changes in an exposure incident?** Containment takes priority. Revoke according to risk and issue a fresh credential through a trusted path.
 
-**Status:** Draft. First content review complete. Live PowerShell, kubelet delivery, rollout, readiness transitions and cleanup remain unverified. The simulation cannot validate an actual credential provider.
+**Status:** Draft. Documentation and offline checks complete. Live PowerShell, kubelet delivery, rollout, readiness transitions and cleanup remain unverified. The simulation cannot validate an actual credential provider.
 
 ## 18. References
 
