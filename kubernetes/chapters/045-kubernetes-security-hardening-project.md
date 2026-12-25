@@ -1,7 +1,7 @@
 # Chapter 045 — Kubernetes Security Hardening Project
 
 **Track:** Kubernetes Administration · **Part 09 — Kubernetes Security (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers and Kubernetes administrators  
 **Prerequisites:** Chapters 041–044; PowerShell 7.3+, Docker Desktop with Buildx, kind, kubectl and a disposable Linux Kubernetes 1.30+ cluster with Pod Security Admission and ValidatingAdmissionPolicy APIs enabled
 
@@ -430,14 +430,20 @@ Use the diagnostic Pod to make an HTTP request to the web Pod IP within this IPv
 ```powershell
 function Test-Ch045Web($name) {
     $obj = Invoke-Ch045Kubectl -n ch045 get pod $name -o json | ConvertFrom-Json
+    $ready = @($obj.status.conditions | Where-Object type -eq Ready)
+    if (!$obj.metadata.uid -or $obj.metadata.deletionTimestamp -or $ready.Count -ne 1 -or
+        $ready[0].status -ne 'True') { throw 'Expected a Ready web Pod' }
     if ($obj.spec.serviceAccountName -ne 'app-identity' -or $obj.spec.automountServiceAccountToken -ne $false -or
         $obj.spec.containers[0].image -cne $approved -or !$obj.status.podIP) { throw 'Inspect the admitted Pod' }
-    Invoke-Ch045Kubectl -n ch045 exec $name -- sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
-    Invoke-Ch045Kubectl -n ch045 exec $name -- id
-    Invoke-Ch045Kubectl -n ch045 exec $name -- grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status
-    Invoke-Ch045Kubectl -n ch045 exec $name -- python -c 'from pathlib import Path; print([r.split()[5] for r in Path("/proc/self/mountinfo").read_text().splitlines() if r.split()[4] == "/"])'
+    Invoke-Ch045Kubectl -n ch045 exec $name '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
+    Invoke-Ch045Kubectl -n ch045 exec $name '--' id
+    Invoke-Ch045Kubectl -n ch045 exec $name '--' grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+    Invoke-Ch045Kubectl -n ch045 exec $name '--' python -c 'from pathlib import Path; print([r.split()[5] for r in Path("/proc/self/mountinfo").read_text().splitlines() if r.split()[4] == "/"])'
     $url = "http://$($obj.status.podIP):8080/health"
-    $body = Invoke-Ch045Kubectl -n ch045 exec diagnostic -- python -c 'import sys,urllib.request; print(urllib.request.urlopen(sys.argv[1],timeout=5).read().decode())' $url
+    $body = Invoke-Ch045Kubectl -n ch045 exec diagnostic '--' python -c 'import sys,urllib.request; print(urllib.request.urlopen(sys.argv[1],timeout=5).read().decode())' $url
+    $again = Invoke-Ch045Kubectl -n ch045 get pod $name -o json | ConvertFrom-Json
+    if ($again.metadata.uid -ne $obj.metadata.uid -or $again.metadata.deletionTimestamp -or
+        $again.status.podIP -ne $obj.status.podIP) { throw 'Web target changed during probe' }
     if ($body -cne 'ready') { throw 'Unexpected response' }
     "$name returned ready"
 }
@@ -528,8 +534,9 @@ if ($policy.status.typeChecking.expressionWarnings) {
     throw 'Review CEL warnings before binding'
 }
 $policyUid = $policy.metadata.uid
-Invoke-Ch045Kubectl create -f .\ch045-binding.yaml
-$bindingUid = Invoke-Ch045Kubectl get $bindingType $bindingName -o jsonpath='{.metadata.uid}'
+$createdBinding = Invoke-Ch045Kubectl create -f .\ch045-binding.yaml -o json | ConvertFrom-Json
+$bindingUid = $createdBinding.metadata.uid
+$bindingGeneration = $createdBinding.metadata.generation
 if (!$policyUid -or !$bindingUid) { throw 'Missing admission resource identity' }
 ```
 
@@ -543,11 +550,26 @@ Invoke-Ch045Kubectl create --dry-run=server -f .\ch045-candidate.yaml
 
 Expect a successful dry run and the CH045 regular image warning. Allow time for policy propagation and repeat the dry run if necessary. Stop if the warning never appears. Audit requests an audit annotation. Confirm capture only if you have access to an appropriate audit backend. Warn and Deny cannot share one binding's validationActions.
 
-Promote the same binding only after the warning is confirmed. Use a fresh Pod name so the admission request cannot become a no-op update.
+Promote the same binding only after the warning is confirmed. The patch checks the binding identity and resource version. Keep the policy unchanged throughout the test because the two objects cannot be updated atomically. Use a fresh Pod name so the admission request cannot become a no-op update.
 
 ```powershell
 $PSNativeCommandArgumentPassing = 'Standard'
-Invoke-Ch045Kubectl patch $bindingType $bindingName --type=merge -p '{"spec":{"validationActions":["Deny","Audit"]}}'
+$currentPolicy = Invoke-Ch045Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+$currentBinding = Invoke-Ch045Kubectl get $bindingType $bindingName -o json | ConvertFrom-Json
+if (!$policyUid -or !$bindingUid -or $currentPolicy.metadata.uid -ne $policyUid -or
+    $currentPolicy.metadata.generation -ne $policy.metadata.generation -or
+    $currentBinding.metadata.uid -ne $bindingUid -or $currentBinding.spec.policyName -ne $policyName -or
+    $currentBinding.metadata.generation -ne $bindingGeneration -or
+    $currentPolicy.metadata.deletionTimestamp -or $currentBinding.metadata.deletionTimestamp) {
+    throw 'Policy or binding changed. Repeat the warning review.'
+}
+$promotion = @(
+    @{op='test'; path='/metadata/uid'; value=$bindingUid}
+    @{op='test'; path='/metadata/resourceVersion'; value=$currentBinding.metadata.resourceVersion}
+    @{op='replace'; path='/spec/validationActions'; value=@('Deny','Audit')}
+)
+ConvertTo-Json -InputObject $promotion -Depth 5 | Set-Content .\promotion.json -Encoding utf8 -ErrorAction Stop
+Invoke-Ch045Kubectl patch $bindingType $bindingName --type=json --patch-file .\promotion.json
 Invoke-Ch045Kubectl get $bindingType $bindingName -o yaml
 function Test-Ch045Denial($file, $reason) {
     $PSNativeCommandUseErrorActionPreference = $false
@@ -588,7 +610,7 @@ Test-Ch045Boundary
 Test-Ch045Client
 Invoke-Ch045Kubectl get namespace ch045 --show-labels
 Invoke-Ch045Kubectl get $bindingType $bindingName -o yaml
-Invoke-Ch045Kubectl -n ch045 get rolebindings,pods -o wide
+Invoke-Ch045Kubectl -n ch045 get 'rolebindings,pods' -o wide
 ```
 
 Confirm the original revision pin, Restricted enforcement, Deny and Audit actions, and absence of excessive-binding. Record the identity of the control responsible for each rejection. A successful HTTP sample before and after recovery cannot prove uninterrupted service.
@@ -669,7 +691,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch045Kubectl get namespace ch045 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch045Kubectl get pods -A
-Invoke-Ch045Kubectl -n ch045 get deployments,replicasets,pods
+Invoke-Ch045Kubectl -n ch045 get 'deployments,replicasets,pods'
 $liveBinding = Invoke-Ch045Kubectl get $bindingType $bindingName -o json | ConvertFrom-Json
 $livePolicy = Invoke-Ch045Kubectl get $policyType $policyName -o json | ConvertFrom-Json
 if (!$bindingUid -or !$policyUid -or $liveBinding.metadata.uid -ne $bindingUid -or
@@ -682,7 +704,7 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 
 ```powershell
 Invoke-Ch045Kubectl -n ch045 delete pod web-primary web-replacement diagnostic --timeout=120s
-$remainingWork = @(Invoke-Ch045Kubectl -n ch045 get deployments,replicasets,pods -o name)
+$remainingWork = @(Invoke-Ch045Kubectl -n ch045 get 'deployments,replicasets,pods' -o name)
 if ($remainingWork.Count) { throw 'Check remaining workloads before unbinding' }
 Invoke-Ch045Kubectl delete $bindingType $bindingName
 Invoke-Ch045Kubectl delete $policyType $policyName
@@ -715,7 +737,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Lab cluster-scoped admission resources cleaned up safely.
 - [ ] Independent technical review and actual execution completed before marking Lab Validated.
 
-**Part 09 writing milestone:** Chapters 041–045 drafted. Runtime validation and technical review remain pending.
+**Part 09 writing milestone:** Chapters 041–045 drafted. Documentation and offline checks complete. Live validation and independent technical review remain pending.
 
 ## 17. References
 
