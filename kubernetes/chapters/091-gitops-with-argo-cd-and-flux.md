@@ -13,6 +13,8 @@ A team deploys workloads to Kubernetes using manual `kubectl apply` and ad hoc C
 
 **Safety:** installing controllers, enabling automated sync or pruning, changing cluster RBAC and rotating repository credentials can affect many workloads. Run labs only in approved staging namespaces/clusters. Never enable cluster-wide automated prune without a scoped impact review.
 
+Choose one controller for this namespace. Sections 5–6 work locally. Section 7 is the only direct cluster change shown. Sections 8–13 separate server previews from observations of an independently approved rollout. Without a controller, complete the tabletop and mark runtime checks Not run.
+
 ### Learning outcomes
 
 1. Explain Git as the desired-state source and reconciliation.
@@ -28,30 +30,16 @@ A team deploys workloads to Kubernetes using manual `kubectl apply` and ad hoc C
 
 ## 2. GitOps architecture
 
-```text
-Developer / platform engineer
-          |
-     Pull request + review
-          |
-     Git desired state
-          |
-    +-----+------------------+
-    |                        |
-  Argo CD                  Flux
-  API/UI/Repo Server       source-controller
-  Application Controller   kustomize-controller
-  ApplicationSet (opt.)    helm-controller (opt.)
-    |                        |
-    +-----------+------------+
-                |
-      Kubernetes API / RBAC
-                |
-      Live cluster resources
-                |
-       Health / drift signals
-```
+GitOps keeps desired state declarative, versioned and immutable by revision. Agents pull that state and reconcile it continuously. CI can test a proposed change without holding deployment credentials. Write access to a watched path is still deployment authority.
 
-GitOps is a continuous reconciliation process, not simply a CI job that executes `kubectl apply`. Controllers detect divergence between declared desired state and observed cluster state and take action according to their configured policy.
+| Stage | Argo CD | Flux | Evidence |
+|---|---|---|---|
+| Resolve | Repo server retrieves the Application source | Source controller publishes a GitRepository artifact | Approved Git commit and resolved revision |
+| Render | Repo server builds the selected path | Kustomize controller builds the artifact path | Exact objects, image digest and destination |
+| Compare and apply | Application controller compares state and syncs according to policy | Kustomize controller applies owned fields while active | Diff, operation result and inventory |
+| Verify | Sync and health are separate signals | Ready depends on configured reconciliation and health checks | Current generation, rollout and client response |
+
+A fetch failure can leave a healthy old release serving traffic. A successful apply can leave a broken release. Capture both delivery state and user-visible behavior.
 
 ## 3. Argo CD versus Flux
 
@@ -60,60 +48,58 @@ GitOps is a continuous reconciliation process, not simply a CI job that executes
 | Primary abstraction | Application | Source + Kustomization/HelmRelease |
 | User interface | Built-in UI/API | CLI and ecosystem integrations |
 | Reconciliation | Application controller | Specialized controllers |
-| Multi-cluster | Application destination contexts | Per-cluster or remote reconciliation patterns |
-| Helm | Application source support | HelmRepository/HelmRelease |
+| Multi-cluster | Registered cluster name or API server | Per-cluster or remote reconciliation patterns |
+| Helm | Renders chart templates and manages the resulting objects | HelmRelease drives Helm actions through helm-controller |
 | Drift | OutOfSync and sync status | Reconciliation status/conditions |
 | Access control | Argo CD RBAC plus Kubernetes RBAC | Kubernetes RBAC and controller permissions |
 | Best fit | Application-centric UI workflows | Kubernetes-native composable controllers |
 
-Both can manage production workloads. Select based on operating model, security, tenancy, controller lifecycle and team familiarity; do not install both against the same resources without clear ownership boundaries.
+Both can manage production workloads. Select based on operating model, security, tenancy, controller lifecycle and team familiarity. Do not install both against the same resources without clear ownership boundaries.
 
 ## 4. Lab 1 — Verify Git, kubectl and cluster context
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 git --version
+if ($LASTEXITCODE -ne 0) { throw 'Git unavailable' }
 kubectl version --client
-kubectl config current-context
-kubectl cluster-info
-kubectl get namespaces
-kubectl auth can-i create deployments -n default
+if ($LASTEXITCODE -ne 0) { throw 'kubectl unavailable' }
+$kube = Read-Host 'Absolute path to approved dedicated kubeconfig'
+$ctx = Read-Host 'Approved staging context'
+$server = Read-Host 'Expected API URL from staging inventory'
+$subject = Read-Host 'Expected Kubernetes username'
+if (!(Test-Path -LiteralPath $kube -PathType Leaf) -or !$ctx -or !$subject -or $server -notlike 'https://*') { throw 'Check target' }
+function Invoke-Ch091Kube {
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
+}
+function Confirm-Ch091Target {
+    $url = Invoke-Ch091Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if ($url -cne $server) { throw 'Unexpected endpoint' }
+    $userNameLive = Invoke-Ch091Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($userNameLive -cne $subject) { throw 'Unexpected principal' }
+}
+Confirm-Ch091Target
+$apis = Invoke-Ch091Kube api-resources -o name
 ```
 
-**Stop** if the active context is not the approved staging cluster. Controller installation requires separate permissions and approval.
+Use a trusted kubeconfig with certificate verification enabled. For offline work stop after the client version checks. Keep the session and inputs fixed. Treat missing discovery, denied requests and failed connections as inconclusive. **Stop** if the active context is not the approved staging cluster. Controller installation requires separate permissions and approval.
 
 **Expected:** tool versions, cluster identity and permissions recorded.
 
 ## 5. Lab 2 — Create a GitOps repository layout
 
-Recommended layout:
+Work from the root of a dedicated configuration repository. Keep controller definitions outside the deployment path to avoid recursively managing the delivery system.
 
-```text
-gitops/
-├── apps/
-│   └── demo/
-│       ├── base/
-│       │   ├── deployment.yaml
-│       │   ├── service.yaml
-│       │   └── kustomization.yaml
-│       └── overlays/
-│           ├── staging/
-│           │   └── kustomization.yaml
-│           └── production/
-│               └── kustomization.yaml
-├── clusters/
-│   ├── staging/
-│   │   ├── argocd/
-│   │   │   └── demo-application.yaml
-│   │   └── flux/
-│   │       └── demo-kustomization.yaml
-│   └── production/
-├── platform/
-│   ├── policies/
-│   ├── ingress/
-│   └── observability/
-└── README.md
-```
+| Path | Owner and review scope |
+|---|---|
+| apps/demo/base/ | Application team maintains Deployment, Service and kustomization.yaml |
+| apps/demo/overlays/staging/ | Staging approvers select namespace and immutable artifact |
+| apps/demo/overlays/production/ | Release owners promote the tested digest through a separate PR |
+| clusters/staging/argocd/ or clusters/staging/flux/ | Platform team controls the selected reconciler |
+| platform/ | Platform team reviews RBAC, policy, ingress and observability separately |
+
+Protect the shared base too. A change there can affect every overlay that references it. Commit the application input first, record its full SHA, then reference that SHA in a separate controller configuration change. A commit cannot contain its own final hash.
 
 Separate cluster bootstrap from application manifests. Use independent Git paths, namespaces and approval rules for staging and production. Avoid committing Secrets, kubeconfig credentials or private keys.
 
@@ -136,15 +122,24 @@ spec:
       labels:
         app: demo
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
-        - name: nginx
-          image: nginx:stable
+        - name: web
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site && echo ch091-ok > /tmp/site/index.html && exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           readinessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
           resources:
             requests:
               cpu: 50m
@@ -166,7 +161,7 @@ spec:
     app: demo
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080
 ```
 
 `apps/demo/base/kustomization.yaml`:
@@ -187,17 +182,23 @@ kind: Kustomization
 namespace: ch091
 resources:
   - ../../base
-commonLabels:
-  environment: staging
+labels:
+  - pairs:
+      environment: staging
+    includeSelectors: false
+images:
+  - name: busybox
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 ```
 
-Note: legacy `commonLabels` changes selectors and may be deprecated by newer Kustomize versions; for production prefer carefully scoped `labels` transformers and review immutable selector changes.
+The all-zero digest is a deliberately unusable rendering fixture. Before committing, substitute the approved BusyBox digest with sh, mkdir and httpd available for the target architecture. The overlay replaces the base tag. Never deploy the base directly. Use a compatible Kustomize version and compare its output with the controller renderer. The labels transformer leaves existing selectors unchanged.
 
 ```powershell
 kubectl kustomize .\apps\demo\overlays\staging
+if ($LASTEXITCODE -ne 0) { throw 'Overlay failed to render' }
 ```
 
-**Expected:** rendered Deployment and Service with namespace `ch091`. Rendering does not create the namespace.
+Stop on a nonzero exit. Expect only a Deployment and a ClusterIP Service in ch091, both labeled environment=staging. Both selectors must match app=demo on the Pod template. Verify the resolved image digest and the mapping from Service port 80 to the readiness listener on 8080. Rendering creates no resources.
 
 ## 7. Lab 4 — Prepare a disposable namespace
 
@@ -210,25 +211,34 @@ metadata:
     environment: staging
 ```
 
-Save as `ch091-namespace.yaml` and run in approved staging:
+Verify the reviewed checkout contains the approved digest and no placeholders in the staging build before continuing. Save the namespace as `ch091-namespace.yaml` outside the reconciled tree. **Optional approved staging change.** Reserve an exclusive namespace with no parent controller. Stop if it exists. Never adopt a pre-existing namespace.
 
 ```powershell
-kubectl apply --dry-run=server -f .\ch091-namespace.yaml
-kubectl apply -f .\ch091-namespace.yaml
-kubectl get namespace ch091
+Confirm-Ch091Target
+Invoke-Ch091Kube auth can-i create namespaces
+Invoke-Ch091Kube create '--dry-run=server' -f '.\ch091-namespace.yaml'
+$nsUid = Invoke-Ch091Kube create -f '.\ch091-namespace.yaml' -o 'jsonpath={.metadata.uid}'
+function Confirm-Ch091Lab {
+    Confirm-Ch091Target
+    $actual = Invoke-Ch091Kube get namespace ch091 -o 'jsonpath={.metadata.uid}'
+    if (!$nsUid -or $actual -cne $nsUid) { throw 'Namespace identity changed' }
+}
+Confirm-Ch091Lab
+Invoke-Ch091Kube -n ch091 create '--dry-run=server' -k '.\apps\demo\overlays\staging'
 ```
 
-**Expected:** isolated namespace ready for application reconciliation. Consider ResourceQuota and LimitRange before enabling automation.
+The final dry run checks admission with the operator identity. It persists neither workload and cannot prove the controller has access. Record the namespace UID for teardown. Consider ResourceQuota and LimitRange before enabling automation.
 
 ## 8. Lab 5 — Inspect an existing Argo CD installation
 
 ```powershell
-kubectl get namespaces
-kubectl -n argocd get deployments,pods,services
-kubectl get crds | Select-String 'argoproj.io'
+Confirm-Ch091Target
+if ($apis -contains 'applications.argoproj.io' -and $apis -contains 'appprojects.argoproj.io') {
+    Invoke-Ch091Kube -n argocd get 'deployments,statefulsets,pods,services'
+} else { 'Argo CD APIs unavailable in discovery' }
 ```
 
-Argo CD might be installed under a different namespace or not installed. If absent, record Not installed; installation is a separate approved platform change.
+Argo CD might be installed under a different namespace or not installed. Use the actual controller namespace consistently. Record Not installed only after the platform owner confirms absence. CRDs can outlive controllers. Skip sections 9–10 live checks unless this installation owns the lab.
 
 ### Components to understand
 
@@ -244,7 +254,29 @@ Argo CD might be installed under a different namespace or not installed. If abse
 
 **Review-only until the repository URL, namespace and project are approved.**
 
-`clusters/staging/argocd/demo-application.yaml`:
+Save the following platform-owned example as `clusters/staging/argocd/demo-project.yaml`. Replace both repository URLs with the identical approved URL. Replace the all-zero revision with the reviewed application commit. Keep project administration separate from app editing.
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ch091-staging
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/REPLACE_ORG/REPLACE_REPO.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ch091
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+```
+
+Save the Application as `clusters/staging/argocd/demo-application.yaml`.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -253,38 +285,47 @@ metadata:
   name: ch091-demo
   namespace: argocd
 spec:
-  project: default
+  project: ch091-staging
   source:
     repoURL: https://github.com/REPLACE_ORG/REPLACE_REPO.git
-    targetRevision: main
+    targetRevision: "0000000000000000000000000000000000000000"
     path: apps/demo/overlays/staging
   destination:
     server: https://kubernetes.default.svc
     namespace: ch091
   syncPolicy:
     syncOptions:
-      - CreateNamespace=false
+      - FailOnSharedResource=true
 ```
 
-**Important:** no automated sync or prune is enabled in this initial manifest. The default Argo CD project may be too permissive for multi-tenant production use; create a restricted AppProject before rollout.
+The destination is the controller's own cluster. Confirm this is the verified staging cluster. Automated sync is omitted. The shared-resource check detects another Argo CD Application's ownership and cannot exclude Flux or manual writers. Review explicit namespaces, resource types and destination credentials independently.
 
 ```powershell
-kubectl apply --dry-run=server -f .\clusters\staging\argocd\demo-application.yaml
-kubectl -n argocd get applications
-kubectl -n argocd describe application ch091-demo
+Confirm-Ch091Lab
+Invoke-Ch091Kube -n argocd create '--dry-run=server' -f '.\clusters\staging\argocd\demo-project.yaml'
+Invoke-Ch091Kube -n argocd create '--dry-run=server' -f '.\clusters\staging\argocd\demo-application.yaml'
 ```
 
-Dry-run requires the Argo CD CRD and an existing `argocd` namespace. An Argo CD Application is a declarative controller resource; applying it may cause the controller to compare desired state even without auto-sync.
+Preview only for absent objects. No project or Application is stored. A validating webhook may require a real project before accepting the Application. Record that dependency. Under separate approval the platform owner provisions the restricted project first, registers read-only repository access, creates the Application, reviews the exact diff and manually syncs the approved revision with pruning off. Stop on unexpected resources or deletions.
 
 ## 10. Lab 7 — Argo CD reconciliation and drift review
 
-With an approved Argo CD installation and Application:
+Run only after the approved live Argo CD path in this lab session. Skip after preview alone.
 
 ```powershell
-kubectl -n argocd get application ch091-demo -o yaml
-kubectl -n argocd get pods
-kubectl -n ch091 get deployments,services,pods
+Confirm-Ch091Lab
+$app = Invoke-Ch091Kube -n argocd get applications.argoproj.io ch091-demo -o json | ConvertFrom-Json
+$app.spec.source.targetRevision
+$app.status.sync.revision
+$app.status.sync.status
+$app.status.health.status
+$app.status.operationState.phase
+$app.status.operationState.syncResult.revision
+$app.status.reconciledAt
+Invoke-Ch091Kube -n ch091 get 'deployments,services,pods'
 ```
+
+The sync revision identifies the comparison target. An OutOfSync comparison can already show the new revision while workloads still run the old one. Correlate the last successful operation or history entry with the desired SHA, Synced, Healthy and the live image. Check freshness and error conditions.
 
 ### Drift acceptance
 
@@ -295,17 +336,20 @@ kubectl -n ch091 get deployments,services,pods
 5. Confirm ownership and avoid competing controllers.
 6. Record expected reconciliation interval and alert thresholds.
 
-**Tabletop:** a human changes a replica count manually. Predict whether self-heal is enabled and whether the controller reverts it. Do not mutate production resources to demonstrate drift.
+**Tabletop.** A user changes replicas from two to three. Assume no HPA, ignore rule or competing manager. This manual-sync Application should report OutOfSync after refresh and leave three replicas until an approved sync. Automated sync with self-heal can correct live-only drift. Enabling automatic pruning is a separate decision. For HPA-managed replicas agree on field ownership and review both comparison and apply behavior.
 
 ## 11. Lab 8 — Inspect an existing Flux installation
 
 ```powershell
-kubectl get namespaces
-kubectl -n flux-system get deployments,pods
-kubectl get crds | Select-String 'fluxcd.io'
+Confirm-Ch091Target
+if ($apis -contains 'gitrepositories.source.toolkit.fluxcd.io' -and $apis -contains 'kustomizations.kustomize.toolkit.fluxcd.io') {
+    Invoke-Ch091Kube -n flux-system get 'deployments,pods'
+} else { 'Flux APIs unavailable in discovery' }
 ```
 
 Flux controllers may be installed in another namespace or absent. Avoid installing controllers solely to satisfy the tutorial without change approval.
+
+Verify that both v1 APIs are served and the installed CRDs support the fields below. The controllers can run in flux-system while watching objects in ch091. Verify their watch scope. Skip the Flux live path if Argo CD owns the demo.
 
 ### Core controllers
 
@@ -318,27 +362,34 @@ Flux controllers may be installed in another namespace or absent. Avoid installi
 
 **Review-only until source URL and controller permissions are approved.**
 
+Save this manifest under the platform-owned clusters/staging/flux path. Replace the URL and placeholder commit as in section 9. The file in the overlay is Kustomize build input. The Flux Kustomization below is a Kubernetes API object that tells a controller where and how to apply that build.
+
 ```yaml
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
   name: ch091-demo
-  namespace: flux-system
+  namespace: ch091
 spec:
   interval: 5m
   url: https://github.com/REPLACE_ORG/REPLACE_REPO.git
   ref:
-    branch: main
+    commit: "0000000000000000000000000000000000000000"
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: ch091-demo
-  namespace: flux-system
+  namespace: ch091
 spec:
   interval: 5m
   path: ./apps/demo/overlays/staging
+  serviceAccountName: ch091-reconciler
+  suspend: true
   prune: false
+  deletionPolicy: Orphan
+  wait: true
+  timeout: 3m
   sourceRef:
     kind: GitRepository
     name: ch091-demo
@@ -348,20 +399,36 @@ spec:
 Save as `clusters/staging/flux/demo-kustomization.yaml`.
 
 ```powershell
-kubectl apply --dry-run=server -f .\clusters\staging\flux\demo-kustomization.yaml
-kubectl -n flux-system get gitrepositories,kustomizations
+Confirm-Ch091Lab
+Invoke-Ch091Kube -n ch091 create '--dry-run=server' -f '.\clusters\staging\flux\demo-kustomization.yaml'
 ```
 
-The Flux CRDs must be installed. `prune: false` reduces accidental deletion risk, but the controller can still create or update resources if this is applied to a live Flux installation. Keep Argo CD and Flux from managing the same application.
+Preview persists neither object. Under separate approval, provision the ch091-reconciler ServiceAccount in ch091 and bind only the required namespaced workload permissions. For a private repository configure an approved same-namespace source secret reference. A live GitRepository fetches independently even when the Kustomization is suspended.
+
+Verify the source artifact, rendered inventory, target namespace and impersonation rights first. The platform owner then approves a configuration change to set suspend to false. Active reconciliation can create, update and correct owned fields. Prune false leaves resources removed from the source behind. Orphan leaves managed resources when the Kustomization is deleted. Neither setting prevents an external namespace deletion.
 
 ## 13. Lab 10 — Flux reconciliation and drift review
 
+Only after the separately approved live Flux rollout and resume, inspect both objects. A suspended object may retain a prior Ready condition.
+
 ```powershell
-kubectl -n flux-system get gitrepositories -o wide
-kubectl -n flux-system get kustomizations -o wide
-kubectl -n flux-system describe kustomization ch091-demo
-kubectl -n ch091 get deployments,services,pods
+Confirm-Ch091Lab
+$src = Invoke-Ch091Kube -n ch091 get gitrepositories.source.toolkit.fluxcd.io ch091-demo -o json | ConvertFrom-Json
+$ks = Invoke-Ch091Kube -n ch091 get kustomizations.kustomize.toolkit.fluxcd.io ch091-demo -o json | ConvertFrom-Json
+$src.spec.ref.commit
+$src.status.artifact.revision
+$ks.spec.suspend
+$ks.status.lastAttemptedRevision
+$ks.status.lastAppliedRevision
+foreach ($item in @($src,$ks)) {
+    $item.metadata.generation
+    $item.status.observedGeneration
+    $item.status.conditions | Select-Object -Property @('type','status','reason','observedGeneration')
+}
+Invoke-Ch091Kube -n ch091 get 'deployments,services,pods'
 ```
+
+Match the SHA portion of the artifact revision to the approved commit. Require current observed generations, Ready=True on both objects, an active Kustomization and its last applied revision matching the source artifact. A newer attempted revision can represent a failed change. With the same replica drift as section 10, active Flux normally restores its declared field on reconciliation even with pruning disabled.
 
 ### Flux acceptance
 
@@ -385,37 +452,39 @@ kubectl -n ch091 get deployments,services,pods
 7. Separate platform bootstrap from application namespaces.
 8. Audit controller changes and repository access.
 
+For the live lab only, review these bindings alongside the controller owner. Never return raw credentials or decoded Secrets as evidence.
+
 ```powershell
-kubectl get serviceaccounts -A
-kubectl get roles,rolebindings -A
-kubectl get clusterrolebindings
-kubectl -n argocd get applications
-kubectl -n flux-system get kustomizations
+Confirm-Ch091Lab
+Invoke-Ch091Kube -n ch091 get 'serviceaccounts,roles,rolebindings'
+Invoke-Ch091Kube get clusterrolebindings
 ```
 
-Commands for absent installations will return errors; record Not installed.
+Follow binding subjects and role references, including inherited group grants. For Argo CD verify who may edit projects, update sources and sync, plus what the destination identity can write. For Flux verify impersonation and the reconciler's get, list, watch, create and patch permissions for the required resources. Check health-read rights and deny unnecessary Secret reads and cluster writes. Restrict edits to reconciliation objects, especially the selected ServiceAccount and source. Target namespace alone cannot confine cluster-scoped manifests. If inventory access is denied, seek an owner review and record the gap.
 
 ## 15. Lab 12 — Environment promotion and rollback
 
 ### Promotion flow
 
-```text
-Feature branch -> Pull request -> Review/CI checks
-       |
-Merge to staging desired state
-       |
-GitOps staging reconciliation
-       |
-Synthetic and SLO validation
-       |
-Approved production promotion PR
-       |
-Production reconciliation
-       |
-Post-deploy verification
+1. Protect application and controller paths with required owners. Render all affected overlays, validate schemas and policy, and compare inventories.
+2. Record application commit A and image digest D. Change the staging controller pin to A in configuration commit B. Ensure its bootstrap owner actually delivers B.
+3. Manually sync Argo CD or verify active Flux reconciliation. Check the live workload using the common procedure below.
+4. Review a separate production overlay and promotion change using the same tested D. Compare environment-specific settings and repeat acceptance from production clients. Never point production to the staging namespace.
+
+For either live lab path, verify both replicas and their image references. A controller may report success before a client has tested the Service.
+
+```powershell
+Confirm-Ch091Lab
+Invoke-Ch091Kube -n ch091 rollout status deployment/demo '--timeout=180s'
+Invoke-Ch091Kube -n ch091 get pods -l 'app=demo' -o 'custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,IMAGE:.spec.containers[*].image,ID:.status.containerStatuses[*].imageID'
+Invoke-Ch091Kube -n ch091 get endpointslices -l 'kubernetes.io/service-name=demo' -o yaml
 ```
 
+Expect two ready backend IPs on port 8080. From an authorized in-cluster test client in ch091, request http://demo:80/ and require HTTP 200 with body ch091-ok. If the client is unavailable, record the request as Not run. For a multi-platform image, map the runtime platform digest to the approved index before concluding that a difference is drift.
+
 Use immutable image digests or approved version pinning rather than floating tags for production. Promotion should preserve provenance, review, test evidence and change approvals.
+
+With a fixed controller pin, reverting application files on a branch alone leaves the selected revision unchanged. Restore the previous known-good pin through the configuration owner, inspect the reverse diff and repeat the appropriate sync and verification steps. Check database migration compatibility first.
 
 ### Rollback choices
 
@@ -425,11 +494,13 @@ Use immutable image digests or approved version pinning rather than floating tag
 - Restore external state separately; Git rollback does not roll back databases.
 - Validate controller status, application health and data compatibility.
 
-**Expected:** a documented rollback owner and RTO, not an assumption that Git revert repairs every stateful change.
+**Expected:** a named owner, recovery time objective and elapsed time to a verified client response.
 
 ## 16. Lab 13 — Drift and outage incident tabletop
 
 **Scenario:** a GitOps controller detects an out-of-band hotfix, a repository credential expires, and a CRD upgrade causes reconciliation to fail. A second controller also attempts to manage the same Deployment.
+
+**Worked timeline.** At 10:00 UTC the approved pin changes from A to B. At 10:03 the source fetch fails and the last applied revision remains A. Restore read access and verify the artifact before touching workloads. At 10:08 B is fetched but admission rejects an obsolete API. Check for partial changes, correct the manifest or restore the compatible pin, and stop the second owner through its parent configuration. If the client check recovers at 10:16, report the delivery delay separately from any measured customer outage.
 
 ### Incident response
 
@@ -457,6 +528,8 @@ Use immutable image digests or approved version pinning rather than floating tag
 | Security | Repository and RBAC changes | Security |
 | Delivery | Failed promotions and rollback time | Release |
 | Cost | Controller footprint and CI usage | FinOps |
+
+Measure lag from approval of the configuration change to observed application of that revision, then to the first successful client check. For example, an approval at 10:00, apply at 10:12 and validated response at 10:16 give 12 minutes to apply and 16 minutes end to end. Track stale observations separately. Set thresholds from measured intervals, retries and service impact.
 
 ### Acceptance gates
 
@@ -491,7 +564,7 @@ Use immutable image digests or approved version pinning rather than floating tag
 
 1. Pause further sync/prune changes.
 2. Confirm controller and resource ownership.
-3. Inspect Git commit and inventory.
+3. Inspect Git commit, live inventory, parent resources, deletion timestamps and finalizers. Pausing new changes cannot cancel a deletion already in progress.
 4. Protect PVC/PV and external data independently.
 5. Restore manifests and data using approved procedures.
 6. Re-enable reconciliation only after validation.
@@ -505,28 +578,31 @@ Use immutable image digests or approved version pinning rather than floating tag
 | Flux GitRepository NotReady | Auth/network/source | Source condition |
 | Flux Kustomization NotReady | Invalid YAML/RBAC | Controller Events |
 | Repeated apply failure | Immutable field/CRD | API errors |
-| Unexpected deletion | Prune policy | Commit/inventory |
-| Credential expired | Repository auth | Controller logs |
+| Unexpected deletion | Prune, cascade or namespace removal | Commit, owner references, audit and inventory |
+| Old Ready status | Suspended or stale reconciliation | Generation, timestamp and source revision |
+| Credential expired | Repository auth | Sanitized controller events |
 | Reconciliation loop | Competing controllers | Resource ownership |
 | Secret leaked | Git/CI controls | Security incident |
 | Rollback fails | Stateful incompatibility | App/DB recovery |
 
 ## 20. Cleanup and safeguards
 
-```powershell
-kubectl config current-context
-kubectl -n ch091 get deployments,services,pods
-kubectl -n argocd get applications
-kubectl -n flux-system get kustomizations
-```
-
-Before deleting the namespace, ensure no active GitOps Application/Kustomization will recreate it or continue managing resources. Under approval, remove or suspend the specific staging reconciliation object first, verify its resource ownership and prune policy, then delete the isolated namespace:
+A local render and server preview create nothing to remove. If section 7 created the namespace, retain its original UID. Stop if the session or ownership evidence is lost. For a live path, have the platform owner first review parent automation, workload inventory and any dependencies. A parent ApplicationSet or bootstrap Kustomization may recreate a child after manual changes.
 
 ```powershell
-kubectl delete namespace ch091
+Confirm-Ch091Lab
+Invoke-Ch091Kube -n ch091 get 'deployments,services,pods,pvc,roles,rolebindings,serviceaccounts'
 ```
 
-Do not uninstall shared Argo CD/Flux controllers, remove production Git credentials or delete cluster-wide CRDs as part of this lab.
+This list is partial. Inspect all namespaced kinds, external resources and data dependencies before authorizing removal.
+
+| Owner | Required teardown review |
+|---|---|
+| Argo CD | Inspect the live Application finalizers and parent deletion behavior. A resources finalizer can cascade deletion even with automated pruning off. For preservation use an approved non-cascading retirement and verify retained objects. |
+| Flux | Stop parent reconciliation, confirm the live deletionPolicy and inventory, then retire the child through its owner. Suspension alone does not guarantee preservation on deletion. Verify orphaned workloads before retiring the source and scoped access. |
+| Namespace owner | Confirm no active writer or unrelated resource remains. Remove only verified disposable objects under approval. Retire the namespace separately after full inventory and UID recheck. |
+
+Record residual resources and verify absence of recreation after the parent and child reconciliation windows. Preserve shared controllers, CRDs and credentials. Never strip finalizers to force cleanup.
 
 ## 21. Acceptance checklist
 
@@ -536,14 +612,16 @@ Do not uninstall shared Argo CD/Flux controllers, remove production Git credenti
 - [ ] Kustomize base/overlay rendered.
 - [ ] Disposable namespace created or marked Not run.
 - [ ] Argo CD components inventoried or marked Not installed.
-- [ ] Argo CD Application reviewed and validated.
+- [ ] Argo CD project and Application review, preview and live results recorded separately.
 - [ ] Flux controllers inventoried or marked Not installed.
-- [ ] Flux GitRepository/Kustomization reviewed.
+- [ ] Flux source, reconciliation identity, preview and live results recorded separately.
 - [ ] Drift, sync and prune behavior understood.
 - [ ] Controller RBAC and repository credentials reviewed.
 - [ ] Promotion and rollback procedure documented.
 - [ ] Drift/outage tabletop completed.
 - [ ] Monitoring, alerts and operational ownership defined.
+- [ ] Approved pin, applied revision, image and client result recorded or marked Not run.
+- [ ] Parent ownership, cleanup and residual resources reviewed.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
 **Status:** Draft — runtime validation and independent technical review pending.
@@ -560,5 +638,9 @@ Do not uninstall shared Argo CD/Flux controllers, remove production Git credenti
 - [Flux Security](https://fluxcd.io/flux/security/)
 - [Kubernetes Kustomize](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/)
 - [OpenGitOps Principles](https://opengitops.dev/)
+- [Argo CD automated sync and self-healing](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [Argo CD deletion and finalizers](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/)
+- [Argo CD project specification](https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/)
+- [Flux security best practices](https://fluxcd.io/flux/security/best-practices/)
 
-**Next:** Chapter 092 — Policy as Code with Kyverno and Gatekeeper.
+**Next — [Chapter 092, Policy as Code with Kyverno and Gatekeeper](092-policy-as-code-with-kyverno-and-gatekeeper.md).**
