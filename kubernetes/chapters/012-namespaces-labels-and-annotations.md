@@ -340,11 +340,19 @@ function Wait-Ch012Endpoints([int]$expected) {
         $slices = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
         $addresses = @(foreach ($slice in $slices.items) {
             foreach ($endpoint in $slice.endpoints) {
-                if ($endpoint.conditions.ready -eq $true) { $endpoint.addresses }
+                if ($endpoint.conditions.ready -eq $true -and !$endpoint.conditions.terminating) {
+                    $endpoint.addresses
+                }
             }
         })
         $unique = @($addresses | Sort-Object -Unique)
-        if ($unique.Count -eq $expected) {
+        $webPods = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get pods -l environment=dev -o json | ConvertFrom-Json -ErrorAction Stop
+        $ips = @($webPods.items | Where-Object {
+            !$_.metadata.deletionTimestamp -and $_.status.podIP -and
+            ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+        } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
+        if ($ips.Count -eq 2 -and $unique.Count -eq $expected -and
+            ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
             Write-Output "Ready addresses: $expected"
             $unique
             return
@@ -452,7 +460,7 @@ Invoke-Ch012Kubectl -n ch012-dev describe resourcequota training-quota
 Invoke-Ch012Kubectl -n ch012-dev describe limitrange container-defaults
 ```
 
-Wait for the quota status to populate before proceeding. On this clean lab, two existing dev Pods consume two of five Pod slots, 50m of 1000m requested CPU, 64Mi of 512Mi requested memory and 256Mi of 1Gi memory limits. The test Pod belongs to a different quota scope. LimitRange defaults apply at admission and leave existing Pods unchanged.
+Wait for the quota status to populate before proceeding. On this clean lab, two existing dev Pods consume two of five Pod slots, 50m of 1000m requested CPU, 64Mi of 512Mi requested memory and 256Mi of 1Gi memory limits. The Pod in ch012-test is outside the dev namespace quota. A ResourceQuota scope can further filter objects within one namespace. LimitRange defaults apply at admission and leave existing Pods unchanged.
 
 Inspect defaulting on a new Pod without persisting it.
 
