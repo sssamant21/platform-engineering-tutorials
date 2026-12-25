@@ -1,7 +1,7 @@
 # Chapter 062 — Container Startup and Image Pull Failures
 
 **Track:** Kubernetes Administration · **Part 13 — Troubleshooting and Incident Response**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, application and platform engineers  
 **Prerequisites:** Chapter 061, kubectl, Windows PowerShell, an approved staging cluster, permissions to inspect Pods and Events
 
@@ -230,7 +230,7 @@ function Wait-Ch062Evidence {
         if ($LASTEXITCODE -ne 0) { throw "Check staging Pod" }
         $obj = $raw | ConvertFrom-Json
         if (!$obj.metadata.uid) { throw "Missing Pod UID" }
-        if (!$ExpectedUid) { $ExpectedUid = $obj.metadata.uid }
+        if (!$ExpectedUid) { throw "Missing creation UID" }
         if ($obj.metadata.uid -ne $ExpectedUid) { throw "Pod replaced" }
         $state = $obj.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $reason = $state.state.waiting.reason
@@ -258,6 +258,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 600
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: registry.k8s.io/pause:ch062-nonexistent-tag
@@ -273,9 +275,9 @@ spec:
 
 ```powershell
 Confirm-Ch062Namespace
-kubectl --context $lab -n ch062 create -f .\ch062-image-failure.yaml
+$newUid = kubectl --context $lab -n ch062 create -f .\ch062-image-failure.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw "Check admission and context" }
-$imagePod = Wait-Ch062Evidence -Name bad-image -Reasons @('ErrImagePull','ImagePullBackOff')
+$imagePod = Wait-Ch062Evidence -ExpectedUid $newUid -Name bad-image -Reasons @('ErrImagePull','ImagePullBackOff')
 ```
 
 **Pass criterion.** A pull failure plus a registry message identifying the missing manifest or tag supports the intended diagnosis. DNS, TLS, rate limiting or access denial indicate a different failure. Preserve the exact distinction. The delay between pull attempts increases up to five minutes. A 90-second observation cannot establish the maximum delay. The Never restart policy applies to an exited container and does not prevent retrying a failed pull before startup.
@@ -302,6 +304,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 600
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
@@ -325,9 +329,17 @@ spec:
 
 ```powershell
 Confirm-Ch062Namespace
-kubectl --context $lab -n ch062 create -f .\ch062-config-failure.yaml
+$createdIds = kubectl --context $lab -n ch062 create -f .\ch062-config-failure.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial creation" }
-$configPod = Wait-Ch062Evidence -Name bad-config -Reasons @('CreateContainerConfigError')
+$ids = @{}
+foreach ($entry in (($createdIds -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    if (!$value -or $ids.ContainsKey($key)) { throw "Invalid creation record" }
+    $ids[$key] = $value
+}
+if (!$ids['Pod/bad-config'] -or !$ids['ConfigMap/demo-config']) { throw "Missing creation identity" }
+$configPod = Wait-Ch062Evidence -Name bad-config -Reasons @('CreateContainerConfigError') -ExpectedUid $ids['Pod/bad-config']
 $before = $configPod.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
 if ($before.state.waiting.reason -ne 'CreateContainerConfigError') { throw "Unexpected failure stage" }
 ```
@@ -336,7 +348,7 @@ Read the Event or waiting message locally. Confirm that the error identifies the
 
 ### Controlled repair
 
-Save `ch062-repair.yaml` as a merge patch. A file avoids native-command JSON quoting differences between PowerShell versions.
+Use a single writer for this lab. The identity read and patch are separate operations. Stop on concurrent changes. Save `ch062-repair.yaml` as a merge patch. A file avoids native-command JSON quoting differences between PowerShell versions.
 
 ```yaml
 data:
@@ -345,6 +357,8 @@ data:
 
 ```powershell
 Confirm-Ch062Namespace
+$mapUid = kubectl --context $lab -n ch062 get configmap demo-config -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $mapUid -ne $ids['ConfigMap/demo-config']) { throw "ConfigMap changed" }
 kubectl --context $lab -n ch062 patch configmap demo-config --type merge --patch-file .\ch062-repair.yaml
 if ($LASTEXITCODE -ne 0) { throw "Patch failed" }
 $fixed = Wait-Ch062Evidence -Name bad-config -Reasons @('Succeeded') -ExpectedUid $configPod.metadata.uid
@@ -353,6 +367,9 @@ if ($fixed.status.phase -ne 'Succeeded' -or $done.state.terminated.exitCode -ne 
     throw "Recovery unverified. Inspect Events and the active deadline."
 }
 kubectl --context $lab -n ch062 logs bad-config -c demo '--tail=10'
+if ($LASTEXITCODE -ne 0) { throw "Recovery log unavailable" }
+$loggedUid = kubectl --context $lab -n ch062 get pod bad-config -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $loggedUid -ne $fixed.metadata.uid) { throw "Recheck log attribution" }
 ```
 
 Expect the same UID, exit code zero and `configuration verified`. This container had never started. On a successful creation retry it reads the corrected key, checks the value and exits. A running process does not automatically refresh ConfigMap-backed environment variables. Use a reviewed replacement rollout for that case.
@@ -371,6 +388,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 600
   restartPolicy: Always
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
@@ -384,9 +403,9 @@ spec:
 
 ```powershell
 Confirm-Ch062Namespace
-kubectl --context $lab -n ch062 create -f .\ch062-command-failure.yaml
+$newUid = kubectl --context $lab -n ch062 create -f .\ch062-command-failure.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw "Inspect admission response" }
-$cmdPod = Wait-Ch062Evidence -Name bad-command -Reasons @('RunContainerError','CreateContainerError','CrashLoopBackOff')
+$cmdPod = Wait-Ch062Evidence -ExpectedUid $newUid -Name bad-command -Reasons @('RunContainerError','CreateContainerError','CrashLoopBackOff')
 $cmdPod.status.containerStatuses | Select-Object -Property @('state','lastState','restartCount') | ConvertTo-Json -Depth 6
 ```
 
@@ -413,11 +432,15 @@ $c = $current.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "Check startup and init container status" }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 $after = Get-Ch062Pod
 $last = $after.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($after.metadata.uid -ne $podUid -or !$last -or $last.restartCount -ne $c.restartCount) {
+if ($after.metadata.uid -ne $podUid -or !$last -or $last.restartCount -ne $c.restartCount -or
+    $last.containerID -ne $c.containerID -or
+    $last.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
     throw "Recheck log attribution"
 }
 ```
@@ -616,7 +639,7 @@ kubectl --context $lab delete namespace ch062 '--timeout=120s'
 
 Delete local lab YAML files only if no longer needed. This chapter does not mutate production Deployments, registries or nodes.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 19. References
 
