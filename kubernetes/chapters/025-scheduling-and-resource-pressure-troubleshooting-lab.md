@@ -144,7 +144,7 @@ New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
 foreach ($node in $workers) {
     Invoke-Ch025Kubectl label node $node workload.example.com/pool=training
 }
-Invoke-Ch025Kubectl get nodes -L workload.example.com/pool,kubernetes.io/hostname
+Invoke-Ch025Kubectl get nodes -L 'workload.example.com/pool,kubernetes.io/hostname'
 $workers
 ```
 
@@ -252,7 +252,7 @@ spec:
 Invoke-Ch025Kubectl apply --dry-run=server -f .\baseline.yaml
 Invoke-Ch025Kubectl apply -f .\baseline.yaml
 Invoke-Ch025Kubectl -n ch025 rollout status deployment/api --timeout=180s
-Invoke-Ch025Kubectl -n ch025 get deployment,replicaset,pod,service -o wide
+Invoke-Ch025Kubectl -n ch025 get 'deployment,replicaset,pod,service' -o wide
 Invoke-Ch025Kubectl -n ch025 get endpointslices -l kubernetes.io/service-name=api
 ```
 
@@ -278,7 +278,7 @@ spec:
 
 Invoke-Ch025Kubectl apply -f .\client.yaml
 Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/client --timeout=180s
-Invoke-Ch025Kubectl -n ch025 exec client -- nslookup api.ch025.svc.cluster.local
+Invoke-Ch025Kubectl -n ch025 exec client '--' nslookup api.ch025.svc.cluster.local
 function Test-Ch025Api {
     $deadline = (Get-Date).AddSeconds(120)
     do {
@@ -297,7 +297,7 @@ function Test-Ch025Api {
             $ready.Count -eq 2 -and $targets.Count -eq 2 -and
             !(Compare-Object $workers $ready.spec.nodeName) -and !(Compare-Object $ready.metadata.uid $targets)) {
             $ready.metadata | Format-Table name,uid
-            Invoke-Ch025Kubectl -n ch025 exec client -- wget -T 5 -t 1 -qO- http://api.ch025.svc.cluster.local
+            Invoke-Ch025Kubectl -n ch025 exec client '--' wget -T 5 -t 1 -qO- http://api.ch025.svc.cluster.local
             return
         }
         Start-Sleep 2
