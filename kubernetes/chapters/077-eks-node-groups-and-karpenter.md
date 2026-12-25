@@ -1,7 +1,7 @@
 # Chapter 077 — EKS Node Groups and Karpenter
 
 **Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, AWS platform and FinOps engineers  
 **Prerequisites:** Chapter 076; scheduling and resource management (Chapters 021–025); AWS CLI v2, kubectl, Windows PowerShell; approved EKS staging cluster; optional Karpenter installation and Helm
 
@@ -230,6 +230,7 @@ This is a **version-specific design template**. Replace the AMI date with a publ
 
 ```powershell
 kubectl --kubeconfig $kube --context $ctx create '--dry-run=server' -f .\ch077-ec2nodeclass.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Resolve dry-run errors before proceeding' }
 ```
 
 Use exactly one of `role` and `instanceProfile`. The controller needs IAM API connectivity to manage an instance profile from a role. Without that connectivity, supply a pre-created instance profile instead. Check the node role's cluster access separately from the controller's AWS permissions. Review all security groups matching the selectors and ensure only intended subnets are eligible.
@@ -289,6 +290,7 @@ The `limits` constrain aggregate NodePool provisioning, not individual Pod resou
 
 ```powershell
 kubectl --kubeconfig $kube --context $ctx create '--dry-run=server' -f .\ch077-nodepool.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Resolve dry-run errors before proceeding' }
 kubectl --kubeconfig $kube --context $ctx get nodepools.karpenter.sh
 ```
 
@@ -381,6 +383,16 @@ function Confirm-Ch077Namespace {
 }
 Confirm-Ch077Namespace
 [DateTime]::UtcNow.ToString('o')
+$preview = kubectl --kubeconfig $kube --context $ctx -n ch077 create '--dry-run=server' -f $file -o json
+if ($LASTEXITCODE -ne 0) { throw 'Inspect workload admission' }
+$planned = $preview | ConvertFrom-Json
+$spec = $planned.spec.template.spec
+if ($planned.kind -ne 'Deployment' -or $planned.metadata.name -cne 'elastic-demo' -or
+    $planned.spec.replicas -ne 3 -or $spec.nodeSelector.'karpenter.sh/nodepool' -cne $pool -or
+    @($spec.containers).Count -ne 1 -or $spec.containers[0].image -cnotmatch '^\S+@sha256:[a-f0-9]{64}$') {
+    throw 'Reconcile the admitted image, replica count and dedicated pool'
+}
+if ((Get-Content -LiteralPath $file -Raw -ErrorAction Stop) -cne $manifest) { throw 'Workload file changed' }
 $demoUid = kubectl --kubeconfig $kube --context $ctx -n ch077 create -f $file -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check Deployment creation' }
 kubectl --kubeconfig $kube --context $ctx -n ch077 rollout status deployment/elastic-demo '--timeout=300s'
@@ -599,6 +611,8 @@ After ownership review, remove only the demonstration workload. Leave namespace 
 
 ```powershell
 Confirm-Ch077Namespace
+$currentUid = kubectl --kubeconfig $kube --context $ctx -n ch077 get deployment elastic-demo -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid -or $currentUid -cne $demoUid) { throw 'Deployment changed during review' }
 kubectl --kubeconfig $kube --context $ctx -n ch077 delete deployment/elastic-demo '--cascade=foreground' '--timeout=180s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect remaining workload objects' }
 kubectl --kubeconfig $kube --context $ctx -n ch077 get pods
@@ -626,7 +640,7 @@ Do not delete shared NodePools, EC2NodeClasses, managed node groups, IAM roles o
 - [ ] Troubleshooting and rollback runbooks reviewed.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 19. References
 
