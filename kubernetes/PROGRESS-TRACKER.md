@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 095](chapters/095-gitops-and-governance-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 096](chapters/096-crds-operators-and-custom-controllers.md).
 
 ## Validation log • 2026-12-22
 
@@ -212,7 +212,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [092](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2e659e0f9bac775266bbc0a370453ecdeaf9a7e8) aligns Kyverno CEL and Gatekeeper Rego v1 label checks, separates offline findings from live admission and scopes recovery. Live checks pending. |
 | [093](chapters/093-multi-tenancy-and-namespace-governance.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/25792c8bf5f13d328859c5bbde253e0dc529dce1) distinguishes indirect workload privileges, isolates admission failures and tests tenant traffic before and after scoped policies. Live checks pending. |
 | [094](chapters/094-kubernetes-cost-management-and-finops.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e86de937b4245de2984fed87b8b8f577691a0c90) reconciles allocation to a synthetic total, models request changes under HPA and compares cost forecasts with reliability constraints. Live checks pending. |
-| 095–105 | Automated inventory only | Technical and educational review pending. |
+| [095](chapters/095-gitops-and-governance-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0af84aa8336891fae8f979013c72c6d2c11f28cb) connects tenant controls, GitOps rollout, admission checks, billing allocation and selector recovery. Live checks pending. |
+| 096–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 095 offline checks (2026-12-24)
+
+Reviewed 21 sections covering 16 labs, paired fences and Chapter 096 destination. Rendered both applications with kubectl 1.34.1 and checked 30 tenant objects against strict Kubernetes 1.34 schemas. PowerShell 7.7.1 parsed 11 blocks separately and together and executed the synthetic USD 1,000 allocation. Verified Service selectors, ports, probes, runtime identities, shell syntax, quota arithmetic and rendered matching replicas changing from two to zero and back to two. Kyverno CLI 1.20.0 passed 28 fixture evaluations across both tenants and Audit/Deny settings including missing team, cost center, registry, missing CPU request and outside scope. Replace the placeholder mirror and zero digest before live use. Gatekeeper equivalence, actual GitOps reconciliation, RBAC, admission, CNI traffic, billing, alerts, recovery, retirement and independent review remain unverified.
 
 ### Chapter 094 offline checks (2026-12-24)
 
