@@ -99,7 +99,7 @@ Compare all three responses with the access matrix. These requests ask for autho
 
 ### Optional service account exercise
 
-Use a dedicated staging namespace with no concurrent editors. The operator needs namespace creation, scoped object creation, read and deletion, authorization to grant and bind these rules, and permission to impersonate this service account. Skip if unavailable. Save only these three objects in `ch084-rbac.yaml`. Logs are excluded because they can contain sensitive data.
+Use a dedicated staging namespace with no concurrent editors. The operator needs namespace creation, scoped object creation, read and deletion, authorization to grant and bind these rules, and permission to impersonate this service account and the three groups shown below. Skip if unavailable. Save only these three objects in `ch084-rbac.yaml`. Logs are excluded because they can contain sensitive data.
 
 ```yaml
 apiVersion: v1
@@ -153,19 +153,30 @@ foreach ($obj in $objects) {
 function Test-Ch084Permission($verb, $resource, $ns, $expected) {
     Confirm-Ch084Lab
     $PSNativeCommandUseErrorActionPreference = $false
-    $identity = '--as=system:serviceaccount:ch084:readonly'
-    $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $resource -n $ns $identity
+    $who = @('--as=system:serviceaccount:ch084:readonly',
+        '--as-group=system:serviceaccounts','--as-group=system:serviceaccounts:ch084',
+        '--as-group=system:authenticated')
+    $extra = @()
+    $targetResource = $resource
+    if ($resource -eq 'pods/log') {
+        $targetResource = 'pods'
+        $extra = @('--subresource=log')
+    }
+    $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $targetResource -n $ns @who @extra
     $code = $LASTEXITCODE
-    if (($expected -eq 'yes' -and $code -ne 0) -or ($expected -eq 'no' -and $code -ne 1) -or "$answer" -notmatch "^$expected(\s|$)") { throw "Unexpected result for $verb $resource in $ns" }
+    if (@($answer).Count -ne 1 -or ($expected -eq 'yes' -and $code -ne 0) -or ($expected -eq 'no' -and $code -ne 1) -or "$answer" -cnotmatch "^$expected( - .+)?$") { throw "Unexpected result for $verb $resource in $ns" }
     "$verb $resource in $ns returned $answer"
 }
 Test-Ch084Permission get pods ch084 yes
+Test-Ch084Permission list pods ch084 yes
+Test-Ch084Permission watch pods ch084 yes
+Test-Ch084Permission get pods/log ch084 no
 Test-Ch084Permission get secrets ch084 no
 Test-Ch084Permission delete deployments.apps ch084 no
 Test-Ch084Permission get pods default no
 ```
 
-**Expected outcome.** Only the Pod read in ch084 succeeds. Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
+**Expected outcome.** Pod get, list and watch in ch084 succeed. Pod log reads, Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
 
 ## 6. Lab 4 — Audit managed identities and AKS Workload Identity
 
@@ -330,11 +341,11 @@ The resource metrics API supplies point-in-time usage. Check historical series s
 
 ### Example PromQL
 
-Assume one logical scrape per target and a query-visible cluster label unique within the workspace. Verify labels and ingestion filters before using these examples. Use the first two expressions for dashboard panels. A filtered Pending series can disappear when no Pods match. The restart query sums per-container increases and can return fractional estimates.
+Assume one logical scrape per target and a query-visible cluster label unique within the workspace. Verify labels and ingestion filters before using these examples. Use the first two expressions for dashboard panels. The sum preserves zero for reporting namespaces with no Pending Pods. A missing series is unknown. Azure Monitor lists all three metrics in its default kube-state set. Confirm they reach your workspace after any custom filtering. The restart query sums per-container increases and can return fractional estimates.
 
 ```promql
 sum by (cluster, namespace) (
-  kube_pod_status_phase{phase="Pending"} == 1
+  kube_pod_status_phase{phase="Pending"}
 )
 ```
 
