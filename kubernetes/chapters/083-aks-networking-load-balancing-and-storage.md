@@ -252,8 +252,8 @@ $backend = $pods.items[1].status.podIP
 $vip = Invoke-Ch081Kube -n ch083 get service/web -o 'jsonpath={.spec.clusterIP}'
 if (!$client -or !$backend -or !$vip) { throw 'Check addresses' }
 foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
-    $reply = Invoke-Ch081Kube -n ch083 exec $client -c web '--' wget -T 5 -t 1 -qO- $url
-    if ($reply -cne 'ch083-ok') { throw "Unexpected response from $url" }
+    $reply = Invoke-Ch081Kube -n ch083 exec $client -c web '--' wget -T 5 -qO- $url
+    if (@($reply).Count -ne 1 -or $reply -cne 'ch083-ok') { throw "Unexpected response from $url" }
     "$url returned $reply"
 }
 ```
@@ -509,9 +509,12 @@ $sc = Invoke-Ch081Kube get storageclass $scName -o json | ConvertFrom-Json
 if ($sc.provisioner -ne 'disk.csi.azure.com' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete') { throw 'Check disk class' }
 $expectedHash = 'c3a8377cc6050affd2053e239bc33540fddf03074479efdce5f7b45d5cfb1388'
 function Test-Ch083Data($pod) {
+    Confirm-Ch083Lab
     Invoke-Ch081Kube -n ch083 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
     $line = Invoke-Ch081Kube -n ch083 logs $pod -c check
-    if (!$line -or ($line -split '\s+')[0] -cne $expectedHash) { throw 'Checkpoint mismatch' }
+    $observedUid = Invoke-Ch081Kube -n ch083 get $pod -o 'jsonpath={.metadata.uid}'
+    if (!$ids[$pod] -or $observedUid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
+    if (@($line).Count -ne 1 -or $line -cnotmatch "^$expectedHash\s+/data/checkpoint$") { throw 'Checkpoint mismatch' }
     $line
 }
 New-Ch083Objects '.\ch083-write.yaml' @('pvc/data','pod/writer')
@@ -519,8 +522,10 @@ Test-Ch083Data 'pod/writer'
 $claim = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
 if ($claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check PVC' }
 $pvName = $claim.spec.volumeName
+if (!$pvName -or $claim.metadata.deletionTimestamp) { throw 'Missing binding or terminating claim' }
 $pv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
 $diskId = $pv.spec.csi.volumeHandle
+if (!$pv.metadata.uid -or $pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or $pv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Review live PV state and reclaim policy' }
 $diskPrefix = "/subscriptions/$subscription/resourceGroups/$($aks.nodeResourceGroup)/providers/Microsoft.Compute/disks/"
 if (!$diskId -or !$diskId.StartsWith($diskPrefix,[StringComparison]::OrdinalIgnoreCase) -or $pv.spec.csi.driver -ne 'disk.csi.azure.com' -or $pv.spec.claimRef.uid -cne $claim.metadata.uid) { throw 'Disk ownership mismatch' }
 $disk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
@@ -535,7 +540,12 @@ Record the disk ID and unique ID, PV UID, node and zone. Verify they belong to t
 ```powershell
 Remove-Ch083Object 'pod/writer'
 $check = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
-if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName) { throw 'Claim changed' }
+$livePv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
+if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
+    $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
+    $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
+    $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'disk.csi.azure.com' -or
+    $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage changed before reader' }
 New-Ch083Objects '.\ch083-read.yaml' @('pod/reader')
 Test-Ch083Data 'pod/reader'
 Invoke-Ch081Kube -n ch083 get pod/reader -o wide
@@ -680,7 +690,7 @@ Only for a successful section 12 run, confirm that no other consumer or recovery
 Confirm-Ch083Lab
 $now = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
 $bound = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
-if (!$diskId -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -ne $diskId -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
+if ($now.metadata.deletionTimestamp -or $bound.metadata.deletionTimestamp -or $bound.spec.csi.driver -cne 'disk.csi.azure.com' -or !$diskId -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -ne $diskId -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
 $liveDisk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
 if (!$disk.uniqueId -or $liveDisk.uniqueId -ne $disk.uniqueId) { throw 'Disk replaced' }
 if ((Read-Host 'Enter approved disposable disk resource ID') -ine $diskId) { throw 'Cancelled' }
