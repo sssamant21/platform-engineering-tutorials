@@ -1,7 +1,7 @@
 # Chapter 038 — Helm Installation, Charts and Releases
 
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 011–020 and 036–037; kubectl, Helm 4, PowerShell 7.3+, Docker Desktop, kind, isolated Kubernetes cluster
 
@@ -50,9 +50,12 @@ Reopen PowerShell if PATH changed. Record the exact client version, compare it w
 $helmVersion = helm version --short
 if ($LASTEXITCODE -ne 0 -or $helmVersion -notmatch '^v4\.') { throw 'Use Helm 4 for this lab' }
 $helmVersion
+helm version
 helm upgrade --help
 helm rollback --help
 ```
+
+Compare the Helm build’s Kubernetes client version with the lab server and the Helm version support matrix before installing a release. The major version check alone cannot establish compatibility.
 
 Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to `busybox:1.36.1` and `nginx:stable-alpine`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
@@ -251,7 +254,7 @@ Invoke-Ch038Helm status demo
 Invoke-Ch038Helm get values demo
 Invoke-Ch038Helm get values demo --all
 Invoke-Ch038Helm get manifest demo
-Invoke-Ch038Kubectl -n ch038 run client --image=busybox:1.36.1 --restart=Never --command -- sleep 7200
+Invoke-Ch038Kubectl -n ch038 run client --image=busybox:1.36.1 --restart=Never --command '--' sleep 7200
 Invoke-Ch038Kubectl -n ch038 wait --for=condition=Ready pod/client --timeout=180s
 ```
 
@@ -262,11 +265,12 @@ function Test-Ch038Release([int]$count) {
     Invoke-Ch038Kubectl -n ch038 rollout status deployment/demo-ch038-web --timeout=180s
     $d = Invoke-Ch038Kubectl -n ch038 get deployment demo-ch038-web -o json | ConvertFrom-Json
     if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
-        $d.status.updatedReplicas -ne $count -or $d.spec.template.spec.containers[0].image -ne 'nginx:stable-alpine') {
+        $d.status.updatedReplicas -ne $count -or $d.spec.template.spec.containers[0].imagePullPolicy -ne 'IfNotPresent' -or
+        $d.spec.template.spec.containers[0].image -ne 'nginx:stable-alpine') {
         throw 'Check desired image, updated and ready replicas'
     }
     Invoke-Ch038Kubectl -n ch038 get endpointslices -l kubernetes.io/service-name=demo-ch038-web
-    Invoke-Ch038Kubectl -n ch038 exec client -- wget -T 5 -S -O /dev/null http://demo-ch038-web/
+    Invoke-Ch038Kubectl -n ch038 exec client '--' wget -T 5 -S -O /dev/null http://demo-ch038-web/
 }
 Test-Ch038Release 2
 ```
@@ -326,11 +330,11 @@ try {
 if (!$failed) { throw 'Unexpected success. Inspect node cache and release state' }
 Invoke-Ch038Helm status demo
 Invoke-Ch038Helm history demo
-Invoke-Ch038Kubectl -n ch038 get deployment,replicaset,pods -o wide
+Invoke-Ch038Kubectl -n ch038 get 'deployment,replicaset,pods' -o wide
 Invoke-Ch038Kubectl -n ch038 describe pods -l app.kubernetes.io/instance=demo
 Invoke-Ch038Kubectl -n ch038 get events --sort-by=.metadata.creationTimestamp
 Invoke-Ch038Kubectl -n ch038 get endpointslices -l kubernetes.io/service-name=demo-ch038-web
-Invoke-Ch038Kubectl -n ch038 exec client -- wget -T 5 -S -O /dev/null http://demo-ch038-web/
+Invoke-Ch038Kubectl -n ch038 exec client '--' wget -T 5 -S -O /dev/null http://demo-ch038-web/
 ```
 
 Look for a newer failed revision, a scheduled Pod requesting `nginx:ch038-absent` and `ErrImageNeverPull`. With Never, the kubelet cannot fetch a missing image. A registry pull failure with pulling enabled can instead produce ErrImagePull and ImagePullBackOff. A Helm timeout alone cannot identify the cause. The Deployment progress deadline may still be several minutes away.
@@ -347,6 +351,10 @@ $bad = [int]$history[-1].revision
 if (!$good -or $bad -ne ($good + 1) -or $history[-1].status -ne 'failed') { throw 'Review history first' }
 Invoke-Ch038Helm get manifest demo --revision $good
 Invoke-Ch038Helm rollback demo $good --wait --timeout 3m
+$history = Invoke-Ch038Helm history demo -o json | ConvertFrom-Json
+if ([int]$history[-1].revision -ne ($bad + 1) -or $history[-1].status -ne 'deployed') {
+    throw 'Verify rollback revision and intervening operations'
+}
 Invoke-Ch038Helm history demo
 Invoke-Ch038Helm status demo
 Test-Ch038Release 3
@@ -439,7 +447,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch038Kubectl get namespace ch038 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch038Kubectl get pods -A
-Invoke-Ch038Kubectl -n ch038 get deployments,services
+Invoke-Ch038Kubectl -n ch038 get 'deployments,services'
 ```
 
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
@@ -448,7 +456,7 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 Invoke-Ch038Helm list
 Invoke-Ch038Helm uninstall demo --cascade foreground --wait --timeout 3m
 Invoke-Ch038Helm list
-Invoke-Ch038Kubectl -n ch038 get deployments,services,pods
+Invoke-Ch038Kubectl -n ch038 get 'deployments,services,pods'
 ```
 
 Expect the release, web Deployment and Service to be gone. The independent client Pod remains. Check for unexpected resources before deleting the entire disposable cluster.
@@ -476,7 +484,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Rollback limits and secret exposure risks documented.
 - [ ] Cleanup and independent review completed before marking Lab Validated.
 
-**Status:** Draft; runtime validation and technical review pending.
+**Status:** Draft. Offline review complete. Live validation and independent review remain pending.
 
 ## 16. References
 
