@@ -1,7 +1,7 @@
 # Chapter 064 — Node, Network, DNS and Control Plane Failures
 
 **Track:** Kubernetes Administration · **Part 13 — Troubleshooting and Incident Response**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers and Kubernetes administrators  
 **Prerequisites:** Chapters 061–063; kubectl, Windows PowerShell; approved read-only access to a Kubernetes cluster; isolated staging namespace for optional diagnostics
 
@@ -101,11 +101,17 @@ $node.status.conditions | Select-Object -Property @('type','status','reason','la
 kubectl --context $ctx -n $ns get pods -o wide --field-selector "spec.nodeName=$nodeName"
 kubectl --context $ctx top node $nodeName
 $lease = Get-Ch064Object lease $nodeName 'kube-node-lease'
+$owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
+if (!$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+    $owners[0].uid -ne $node.metadata.uid -or $owners[0].name -ne $nodeName) {
+    throw "Node and Lease identity unconfirmed. Check replacement history."
+}
+$lease.metadata.uid
 $lease.spec | Select-Object -Property @('holderIdentity','renewTime')
 [DateTime]::UtcNow.ToString('o')
 ```
 
-Repeat the Lease read after the expected heartbeat interval. Compare renewals with a healthy peer using synchronized clocks. A condition transition timestamp marks a state change, not the latest heartbeat. A stale Lease can reflect a partition, a stalled kubelet or an API write problem. If the node is unreachable, verify fencing before moving a stateful writer.
+Repeat both Node and Lease reads. Start a new history if either UID changes. Compare renewTime after the expected heartbeat interval. Compare renewals with a healthy peer using synchronized clocks. A condition transition timestamp marks a state change, not the latest heartbeat. A stale Lease can reflect a partition, a stalled kubelet or an API write problem. If the node is unreachable, verify fencing before moving a stateful writer.
 
 ### Node signals
 
@@ -313,12 +319,15 @@ $demo.status.phase
 $demo.spec.nodeName
 kubectl --context $lab -n ch064 get events --field-selector "involvedObject.uid=$demoUid"
 kubectl --context $lab -n ch064 logs dns-debug -c toolbox '--tail=20'
+if ($LASTEXITCODE -ne 0) { throw "Resolver evidence unavailable. Preserve Events and clean up." }
+$loggedUid = kubectl --context $lab -n ch064 get pod dns-debug -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $loggedUid -ne $demoUid) { throw "Resolver Pod changed" }
 kubectl --context $lab -n default get service kubernetes -o 'jsonpath={.spec.clusterIPs}'
 ```
 
 **Interpretation.** The trailing dot makes the first name absolute. The second relies on search expansion. Require Succeeded and compare both answers with the kubernetes Service IPs for the available address families. A successful absolute lookup and failed relative lookup points toward search paths or resolver behavior. A missing suffix, blocked image pull or scheduling failure leaves DNS untested. A resolver error code alone does not reveal the DNS response code. Use resolver telemetry to distinguish NXDOMAIN, SERVFAIL and timeouts.
 
-The test opens no connection to the API. It measures one Pod's resolver path, which can differ from the affected client's namespace, node, policy, runtime or cache. For a headless Service, expect endpoint addresses instead of a virtual IP. Clean up using Section 19.
+The resolver script opens no application connection to the API. The kubectl commands do contact the API. It measures one Pod's resolver path, which can differ from the affected client's namespace, node, policy, runtime or cache. For a headless Service, expect endpoint addresses instead of a virtual IP. Clean up using Section 19.
 
 ### Optional failure simulation
 
@@ -556,7 +565,7 @@ kubectl --context $lab delete namespace ch064 '--timeout=120s'
 
 Do not delete existing CoreDNS, CNI, kube-system or production resources.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 20. References
 
