@@ -523,4 +523,6 @@ Have the platform owner retire the verified quota and namespace after complete i
 
 **Status — Draft.** GPU hardware, CUDA execution, live inference, provider cost reconciliation and independent technical review remain pending.
 
-**Next — [Chapter 098, Multi-Cluster Administration and Fleet Management](098-multi-cluster-administration-and-fleet-management.md).**
+---
+
+[← Previous · 096](096-crds-operators-and-custom-controllers.md) · [Chapter index](../README.md) · [Next · Chapter 098 — Multi-Cluster Administration and Fleet Management →](098-multi-cluster-administration-and-fleet-management.md)

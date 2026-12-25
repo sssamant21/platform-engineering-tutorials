@@ -639,4 +639,6 @@ If namespace deletion times out, inspect `status.conditions` on the terminating 
 
 **Draft written; labs have not been independently executed or validated.** Mark **Lab Validated** after running acceptance checks and **Complete** after technical review.
 
-**Next:** [Chapter 013 — kubectl Advanced Administration](013-kubectl-advanced-administration.md)
+---
+
+[← Previous · 011](011-kubernetes-api-and-api-resources.md) · [Chapter index](../README.md) · [Next · Chapter 013 — kubectl Advanced Administration →](013-kubectl-advanced-administration.md)

@@ -596,4 +596,6 @@ If the private kubeconfig remains, verify its path inside the lab directory and 
 
 **Draft written; hands-on execution has not been independently verified.** Promote to **Lab Validated** after acceptance checks and to **Complete** after technical review.
 
-**Next:** [Chapter 014 — Resource Lifecycle, Finalizers and Garbage Collection](014-resource-lifecycle-finalizers-and-garbage-collection.md)
+---
+
+[← Previous · 012](012-namespaces-labels-and-annotations.md) · [Chapter index](../README.md) · [Next · Chapter 014 — Resource Lifecycle, Finalizers and Garbage Collection →](014-resource-lifecycle-finalizers-and-garbage-collection.md)

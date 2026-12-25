@@ -456,4 +456,6 @@ The supplied commands are read-only or local calculations. If a separate staging
 
 **Status — Draft.** Live billing reconciliation, cluster experiments and independent technical review remain pending.
 
-**Next — [Chapter 095, GitOps and Governance Project](095-gitops-and-governance-project.md) (Part 19 capstone).**
+---
+
+[← Previous · 093](093-multi-tenancy-and-namespace-governance.md) · [Chapter index](../README.md) · [Next · Chapter 095 — GitOps and Governance Project →](095-gitops-and-governance-project.md)

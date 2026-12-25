@@ -379,3 +379,7 @@ Next review date:
 
 **Final chapter of the Kubernetes Administration and SRE tutorial series.**  
 **Draft status:** assessment has not been administered, runtime-validated or independently reviewed.
+
+---
+
+[← Previous · 104](104-upgrade-recover-and-validate-a-production-cluster.md) · [Chapter index](../README.md) · [Assessment rubric](#21-scoring-rubric)

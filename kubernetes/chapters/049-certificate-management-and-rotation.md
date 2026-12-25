@@ -361,4 +361,6 @@ Close with observed evidence from fresh connections, both positive and negative 
 - [Python TLS verification](https://docs.python.org/3/library/ssl.html)
 - [cert-manager Certificate lifecycle](https://cert-manager.io/docs/usage/certificate/)
 
-**Next:** Chapter 050 — Cluster Upgrade and Maintenance Project (Part 10 capstone).
+---
+
+[← Previous · 048](048-kubernetes-version-upgrades.md) · [Chapter index](../README.md) · [Next · Chapter 050 — Cluster Upgrade and Maintenance Project →](050-cluster-upgrade-and-maintenance-project.md)

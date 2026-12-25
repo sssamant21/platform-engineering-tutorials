@@ -512,4 +512,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 
 **Draft written; hands-on execution has not been independently verified.** Mark **Lab Validated** only after completing the acceptance checklist and **Complete** after review.
 
-**Next:** [Chapter 007 — Kubernetes Local Lab with kind and Minikube](007-kubernetes-local-lab-with-kind-and-minikube.md)
+---
+
+[← Previous · 005](005-kubernetes-objects-yaml-and-declarative-management.md) · [Chapter index](../README.md) · [Next · Chapter 007 — Kubernetes Local Lab with kind and Minikube →](007-kubernetes-local-lab-with-kind-and-minikube.md)

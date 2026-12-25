@@ -554,4 +554,6 @@ If namespace cleanup times out, inspect its conditions and discovery health. Lea
 
 **Draft written; hands-on execution has not been independently verified.** Promote to **Lab Validated** after completing acceptance tests and to **Complete** after technical review.
 
-**Next:** [Chapter 015 — Resource Management and Administration Lab](015-resource-management-and-administration-lab.md)
+---
+
+[← Previous · 013](013-kubectl-advanced-administration.md) · [Chapter index](../README.md) · [Next · Chapter 015 — Resource Management and Administration Lab →](015-resource-management-and-administration-lab.md)

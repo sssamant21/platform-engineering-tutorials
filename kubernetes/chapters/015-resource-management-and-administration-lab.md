@@ -768,4 +768,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 All five chapters have received a first content review. Live execution and independent acceptance remain pending. See the [validation tracker](../PROGRESS-TRACKER.md).
 
-**Next:** [Chapter 016 — Pod Architecture and Lifecycle](016-pod-architecture-and-lifecycle.md)
+---
+
+[← Previous · 014](014-resource-lifecycle-finalizers-and-garbage-collection.md) · [Chapter index](../README.md) · [Next · Chapter 016 — Pod Architecture and Lifecycle →](016-pod-architecture-and-lifecycle.md)

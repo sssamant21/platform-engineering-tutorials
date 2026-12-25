@@ -517,4 +517,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Kubernetes ServiceAccounts](https://kubernetes.io/docs/concepts/security/service-accounts/)
 - [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 
-**Next:** Chapter 042 — ServiceAccounts and Workload Identity.
+---
+
+[← Previous · 040](040-configuration-management-and-rollback-lab.md) · [Chapter index](../README.md) · [Next · Chapter 042 — ServiceAccounts and Workload Identity →](042-serviceaccounts-and-workload-identity.md)

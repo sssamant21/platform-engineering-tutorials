@@ -916,4 +916,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** All seven labs and cleanup require live evidence. The chapter does not inject node-wide pressure.
 
-**Next:** [Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab](025-scheduling-and-resource-pressure-troubleshooting-lab.md), the Part 05 capstone.
+---
+
+[← Previous · 023](023-taints-tolerations-and-topology-spread.md) · [Chapter index](../README.md) · [Next · Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab →](025-scheduling-and-resource-pressure-troubleshooting-lab.md)

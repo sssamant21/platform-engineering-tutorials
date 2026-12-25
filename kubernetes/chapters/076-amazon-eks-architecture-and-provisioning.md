@@ -715,4 +715,6 @@ Retire the dedicated local kubeconfig under the workstation policy when finished
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Terraform AWS Provider](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
 
-**Next:** [Chapter 077 — EKS Node Groups and Karpenter](077-eks-node-groups-and-karpenter.md).
+---
+
+[← Previous · 075](075-disaster-recovery-simulation-project.md) · [Chapter index](../README.md) · [Next · Chapter 077 — EKS Node Groups and Karpenter →](077-eks-node-groups-and-karpenter.md)

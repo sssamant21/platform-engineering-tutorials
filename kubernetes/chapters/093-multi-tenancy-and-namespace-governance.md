@@ -686,4 +686,6 @@ Recheck both inventories and report residual resources. Leave namespace retireme
 
 **Status — Draft.** Runtime validation and independent technical review remain pending.
 
-**Next — [Chapter 094, Kubernetes Cost Management and FinOps](094-kubernetes-cost-management-and-finops.md).**
+---
+
+[← Previous · 092](092-policy-as-code-with-kyverno-and-gatekeeper.md) · [Chapter index](../README.md) · [Next · Chapter 094 — Kubernetes Cost Management and FinOps →](094-kubernetes-cost-management-and-finops.md)

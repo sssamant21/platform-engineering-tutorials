@@ -482,4 +482,6 @@ Confirm all three lab resources are absent. If kind left its private configurati
 
 **Draft written; lab execution and acceptance are not independently verified.** Update tracker to **Lab Validated** only after running the lab, and **Complete** after content review.
 
-**Next:** [Chapter 003 — Kubernetes Architecture and Components](003-kubernetes-architecture-and-components.md)
+---
+
+[← Previous · 001](001-what-is-kubernetes.md) · [Chapter index](../README.md) · [Next · Chapter 003 — Kubernetes Architecture and Components →](003-kubernetes-architecture-and-components.md)

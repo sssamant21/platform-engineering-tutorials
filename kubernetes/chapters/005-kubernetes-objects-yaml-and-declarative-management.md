@@ -620,4 +620,6 @@ Part 01 contains five foundational chapters:
 
 All five chapters have received a first content review. Live lab execution and independent acceptance remain open. See the [validation tracker](../PROGRESS-TRACKER.md) for evidence and limitations.
 
-**Next:** [Chapter 006 — kubectl Installation and kubeconfig](006-kubectl-installation-and-kubeconfig.md)
+---
+
+[← Previous · 004](004-control-plane-worker-nodes-and-etcd.md) · [Chapter index](../README.md) · [Next · Chapter 006 — kubectl Installation and kubeconfig →](006-kubectl-installation-and-kubeconfig.md)

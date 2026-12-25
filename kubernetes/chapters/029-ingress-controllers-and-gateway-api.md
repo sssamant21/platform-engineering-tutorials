@@ -597,13 +597,15 @@ For each item record Pass, Fail, Blocked or Not Run, UTC time, versions, observe
 
 - [Kubernetes Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/)
 - [Kubernetes Ingress Controllers](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/)
-- [Gateway API documentation](https://gateway-api.sigs.k8s.io/)
+- [Gateway API documentation](https://gateway-api.sigs.k8s.io/docs/)
 - [Gateway API HTTP routing](https://gateway-api.sigs.k8s.io/guides/http-routing/)
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Kubernetes statement on Ingress NGINX retirement](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/)
 - [Traefik chart 43.3.1 defaults](https://github.com/traefik/traefik-helm-chart/blob/v43.3.1/traefik/values.yaml)
 - [Traefik Gateway provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-gateway/)
 - [Gateway API status and conditions](https://gateway-api.sigs.k8s.io/geps/gep-1364/)
-- [Gateway API specification](https://gateway-api.sigs.k8s.io/reference/spec/)
+- [Gateway API specification](https://gateway-api.sigs.k8s.io/reference/api-spec/)
 
-**Next:** [Chapter 030 — Kubernetes NetworkPolicies and Network Security](030-kubernetes-networkpolicies-and-network-security.md).
+---
+
+[← Previous · 028](028-coredns-and-service-discovery.md) · [Chapter index](../README.md) · [Next · Chapter 030 — Kubernetes NetworkPolicies and Network Security →](030-kubernetes-networkpolicies-and-network-security.md)

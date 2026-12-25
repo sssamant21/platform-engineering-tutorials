@@ -488,4 +488,6 @@ Record alert detection delay, notification latency, false positives, duplicate p
 - [Windows PowerShell JSON serialization](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/convertto-json?view=powershell-5.1)
 - [Alertmanager concepts](https://prometheus.io/docs/alerting/latest/alertmanager/)
 
-**Next:** Chapter 059 — OpenTelemetry and Distributed Tracing.
+---
+
+[← Previous · 057](057-metrics-server-and-prometheus.md) · [Chapter index](../README.md) · [Next · Chapter 059 — OpenTelemetry and Distributed Tracing →](059-opentelemetry-and-distributed-tracing.md)

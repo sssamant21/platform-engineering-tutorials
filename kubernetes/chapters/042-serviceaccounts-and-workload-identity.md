@@ -527,4 +527,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Azure Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
 - [Workload Identity Federation for GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
-**Next:** Chapter 043 — Pod Security Standards and Security Contexts.
+---
+
+[← Previous · 041](041-kubernetes-authentication-and-rbac.md) · [Chapter index](../README.md) · [Next · Chapter 043 — Pod Security Standards and Security Contexts →](043-pod-security-standards-and-security-contexts.md)

@@ -483,4 +483,6 @@ Confirm the demo resources are gone. Do not uninstall cluster-wide VPA component
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [In-place Pod Resize](https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/)
 
-**Next:** [Chapter 068 — Cluster Autoscaler and Karpenter](068-cluster-autoscaler-and-karpenter.md).
+---
+
+[← Previous · 066](066-horizontal-pod-autoscaler.md) · [Chapter index](../README.md) · [Next · Chapter 068 — Cluster Autoscaler and Karpenter →](068-cluster-autoscaler-and-karpenter.md)

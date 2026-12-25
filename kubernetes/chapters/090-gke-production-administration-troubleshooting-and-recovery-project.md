@@ -868,4 +868,6 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 - [Backup for GKE scope](https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke)
 - [StorageClass binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 
-**Next — [Chapter 091, GitOps with Argo CD and Flux](091-gitops-with-argo-cd-and-flux.md), beginning Part 19.**
+---
+
+[← Previous · 089](089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md) · [Chapter index](../README.md) · [Next · Chapter 091 — GitOps with Argo CD and Flux →](091-gitops-with-argo-cd-and-flux.md)

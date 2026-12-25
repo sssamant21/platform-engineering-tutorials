@@ -624,4 +624,6 @@ Delete only resources created for this chapter. Do not remove existing Prometheu
 - [Histogram thresholds and quantiles](https://prometheus.io/docs/practices/histograms/)
 - [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
 
-**Next:** Chapter 061 — Kubernetes Troubleshooting Methodology (Part 13).
+---
+
+[← Previous · 059](059-opentelemetry-and-distributed-tracing.md) · [Chapter index](../README.md) · [Next · Chapter 061 — Kubernetes Troubleshooting Methodology →](061-kubernetes-troubleshooting-methodology.md)

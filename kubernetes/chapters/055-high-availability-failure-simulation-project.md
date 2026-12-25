@@ -586,4 +586,6 @@ This chapter does not cordon, drain or delete worker nodes and does not mutate e
 - [Leases](https://kubernetes.io/docs/concepts/architecture/leases/)
 - [Service DNS](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
 
-**Next:** Chapter 056 — Kubernetes Metrics, Logs and Events (Part 12).
+---
+
+[← Previous · 054](054-multi-zone-availability-and-failure-domains.md) · [Chapter index](../README.md) · [Next · Chapter 056 — Kubernetes Metrics, Logs and Events →](056-kubernetes-metrics-logs-and-events.md)

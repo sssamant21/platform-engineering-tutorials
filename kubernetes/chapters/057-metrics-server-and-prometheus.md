@@ -512,4 +512,6 @@ Record SLI impact, monitoring blind spots, query/rule changes, ownership and fol
 - [cAdvisor metric definitions](https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md)
 - [kube-state-metrics node conditions](https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md)
 
-**Next:** Chapter 058 — Grafana Dashboards and Alertmanager.
+---
+
+[← Previous · 056](056-kubernetes-metrics-logs-and-events.md) · [Chapter index](../README.md) · [Next · Chapter 058 — Grafana Dashboards and Alertmanager →](058-grafana-dashboards-and-alertmanager.md)

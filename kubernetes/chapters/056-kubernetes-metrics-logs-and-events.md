@@ -469,4 +469,6 @@ Capture timeline, contributing factors, root-cause confidence, missing telemetry
 - [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
 - [Kubernetes object state metrics](https://kubernetes.io/docs/concepts/cluster-administration/kube-state-metrics/)
 
-**Next:** Chapter 057 — Metrics Server and Prometheus.
+---
+
+[← Previous · 055](055-high-availability-failure-simulation-project.md) · [Chapter index](../README.md) · [Next · Chapter 057 — Metrics Server and Prometheus →](057-metrics-server-and-prometheus.md)

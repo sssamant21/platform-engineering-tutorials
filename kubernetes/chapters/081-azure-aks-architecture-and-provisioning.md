@@ -664,4 +664,6 @@ Leave namespace retirement to the owner after a full inventory. Retire the isola
 - [AKS monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
 - [Terraform plan handling](https://developer.hashicorp.com/terraform/cli/commands/plan)
 
-**Next:** [Chapter 082 — AKS Node Pools and Autoscaling](082-aks-node-pools-and-autoscaling.md).
+---
+
+[← Previous · 080](080-eks-production-operations-project.md) · [Chapter index](../README.md) · [Next · Chapter 082 — AKS Node Pools and Autoscaling →](082-aks-node-pools-and-autoscaling.md)

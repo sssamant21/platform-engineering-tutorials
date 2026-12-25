@@ -588,4 +588,6 @@ Do not delete production access entries, IAM roles, KMS keys, audit log groups, 
 - [Kubernetes authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [PromQL comparisons and aggregations](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
-**Next:** [Chapter 080 — EKS Production Operations Project](080-eks-production-operations-project.md).
+---
+
+[← Previous · 078](078-eks-networking-load-balancers-and-storage.md) · [Chapter index](../README.md) · [Next · Chapter 080 — EKS Production Operations Project →](080-eks-production-operations-project.md)

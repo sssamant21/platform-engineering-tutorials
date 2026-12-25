@@ -441,4 +441,6 @@ Remove disposable test workloads through their owning GitOps repository. Confirm
 
 **Draft.** Local API and offline checks cover part of this chapter. Full staging exercises and independent review remain open.
 
-**Next** — [Chapter 100 — Advanced Production Recovery Project](100-advanced-production-recovery-project.md), the final capstone for Part 20.
+---
+
+[← Previous · 098](098-multi-cluster-administration-and-fleet-management.md) · [Chapter index](../README.md) · [Next · Chapter 100 — Advanced Production Recovery Project →](100-advanced-production-recovery-project.md)

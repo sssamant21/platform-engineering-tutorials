@@ -392,4 +392,6 @@ For failure, freeze subsequent upgrades, preserve evidence and choose a **provid
 - [Azure AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster)
 - [GKE Cluster Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 
-**Next:** Chapter 049 — Certificate Management and Rotation.
+---
+
+[← Previous · 047](047-cordon-drain-and-node-maintenance.md) · [Chapter index](../README.md) · [Next · Chapter 049 — Certificate Management and Rotation →](049-certificate-management-and-rotation.md)

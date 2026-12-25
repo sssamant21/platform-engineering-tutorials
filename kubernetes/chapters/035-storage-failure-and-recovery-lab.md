@@ -658,4 +658,6 @@ For each row record Pass, Fail, Blocked, Skipped or Not Run. Include timestamps,
 - [Pod lifecycle and restart policies](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
 - [Defining recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html)
 
-**Next:** [Chapter 036 — ConfigMaps and Secrets](036-configmaps-and-secrets.md) (Part 08 — Configuration Management).
+---
+
+[← Previous · 034](034-volume-expansion-snapshots-and-storage-lifecycle.md) · [Chapter index](../README.md) · [Next · Chapter 036 — ConfigMaps and Secrets →](036-configmaps-and-secrets.md)

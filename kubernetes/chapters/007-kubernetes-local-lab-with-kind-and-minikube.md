@@ -498,4 +498,6 @@ foreach ($name in @('kind.kubeconfig','mini.kubeconfig')) {
 
 **Draft written; lab execution has not been independently verified.** Promote to **Lab Validated** only after completing the acceptance checklist, and to **Complete** after review.
 
-**Next:** [Chapter 008 — kubeadm Cluster Installation](008-kubeadm-cluster-installation.md)
+---
+
+[← Previous · 006](006-kubectl-installation-and-kubeconfig.md) · [Chapter index](../README.md) · [Next · Chapter 008 — kubeadm Cluster Installation →](008-kubeadm-cluster-installation.md)

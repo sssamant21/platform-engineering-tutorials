@@ -533,4 +533,6 @@ This lab does not install or change any production tracing infrastructure.
 - [Scaling the Collector](https://opentelemetry.io/docs/collector/scaling/)
 - [Collector release v0.167.0](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0)
 
-**Next:** Chapter 060 — Production Observability and Alerting Project (Part 12 capstone).
+---
+
+[← Previous · 058](058-grafana-dashboards-and-alertmanager.md) · [Chapter index](../README.md) · [Next · Chapter 060 — Production Observability and Alerting Project →](060-production-observability-and-alerting-project.md)

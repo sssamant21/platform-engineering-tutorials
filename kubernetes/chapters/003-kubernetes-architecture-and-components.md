@@ -429,4 +429,6 @@ Keep the two manifests for comparison. If the dedicated kubeconfig remains, veri
 
 **Draft complete; lab execution has not been independently verified.** Mark Lab Validated only after executing the lab, and Complete after review.
 
-**Next:** [Chapter 004 — Control Plane, Worker Nodes and etcd](004-control-plane-worker-nodes-and-etcd.md)
+---
+
+[← Previous · 002](002-containers-images-and-container-runtimes.md) · [Chapter index](../README.md) · [Next · Chapter 004 — Control Plane, Worker Nodes and etcd →](004-control-plane-worker-nodes-and-etcd.md)

@@ -723,4 +723,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** Record actual results for Labs A–G, including the healthy revision, failing probe event, progress condition and recovery evidence. Runtime acceptance remains pending.
 
-**Next:** [Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs](019-statefulsets-daemonsets-jobs-and-cronjobs.md).
+---
+
+[← Previous · 017](017-init-containers-sidecars-and-probes.md) · [Chapter index](../README.md) · [Next · Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs →](019-statefulsets-daemonsets-jobs-and-cronjobs.md)

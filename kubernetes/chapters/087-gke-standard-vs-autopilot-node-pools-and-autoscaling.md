@@ -623,4 +623,6 @@ Leave namespace retirement to its owner after full inventory. Even when the work
 - [GKE billing models](https://docs.cloud.google.com/kubernetes-engine/pricing)
 - [Disruption budget examples](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 
-**Next:** [Chapter 088 — GKE Networking, VPC-Native Clusters, Load Balancing and Storage](088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md).
+---
+
+[← Previous · 086](086-google-gke-architecture-control-plane-and-cluster-provisioning.md) · [Chapter index](../README.md) · [Next · Chapter 088 — GKE Networking, VPC-Native Clusters, Load Balancing and Storage →](088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md)

@@ -554,4 +554,6 @@ Verify provider inventories for disks, load balancers, snapshots, addresses, log
 
 **Draft.** Local API tests cover part of the chapter. Cloud provisioning, live workload qualification and independent acceptance remain pending.
 
-**Next** — [Chapter 102 — Deploy a Highly Available Stateful Application](102-deploy-a-highly-available-stateful-application.md).
+---
+
+[← Previous · 100](100-advanced-production-recovery-project.md) · [Chapter index](../README.md) · [Next · Chapter 102 — Deploy a Highly Available Stateful Application →](102-deploy-a-highly-available-stateful-application.md)

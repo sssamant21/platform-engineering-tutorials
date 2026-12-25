@@ -481,4 +481,6 @@ Close the exercise when both client paths, data consistency, control-plane acces
 
 **Draft.** Isolated scheduler, API and PostgreSQL checks cover selected paths. Live infrastructure exercises and independent acceptance remain pending.
 
-**Next** — [Chapter 104 — Upgrade, Recover and Validate a Production Cluster](104-upgrade-recover-and-validate-a-production-cluster.md).
+---
+
+[← Previous · 102](102-deploy-a-highly-available-stateful-application.md) · [Chapter index](../README.md) · [Next · Chapter 104 — Upgrade, Recover and Validate a Production Cluster →](104-upgrade-recover-and-validate-a-production-cluster.md)

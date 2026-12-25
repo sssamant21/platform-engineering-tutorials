@@ -626,14 +626,14 @@ Leave namespace retirement to the owner after a full inventory. Namespace deleti
 
 - [Amazon EKS Networking](https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
-- [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/)
+- [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/)
 - [Amazon EKS EBS CSI](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html)
 - [Amazon EKS EFS CSI](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html)
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Kubernetes Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes Storage Classes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
-- [EKS Best Practices Guide](https://docs.aws.amazon.com/eks/latest/best-practices/)
+- [EKS Best Practices Guide](https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html)
 - [ALB subnet and target requirements](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html)
 - [NLB provisioning](https://docs.aws.amazon.com/eks/latest/userguide/network-load-balancing.html)
 - [IPv4 prefix allocation](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
@@ -641,4 +641,6 @@ Leave namespace retirement to the owner after a full inventory. Namespace deleti
 - [EBS attachment constraints](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html)
 - [EFS network access](https://docs.aws.amazon.com/efs/latest/ug/network-access.html)
 
-**Next:** [Chapter 079 — EKS Security, Identity, Monitoring and Upgrades](079-eks-security-identity-monitoring-and-upgrades.md).
+---
+
+[← Previous · 077](077-eks-node-groups-and-karpenter.md) · [Chapter index](../README.md) · [Next · Chapter 079 — EKS Security, Identity, Monitoring and Upgrades →](079-eks-security-identity-monitoring-and-upgrades.md)

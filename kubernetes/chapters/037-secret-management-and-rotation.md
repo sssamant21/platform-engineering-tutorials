@@ -551,11 +551,13 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Good Practices for Kubernetes Secrets](https://kubernetes.io/docs/concepts/security/secrets-good-practices/)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [Secrets Store CSI Driver](https://secrets-store-csi-driver.sigs.k8s.io/)
-- [External Secrets Operator](https://external-secrets.io/)
+- [External Secrets Operator](https://external-secrets.io/latest/)
 - [ConfigMap update behavior](https://kubernetes.io/docs/concepts/configuration/configmap/)
 - [Deployment rollouts](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [CSI driver rotation](https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation)
 - [ExternalSecret refresh policies](https://external-secrets.io/latest/api/externalsecret/)
 - [Vault leases and revocation](https://developer.hashicorp.com/vault/docs/concepts/lease)
 
-**Next:** [Chapter 038 — Helm Installation, Charts and Releases](038-helm-installation-charts-and-releases.md).
+---
+
+[← Previous · 036](036-configmaps-and-secrets.md) · [Chapter index](../README.md) · [Next · Chapter 038 — Helm Installation, Charts and Releases →](038-helm-installation-charts-and-releases.md)

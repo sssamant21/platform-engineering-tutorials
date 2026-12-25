@@ -552,4 +552,6 @@ For a clean rerun, power down both disposable VMs and revert both to their pre-l
 
 **Draft written; lab execution has not been independently verified.** Promote to **Lab Validated** after running the acceptance checklist and to **Complete** after technical review.
 
-**Next:** [Chapter 009 — Containerd, CNI and CoreDNS Configuration](009-containerd-cni-and-coredns-configuration.md)
+---
+
+[← Previous · 007](007-kubernetes-local-lab-with-kind-and-minikube.md) · [Chapter index](../README.md) · [Next · Chapter 009 — Containerd, CNI and CoreDNS Configuration →](009-containerd-cni-and-coredns-configuration.md)

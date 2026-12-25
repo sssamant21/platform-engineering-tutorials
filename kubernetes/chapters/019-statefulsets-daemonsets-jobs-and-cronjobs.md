@@ -883,4 +883,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** Keep sanitized evidence for each exercise, including the Pod and claim UIDs, binding, node coverage, Job attempts, schedule timestamps and cleanup. Runtime acceptance remains open.
 
-**Next:** [Chapter 020 — Workload Administration and Recovery Lab](020-workload-administration-and-recovery-lab.md).
+---
+
+[← Previous · 018](018-deployments-replicasets-and-rollouts.md) · [Chapter index](../README.md) · [Next · Chapter 020 — Workload Administration and Recovery Lab →](020-workload-administration-and-recovery-lab.md)

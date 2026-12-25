@@ -611,4 +611,6 @@ Do not delete shared Azure role assignments, managed identities, Key Vault resou
 - [AKS cluster authorization](https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization)
 - [AKS node pool rollback](https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version)
 
-**Next:** [Chapter 085 — AKS Production Operations Project](085-aks-production-operations-project.md) (Part 17 final capstone).
+---
+
+[← Previous · 083](083-aks-networking-load-balancing-and-storage.md) · [Chapter index](../README.md) · [Next · Chapter 085 — AKS Production Operations Project →](085-aks-production-operations-project.md)

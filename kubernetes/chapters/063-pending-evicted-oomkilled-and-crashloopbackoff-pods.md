@@ -580,4 +580,6 @@ Do not remove production failed Pods, node logs or monitoring data as part of tr
 - [kube-state-metrics Node metrics](https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md)
 - [PromQL functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
-**Next:** Chapter 064 — Node, Network, DNS and Control Plane Failures.
+---
+
+[← Previous · 062](062-container-startup-and-image-pull-failures.md) · [Chapter index](../README.md) · [Next · Chapter 064 — Node, Network, DNS and Control Plane Failures →](064-node-network-dns-and-control-plane-failures.md)

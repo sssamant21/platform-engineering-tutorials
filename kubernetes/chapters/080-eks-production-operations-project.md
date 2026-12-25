@@ -728,11 +728,11 @@ Leave namespace retirement to its owner after full inventory. Retire the local k
 ## 20. References
 
 - [Amazon EKS User Guide](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html)
-- [Amazon EKS Best Practices Guide](https://docs.aws.amazon.com/eks/latest/best-practices/)
+- [Amazon EKS Best Practices Guide](https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html)
 - [EKS Managed Node Groups](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html)
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
-- [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/)
+- [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/)
 - [EKS EBS CSI](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html)
 - [EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
 - [EKS Pod Identities](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
@@ -746,4 +746,6 @@ Leave namespace retirement to its owner after full inventory. Retire the local k
 - [Pod lifecycle and Pending phase](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
 - [IPv4 prefix allocation](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
 
-**Next:** [Chapter 081 — Azure AKS Architecture and Provisioning](081-azure-aks-architecture-and-provisioning.md), beginning Part 17.
+---
+
+[← Previous · 079](079-eks-security-identity-monitoring-and-upgrades.md) · [Chapter index](../README.md) · [Next · Chapter 081 — Azure AKS Architecture and Provisioning →](081-azure-aks-architecture-and-provisioning.md)

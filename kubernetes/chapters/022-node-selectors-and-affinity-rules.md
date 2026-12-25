@@ -785,4 +785,6 @@ Record cluster and client versions, UTC timestamps and sanitized evidence. Mark 
 
 **Draft.** All seven labs and cleanup require observed runtime evidence. These exercises do not establish production isolation or multi-zone resilience.
 
-**Next:** [Chapter 023 — Taints, Tolerations and Topology Spread](023-taints-tolerations-and-topology-spread.md).
+---
+
+[← Previous · 021](021-kubernetes-scheduler-internals.md) · [Chapter index](../README.md) · [Next · Chapter 023 — Taints, Tolerations and Topology Spread →](023-taints-tolerations-and-topology-spread.md)

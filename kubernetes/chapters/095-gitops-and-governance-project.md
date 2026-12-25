@@ -695,4 +695,6 @@ Hand over the architecture decision, owners, source pins, tenant contracts, exce
 
 **Part 19 milestone.** Chapters 091–095 have received a first content review. Runtime validation and independent technical review remain pending.
 
-**Next — [Chapter 096, CRDs, Operators and Custom Controllers](096-crds-operators-and-custom-controllers.md), beginning Part 20.**
+---
+
+[← Previous · 094](094-kubernetes-cost-management-and-finops.md) · [Chapter index](../README.md) · [Next · Chapter 096 — CRDs, Operators and Custom Controllers →](096-crds-operators-and-custom-controllers.md)

@@ -838,4 +838,6 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 - [StorageClass binding](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 - [Pod disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 
-**Next:** [Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning](086-google-gke-architecture-control-plane-and-cluster-provisioning.md), beginning Part 18.
+---
+
+[← Previous · 084](084-aks-identity-security-monitoring-and-upgrades.md) · [Chapter index](../README.md) · [Next · Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning →](086-google-gke-architecture-control-plane-and-cluster-provisioning.md)

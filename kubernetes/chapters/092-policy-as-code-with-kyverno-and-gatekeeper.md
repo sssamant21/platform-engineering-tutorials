@@ -458,4 +458,6 @@ For Gatekeeper, require a successful empty cluster-wide inventory of that constr
 
 **Status — Draft.** Runtime validation and independent technical review remain pending.
 
-**Next — [Chapter 093, Multi-Tenancy and Namespace Governance](093-multi-tenancy-and-namespace-governance.md).**
+---
+
+[← Previous · 091](091-gitops-with-argo-cd-and-flux.md) · [Chapter index](../README.md) · [Next · Chapter 093 — Multi-Tenancy and Namespace Governance →](093-multi-tenancy-and-namespace-governance.md)

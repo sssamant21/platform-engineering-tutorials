@@ -351,4 +351,6 @@ Confirm both lab processes have exited and retain only sanitized evidence. Destr
 - [etcd 3.6 — Failure modes](https://etcd.io/docs/v3.6/op-guide/failures/)
 - [etcd 3.6 — Metrics](https://etcd.io/docs/v3.6/metrics/)
 
-**Next:** Chapter 053 — PodDisruptionBudgets and Graceful Shutdown.
+---
+
+[← Previous · 051](051-high-availability-control-plane-design.md) · [Chapter index](../README.md) · [Next · Chapter 053 — PodDisruptionBudgets and Graceful Shutdown →](053-poddisruptionbudgets-and-graceful-shutdown.md)

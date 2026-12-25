@@ -643,4 +643,6 @@ Record residual resources and verify absence of recreation after the parent and 
 - [Argo CD project specification](https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/)
 - [Flux security best practices](https://fluxcd.io/flux/security/best-practices/)
 
-**Next — [Chapter 092, Policy as Code with Kyverno and Gatekeeper](092-policy-as-code-with-kyverno-and-gatekeeper.md).**
+---
+
+[← Previous · 090](090-gke-production-administration-troubleshooting-and-recovery-project.md) · [Chapter index](../README.md) · [Next · Chapter 092 — Policy as Code with Kyverno and Gatekeeper →](092-policy-as-code-with-kyverno-and-gatekeeper.md)

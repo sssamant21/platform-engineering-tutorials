@@ -448,4 +448,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Linux process status fields](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html)
 - [Linux mount information](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html)
 
-**Next:** Chapter 044 — Admission Policies and Image Security.
+---
+
+[← Previous · 042](042-serviceaccounts-and-workload-identity.md) · [Chapter index](../README.md) · [Next · Chapter 044 — Admission Policies and Image Security →](044-admission-policies-and-image-security.md)

@@ -619,4 +619,6 @@ Record final settings, Ready nodes, application health and residual charges. Ass
 - [Pod topology spread](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [AKS node labels](https://learn.microsoft.com/en-us/azure/aks/use-labels)
 
-**Next:** [Chapter 083 — AKS Networking, Load Balancing and Storage](083-aks-networking-load-balancing-and-storage.md).
+---
+
+[← Previous · 081](081-azure-aks-architecture-and-provisioning.md) · [Chapter index](../README.md) · [Next · Chapter 083 — AKS Networking, Load Balancing and Storage →](083-aks-networking-load-balancing-and-storage.md)

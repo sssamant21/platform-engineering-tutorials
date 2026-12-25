@@ -756,4 +756,6 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 - [Filestore instance inventory](https://docs.cloud.google.com/sdk/gcloud/reference/filestore/instances/list)
 - [Regional Persistent Disk](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/regional-pd)
 
-**Next — [Chapter 089, GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades](089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md).**
+---
+
+[← Previous · 087](087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md) · [Chapter index](../README.md) · [Next · Chapter 089 — GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades →](089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md)

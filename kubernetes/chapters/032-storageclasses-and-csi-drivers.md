@@ -507,4 +507,6 @@ Record Pass, Fail, Blocked, Skipped or Not Run for each row with UTC timestamps,
 - [CSI external provisioner](https://github.com/kubernetes-csi/external-provisioner)
 - [CSI specification](https://github.com/container-storage-interface/spec/blob/master/spec.md)
 
-**Next:** [Chapter 033 — Dynamic Provisioning and Volume Access Modes](033-dynamic-provisioning-and-volume-access-modes.md).
+---
+
+[← Previous · 031](031-kubernetes-volumes-pvs-and-pvcs.md) · [Chapter index](../README.md) · [Next · Chapter 033 — Dynamic Provisioning and Volume Access Modes →](033-dynamic-provisioning-and-volume-access-modes.md)

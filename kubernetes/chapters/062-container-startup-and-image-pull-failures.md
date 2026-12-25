@@ -637,4 +637,6 @@ Delete local lab YAML files only if no longer needed. This chapter does not muta
 - [Deployment strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 
-**Next:** Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods.
+---
+
+[← Previous · 061](061-kubernetes-troubleshooting-methodology.md) · [Chapter index](../README.md) · [Next · Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods →](063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md)

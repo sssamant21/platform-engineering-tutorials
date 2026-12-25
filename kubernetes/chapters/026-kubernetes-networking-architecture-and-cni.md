@@ -855,4 +855,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** The first content review is complete. Live networking, policy observations and cleanup remain unverified.
 
-**Next:** [Chapter 027 — Services and Load Balancing](027-services-and-load-balancing.md).
+---
+
+[← Previous · 025](025-scheduling-and-resource-pressure-troubleshooting-lab.md) · [Chapter index](../README.md) · [Next · Chapter 027 — Services and Load Balancing →](027-services-and-load-balancing.md)

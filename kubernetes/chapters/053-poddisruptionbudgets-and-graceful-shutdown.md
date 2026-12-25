@@ -501,4 +501,6 @@ If the optional drain lab cordoned a node, confirm it is restored to the intende
 - [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
 
-**Next:** Chapter 054 — Multi-Zone Availability and Failure Domains.
+---
+
+[← Previous · 052](052-etcd-operations-quorum-and-recovery.md) · [Chapter index](../README.md) · [Next · Chapter 054 — Multi-Zone Availability and Failure Domains →](054-multi-zone-availability-and-failure-domains.md)

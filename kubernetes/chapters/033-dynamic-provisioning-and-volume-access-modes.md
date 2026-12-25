@@ -607,4 +607,6 @@ Record UTC times, cluster and driver versions, class, Pod UIDs, nodes, claim and
 - [Assigning Pods to nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
 - [Volume modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode)
 
-**Next:** [Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle](034-volume-expansion-snapshots-and-storage-lifecycle.md).
+---
+
+[← Previous · 032](032-storageclasses-and-csi-drivers.md) · [Chapter index](../README.md) · [Next · Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle →](034-volume-expansion-snapshots-and-storage-lifecycle.md)

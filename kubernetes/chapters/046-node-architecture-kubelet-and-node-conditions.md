@@ -371,4 +371,6 @@ The core labs are read-only and create no Kubernetes resources. Remove any local
 - [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [Lease API](https://kubernetes.io/docs/concepts/architecture/leases/)
 
-**Next:** Chapter 047 — Cordon, Drain and Node Maintenance.
+---
+
+[← Previous · 045](045-kubernetes-security-hardening-project.md) · [Chapter index](../README.md) · [Next · Chapter 047 — Cordon, Drain and Node Maintenance →](047-cordon-drain-and-node-maintenance.md)

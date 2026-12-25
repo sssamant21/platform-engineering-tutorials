@@ -4,7 +4,7 @@
 
 | Chapter | Part | Title | Status |
 |---|---:|---|---|
-| 001 | 1 | What Is Kubernetes? | Draft |
+| 001 | 1 | What Is Kubernetes? Architecture and Use Cases | Draft |
 | 002 | 1 | Containers, Images and Container Runtimes | Draft |
 | 003 | 1 | Kubernetes Architecture and Components | Draft |
 | 004 | 1 | Control Plane, Worker Nodes and etcd | Draft |
@@ -33,8 +33,8 @@
 | 027 | 6 | Services and Load Balancing | Draft |
 | 028 | 6 | CoreDNS and Service Discovery | Draft |
 | 029 | 6 | Ingress Controllers and Gateway API | Draft |
-| 030 | 6 | Kubernetes NetworkPolicies and Network Security (Networking Capstone) | Draft |
-| 031 | 7 | Kubernetes Volumes, PVs and PVCs | Draft |
+| 030 | 6 | Kubernetes NetworkPolicies and Network Security | Draft |
+| 031 | 7 | Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims | Draft |
 | 032 | 7 | StorageClasses and CSI Drivers | Draft |
 | 033 | 7 | Dynamic Provisioning and Volume Access Modes | Draft |
 | 034 | 7 | Volume Expansion, Snapshots and Storage Lifecycle | Draft |
@@ -112,7 +112,7 @@
 
 **First content review — 105 / 105 chapters (100%)** across 21 parts as of 2026-12-25.
 
-**Final acceptance — 0 / 105 chapters.** All chapters remain Draft. Individual checks and limitations appear below. The next step is a repository-wide quality audit of navigation, references, technical consistency, regression checks and publication readiness. The final assessment has not been administered.
+**Final acceptance — 0 / 105 chapters.** All chapters remain Draft. Individual checks and limitations appear below. The [quality audit](QUALITY-AUDIT.md) records the offline results, limitations and release recommendation. The final assessment has not been administered.
 
 ## Validation log • 2026-12-22
 

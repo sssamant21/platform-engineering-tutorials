@@ -666,4 +666,6 @@ Do not automatically delete shared GKE clusters, node pools, VPCs, firewall rule
 - [GKE service discovery](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery)
 - [Terraform plan security](https://developer.hashicorp.com/terraform/cli/commands/plan)
 
-**Next:** [Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling](087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md).
+---
+
+[← Previous · 085](085-aks-production-operations-project.md) · [Chapter index](../README.md) · [Next · Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling →](087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md)

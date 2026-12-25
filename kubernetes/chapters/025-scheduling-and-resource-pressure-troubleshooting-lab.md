@@ -1025,4 +1025,6 @@ All five chapters have received a first content review. Runtime execution and ac
 - [EndpointSlice readiness](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [Server dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 
-**Next:** [Chapter 026 — Kubernetes Networking Architecture and CNI](026-kubernetes-networking-architecture-and-cni.md), the first chapter of Part 06.
+---
+
+[← Previous · 024](024-resource-requests-limits-qos-and-quotas.md) · [Chapter index](../README.md) · [Next · Chapter 026 — Kubernetes Networking Architecture and CNI →](026-kubernetes-networking-architecture-and-cni.md)

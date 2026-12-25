@@ -522,4 +522,6 @@ Follow-up actions and owners:
 - [Authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [Network policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 
-**Next:** Chapter 062 — Container Startup and Image Pull Failures.
+---
+
+[← Previous · 060](060-production-observability-and-alerting-project.md) · [Chapter index](../README.md) · [Next · Chapter 062 — Container Startup and Image Pull Failures →](062-container-startup-and-image-pull-failures.md)

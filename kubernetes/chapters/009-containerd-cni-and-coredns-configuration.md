@@ -530,4 +530,6 @@ Keep the manifests for comparison. If the private kubeconfig remains, verify its
 
 **Draft written; lab execution has not been independently verified.** Mark **Lab Validated** after successful acceptance checks and **Complete** after review.
 
-**Next:** [Chapter 010 — Cluster Installation and Verification Project](010-cluster-installation-and-verification-project.md)
+---
+
+[← Previous · 008](008-kubeadm-cluster-installation.md) · [Chapter index](../README.md) · [Next · Chapter 010 — Cluster Installation and Verification Project →](010-cluster-installation-and-verification-project.md)

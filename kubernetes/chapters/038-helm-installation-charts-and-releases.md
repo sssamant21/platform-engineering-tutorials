@@ -172,7 +172,7 @@ Save `ch038-web/templates/_helpers.tpl`:
 
 Save `ch038-web/templates/deployment.yaml`:
 
-```yaml
+```gotemplate
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -211,7 +211,7 @@ spec:
 
 Save `ch038-web/templates/service.yaml`:
 
-```yaml
+```gotemplate
 apiVersion: v1
 kind: Service
 metadata:
@@ -491,4 +491,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Helm Upgrade](https://helm.sh/docs/helm/helm_upgrade/)
 - [Helm Rollback](https://helm.sh/docs/helm/helm_rollback/)
 
-**Next:** Chapter 039 — Kustomize and Environment Overlays.
+---
+
+[← Previous · 037](037-secret-management-and-rotation.md) · [Chapter index](../README.md) · [Next · Chapter 039 — Kustomize and Environment Overlays →](039-kustomize-and-environment-overlays.md)

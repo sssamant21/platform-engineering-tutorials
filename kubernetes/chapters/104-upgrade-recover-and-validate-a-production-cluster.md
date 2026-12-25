@@ -530,4 +530,6 @@ Keep a separate decision record for each upgrade wave. A successful version chan
 
 **Draft.** Local API, scheduler and database checks cover selected exercises. Actual upgrade, recovery qualification and independent acceptance remain pending.
 
-**Next** — [Chapter 105 — Kubernetes Administrator and SRE Final Assessment](105-kubernetes-administrator-and-sre-final-assessment.md).
+---
+
+[← Previous · 103](103-simulate-complex-kubernetes-failures.md) · [Chapter index](../README.md) · [Next · Chapter 105 — Kubernetes Administrator and SRE Final Assessment →](105-kubernetes-administrator-and-sre-final-assessment.md)

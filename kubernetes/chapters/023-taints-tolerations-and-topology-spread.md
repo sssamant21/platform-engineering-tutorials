@@ -881,4 +881,6 @@ Capture UTC times, cluster version and sanitized output. Use Pass, Fail, Blocked
 
 **Draft.** All seven labs and cleanup require observed runtime evidence. Local kind workers share a host and cannot demonstrate real zone fault tolerance.
 
-**Next:** [Chapter 024 — Resource Requests, Limits, QoS and Quotas](024-resource-requests-limits-qos-and-quotas.md).
+---
+
+[← Previous · 022](022-node-selectors-and-affinity-rules.md) · [Chapter index](../README.md) · [Next · Chapter 024 — Resource Requests, Limits, QoS and Quotas →](024-resource-requests-limits-qos-and-quotas.md)

@@ -642,4 +642,6 @@ Do not delete shared NodePools, EC2NodeClasses, managed node groups, IAM roles o
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Kubernetes Assigning Pods to Nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
 
-**Next:** [Chapter 078 — EKS Networking, Load Balancers and Storage](078-eks-networking-load-balancers-and-storage.md).
+---
+
+[← Previous · 076](076-amazon-eks-architecture-and-provisioning.md) · [Chapter index](../README.md) · [Next · Chapter 078 — EKS Networking, Load Balancers and Storage →](078-eks-networking-load-balancers-and-storage.md)

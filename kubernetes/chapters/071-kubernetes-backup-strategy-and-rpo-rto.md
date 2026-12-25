@@ -548,4 +548,6 @@ Use the documentation matching the deployed versions and verify cloud support at
 - [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 - [Kafka cross-cluster replication](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/)
 
-**Next:** [Chapter 072 — etcd Backup and Restore](072-etcd-backup-and-restore.md).
+---
+
+[← Previous · 070](070-kubernetes-performance-and-scaling-project.md) · [Chapter index](../README.md) · [Next · Chapter 072 — etcd Backup and Restore →](072-etcd-backup-and-restore.md)

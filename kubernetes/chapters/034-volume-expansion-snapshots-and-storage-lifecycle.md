@@ -657,4 +657,6 @@ For each row record Pass, Fail, Blocked, Skipped or Not Run with UTC times, vers
 - [Snapshot API types and restore size](https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go)
 - [CSI specification](https://github.com/container-storage-interface/spec)
 
-**Next:** [Chapter 035 — Storage Failure and Recovery Lab](035-storage-failure-and-recovery-lab.md) (Part 07 capstone).
+---
+
+[← Previous · 033](033-dynamic-provisioning-and-volume-access-modes.md) · [Chapter index](../README.md) · [Next · Chapter 035 — Storage Failure and Recovery Lab →](035-storage-failure-and-recovery-lab.md)

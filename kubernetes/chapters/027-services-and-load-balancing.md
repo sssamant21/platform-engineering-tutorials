@@ -867,4 +867,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** First content review complete. PowerShell execution, cluster behavior and cleanup remain unverified.
 
-**Next:** [Chapter 028 — CoreDNS and Service Discovery](028-coredns-and-service-discovery.md).
+---
+
+[← Previous · 026](026-kubernetes-networking-architecture-and-cni.md) · [Chapter index](../README.md) · [Next · Chapter 028 — CoreDNS and Service Discovery →](028-coredns-and-service-discovery.md)

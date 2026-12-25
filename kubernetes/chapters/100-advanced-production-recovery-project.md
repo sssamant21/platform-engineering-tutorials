@@ -401,4 +401,6 @@ Chapters 096–100 cover Kubernetes API extensions, GPU platforms, multi-cluster
 - [Volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [AWS Well-Architected — Recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html)
 
-**Next** — [Chapter 101 — Build a Production-Ready Kubernetes Cluster](101-build-a-production-ready-kubernetes-cluster.md), beginning Part 21 — Final Enterprise Kubernetes Capstone.
+---
+
+[← Previous · 099](099-production-change-management-and-sre-runbooks.md) · [Chapter index](../README.md) · [Next · Chapter 101 — Build a Production-Ready Kubernetes Cluster →](101-build-a-production-ready-kubernetes-cluster.md)

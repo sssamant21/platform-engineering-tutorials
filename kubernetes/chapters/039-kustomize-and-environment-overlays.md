@@ -597,4 +597,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Kubernetes ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/)
 - [kubectl diff](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/)
 
-**Next:** Chapter 040 — Configuration Management and Rollback Lab (Part 08 capstone).
+---
+
+[← Previous · 038](038-helm-installation-charts-and-releases.md) · [Chapter index](../README.md) · [Next · Chapter 040 — Configuration Management and Rollback Lab →](040-configuration-management-and-rollback-lab.md)

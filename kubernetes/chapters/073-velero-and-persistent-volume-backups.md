@@ -591,4 +591,6 @@ After approval, the staging owner can remove the two demo Pods, then the recover
 - [Amazon EKS Storage](https://docs.aws.amazon.com/eks/latest/userguide/storage.html)
 - [Azure AKS Storage](https://learn.microsoft.com/en-us/azure/aks/concepts-storage)
 
-**Next:** [Chapter 074 — Cross-Cluster Restore and Disaster Recovery](074-cross-cluster-restore-and-disaster-recovery.md).
+---
+
+[← Previous · 072](072-etcd-backup-and-restore.md) · [Chapter index](../README.md) · [Next · Chapter 074 — Cross-Cluster Restore and Disaster Recovery →](074-cross-cluster-restore-and-disaster-recovery.md)

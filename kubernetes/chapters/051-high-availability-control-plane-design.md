@@ -380,4 +380,6 @@ Record failure domain, quorum evidence, measured recovery and data loss against 
 - [etcd failure modes](https://etcd.io/docs/v3.6/op-guide/failures/)
 - [etcd disaster recovery and revision handling](https://etcd.io/docs/v3.6/op-guide/recovery/)
 
-**Next:** Chapter 052 — etcd Operations, Quorum and Recovery.
+---
+
+[← Previous · 050](050-cluster-upgrade-and-maintenance-project.md) · [Chapter index](../README.md) · [Next · Chapter 052 — etcd Operations, Quorum and Recovery →](052-etcd-operations-quorum-and-recovery.md)

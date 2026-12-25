@@ -515,4 +515,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Kyverno](https://kyverno.io/docs/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
 
-**Next:** Chapter 045 — Kubernetes Security Hardening Project (Part 09 capstone).
+---
+
+[← Previous · 043](043-pod-security-standards-and-security-contexts.md) · [Chapter index](../README.md) · [Next · Chapter 045 — Kubernetes Security Hardening Project →](045-kubernetes-security-hardening-project.md)

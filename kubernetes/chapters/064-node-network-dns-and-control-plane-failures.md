@@ -579,4 +579,6 @@ Do not delete existing CoreDNS, CNI, kube-system or production resources.
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [Azure CNI Overlay](https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay)
 
-**Next:** Chapter 065 — Production Incident Investigation Project (Part 13 capstone).
+---
+
+[← Previous · 063](063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md) · [Chapter index](../README.md) · [Next · Chapter 065 — Production Incident Investigation Project →](065-production-incident-investigation-project.md)

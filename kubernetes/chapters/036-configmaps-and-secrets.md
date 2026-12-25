@@ -605,4 +605,6 @@ Record Pass, Fail, Blocked or Not Run for each row. Keep the real cluster's encr
 - [Environment variable definitions](https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/)
 - [Disruptions and rolling upgrades](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 
-**Next:** [Chapter 037 — Secret Management and Rotation](037-secret-management-and-rotation.md).
+---
+
+[← Previous · 035](035-storage-failure-and-recovery-lab.md) · [Chapter index](../README.md) · [Next · Chapter 037 — Secret Management and Rotation →](037-secret-management-and-rotation.md)

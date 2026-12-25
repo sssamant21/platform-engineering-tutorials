@@ -252,4 +252,6 @@ Confirm the name is absent. If the dedicated kubeconfig remains, remove only tha
 
 **Draft complete; hands-on execution not independently verified.** Run the acceptance checklist in your local lab before updating the tracker to **Lab Validated** or **Complete**.
 
-**Next:** [Chapter 002 — Containers, Images and Container Runtimes](002-containers-images-and-container-runtimes.md)
+---
+
+[Chapter index](../README.md) · [Next · Chapter 002 — Containers, Images and Container Runtimes →](002-containers-images-and-container-runtimes.md)

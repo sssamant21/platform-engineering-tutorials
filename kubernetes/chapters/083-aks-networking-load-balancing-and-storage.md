@@ -740,4 +740,6 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 - [Azure Files networking](https://learn.microsoft.com/en-us/azure/storage/files/storage-files-networking-overview)
 - [NFS mount troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/azure/azure-storage/files/security/files-troubleshoot-linux-nfs)
 
-**Next:** [Chapter 084 — AKS Identity, Security, Monitoring and Upgrades](084-aks-identity-security-monitoring-and-upgrades.md).
+---
+
+[← Previous · 082](082-aks-node-pools-and-autoscaling.md) · [Chapter index](../README.md) · [Next · Chapter 084 — AKS Identity, Security, Monitoring and Upgrades →](084-aks-identity-security-monitoring-and-upgrades.md)

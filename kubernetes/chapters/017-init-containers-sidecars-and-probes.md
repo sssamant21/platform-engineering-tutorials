@@ -754,4 +754,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** Keep a sanitized record for Labs A–F with versions, Pod UIDs, expected and observed behavior, events and cleanup. A skipped sidecar test remains open. The lab does not demonstrate sidecar shutdown order. Validate that separately before relying on it in production. Promote only after live execution and evidence review.
 
-**Next:** [Chapter 018 — Deployments, ReplicaSets and Rollouts](018-deployments-replicasets-and-rollouts.md).
+---
+
+[← Previous · 016](016-pod-architecture-and-lifecycle.md) · [Chapter index](../README.md) · [Next · Chapter 018 — Deployments, ReplicaSets and Rollouts →](018-deployments-replicasets-and-rollouts.md)

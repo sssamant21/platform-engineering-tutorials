@@ -1150,4 +1150,6 @@ All five chapters have received a first content review. Hands-on execution and a
 - [Persistent volumes and reclaim policy](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [API dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 
-**Next:** [Chapter 021 — Kubernetes Scheduler Internals](021-kubernetes-scheduler-internals.md).
+---
+
+[← Previous · 019](019-statefulsets-daemonsets-jobs-and-cronjobs.md) · [Chapter index](../README.md) · [Next · Chapter 021 — Kubernetes Scheduler Internals →](021-kubernetes-scheduler-internals.md)

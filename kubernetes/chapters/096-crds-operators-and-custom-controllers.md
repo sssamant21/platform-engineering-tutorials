@@ -535,4 +535,6 @@ Leave namespace retirement to its owner after a complete inventory and UID check
 
 **Status — Draft.** Full operator execution, upgrade and recovery rehearsals and independent technical review remain pending.
 
-**Next — [Chapter 097, GPU Scheduling and AI Workloads](097-gpu-scheduling-and-ai-workloads.md).**
+---
+
+[← Previous · 095](095-gitops-and-governance-project.md) · [Chapter index](../README.md) · [Next · Chapter 097 — GPU Scheduling and AI Workloads →](097-gpu-scheduling-and-ai-workloads.md)

@@ -509,4 +509,6 @@ Confirm that the demo Pod is absent. Do not delete CA, Karpenter, NodePools, Nod
 - [Pod metrics](https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md)
 - [Node metrics](https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md)
 
-**Next:** [Chapter 069 — CPU, Memory, Network and Storage Capacity Planning](069-cpu-memory-network-and-storage-capacity-planning.md).
+---
+
+[← Previous · 067](067-vertical-pod-autoscaler.md) · [Chapter index](../README.md) · [Next · Chapter 069 — CPU, Memory, Network and Storage Capacity Planning →](069-cpu-memory-network-and-storage-capacity-planning.md)

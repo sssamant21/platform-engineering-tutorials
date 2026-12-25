@@ -533,4 +533,6 @@ Use Chapter 074 section 19 for the target and Chapter 073 section 18 for the sou
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
 - [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
 
-**Next:** [Chapter 076 — Amazon EKS Architecture and Provisioning](076-amazon-eks-architecture-and-provisioning.md) (Part 16).
+---
+
+[← Previous · 074](074-cross-cluster-restore-and-disaster-recovery.md) · [Chapter index](../README.md) · [Next · Chapter 076 — Amazon EKS Architecture and Provisioning →](076-amazon-eks-architecture-and-provisioning.md)

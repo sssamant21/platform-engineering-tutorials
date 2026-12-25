@@ -414,4 +414,6 @@ Kubernetes can schedule and restart stateful Pods, but database availability req
 
 **Draft.** Local PostgreSQL and API tests cover part of the chapter. Operator-managed recovery, live infrastructure and independent acceptance remain pending.
 
-**Next** — [Chapter 103 — Simulate Complex Kubernetes Failures](103-simulate-complex-kubernetes-failures.md).
+---
+
+[← Previous · 101](101-build-a-production-ready-kubernetes-cluster.md) · [Chapter index](../README.md) · [Next · Chapter 103 — Simulate Complex Kubernetes Failures →](103-simulate-complex-kubernetes-failures.md)

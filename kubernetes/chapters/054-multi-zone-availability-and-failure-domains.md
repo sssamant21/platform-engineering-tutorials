@@ -513,4 +513,6 @@ Do not remove node zone labels, PVs, StorageClasses or shared node-pool settings
 - [StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
 - [Kubernetes Cluster Autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/)
 
-**Next:** Chapter 055 — High Availability Failure Simulation Project (Part 11 capstone).
+---
+
+[← Previous · 053](053-poddisruptionbudgets-and-graceful-shutdown.md) · [Chapter index](../README.md) · [Next · Chapter 055 — High Availability Failure Simulation Project →](055-high-availability-failure-simulation-project.md)

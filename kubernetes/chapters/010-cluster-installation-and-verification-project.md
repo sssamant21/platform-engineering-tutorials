@@ -604,4 +604,6 @@ Keep the manifests for review. If the private kubeconfig remains, verify its pat
 
 All five chapters have received a first content review. Live execution and independent acceptance remain pending. See the [validation tracker](../PROGRESS-TRACKER.md).
 
-**Next:** [Chapter 011 — Kubernetes API and API Resources](011-kubernetes-api-and-api-resources.md)
+---
+
+[← Previous · 009](009-containerd-cni-and-coredns-configuration.md) · [Chapter index](../README.md) · [Next · Chapter 011 — Kubernetes API and API Resources →](011-kubernetes-api-and-api-resources.md)

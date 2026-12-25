@@ -580,4 +580,6 @@ This chapter uses read-only commands and paper-based modeling; no cluster resour
 - [Azure CNI Overlay](https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay)
 - [StorageClass binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 
-**Next:** [Chapter 070 — Kubernetes Performance and Scaling Project](070-kubernetes-performance-and-scaling-project.md) (Part 14 capstone).
+---
+
+[← Previous · 068](068-cluster-autoscaler-and-karpenter.md) · [Chapter index](../README.md) · [Next · Chapter 070 — Kubernetes Performance and Scaling Project →](070-kubernetes-performance-and-scaling-project.md)

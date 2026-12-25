@@ -804,4 +804,6 @@ Confirm no demo objects remain. Do not delete cluster autoscaler, Karpenter, VPA
 - [Prometheus histogram functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 - [k6 dropped iterations](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/)
 
-**Next:** [Chapter 071 — Kubernetes Backup Strategy and RPO/RTO](071-kubernetes-backup-strategy-and-rpo-rto.md) (Part 15).
+---
+
+[← Previous · 069](069-cpu-memory-network-and-storage-capacity-planning.md) · [Chapter index](../README.md) · [Next · Chapter 071 — Kubernetes Backup Strategy and RPO/RTO →](071-kubernetes-backup-strategy-and-rpo-rto.md)

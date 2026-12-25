@@ -599,4 +599,6 @@ Confirm the three named objects are absent. Leave namespace retirement to its ow
 - [PromQL comparison operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 - [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 
-**Next — [Chapter 090, GKE Production Administration, Troubleshooting and Recovery Project](090-gke-production-administration-troubleshooting-and-recovery-project.md) (Part 18 final capstone).**
+---
+
+[← Previous · 088](088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md) · [Chapter index](../README.md) · [Next · Chapter 090 — GKE Production Administration, Troubleshooting and Recovery Project →](090-gke-production-administration-troubleshooting-and-recovery-project.md)

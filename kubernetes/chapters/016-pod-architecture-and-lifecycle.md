@@ -687,4 +687,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** Lab commands and acceptance outcomes are **not yet runtime-verified**. Promote to Lab Validated only after execution and evidence review.
 
-**Next:** [Chapter 017 — Init Containers, Sidecars and Probes](017-init-containers-sidecars-and-probes.md).
+---
+
+[← Previous · 015](015-resource-management-and-administration-lab.md) · [Chapter index](../README.md) · [Next · Chapter 017 — Init Containers, Sidecars and Probes →](017-init-containers-sidecars-and-probes.md)

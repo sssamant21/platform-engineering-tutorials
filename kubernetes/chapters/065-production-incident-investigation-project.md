@@ -750,4 +750,6 @@ Do not delete production resources, cluster-system Pods, incident evidence or mo
 - [Google SRE incident management](https://sre.google/sre-book/managing-incidents/)
 - [Google SRE postmortem culture](https://sre.google/sre-book/postmortem-culture/)
 
-**Next:** Chapter 066 — Horizontal Pod Autoscaler (Part 14).
+---
+
+[← Previous · 064](064-node-network-dns-and-control-plane-failures.md) · [Chapter index](../README.md) · [Next · Chapter 066 — Horizontal Pod Autoscaler →](066-horizontal-pod-autoscaler.md)

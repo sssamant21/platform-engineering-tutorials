@@ -559,4 +559,6 @@ Keep the lab kubeconfig private. If it remains, confirm the path before removing
 - [StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
 - [Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 
-**Next:** Chapter 048 — Kubernetes Version Upgrades.
+---
+
+[← Previous · 046](046-node-architecture-kubelet-and-node-conditions.md) · [Chapter index](../README.md) · [Next · Chapter 048 — Kubernetes Version Upgrades →](048-kubernetes-version-upgrades.md)

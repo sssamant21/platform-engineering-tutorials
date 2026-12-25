@@ -598,4 +598,6 @@ kubectl --context $lab delete namespace ch066 '--timeout=120s'
 - [Resource quota admission](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
 - [Controller utilization calculation](https://github.com/kubernetes/kubernetes/blob/master/pkg/controller/podautoscaler/metrics/utilization.go)
 
-**Next:** Chapter 067 — Vertical Pod Autoscaler.
+---
+
+[← Previous · 065](065-production-incident-investigation-project.md) · [Chapter index](../README.md) · [Next · Chapter 067 — Vertical Pod Autoscaler →](067-vertical-pod-autoscaler.md)

@@ -465,4 +465,6 @@ The read-only diagnostics require no cleanup. The offline restore starts no proc
 - [Amazon EKS Documentation](https://docs.aws.amazon.com/eks/)
 - [Azure AKS Documentation](https://learn.microsoft.com/en-us/azure/aks/)
 
-**Next:** [Chapter 073 — Velero and Persistent Volume Backups](073-velero-and-persistent-volume-backups.md).
+---
+
+[← Previous · 071](071-kubernetes-backup-strategy-and-rpo-rto.md) · [Chapter index](../README.md) · [Next · Chapter 073 — Velero and Persistent Volume Backups →](073-velero-and-persistent-volume-backups.md)

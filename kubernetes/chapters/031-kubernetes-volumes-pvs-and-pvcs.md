@@ -550,4 +550,6 @@ For each item record Pass, Fail, Blocked or Not Run, observed UIDs, UTC time, co
 - [kubectl wait conditions](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
 - [CSI Volumes](https://kubernetes.io/docs/concepts/storage/volumes/#csi)
 
-**Next:** [Chapter 032 — StorageClasses and CSI Drivers](032-storageclasses-and-csi-drivers.md).
+---
+
+[← Previous · 030](030-kubernetes-networkpolicies-and-network-security.md) · [Chapter index](../README.md) · [Next · Chapter 032 — StorageClasses and CSI Drivers →](032-storageclasses-and-csi-drivers.md)

@@ -201,7 +201,7 @@ image:
 
 Save `ch040/chart/templates/deployment.yaml`:
 
-```yaml
+```gotemplate
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -261,7 +261,7 @@ spec:
 
 Save `ch040/chart/templates/service.yaml`:
 
-```yaml
+```gotemplate
 apiVersion: v1
 kind: Service
 metadata:
@@ -658,4 +658,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Helm Rollback](https://helm.sh/docs/helm/helm_rollback/)
 - [Kubernetes Deployment Rollouts](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 
-**Next:** Chapter 041 — Kubernetes Authentication and RBAC (Part 09).
+---
+
+[← Previous · 039](039-kustomize-and-environment-overlays.md) · [Chapter index](../README.md) · [Next · Chapter 041 — Kubernetes Authentication and RBAC →](041-kubernetes-authentication-and-rbac.md)

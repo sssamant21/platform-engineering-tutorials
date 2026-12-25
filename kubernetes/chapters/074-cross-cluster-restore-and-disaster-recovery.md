@@ -549,4 +549,6 @@ After staging owner approval, remove only the verified demo Pod and its target c
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
 - [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
 
-**Next:** [Chapter 075 — Disaster Recovery Simulation Project](075-disaster-recovery-simulation-project.md) (Part 15 capstone).
+---
+
+[← Previous · 073](073-velero-and-persistent-volume-backups.md) · [Chapter index](../README.md) · [Next · Chapter 075 — Disaster Recovery Simulation Project →](075-disaster-recovery-simulation-project.md)

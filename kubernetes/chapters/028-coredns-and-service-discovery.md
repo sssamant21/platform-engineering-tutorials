@@ -833,4 +833,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** First content review complete. PowerShell, live DNS responses, Service routing and cleanup still require cluster validation.
 
-**Next:** [Chapter 029 — Ingress Controllers and Gateway API](029-ingress-controllers-and-gateway-api.md).
+---
+
+[← Previous · 027](027-services-and-load-balancing.md) · [Chapter index](../README.md) · [Next · Chapter 029 — Ingress Controllers and Gateway API →](029-ingress-controllers-and-gateway-api.md)

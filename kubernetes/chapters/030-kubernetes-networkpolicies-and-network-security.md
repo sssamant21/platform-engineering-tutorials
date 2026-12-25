@@ -690,5 +690,8 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [kind networking configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
 - [Calico documentation](https://docs.tigera.io/calico/latest/)
 
-**Part 06 checkpoint:** Chapters 026–030 received a first content review. Runtime validation remains pending.  
-**Next:** [Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims](031-kubernetes-volumes-pvs-and-pvcs.md).
+**Part 06 checkpoint:** Chapters 026–030 received a first content review. Runtime validation remains pending.
+
+---
+
+[← Previous · 029](029-ingress-controllers-and-gateway-api.md) · [Chapter index](../README.md) · [Next · Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims →](031-kubernetes-volumes-pvs-and-pvcs.md)

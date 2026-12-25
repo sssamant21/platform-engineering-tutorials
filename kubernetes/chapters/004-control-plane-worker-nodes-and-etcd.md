@@ -472,4 +472,6 @@ Verify no lab nodes remain. Keep the manifests for comparison. If the private ku
 
 **Draft complete; lab execution has not been independently verified.** Promote to **Lab Validated** after executing the acceptance checklist and to **Complete** after review.
 
-**Next:** [Chapter 005 — Kubernetes Objects, YAML and Declarative Management](005-kubernetes-objects-yaml-and-declarative-management.md)
+---
+
+[← Previous · 003](003-kubernetes-architecture-and-components.md) · [Chapter index](../README.md) · [Next · Chapter 005 — Kubernetes Objects, YAML and Declarative Management →](005-kubernetes-objects-yaml-and-declarative-management.md)

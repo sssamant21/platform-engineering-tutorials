@@ -744,4 +744,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 
 **Draft.** Record actual observations for Labs A–F and cleanup. Runtime acceptance remains pending. Leader failover and large-cluster performance are conceptual topics only.
 
-**Next:** [Chapter 022 — Node Selectors and Affinity Rules](022-node-selectors-and-affinity-rules.md).
+---
+
+[← Previous · 020](020-workload-administration-and-recovery-lab.md) · [Chapter index](../README.md) · [Next · Chapter 022 — Node Selectors and Affinity Rules →](022-node-selectors-and-affinity-rules.md)

@@ -587,4 +587,6 @@ Keep the manifests and sanitized inventory for comparison. If the private kubeco
 
 **Draft written; labs have not been independently executed or validated.** Mark **Lab Validated** after completing acceptance tests and **Complete** after technical review.
 
-**Next:** [Chapter 012 — Namespaces, Labels and Annotations](012-namespaces-labels-and-annotations.md)
+---
+
+[← Previous · 010](010-cluster-installation-and-verification-project.md) · [Chapter index](../README.md) · [Next · Chapter 012 — Namespaces, Labels and Annotations →](012-namespaces-labels-and-annotations.md)

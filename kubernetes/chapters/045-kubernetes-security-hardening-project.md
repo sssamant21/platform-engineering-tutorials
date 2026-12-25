@@ -729,4 +729,6 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Configure a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/)
 - [Sigstore](https://docs.sigstore.dev/)
 
-**Next:** Chapter 046 — Node Architecture, Kubelet and Node Conditions (Part 10).
+---
+
+[← Previous · 044](044-admission-policies-and-image-security.md) · [Chapter index](../README.md) · [Next · Chapter 046 — Node Architecture, Kubelet and Node Conditions →](046-node-architecture-kubelet-and-node-conditions.md)

@@ -741,4 +741,6 @@ Keep the lab kubeconfig private. If it remains, confirm the path before removing
 - [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster)
 - [GKE Cluster Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 
-**Next:** Chapter 051 — High Availability Control Plane Design (Part 11).
+---
+
+[← Previous · 049](049-certificate-management-and-rotation.md) · [Chapter index](../README.md) · [Next · Chapter 051 — High Availability Control Plane Design →](051-high-availability-control-plane-design.md)

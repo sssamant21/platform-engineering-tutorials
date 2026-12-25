@@ -468,4 +468,6 @@ Restore original test routing and remove temporary faults first. Confirm clients
 
 **Draft.** Local API checks cover a subset of these exercises. Full fleet execution and independent review remain pending.
 
-**Next** — [Chapter 099 — Production Change Management and SRE Runbooks](099-production-change-management-and-sre-runbooks.md).
+---
+
+[← Previous · 097](097-gpu-scheduling-and-ai-workloads.md) · [Chapter index](../README.md) · [Next · Chapter 099 — Production Change Management and SRE Runbooks →](099-production-change-management-and-sre-runbooks.md)
