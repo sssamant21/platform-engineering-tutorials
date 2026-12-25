@@ -1,7 +1,7 @@
 # Chapter 040 — Configuration Management and Rollback Lab
 
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management (final capstone)**  
-**Status:** Draft — execution and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapters 036–039; PowerShell 7.3+, kubectl with Kustomize v5, Helm 4, Docker Desktop and kind
 
@@ -40,9 +40,12 @@ Use only the synthetic markers shown below. Never substitute actual credentials,
 $helmVersion = helm version --short
 if ($LASTEXITCODE -ne 0 -or $helmVersion -notmatch '^v4\.') { throw 'Use Helm 4 for this lab' }
 $helmVersion
+helm version
 helm upgrade --help
 helm rollback --help
 ```
+
+Compare the Helm build’s Kubernetes client version with the lab server and the Helm version support matrix before installing a release. The major version check alone cannot establish compatibility.
 
 Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to `busybox:1.36.1`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
@@ -288,10 +291,10 @@ Verify the selector, both required keys, image and port mapping before installat
 
 ```powershell
 Invoke-Ch040Helm install capstone $chart --wait --timeout 3m
-Invoke-Ch040Kubectl -n ch040 run observer --image=busybox:1.36.1 --restart=Never --command -- sleep 10800
+Invoke-Ch040Kubectl -n ch040 run observer --image=busybox:1.36.1 --restart=Never --command '--' sleep 10800
 Invoke-Ch040Kubectl -n ch040 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch040Http {
-    $body = Invoke-Ch040Kubectl -n ch040 exec observer -- wget -T 5 -qO- http://capstone-app/
+    $body = Invoke-Ch040Kubectl -n ch040 exec observer '--' wget -T 5 -qO- http://capstone-app/
     if ($body -cne 'lab') { throw 'Unexpected Service response' }
     Get-Date -AsUTC -Format o
     'HTTP response matched lab'
@@ -303,7 +306,7 @@ function Test-Ch040Recovery {
     if ($d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
         $d.status.readyReplicas -ne 2 -or $container.image -ne 'busybox:1.36.1' -or
         $container.imagePullPolicy -ne 'IfNotPresent') { throw 'Inspect rollout state' }
-    Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods -o wide
+    Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide
     Invoke-Ch040Kubectl -n ch040 get endpointslices -l kubernetes.io/service-name=capstone-app
     Test-Ch040Http
 }
@@ -356,7 +359,7 @@ Invoke-Ch040Kubectl -n ch040 rollout restart deployment/capstone-app
 Repeat the following observations for up to 90 seconds. Save the new Pod name and its event before restoring the key.
 
 ```powershell
-Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods -o wide
+Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide
 Invoke-Ch040Kubectl -n ch040 describe pods -l app=capstone-app
 Invoke-Ch040Kubectl -n ch040 get events --sort-by=.metadata.creationTimestamp
 Test-Ch040Http
@@ -389,7 +392,7 @@ try {
 }
 if (!$failed) { throw 'Unexpected success. Check the image cache' }
 Invoke-Ch040Helm history capstone
-Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods -o wide
+Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide
 Invoke-Ch040Kubectl -n ch040 describe pods -l app=capstone-app
 Test-Ch040Http
 ```
@@ -403,7 +406,7 @@ if ($bad -ne ($good + 1) -or $history[-1].status -ne 'failed') { throw 'Unexpect
 Invoke-Ch040Helm rollback capstone $good --wait --timeout 3m
 Test-Ch040Recovery
 $history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
-if ([int]$history[-1].revision -le $bad -or $history[-1].status -ne 'deployed') { throw 'Verify rollback revision' }
+if ([int]$history[-1].revision -ne ($bad + 1) -or $history[-1].status -ne 'deployed') { throw 'Verify rollback revision' }
 Invoke-Ch040Helm history capstone
 ```
 
@@ -475,10 +478,22 @@ esac
 printf '%s %s %s\n' "$policy" "$version" "$result"
 '@
 $check = $check.Replace("`r", "")
+$rotationIds = @{}
+function Get-Ch040Identity($pod) {
+    $p = Invoke-Ch040Kubectl -n ch040 get pod $pod -o json | ConvertFrom-Json
+    $client = @($p.status.containerStatuses | Where-Object name -eq client)
+    if (!$p.metadata.uid -or $p.metadata.deletionTimestamp -or $client.Count -ne 1 -or
+        !$client[0].containerID -or !$client[0].ready) { throw 'Check rotation client' }
+    return "$($p.metadata.uid)/$($client[0].containerID)"
+}
 function Wait-Ch040Result($pod, $expected) {
+    $id = Get-Ch040Identity $pod
+    if ($rotationIds.ContainsKey($pod) -and $rotationIds[$pod] -cne $id) { throw 'Rotation client changed' }
+    $rotationIds[$pod] = $id
     $limit = (Get-Date).AddMinutes(4)
     do {
-        $actual = Invoke-Ch040Kubectl -n ch040 exec $pod -c client -- sh -c $check
+        $actual = Invoke-Ch040Kubectl -n ch040 exec $pod -c client '--' sh -c $check
+        if ((Get-Ch040Identity $pod) -cne $id) { throw 'Client changed during probe' }
         if ($actual -ceq $expected) {
             Write-Output "$pod $actual"
             return
@@ -507,7 +522,7 @@ Invoke-Ch040Kubectl -n ch040 patch secret demo-credential --type=merge -p '{"str
 Wait-Ch040Result rotation-old 'AB A accepted'
 ```
 
-The original container still uses A. Start the new client without destroying the control. If the new client captured A, waiting will not refresh its environment. Keep overlap active, investigate the Secret update and replace only the new lab client after diagnosis.
+Keep the same session and verify the original container still uses A. A changed Pod UID or container ID invalidates the comparison. Re-establish the baseline before proceeding. Start the new client without destroying the control. If the new client captured A, waiting will not refresh its environment. Keep overlap active, investigate the Secret update and replace only the new lab client after diagnosis.
 
 ```powershell
 $newPod = (Get-Content .\ch040\rotation-pod.yaml -Raw -ErrorAction Stop).Replace('name: rotation-old','name: rotation-new')
@@ -535,7 +550,7 @@ Both clients must observe policy B before the exercise passes. After revocation,
 The on-call engineer receives a request to roll everything back. Use the saved observations from each fault and the final state below to recommend the smallest effective recovery. Do not include Secret contents, access tokens or kubeconfigs.
 
 ```powershell
-Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods,services
+Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods,services'
 Invoke-Ch040Kubectl -n ch040 get events --sort-by=.metadata.creationTimestamp
 Invoke-Ch040Helm status capstone
 Invoke-Ch040Helm history capstone
@@ -604,7 +619,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch040Kubectl get namespace ch040 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch040Kubectl get pods -A
-Invoke-Ch040Kubectl -n ch040 get deployments,services
+Invoke-Ch040Kubectl -n ch040 get 'deployments,services'
 ```
 
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
@@ -613,7 +628,7 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 Invoke-Ch040Helm list
 Invoke-Ch040Helm uninstall capstone --cascade foreground --wait --timeout 3m
 Invoke-Ch040Helm list
-Invoke-Ch040Kubectl -n ch040 get deployments,services,pods
+Invoke-Ch040Kubectl -n ch040 get 'deployments,services,pods'
 ```
 
 Expect the release, web Deployment and Service to be gone. The observer and rotation-new Pods remain. Check for unexpected resources before deleting the entire disposable cluster.
@@ -643,7 +658,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Lab resources cleaned up safely.
 - [ ] Hands-on execution and independent technical review completed before marking Part 08 Lab Validated.
 
-**Part 08 writing milestone:** Chapters 036–040 drafted. Runtime validation and technical review remain pending.
+**Part 08 writing milestone:** Chapters 036–040 reviewed against documentation and checked offline. Runtime validation and independent review remain pending.
 
 ## 14. References
 
