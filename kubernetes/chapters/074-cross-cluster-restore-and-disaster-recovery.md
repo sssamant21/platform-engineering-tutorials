@@ -1,7 +1,7 @@
 # Chapter 074 — Cross-Cluster Restore and Disaster Recovery
 
 **Track:** Kubernetes Administration · **Part 15 — Backup, Disaster Recovery and Business Continuity**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, cloud/platform engineers and incident commanders  
 **Prerequisites:** Chapters 071–073; two approved staging Kubernetes clusters; kubectl contexts; Windows PowerShell; Velero 1.18 with file-system backup (FSB) and the Chapter 073 fixture for the live exercise; GitOps/IaC access; cloud IAM and storage knowledge
 
@@ -173,7 +173,19 @@ $copy = Get-Ch074Object $vns 'backups.velero.io' $backup
 if ($copy.spec.storageLocation -ne $bsl -or $copy.status.phase -ne 'Completed') { throw 'Check backup location and completion' }
 if (($copy.spec.includedNamespaces -join ',') -cne 'ch073-source') { throw 'Unexpected backup scope' }
 if ($copy.status.errors -gt 0 -or $copy.status.warnings -gt 0) { throw 'Review backup problems' }
-$copy.status.expiration
+$copyUid = $copy.metadata.uid
+function Confirm-Ch074Backup {
+    $live = Get-Ch074Object $vns 'backups.velero.io' $backup
+    $store = Get-Ch074Object $vns 'backupstoragelocations.velero.io' $bsl
+    if (!$copyUid -or $live.metadata.uid -cne $copyUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.storageLocation -cne $bsl -or $live.status.phase -ne 'Completed' -or
+        $live.status.errors -gt 0 -or $live.status.warnings -gt 0 -or
+        !$live.status.expiration -or [DateTimeOffset]$live.status.expiration -le [DateTimeOffset]::UtcNow -or
+        $store.metadata.uid -cne $location.metadata.uid -or $store.spec.accessMode -ne 'ReadOnly' -or
+        $store.status.phase -ne 'Available') { throw 'Backup or recovery location changed or expired' }
+    $live.status.expiration
+}
+Confirm-Ch074Backup
 ```
 
 Check retention covers the entire drill. Verify the original completed PodVolumeBackup for volume `data`. Catalog visibility alone cannot prove data recovery.
@@ -255,9 +267,10 @@ $request = @{
     }
 }
 Confirm-Ch074Target
+Confirm-Ch074Backup
 $existing = kubectl --context $target get namespace $dst --ignore-not-found -o name
 if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Target namespace must be absent' }
-$request | ConvertTo-Json -Depth 8 | kubectl --context $target -n $vns create -f '-'
+$restoreUid = $request | ConvertTo-Json -Depth 8 | kubectl --context $target -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect submission before retrying' }
 ```
 
@@ -267,8 +280,9 @@ A timeout stops local polling only. Record the restore name and check its curren
 $timer = [Diagnostics.Stopwatch]::StartNew()
 do {
     $job = Get-Ch074Object $vns 'restores.velero.io' $restore
+    if (!$restoreUid -or $job.metadata.uid -cne $restoreUid -or $job.metadata.deletionTimestamp) { throw 'Restore changed' }
     $phase = $job.status.phase
-    if ($phase -match 'Failed|Cancelled|Deleting') { throw "Inspect restore $restore in phase $phase" }
+    if ($phase -match '^(FailedValidation|Failed|PartiallyFailed|Deleting|Canceled|Cancelled)$') { throw "Inspect restore $restore in phase $phase" }
     if ($phase -eq 'Completed') { break }
     Start-Sleep -Seconds 10
 } while ($timer.Elapsed.TotalMinutes -lt 20)
@@ -287,6 +301,17 @@ $operations = @(($raw | ConvertFrom-Json).items | Where-Object {
     $_.spec.pod.namespace -eq $dst -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
 })
 if ($operations.Count -ne 1 -or $operations[0].status.phase -ne 'Completed') { throw 'Missing or ambiguous volume recovery' }
+$owners = @($operations[0].metadata.ownerReferences | Where-Object { $_.controller })
+$restoredPodUid = $operations[0].spec.pod.uid
+if (!$restoredPodUid -or $owners.Count -ne 1 -or $owners[0].uid -cne $restoreUid) { throw 'Unexpected transfer owner' }
+function Confirm-Ch074Pod {
+    Confirm-Ch074Target
+    $pod = Get-Ch074Object $dst 'pod' 'file-demo'
+    if (!$restoredPodUid -or $pod.metadata.uid -cne $restoredPodUid -or $pod.metadata.deletionTimestamp) {
+        throw 'Restored Pod changed'
+    }
+}
+Confirm-Ch074Pod
 kubectl --context $target -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { throw 'Check Pod startup' }
 $claim = Get-Ch074Object $dst 'pvc' 'app-data'
@@ -302,11 +327,13 @@ $pv.spec.csi | Select-Object -Property @('driver', 'volumeHandle')
 Compare the driver, backend account, region and volume identity with source inventory. Stop if storage independence is uncertain. The Pod only sleeps. Never run the source marker creation command on the target.
 
 ```powershell
+Confirm-Ch074Pod
 $line = kubectl --context $target -n $dst exec file-demo -c demo '--' sha256sum '/data/marker.txt'
 if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unreadable' }
 if (($line -split '\s+')[0] -ne $expected) { throw 'Recovered data mismatch' }
 kubectl --context $target -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Later file present or verification failed' }
+Confirm-Ch074Pod
 [DateTime]::UtcNow.ToString('o')
 ```
 
@@ -531,7 +558,7 @@ kubectl --context $target get pv $pvName -o 'custom-columns=NAME:.metadata.name,
 
 After staging owner approval, remove only the verified demo Pod and its target claim. A Delete reclaim policy can remove the disk. Track retained volumes and charges. Review remaining namespaced objects before considering namespace removal. Coordinate any lab-specific storage mapping removal with the Velero owner. Preserve shared repositories, source backups, snapshots and primary resources.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 20. References
 
