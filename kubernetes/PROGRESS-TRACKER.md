@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 097](chapters/097-gpu-scheduling-and-ai-workloads.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 098](chapters/098-multi-cluster-administration-and-fleet-management.md).
 
 ## Validation log • 2026-12-22
 
@@ -214,7 +214,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [094](chapters/094-kubernetes-cost-management-and-finops.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e86de937b4245de2984fed87b8b8f577691a0c90) reconciles allocation to a synthetic total, models request changes under HPA and compares cost forecasts with reliability constraints. Live checks pending. |
 | [095](chapters/095-gitops-and-governance-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0af84aa8336891fae8f979013c72c6d2c11f28cb) connects tenant controls, GitOps rollout, admission checks, billing allocation and selector recovery. Live checks pending. |
 | [096](chapters/096-crds-operators-and-custom-controllers.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2b2612b76befbaaf43bc1c4cb144e7caaf969228) requires spec, checks status isolation, models reconciliation and verifies scoped disposal. Local API checks passed. Live operator tests pending. |
-| 097–105 | Automated inventory only | Technical and educational review pending. |
+| [097](chapters/097-gpu-scheduling-and-ai-workloads.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/215afa4c300d1b756f1631d7b9b9a2ecf4087e64) separates GPU placement, device access, computation and inference. Synthetic scheduler checks passed. GPU hardware tests pending. |
+| 098–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 097 scheduler and offline checks (2026-12-24)
+
+Reviewed 18 sections and 15 labs, paired fences and Chapter 098 destination. PowerShell 7.7.1 parsed 16 blocks separately and together. Checked host shell syntax, cost arithmetic, zero successes and negative input refusal. Four objects passed strict 1.34 schema validation and local server dry runs. A loopback Kubernetes 1.34.1 API server defaulted the GPU request from its limit and rejected fractional, unequal and request-only declarations. The 1.34.1 scheduler on a synthetic one-GPU Node bound a valid Pod and reported the expected selector, taint, CPU, GPU fit and exhaustion failures. Seven mocked Python paths tested success and failure handling. No kubelet, real GPU or running inference workload was involved. Replace placeholder images before staging. Quota enforcement, device plugin, CUDA, Triton outputs, telemetry, scaling, actual costs, live cleanup and independent review remain unverified.
 
 ### Chapter 096 local API and offline checks (2026-12-24)
 
