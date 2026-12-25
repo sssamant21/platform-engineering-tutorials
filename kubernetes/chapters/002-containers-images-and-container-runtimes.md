@@ -14,27 +14,14 @@ After this chapter, you should be able to:
 
 ## 2. Mental model: from source code to running workload
 
-```text
-Source + Dockerfile
-       |
-       v
-Image build (layers, metadata, config)
-       |
-       v
-OCI-compatible image (tag and/or immutable digest)
-       |
-       v
-Registry (optional; stores manifests and layers)
-       |
-       v
-Kubernetes Pod specification (image reference)
-       |
-       v
-kubelet -> CRI -> containerd/CRI-O -> OCI runtime -> process
-       |
-       v
-Linux kernel: namespaces, cgroups, filesystems, networking
-```
+Follow one page from disk to a browser.
+
+1. Docker builds an image from the Dockerfile and the files you copy into it. The image contains the page and NGINX, but no running server.
+2. Docker starts a container from that image. NGINX listens on port 80 inside the container. Publishing a host port makes the page reachable from your browser.
+3. In kind, the Kubernetes node runs inside a Docker container. Its own image store starts separately from the host store. You will copy your image into the node with `kind load docker-image`.
+4. The scheduler assigns each Pod to a node. The kubelet uses CRI to ask the node runtime to prepare the Pod sandbox and start the containers. A common Linux implementation uses containerd and runc.
+
+**Predict the outcome.** Would a successful Docker run guarantee that the same image can start in kind? Keep this question in mind until the missing-image exercise.
 
 An **image** is a packaged, immutable-by-digest set of filesystem layers and metadata. A **container** is an isolated execution instance created from an image. A **Pod** is Kubernetes' smallest schedulable unit: one or more tightly coupled containers sharing a network namespace and selected storage resources.
 
@@ -45,6 +32,8 @@ An **image** is a packaged, immutable-by-digest set of filesystem layers and met
 ### 3.1 Image layers and copy-on-write
 
 Image builds generally produce reusable read-only layers. A running container adds a writable layer for ephemeral changes. Recreating a container does not preserve that writable layer; persist required data through appropriate volumes or external services.
+
+**Stop versus replace.** Stopping and starting the same Docker container retains its writable layer. Removing the container discards that layer. A Kubernetes container restart creates a fresh container even if the Pod UID stays the same. A mounted `emptyDir` survives that restart but ends with the Pod. Choose persistent storage when data must outlive the Pod.
 
 ### 3.2 Image reference anatomy
 
@@ -79,7 +68,13 @@ The Open Container Initiative specifies formats and interfaces for images, runti
 
 **Version note:** Kubernetes removed the in-tree dockershim in v1.24. Docker Engine can still be used for local image builds and kind's node containers; that does **not** imply kubelet is speaking directly to Docker Engine. Special CRI adapters exist, but they are outside this introductory lab.
 
-### 4.1 Node-level troubleshooting tools
+### 4.1 Linux isolation and resources
+
+A Linux namespace controls what a process can see, such as network interfaces or process IDs. Containers in a normal Pod share networking, so they can use localhost and may collide if both bind the same address and port. A Kubernetes namespace such as `ch002` groups API objects. A containerd namespace such as `k8s.io` groups runtime metadata.
+
+Linux control groups (cgroups) account for resource use and enforce limits. In the lab, each replica requests `25m` CPU (0.025 CPU) and `32Mi` memory. Together the two containers request 0.05 CPU and 64 MiB for scheduling. Each can be throttled at its `250m` CPU limit. Exceeding the `128Mi` memory limit can trigger an out-of-memory kill. These values illustrate the units and require measurement before reuse.
+
+### 4.2 Node-level troubleshooting tools
 
 - `kubectl`: API-level Pod status, events and logs.
 - `crictl`: CRI-level images, containers, pods and logs; must be configured for the intended runtime endpoint.
@@ -90,11 +85,14 @@ Do **not** assume `docker ps` on a Kubernetes node lists all Kubernetes-managed 
 
 ## 5. Prerequisites and guardrails
 
-This lab targets **Windows PowerShell** with Docker Desktop, `kind`, and `kubectl`. Use an isolated local machine with available CPU, memory, and disk. Internet access is required for the base image unless it is cached. Commands are not intended for production clusters.
+This lab targets **PowerShell on Windows** with Docker Desktop, `kind`, and `kubectl`. Use an isolated local machine with available CPU, memory, and disk. Internet access is required for the base image unless it is cached. Commands are not intended for production clusters.
 
-Check tools:
+Use Docker Desktop in Linux container mode with the Docker provider for kind. Keep one PowerShell session open, except for the second HTTP request. Run each step separately and stop on any error. Windows PowerShell can continue after a native executable fails, so check `$LASTEXITCODE` immediately if a result is unclear. Reserve ports 18080 and 18081. The kind node image also needs network access unless cached.
+
+Check the active Docker context and confirm it points to your disposable local engine before building anything.
 
 ```powershell
+docker context show
 docker version
 docker info --format '{{.ServerVersion}}'
 kind version
@@ -103,11 +101,19 @@ kubectl version --client
 
 **Expected:** Versions display without daemon or authentication errors. If Docker is unavailable, start Docker Desktop. If a registry is blocked, follow your organization's approved mirror policy rather than bypassing it.
 
-Create a working directory:
+Start in a writable parent directory. Use a fresh folder so the Docker build context contains only lab files. If a name or tag exists, stop and inspect it. Never remove an existing resource to make room for this exercise.
 
 ```powershell
-New-Item -ItemType Directory -Force .\k8s-ch002 | Out-Null
-Set-Location .\k8s-ch002
+$priorPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Stop'
+$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
+$names = @(docker ps -a --format '{{.Names}}')
+if ($LASTEXITCODE -ne 0 -or $names -contains 'k8s-ch002-local') { throw 'Check containers' }
+$images = @(docker image ls -q k8s-ch002-web:v1)
+if ($LASTEXITCODE -ne 0 -or $images.Count) { throw 'Check image tag' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch002
+Set-Location $folder.FullName
 ```
 
 ## 6. Hands-on Lab A — Build and inspect an image
@@ -136,11 +142,12 @@ EXPOSE 80
 '@ | Set-Content -Encoding ascii .\Dockerfile
 ```
 
-This lab uses a floating base-image tag for accessibility. In production, use an approved, scanned, digest-pinned base image and a documented update process.
+`EXPOSE 80` documents the intended port. The `--publish` option in A3 sets up the host mapping. This lab uses a floating base-image tag for accessibility. In production, use an approved, scanned, digest-pinned base image and a documented update process.
 
 ### Step A2 — Build and inspect
 
 ```powershell
+'kind.kubeconfig' | Set-Content -Encoding ascii .\.dockerignore
 docker build --tag k8s-ch002-web:v1 .
 docker image inspect k8s-ch002-web:v1 --format '{{.Id}}'
 docker image history k8s-ch002-web:v1
@@ -151,44 +158,63 @@ docker image ls k8s-ch002-web
 
 ### Step A3 — Run locally
 
+Use a local Docker engine. Bind the host port to IPv4 loopback so the demo does not listen on every host interface. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) for the local-network caveat on engines older than 28.0.0.
+
 ```powershell
-docker run --detach --name k8s-ch002-local --publish 18080:80 k8s-ch002-web:v1
-(Invoke-WebRequest http://localhost:18080 -UseBasicParsing).StatusCode
-docker logs k8s-ch002-local --tail 20
+docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
+(Invoke-WebRequest http://127.0.0.1:18080 -UseBasicParsing).StatusCode
+docker logs --tail 20 k8s-ch002-local
 docker inspect k8s-ch002-local --format '{{.State.Status}}'
 ```
 
-**Expected:** HTTP `200` and status `running`. Open `http://localhost:18080` to view the page.
+If NGINX is still starting, retry just the HTTP request. If it continues to fail, inspect the logs and port mapping.
+
+**Expected:** HTTP `200` and status `running`. Open `http://127.0.0.1:18080` to view the page.
 
 ### Step A4 — Demonstrate container ephemerality
 
 ```powershell
 docker exec k8s-ch002-local sh -c 'echo temporary > /tmp/lab-note'
+docker restart k8s-ch002-local
 docker exec k8s-ch002-local cat /tmp/lab-note
+if ($LASTEXITCODE -ne 0) { throw 'Check the lab file before replacement' }
 docker rm --force k8s-ch002-local
-docker run --detach --name k8s-ch002-local --publish 18080:80 k8s-ch002-web:v1
+if ($LASTEXITCODE -ne 0) { throw 'Check container removal' }
+docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
 docker exec k8s-ch002-local sh -c 'test ! -e /tmp/lab-note && echo ephemeral-file-absent'
 ```
 
-**Expected:** `ephemeral-file-absent`. The newly created container has a new writable layer; data not persisted externally is gone. This example is deliberately about container-local data, not Kubernetes persistent volumes.
+**Expected:** The same container prints `temporary` after restart. The replacement prints `ephemeral-file-absent`. The newly created container has a new writable layer; data not persisted externally is gone. This example is deliberately about container-local data, not Kubernetes persistent volumes.
 
 ## 7. Hands-on Lab B — Use the image in Kubernetes
 
 ### Step B1 — Create and verify a disposable cluster
 
 ```powershell
-kind create cluster --name k8s-admin-ch002 --wait 120s
-kubectl config current-context
-kubectl get nodes
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+$clusters = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $clusters -contains 'k8s-admin-ch002' -or (Test-Path $labConfig)) {
+    throw 'Check kind and existing lab resources'
+}
+kind create cluster --name k8s-admin-ch002 --kubeconfig $labConfig --wait 120s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch002Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab config' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch002 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Check kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch002Kubectl get nodes
 ```
 
-**Stop if the context is not `kind-k8s-admin-ch002`.** Do not continue on a production or unrelated cluster.
+Confirm `kind-k8s-admin-ch002` and one Ready node named `k8s-admin-ch002-control-plane`. Keep the kubeconfig private. The helper passes that file and context to each cluster request. Docker and kind commands still depend on the local engine.
 
 ### Step B2 — Load the locally built image
 
 ```powershell
 kind load docker-image k8s-ch002-web:v1 --name k8s-admin-ch002
-kubectl create namespace ch002
+if ($LASTEXITCODE -ne 0) { throw 'Image import failed' }
+Invoke-Ch002Kubectl create namespace ch002
 ```
 
 kind imports the local image into the node runtime, so no registry push is required. In a multi-node cluster, kind normally loads to the cluster's nodes. This local-only technique is not a production image-distribution strategy.
@@ -219,6 +245,11 @@ spec:
           ports:
             - name: http
               containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
           resources:
             requests:
               cpu: 25m
@@ -242,31 +273,38 @@ spec:
   type: ClusterIP
 '@ | Set-Content -Encoding ascii .\ch002-web.yaml
 
-kubectl apply -f .\ch002-web.yaml
-kubectl -n ch002 rollout status deployment/ch002-web --timeout=180s
-kubectl -n ch002 get pods -o wide
-kubectl -n ch002 get deployment,service
+Invoke-Ch002Kubectl apply --dry-run=server -f .\ch002-web.yaml
+Invoke-Ch002Kubectl apply -f .\ch002-web.yaml
+Invoke-Ch002Kubectl -n ch002 rollout status deployment/ch002-web --timeout=180s
+Invoke-Ch002Kubectl -n ch002 get pods -o wide
+Invoke-Ch002Kubectl -n ch002 get deployment,service
 ```
+
+The dry run asks the API server to validate the objects without saving them. The Service selects Pods labeled `app: ch002-web`. Its `targetPort` and the HTTP readiness probe both resolve `http` to container port 80. A failing probe keeps a Pod out of normal Service traffic while NGINX starts.
 
 **Expected:** Deployment reports **2/2** ready replicas and the Service exists. `imagePullPolicy: Never` is intentional for a preloaded, locally built image. **Do not copy that setting into a normal production Deployment** unless you explicitly manage node-local images.
 
 ### Step B4 — Verify traffic and image identity
 
-Run port-forward in terminal 1:
+In terminal 1, inspect both replicas before opening the tunnel. Wait for two ready endpoints in the EndpointSlice output.
 
 ```powershell
-kubectl -n ch002 port-forward service/ch002-web 18081:80
+Invoke-Ch002Kubectl -n ch002 get pods -l app=ch002-web -o 'custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,ID:.status.containerStatuses[0].imageID'
+Invoke-Ch002Kubectl -n ch002 get endpointslices -l kubernetes.io/service-name=ch002-web -o yaml
+Invoke-Ch002Kubectl -n ch002 port-forward --address 127.0.0.1 service/ch002-web 18081:80
 ```
 
 In terminal 2:
 
 ```powershell
-(Invoke-WebRequest http://localhost:18081 -UseBasicParsing).StatusCode
-kubectl -n ch002 get pods -o jsonpath='{range .items[*]}{.metadata.name}{"  "}{.status.containerStatuses[0].imageID}{"\n"}{end}'
-kubectl -n ch002 describe deployment ch002-web
+$response = Invoke-WebRequest http://127.0.0.1:18081 -UseBasicParsing
+$response.StatusCode
+$response.Content -match 'Chapter 002: Containers and Images'
 ```
 
-**Expected:** HTTP `200` and each Pod has an `imageID` identifying the resolved image. Press Ctrl+C in terminal 1 when done.
+Expect **200** and **True**. A 200 alone could come from the default NGINX page. Port-forward tests a single selected Pod and bypasses the Service IP. It does not exercise cluster DNS or balancing. Stop the tunnel with Ctrl+C and return to terminal 1.
+
+Compare the requested image and runtime-reported ID for each Pod. Expect two nonempty IDs for the same loaded image on this node. A runtime can format identity differently from Docker. For a production audit, trace the approved registry digest and platform manifest through the build record.
 
 ### Step B5 — Inspect containerd inside the kind node
 
@@ -282,12 +320,12 @@ Compare with:
 
 ```powershell
 docker ps --filter name=k8s-admin-ch002
-kubectl -n ch002 get pods
+Invoke-Ch002Kubectl -n ch002 get pods
 ```
 
 **Interpretation:** Docker lists the kind node container; Kubernetes lists Pods scheduled *within* that node.
 
-## 8. Failure injection — ImageNeverPull and recovery
+## 8. Failure injection — ErrImageNeverPull and recovery
 
 Use a **separate** failing Pod so the working Deployment stays healthy.
 
@@ -305,19 +343,24 @@ spec:
       imagePullPolicy: Never
 '@ | Set-Content -Encoding ascii .\missing-image.yaml
 
-kubectl apply -f .\missing-image.yaml
-kubectl -n ch002 get pod missing-image
-kubectl -n ch002 describe pod missing-image
-kubectl -n ch002 get events --sort-by=.lastTimestamp
+Invoke-Ch002Kubectl apply -f .\missing-image.yaml
+Invoke-Ch002Kubectl -n ch002 get pod missing-image
+Invoke-Ch002Kubectl -n ch002 describe pod missing-image
+Invoke-Ch002Kubectl -n ch002 get events --sort-by=.metadata.creationTimestamp
 ```
 
-**Expected:** The Pod cannot start because the specified image is absent from the node; a status such as `ErrImageNeverPull` or `ImagePullBackOff` may appear depending on runtime and Kubernetes behavior. The decisive evidence is the Pod event indicating the image is not present and pull policy prevents fetching it.
+**Expected:** After scheduling, repeat the reads if necessary. The Pod can remain in phase `Pending` while its container reports the waiting reason `ErrImageNeverPull`. Find the event stating that the image is absent and the policy is Never. No registry download is attempted. `ImagePullBackOff` instead means a pull failed and retries are delayed. If you see it, inspect the admitted Pod spec, image and policy. An unscheduled Pod has not reached this check.
 
-**Recover:** Remove the intentionally failing Pod; verify the original Deployment remains healthy.
+**Recovery exercise.** First remove the failed standalone Pod, then recreate it using the image already loaded in B2. Keep the policy unchanged so the image reference is the only variable. The new Pod has no Service label and will not receive web traffic.
 
 ```powershell
-kubectl -n ch002 delete pod missing-image
-kubectl -n ch002 rollout status deployment/ch002-web --timeout=180s
+Invoke-Ch002Kubectl -n ch002 delete pod missing-image --timeout=90s
+(Get-Content -Raw .\missing-image.yaml).Replace('example.invalid/does-not-exist:ch002','k8s-ch002-web:v1') |
+    Set-Content -Encoding ascii .\restored.yaml
+Invoke-Ch002Kubectl apply -f .\restored.yaml
+Invoke-Ch002Kubectl -n ch002 wait --for=condition=Ready pod/missing-image --timeout=90s
+Invoke-Ch002Kubectl -n ch002 delete pod missing-image --timeout=90s
+Invoke-Ch002Kubectl -n ch002 rollout status deployment/ch002-web --timeout=180s
 ```
 
 ## 9. Troubleshooting decision table
@@ -332,16 +375,15 @@ kubectl -n ch002 rollout status deployment/ch002-web --timeout=180s
 | `kubectl` healthy, node containers fail | Node conditions, kubelet logs, CRI endpoint | Investigate containerd/CRI-O, filesystem and resource pressure |
 | Image build fails | Dockerfile/build output | Validate base image, syntax, registry access and disk capacity |
 
-Commands:
+For a running lab replica, inspect current logs first. Previous logs are useful only if a prior container instance exists and the node still has its logs. A container that never started has no application logs.
 
 ```powershell
-kubectl -n ch002 describe pod <pod-name>
-kubectl -n ch002 logs <pod-name> -c web --previous
-kubectl -n ch002 get events --sort-by=.lastTimestamp
-kubectl describe node k8s-admin-ch002-control-plane
+$pod = Invoke-Ch002Kubectl -n ch002 get pods -l app=ch002-web -o jsonpath='{.items[0].metadata.name}'
+if (!$pod) { throw 'Check the Deployment and scheduling events' }
+Invoke-Ch002Kubectl -n ch002 describe pod $pod
+Invoke-Ch002Kubectl -n ch002 logs $pod -c web --tail=20
+Invoke-Ch002Kubectl describe node k8s-admin-ch002-control-plane
 ```
-
-Replace `<pod-name>` with a real name before execution.
 
 ## 10. Production practices and SRE runbook
 
@@ -365,27 +407,31 @@ Image pulls consume network bandwidth, disk and I/O; large images slow cold star
 
 ## 11. Cleanup and rollback
 
-Stop any port-forward processes. Verify the intended context:
+Stop the tunnel. In terminal 1, verify the same Docker engine, node and local container. Only continue if these belong to this run. Deleting the cluster removes every workload on it.
 
 ```powershell
-kubectl config current-context
+$currentEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine -or $currentEngine -ne $labEngine) { throw 'Check Docker context' }
+Invoke-Ch002Kubectl get nodes
+docker inspect --format '{{.Config.Image}}' k8s-ch002-local
 ```
 
-Only if it shows `kind-k8s-admin-ch002`:
+Expect `k8s-admin-ch002-control-plane` and `k8s-ch002-web:v1`. If setup failed partway through, inventory resources first and clean up only those you created.
 
 ```powershell
-kubectl delete namespace ch002
-kind delete cluster --name k8s-admin-ch002
-```
-
-Clean up the local container and image:
-
-```powershell
+kind delete cluster --name k8s-admin-ch002 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Check kind cleanup' }
 docker rm --force k8s-ch002-local
+if ($LASTEXITCODE -ne 0) { throw 'Check local container' }
 docker image rm k8s-ch002-web:v1
+if ($LASTEXITCODE -ne 0) { throw 'Check image dependencies' }
+kind get clusters
+docker ps -a --filter name=k8s-ch002-local
+docker image ls k8s-ch002-web:v1
+$ErrorActionPreference = $priorPreference
 ```
 
-**Caution:** Deleting the kind cluster permanently removes its local workloads and data. The local image removal may fail if another container still references the image; inspect dependencies rather than using broad prune commands.
+Confirm all three lab resources are absent. If kind left its private configuration file, verify the path and remove only that file with `Remove-Item -LiteralPath $labConfig`. Keep the source and manifests for review. Avoid broad Docker prune commands.
 
 ## 12. Acceptance checklist
 
@@ -396,9 +442,9 @@ docker image rm k8s-ch002-web:v1
 - [ ] Disposable kind cluster created and context verified.
 - [ ] Image loaded into the node runtime.
 - [ ] Two-replica Deployment reached 2/2 ready.
-- [ ] Kubernetes Service returned HTTP 200 through port-forward.
+- [ ] Two ready backends observed and the forwarded Pod returned HTTP 200 with the custom page.
 - [ ] CRI/containerd inspection performed.
-- [ ] Missing-image failure diagnosed from events.
+- [ ] Missing image diagnosed from events and corrected Pod reached Ready.
 - [ ] Local cluster and containers cleaned up.
 
 ## 13. Knowledge check
@@ -410,8 +456,32 @@ docker image rm k8s-ch002-web:v1
 5. Why is `imagePullPolicy: Never` useful here but risky for general deployments?
 6. How would you distinguish an image-pull problem from an application crash?
 
+### Answer guide
+
+1. An image packages files and configuration. A running container adds processes and writable state. Removing it leaves the image reusable.
+2. A tag names a version and may move. A Docker image ID identifies local image content. A registry digest pins a specific manifest or index, which may cover multiple platforms.
+3. The kubelet calls the runtime and image services over CRI. The runtime handles node-local container creation.
+4. Docker manages the outer kind node. The node runtime manages the workload containers, which you saw through `crictl`.
+5. Never makes this exercise independent of a registry once the image is loaded. A replacement node without the image cannot start the workload. A successful host run proves nothing about that node’s cache.
+6. Check scheduling and waiting reasons first. Pull failures occur before application startup. A crashing process can leave a termination reason, exit code, restart count and previous logs.
+
+### Official references
+
+- [Image identity and pull policy](https://kubernetes.io/docs/concepts/containers/images/)
+- [Loading images into kind](https://kind.sigs.k8s.io/docs/user/quick-start/)
+- [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/)
+- [Docker writable layers](https://docs.docker.com/engine/storage/drivers/)
+- [Resource requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [kubectl port-forward](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/)
+- [Debugging with crictl](https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/)
+- [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+- [Runtime configuration and dockershim removal](https://kubernetes.io/docs/setup/production-environment/container-runtimes/)
+- [Kubelet image policy implementation](https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/images/image_manager.go)
+
 ## 14. Chapter status and next step
 
 **Draft written; lab execution and acceptance are not independently verified.** Update tracker to **Lab Validated** only after running the lab, and **Complete** after content review.
 
-**Next:** Chapter 003 — Kubernetes Architecture and Components.
+---
+
+[← Previous · 001](001-what-is-kubernetes.md) · [Chapter index](../README.md) · [Next · Chapter 003 — Kubernetes Architecture and Components →](003-kubernetes-architecture-and-components.md)

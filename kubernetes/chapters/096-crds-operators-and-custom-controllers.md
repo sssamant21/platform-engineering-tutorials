@@ -3,39 +3,26 @@
 **Track:** Kubernetes Administration · **Part 20 — Advanced Platform Engineering and Production Operations**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** Kubernetes administrators, SREs, platform engineers, operator developers  
-**Prerequisites:** Chapters 011–015, 036–045, 091–095; kubectl, PowerShell, Git, a disposable Kubernetes cluster; optional Go/Operator SDK or Kubebuilder environment.
+**Prerequisites:** Chapters 011–015, 036–045, 091–095; kubectl, PowerShell 7.4 or newer, Git, a disposable Kubernetes cluster; optional Go/Operator SDK or Kubebuilder environment.
 
 ## Learning outcomes
 
-Explain the Kubernetes API extension model; create and validate a CRD and custom resources; distinguish controllers from operators; understand reconciliation, status, conditions, finalizers and owner references; inspect controller RBAC, leader election and health; plan CRD upgrades and conversions; investigate incidents and recover safely.
+Register and validate an API, distinguish persistence from reconciliation, and diagnose a stale Ready condition. Review controller permissions, deletion behavior, conversion and recovery before operating a production extension.
+
+**Two separate exercises.** Sections 3–10 use a dedicated disposable cluster and an AppConfig API without a controller. Section 7 also runs offline. Sections 11–17 use a separately approved operator and its own resource type where live behavior is required. Record unexecuted work as Not run. Never install an operator to watch the teaching API.
 
 ## 1. Architecture: desired state and reconciliation
 
-```text
-User / GitOps
-    |
-    v
-Custom Resource (desired state) → API server → etcd
-                                      |
-                                  watch/list
-                                      |
-                                      v
-                                Controller
-                               reconcile loop
-                                 |       |
-                              observe   act
-                                 |       |
-                                 v       v
-                         Deployment, Service,
-                         Job, ConfigMap, etc.
-                                 |
-                                 v
-                           status/conditions
-```
+A team commits an AppConfig requesting two replicas. The API returns success, but no Pods appear. Which component was supposed to create them?
 
-A **CustomResourceDefinition (CRD)** registers a new API resource type. A **Custom Resource (CR)** is an instance of that type. A **controller** observes resources and acts to move observed state toward desired state. An **operator** packages domain-specific operational logic, commonly using CRDs and controllers, for tasks such as database provisioning, upgrades, backups and failover.
+| Layer | Responsibility | Evidence |
+|---|---|---|
+| CustomResourceDefinition (CRD) | Registers a resource type and describes its scope, versions, schema and subresources | Established condition and API discovery |
+| Custom resource (CR) | Records an instance of the desired configuration | Object UID, spec and generation |
+| Controller | Reads current state and converges on the desired result through repeated reconciliation | Child ownership, applied changes and fresh status |
+| Operator | Encodes domain procedures such as database bootstrap, backups, upgrades or failover | Domain checks, recovery evidence and service health |
 
-A CRD alone does **not** provision workloads. It only adds API storage, discovery and validation. The controller supplies behavior.
+A CRD provides an API without requiring a separate API server. An APIService can register an aggregated API backed by another server. Admission webhooks evaluate requests before persistence. They do not continuously repair drift. For the controller-free AppConfig, a stored object with no children is the expected result.
 
 ## 2. Key API design principles
 
@@ -43,39 +30,50 @@ A CRD alone does **not** provision workloads. It only adds API storage, discover
 - Define structural OpenAPI v3 schemas with validation and clear defaults.
 - Keep `spec` as user intent and `status` as controller-observed state.
 - Use `status.observedGeneration` and conditions to distinguish current from stale status.
-- Reconcile idempotently; tolerate repeated events and partial failures.
+- Reconcile idempotently and tolerate repeated events and partial failures.
 - Use exponential retry/backoff, avoid hot loops and expose controller health metrics.
 - Grant only required RBAC verbs and scopes.
 - Plan deletion, finalizer behavior and data retention before deployment.
-- Prefer Kubernetes native primitives where a CRD is not necessary.
+- Use a ConfigMap for simple configuration or an existing workload API when its lifecycle already fits. Reserve new API types for a stable domain contract.
 
 ## 3. Lab 01 — Discover installed API extensions
 
-```powershell
-kubectl config current-context
-kubectl api-resources
-kubectl get crds
-kubectl get apiservices
-kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations
-kubectl get deployments -A
-```
-
-Inspect one known CRD from the current cluster:
+Use a fresh PowerShell session, a trusted dedicated kubeconfig with TLS verification and an independent record of the approved endpoint and username. Keep this session through cleanup. Abort on a mismatch, missing access or concurrent management.
 
 ```powershell
-kubectl describe crd <crd-name>
-kubectl get crd <crd-name> -o yaml
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$kube = Read-Host 'Absolute path to disposable kubeconfig'
+$ctx = Read-Host 'Approved context'
+$server = Read-Host 'Expected API URL'
+$subject = Read-Host 'Expected Kubernetes username'
+if (!(Test-Path -LiteralPath $kube -PathType Leaf) -or !$ctx -or !$subject -or $server -notlike 'https://*') { throw 'Check target inputs' }
+$ns = 'ch096'
+$type = 'appconfigs.platform.example.com'
+$crd = "crd/$type"
+function Invoke-Ch096Kube {
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
+}
+function Confirm-Ch096Target {
+    $url = Invoke-Ch096Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if ($url -cne $server) { throw 'Unexpected endpoint' }
+    $who = Invoke-Ch096Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($who -cne $subject) { throw 'Unexpected principal' }
+}
+Confirm-Ch096Target
+Invoke-Ch096Kube version
+Invoke-Ch096Kube get crds
+Invoke-Ch096Kube get apiservices
+Invoke-Ch096Kube get 'validatingwebhookconfigurations,mutatingwebhookconfigurations'
+Invoke-Ch096Kube get deployments -A
 ```
 
-Replace the placeholder with a real name. Do not delete CRDs in shared environments: deleting a CRD removes all custom resources of that type and can cause data loss.
-
-**Acceptance:** distinguish CRDs, aggregated API services and admission webhooks; record versions, served/storage versions and owners.
+Record the serving and storage versions of an existing extension if available. Confirm with the owner that no controller, webhook or GitOps application claims the teaching group. Reserve the namespace and API exclusively. A namespaced CR still requires a cluster-wide CRD. Deleting the definition can delete every instance across all namespaces.
 
 ## 4. Lab 02 — Define a safe sample CRD
 
-The example `AppConfig` CRD is a teaching resource; no controller is installed by this lab.
-
-Save as `appconfig-crd.yaml`:
+Save `appconfig-crd.yaml`. Requiring spec at the root closes a validation gap. Requiring replicas and image inside spec alone would allow the entire parent to be absent. The pattern rejects whitespace in the image field. It cannot verify provenance, registry authorization or pullability. The list map key identifies one condition per type.
 
 ```yaml
 apiVersion: apiextensions.k8s.io/v1
@@ -97,6 +95,7 @@ spec:
     schema:
       openAPIV3Schema:
         type: object
+        required: [spec]
         properties:
           spec:
             type: object
@@ -109,6 +108,7 @@ spec:
               image:
                 type: string
                 minLength: 1
+                pattern: '^[^[:space:]]+$'
           status:
             type: object
             properties:
@@ -131,6 +131,10 @@ spec:
                     status:
                       type: string
                       enum: ["True", "False", "Unknown"]
+                    observedGeneration:
+                      type: integer
+                      format: int64
+                      minimum: 1
                     lastTransitionTime:
                       type: string
                       format: date-time
@@ -142,111 +146,210 @@ spec:
       status: {}
 ```
 
+**Approved staging creation.** Use create so an existing object cannot be adopted. Stop if either name exists. A server preview does not persist the API. Wait for establishment and discovery before submitting instances. Reconcile a partial run with the owner before retrying.
+
 ```powershell
-kubectl apply --dry-run=server -f .\appconfig-crd.yaml
-kubectl apply -f .\appconfig-crd.yaml
-kubectl wait --for=condition=Established crd/appconfigs.platform.example.com --timeout=60s
-kubectl api-resources --api-group=platform.example.com
+Confirm-Ch096Target
+Invoke-Ch096Kube auth can-i create customresourcedefinitions.apiextensions.k8s.io
+Invoke-Ch096Kube auth can-i create namespaces
+Invoke-Ch096Kube create '--dry-run=server' -f './appconfig-crd.yaml'
+$nsUid = Invoke-Ch096Kube create namespace $ns -o 'jsonpath={.metadata.uid}'
+$crdUid = Invoke-Ch096Kube create -f './appconfig-crd.yaml' -o 'jsonpath={.metadata.uid}'
+function Confirm-Ch096Lab {
+    Confirm-Ch096Target
+    $currentNs = Invoke-Ch096Kube get namespace $ns -o 'jsonpath={.metadata.uid}'
+    $currentCrd = Invoke-Ch096Kube get $crd -o 'jsonpath={.metadata.uid}'
+    if (!$nsUid -or !$crdUid -or $currentNs -cne $nsUid -or $currentCrd -cne $crdUid) { throw 'Lab identity changed' }
+}
+Confirm-Ch096Lab
+Invoke-Ch096Kube wait '--for=condition=Established' $crd '--timeout=90s'
+Invoke-Ch096Kube api-resources '--api-group=platform.example.com'
+$schemaReady = $false
+foreach ($attempt in 1..15) {
+    $description = kubectl --kubeconfig $kube --context $ctx explain appconfigs.spec '--api-version=platform.example.com/v1alpha1' 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        $schemaReady = $true
+        $description
+        break
+    }
+    if (($description | Out-String) -notmatch "couldn't find resource|not found|not yet available") { throw "Schema lookup failed: $description" }
+    Start-Sleep -Seconds 2
+}
+if (!$schemaReady) { throw 'Review OpenAPI publication and access' }
 ```
 
-Use a disposable cluster: CRDs are **cluster-scoped** even if their instances are namespaced.
+Expect the namespaced AppConfig API with v1alpha1 served and selected for storage. OpenAPI publication can lag behind Established. Retry only temporary schema lookup failures. Investigate other errors immediately. If discovery lags, check NamesAccepted, Established and the published schema before continuing.
 
 ## 5. Lab 03 — Create and validate a custom resource
 
-Save as `appconfig-sample.yaml`:
+Save `appconfig-sample.yaml`. The reserved example image is inert data. No workload will pull it in this exercise.
 
 ```yaml
 apiVersion: platform.example.com/v1alpha1
 kind: AppConfig
 metadata:
   name: demo
-  namespace: default
+  namespace: ch096
 spec:
   replicas: 2
-  image: nginx:1.27
+  image: registry.example.com/lab/demo:v1
 ```
+
+Before persisting demo, create independent copies for the following tests. Keep the original name and namespace. A new name is unnecessary because every preview is nonpersistent.
+
+| File | Change | Expected result |
+|---|---|---|
+| zero.yaml | replicas set to 0 | Accepted |
+| five.yaml | replicas set to 5 | Accepted |
+| missing.yaml | Remove the entire spec | Rejected for missing spec |
+| high.yaml | replicas set to 6 | Rejected at spec.replicas |
+| blank.yaml | image set to a quoted space | Rejected at spec.image |
 
 ```powershell
-kubectl apply --dry-run=server -f .\appconfig-sample.yaml
-kubectl apply -f .\appconfig-sample.yaml
-kubectl get appconfigs -A
-kubectl explain appconfig.spec --api-version=platform.example.com/v1alpha1
-kubectl get appconfig demo -o yaml
+Confirm-Ch096Lab
+foreach ($file in @('appconfig-sample.yaml','zero.yaml','five.yaml')) {
+    Invoke-Ch096Kube -n $ns create '--dry-run=server' '--validate=strict' -f $file
+}
+foreach ($file in @('missing.yaml','high.yaml','blank.yaml')) {
+    kubectl --kubeconfig $kube --context $ctx -n $ns create '--dry-run=server' '--validate=strict' -f $file
+    $code = $LASTEXITCODE
+    if ($code -eq 0) { throw "Unexpected admission of $file" }
+    "$file returned $code. Verify the field and reason."
+}
 ```
 
-Try an invalid `replicas: 10` in a copy of the manifest and verify schema validation rejects it. Confirm no Deployment is created automatically: a CRD without a controller has no reconciliation logic.
+Require the intended field error for each case. A transport, authorization or unrelated admission failure is inconclusive. Unknown fields may be rejected by strict validation or pruned under other validation modes. Inspect the stored result.
+
+**Approved staging creation.** Record the instance UID, initial generation and absence of generated Deployments.
+
+```powershell
+Confirm-Ch096Lab
+$demoUid = Invoke-Ch096Kube -n $ns create -f './appconfig-sample.yaml' -o 'jsonpath={.metadata.uid}'
+function Get-Ch096Demo {
+    Confirm-Ch096Lab
+    $item = Invoke-Ch096Kube -n $ns get $type demo -o json | ConvertFrom-Json
+    if (!$demoUid -or $item.metadata.uid -cne $demoUid) { throw 'Instance changed' }
+    return $item
+}
+$initial = Get-Ch096Demo
+$initial.spec
+$initial.metadata.generation
+Invoke-Ch096Kube -n $ns get deployments
+```
 
 ## 6. Lab 04 — Understand spec, status and generations
 
+With the status subresource enabled, the main resource endpoint ignores status writes. The status endpoint isolates controller reporting from desired state. For this schema, changing spec increments generation. Metadata-only and status-only changes do not. resourceVersion is an opaque concurrency token and can change on either kind of write.
+
+**Approved staging change.** Change the replica intent once with an optimistic concurrency check. Use a merge patch file named `replicas.json` generated from the current object. Run in a clean working directory.
+
 ```powershell
-kubectl get appconfig demo -o jsonpath='{.metadata.generation}'
-kubectl get appconfig demo -o jsonpath='{.status.observedGeneration}'
-kubectl get appconfig demo -o jsonpath='{.status.conditions}'
+$before = Get-Ch096Demo
+if ($before.spec.replicas -ne 2 -or $before.metadata.deletionTimestamp) { throw 'Review current state' }
+$patch = @{ metadata = @{ resourceVersion = $before.metadata.resourceVersion }; spec = @{ replicas = 3 } }
+$patch | ConvertTo-Json -Depth 4 | Out-File -LiteralPath './replicas.json' -Encoding ascii -NoClobber
+Invoke-Ch096Kube -n $ns patch $type demo '--type=merge' '--patch-file=replicas.json'
+$after = Get-Ch096Demo
+if ($after.spec.replicas -ne 3 -or $after.metadata.generation -ne ($before.metadata.generation + 1)) { throw 'Unexpected generation' }
+$after.status
 ```
 
-In this controller-free example, status remains empty. A real controller writes to the `status` subresource using separate authorization and reports the generation it observed. Conditions should carry a stable `type`, a `True/False/Unknown` status, a meaningful reason, message and transition timestamp. Do not interpret an old `Ready=True` condition as current if `observedGeneration` lags behind metadata generation.
+Expect no controller-written status. On conflict, inspect the live object and writer before preparing a new patch. In a controller-backed API, compare observedGeneration with the generation just read. A current generation means the controller observed that intent. Require a current Ready condition and domain checks before declaring success. Preserve lastTransitionTime when the condition status has not changed.
 
 ## 7. Lab 05 — Reconciliation algorithm walkthrough
 
-A typical controller loop:
+Watches normally enqueue a namespace and name. The worker reads current state because events can repeat, coalesce or arrive after a newer update. An object with the same name but a new UID is a different owner.
 
-```text
-Reconcile(key):
-  fetch AppConfig
-  if NotFound: return
-  if deleting:
-      perform bounded, idempotent cleanup
-      remove owned finalizer only when cleanup is complete
-      return
-  validate dependencies and desired state
-  ensure owned Deployment exists with correct spec
-  ensure owned Service exists with correct spec
-  observe Deployment status
-  update CR status/conditions and observedGeneration
-  return; retry transient errors with backoff
+1. Fetch the current CR. Stop on NotFound. Retry transient failures with rate limiting.
+2. Handle deletion first. If this controller owns a finalizer, complete idempotent cleanup before removing only its own entry. Otherwise return without provisioning.
+3. For external lifecycle obligations, persist the finalizer before provisioning and re-read. Key external operations by UID and use provider idempotency or lookup to survive a crash after creation.
+4. Validate the current intent. Create a missing child or patch only owned differences. Refuse a same-name child owned by someone else. On conflict re-fetch and recompute.
+5. Read child readiness, publish changed conditions for the generation actually processed and avoid unconditional writes. Watch owned children and dependencies. Use bounded requeues for external state changes.
+
+**Offline decision exercise.** This pure function models a single child and one external cleanup obligation. It returns the next action without calling Kubernetes. It assumes the desired child spec is valid and the observation is current.
+
+```powershell
+function Get-Ch096Action {
+    param([bool]$Deleting,[bool]$OwnFinalizer,[bool]$Clean,
+          [ValidateSet('Missing','Foreign','Drift','Pending','Ready')][string]$Child,
+          [bool]$StatusCurrent)
+    if ($Deleting) {
+        if (!$OwnFinalizer) { return 'Stop' }
+        if (!$Clean) { return 'CleanExternal' }
+        return 'RemoveOwnFinalizer'
+    }
+    if (!$OwnFinalizer) { return 'PersistFinalizer' }
+    if ($Child -eq 'Foreign') { return 'ReportConflict' }
+    if ($Child -eq 'Missing') { return 'CreateChild' }
+    if ($Child -eq 'Drift') { return 'PatchOwnedFields' }
+    if (!$StatusCurrent) { return 'PublishStatus' }
+    if ($Child -eq 'Pending') { return 'AwaitChild' }
+    return 'NoWrite'
+}
+Get-Ch096Action $false $true $false Ready $true
+Get-Ch096Action $true $true $false Missing $false
 ```
 
-Avoid an unconditional update on every reconciliation: it creates self-triggered event storms. Use optimistic concurrency and re-fetch on conflicts. Account for eventual consistency between caches and API writes. Do not blindly overwrite user-owned fields on shared resources.
+Expect NoWrite and CleanExternal. StatusCurrent means the entire desired status already matches, including readiness. Reporting the same conflict twice should also avoid redundant writes. The model does not run a controller or guarantee exactly-once effects.
 
 ## 8. Lab 06 — Owner references and garbage collection
 
+A namespaced dependent can reference a namespaced owner in the same namespace or a cluster-scoped owner. A cluster-scoped dependent can reference only a cluster-scoped owner. Cross-namespace owner references are invalid. Inspect UIDs, not just names.
+
 ```powershell
-kubectl get deployment -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{" owners="}{.metadata.ownerReferences[*].kind}{"\n"}{end}'
-kubectl get events -A --sort-by=.lastTimestamp
+Confirm-Ch096Lab
+Invoke-Ch096Kube get 'deployments,replicasets,pods' -A -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[*].kind,OWNERUID:.metadata.ownerReferences[*].uid'
+Invoke-Ch096Kube get events -A '--sort-by=.metadata.creationTimestamp'
 ```
 
-Owner references express dependency relationships for garbage collection; they are not the same as finalizers. Namespaced dependents must respect owner-reference namespace rules, and cluster-scoped dependents cannot validly point to namespaced owners. Evaluate foreground/background/orphan deletion semantics before making an operator own resources containing durable data.
-
-**Exercise:** inspect owner references on a disposable Deployment managed by an existing controller; record the ReplicaSet relationship. Do not edit production owner references.
+On an existing approved workload trace a Pod to its ReplicaSet and then to the Deployment by owner UID. If none exist, mark the exercise Not run. Background deletion allows dependents to be collected later. Foreground deletion retains the owner while blocking dependents are processed. Orphaning leaves dependents behind. Confirm retention requirements before assigning ownership to durable resources. Kubernetes garbage collection cannot by itself retire an external database.
 
 ## 9. Lab 07 — Finalizers and deletion lifecycle
 
-A finalizer causes deletion to set `metadata.deletionTimestamp` while the API object remains until the finalizer is removed. Controllers must perform cleanup safely and remove **only their own** finalizers when appropriate.
+A delete request for an object with finalizers sets deletionTimestamp while the object remains visible. After deletion begins, new finalizers cannot be added. Existing entries can be removed. Do not assume ordering among controllers.
 
 ```powershell
-kubectl get appconfig demo -o jsonpath='{.metadata.finalizers}'
-kubectl get appconfig demo -o jsonpath='{.metadata.deletionTimestamp}'
-kubectl describe appconfig demo
+$demo = Get-Ch096Demo
+$demo.metadata.finalizers
+$demo.metadata.deletionTimestamp
 ```
 
-**Do not add an arbitrary finalizer to the sample CR unless you also have a working controller to remove it.** Force-removing finalizers can orphan external resources or violate backup/data-retention guarantees. For stuck deletions, investigate controller health, logs, cloud dependencies and cleanup progress before any manual intervention.
+Expect neither field to be populated in this lab. Do not add a finalizer to this controller-free CR. For a stuck deletion, map each key to its responsible controller, inspect retries and permissions, check external state and verify backup or retention obligations. Restore the cleanup path and observe completion. Removing an entry manually can abandon live resources.
 
 ## 10. Lab 08 — Controller deployment and RBAC
 
-An operator usually runs as a Deployment with a dedicated ServiceAccount. It needs `get/list/watch` on its CRs, `update/patch` on the CR status subresource, and narrow verbs on managed workloads. Some operators also require leader-election permissions on coordination Lease objects.
+Separate read access to the CR, permission to update status and writes to child resources. Save `observer-role.yaml` for review only. This namespaced Role describes a status reporter. It grants no access until bound and cannot create Deployments, edit spec, manage finalizers or acquire a Lease.
 
-```powershell
-kubectl get serviceaccounts -A
-kubectl get clusterroles,clusterrolebindings
-kubectl get leases -A
-kubectl auth can-i update appconfigs/status -n default --as=system:serviceaccount:default:example-operator
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: appconfig-reporter
+  namespace: ch096
+rules:
+  - apiGroups: ["platform.example.com"]
+    resources: ["appconfigs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["platform.example.com"]
+    resources: ["appconfigs/status"]
+    verbs: ["get", "patch", "update"]
 ```
 
-The example service account is not created by this chapter; the authorization check will be negative or error unless you install one. Use the actual operator identity when evaluating a real installation. Review permissions to read Secrets, mutate webhooks or create cluster-scoped resources as high risk.
+```powershell
+Confirm-Ch096Lab
+Invoke-Ch096Kube -n $ns create '--dry-run=server' -f './observer-role.yaml'
+Invoke-Ch096Kube -n $ns auth can-i update $type '--subresource=status'
+Invoke-Ch096Kube -n $ns get 'serviceaccounts,roles,rolebindings'
+```
+
+The access check tests the current operator of kubectl. A negative result stops the wrapper and can be appropriate for a restricted user. In a real controller audit use the actual group-qualified resource, namespace and identity. With approved impersonation include the ServiceAccount groups as in [Chapter 093](093-multi-tenancy-and-namespace-governance.md). A Forbidden impersonation request is inconclusive. A status grant cannot authorize general metadata patches. Review the actual finalizer write path and child permissions separately.
+
+For replicated controllers using leader election inspect Lease permissions in the election namespace, holder identity and renewal times. Leadership coordinates workers but does not fence external writes. Preserve idempotency and domain-specific fencing.
 
 ## 11. Lab 09 — Operator installation and lifecycle
 
-Choose a disposable, noncritical operator from your organization's approved catalog, or use a local Kubebuilder/Operator SDK example with pinned versions. Before installing, inventory:
+Choose a disposable, noncritical operator from your organization's approved catalog, or use a local Kubebuilder/Operator SDK example with pinned versions. Keep it separate from AppConfig. Record the approved operator namespace, Deployment and resource kind. Before installation review the following items.
+
 - CRDs and their schema/versions.
 - Controller Deployments and ServiceAccounts.
 - ClusterRoles, Roles and bindings.
@@ -256,72 +359,80 @@ Choose a disposable, noncritical operator from your organization's approved cata
 - Data ownership and uninstall behavior.
 
 ```powershell
-helm list -A
-kubectl get crds
-kubectl get pods -A
-kubectl get events -A --sort-by=.lastTimestamp
+Confirm-Ch096Target
+$opNs = Read-Host 'Approved operator namespace'
+$opName = Read-Host 'Approved controller Deployment'
+if ($opNs -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or $opName -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Check names' }
+Invoke-Ch096Kube -n $opNs get 'deployments,pods,serviceaccounts,leases'
+Invoke-Ch096Kube -n $opNs rollout status "deployment/$opName" '--timeout=180s'
 ```
 
 **Acceptance:** the operator becomes healthy and reconciles one approved disposable custom resource. Installation alone does not demonstrate correct reconciliation.
 
 ## 12. Lab 10 — Controller observability
 
-Inspect logs and metrics from the chosen operator:
+Continue only for the approved Deployment from section 11. For other packaging use its actual workload and container names.
 
 ```powershell
-kubectl get deployments -A
-kubectl logs -n <operator-namespace> deployment/<operator-deployment> --since=15m
-kubectl describe deployment <operator-deployment> -n <operator-namespace>
-kubectl get events -n <operator-namespace> --sort-by=.lastTimestamp
+Confirm-Ch096Target
+Invoke-Ch096Kube -n $opNs get "deployment/$opName" -o wide
+Invoke-Ch096Kube -n $opNs logs "deployment/$opName" '--all-containers=true' '--since=15m' '--tail=100'
+Invoke-Ch096Kube -n $opNs get events '--sort-by=.metadata.creationTimestamp'
 ```
 
-Replace placeholders. Useful SLIs: reconciliation success/failure rate, reconcile duration, queue depth, retry count, stale `observedGeneration`, unavailable replicas, webhook latency and leader election transitions. Alert on sustained reconciliation failure rather than every harmless retry. Avoid high-cardinality CR identifiers in metrics.
+A Deployment log query may select a single Pod. Inspect the elected leader, other replicas and previous crashed containers as needed. Keep logs restricted and redact identifiers or credentials. Check the managed resource namespace too.
+
+Track reconciliation errors and duration, queue depth and retries, leadership changes and time since the latest desired generation was observed. Verify metric names and labels against the installed version. A rising queue with low error counts can indicate slow dependencies or stalled workers. Page on sustained impact and avoid unbounded per-object labels.
 
 ## 13. Lab 11 — Failure injection and recovery
 
-In a disposable environment, create a CR referring to an unavailable dependency or invalid workload image and observe controller status and events. Do not disable a production operator or remove its permissions.
+Use the approved operator from section 11. The AppConfig schema has no controller that can detect a failed pull. Never induce failure by stopping a shared operator or revoking its permissions.
 
-Record:
-1. Initial CR generation and desired state.
-2. Controller's reconciliation error and condition.
-3. Event/log evidence and alert latency.
-4. Corrective Git change.
-5. Convergence time and final `observedGeneration`.
-6. Any orphaned or partially created resources.
+**Tabletop example.** At 12:00 UTC a new desired image creates generation 8. The last successful Ready condition still reports generation 7. At 12:02 a child Pod reports ImagePullBackOff. The controller records generation 8 and Ready=False. A corrected Git revision at 12:05 creates generation 9. At 12:09 the operator reports generation 9 and Ready=True, and a client check succeeds. Time to first observed failure was two minutes and verified recovery took nine. These are synthetic times.
 
-A controller crash may leave existing workloads running but prevent future updates and recovery; this is a separate failure mode from application unavailability.
+For a separately approved rehearsal, select one reversible dependency fault supported by the operator. Capture the CR UID, desired revision, child event, first alert receipt, corrective commit, current condition, client result and any leaked external resources. Use a predefined stop time and rollback owner. A controller outage can strand future recovery even while existing workloads serve traffic.
 
 ## 14. Lab 12 — CRD versioning and conversion
 
-Distinguish:
-- **Served version:** accepted by the API endpoint.
-- **Storage version:** used to persist objects in etcd.
-- **Conversion:** translating between API versions; complex changes may require a conversion webhook.
-- **Stored versions:** historical versions listed in CRD status until migration and status cleanup are properly completed.
+Inspect the teaching API while it still exists.
 
 ```powershell
-kubectl get crd appconfigs.platform.example.com -o jsonpath='{.spec.versions}'
-kubectl get crd appconfigs.platform.example.com -o jsonpath='{.status.storedVersions}'
+Confirm-Ch096Lab
+$definition = Invoke-Ch096Kube get $crd -o json | ConvertFrom-Json
+$definition.spec.versions | Select-Object -Property @('name','served','storage')
+$definition.status.storedVersions
 ```
 
-Do not simply flip `storage: true` for an incompatible schema or remove an old served version without migration planning. Back up custom resources and relevant external state; rehearse conversion-webhook outage and rollback in staging.
+Expect v1alpha1 served and selected for storage. A CRD can serve several versions but must have exactly one storage version. The storage flag selects the encoding for new writes. Reading an older object through another served version does not rewrite it. The storedVersions list tracks possible storage versions and is not a per-object inventory.
+
+### Migration rehearsal for a separate test API
+
+1. Back up objects, external state and the definition. Identify API clients, manifests, controllers and original stored versions. Test a restore.
+2. Add the new served version while keeping the old one usable. None conversion changes the API version without translating fields. Renaming spec.image to spec.containerImage requires explicit translation or another compatible migration strategy.
+3. For webhook conversion test both directions, defaulting, field preservation, certificate trust, availability and read/write failures. Verify round trips with realistic data. Webhook unavailability can break reads and lists that require conversion.
+4. Upgrade clients and controller compatibility in the supported order. Select the new storage version and migrate existing records with a supported storage migrator or controlled rewrite. Track failures, retries and concurrent writers.
+5. Verify migration independently before retiring the old entry from status.storedVersions through the supported procedure. Never edit that list to simulate migration. Confirm no client requires the old endpoint before disabling serving and removing the old version.
+
+Record the last reversible step. If old clients cannot represent new fields, a binary downgrade can lose data. Prefer a tested forward fix or restore plan.
 
 ## 15. Lab 13 — GitOps and operator interactions
 
-Operators and GitOps controllers are **both** reconcilers. Prevent competing ownership:
+Operators and GitOps controllers are **both** reconcilers. Prevent competing ownership.
+
 - GitOps typically owns the CRD/operator installation and declarative custom-resource `spec`.
 - The operator owns generated child objects and custom-resource `status`.
 - GitOps diff configuration may need to ignore operator-managed fields, with narrowly scoped justification.
 - Avoid GitOps pruning a CRD while live CRs remain.
 - Sequence CRD upgrades, controller upgrades and CR schema changes carefully.
 
-**Exercise:** make an approved custom-resource spec change through Git and observe operator reconciliation. Confirm GitOps does not continually revert operator-written status or child-object defaults.
+**Exercise.** make an approved custom-resource spec change through Git and observe operator reconciliation. Record the delivered commit, new CR generation, operator observation, child revision and client response. Confirm GitOps does not continually revert operator-written status or child-object defaults.
 
 ## 16. Lab 14 — Security and supply-chain review
 
 Check controller image provenance, digest pinning, RBAC least privilege, network egress, ServiceAccount tokens, webhook certificates, pod security, admission failure policies, vulnerability scanning and release support.
 
-Questions for review:
+Review these questions with both platform and tenant owners.
+
 - Can the operator read Secrets across namespaces?
 - Does it create cluster-wide roles or webhooks?
 - Does it require privileged containers or host access?
@@ -329,11 +440,12 @@ Questions for review:
 - Are externally managed cloud resources created or deleted?
 - Are status messages safe from credential leakage?
 
-Test authorization and admission boundaries before granting tenant access to a powerful CRD.
+Test a permitted request and a prohibited cross-tenant reference using a safe preview or disposable fixture. A tenant able to write CRs may induce actions using the controller’s broader permissions. Enforce destination and identity restrictions in admission and in the controller before side effects. Never include credentials in status or events.
 
 ## 17. Lab 15 — Upgrade and rollback rehearsal
 
-On a disposable cluster, document:
+Record the following before a separately approved upgrade.
+
 1. Installed operator and CRD versions.
 2. Supported Kubernetes compatibility.
 3. CRD schema and storage-version changes.
@@ -343,25 +455,29 @@ On a disposable cluster, document:
 7. Forward and backward compatibility limits.
 8. Recovery path if the old controller cannot read new CRs.
 
+For CRDs supplied in a Helm chart’s crds directory, plan a separate lifecycle. Helm skips existing CRDs and does not upgrade or delete them through that mechanism. Check whether the vendor manages CRDs differently.
+
 Run the vendor-supported upgrade path and validate existing CRs, controller health and child resources. **Helm rollback alone may not revert CRDs or persisted custom-resource schema/data.** Treat rollback as a separately tested plan.
 
 ## 18. Lab 16 — Production-style troubleshooting runbook
 
 | Symptom | Inspect | Typical root cause | Safe response |
 |---|---|---|---|
-| `no matches for kind` | CRD existence, served versions, API discovery | CRD missing/version mismatch | Install correct CRD first |
+| `no matches for kind` | CRD existence, served versions, API discovery | CRD missing/version mismatch | Verify the intended cluster and refresh discovery before installation |
 | CR exists but nothing happens | Controller Pods, watches, logs, RBAC | Controller absent/unhealthy | Restore controller and permissions |
-| CR `Ready` stale | Generation vs observedGeneration | Reconcile stalled | Investigate queue/errors |
+| CR `Ready` stale | Condition generation, CR generation and controller health | Reconcile stalled | Investigate queue/errors |
 | Object stuck Terminating | Finalizers, deletionTimestamp, logs | Cleanup blocked | Repair cleanup dependency |
-| API request hangs/rejects | Webhook endpoints, certs, failurePolicy | Admission/conversion webhook outage | Follow approved recovery |
+| API request hangs/rejects | Operation, version, endpoints and TLS | Admission or conversion failure | Check failurePolicy for admission and restore conversion availability for affected versions |
 | Operator upgrade breaks CRs | Storage versions, schemas, release notes | Incompatible version transition | Use tested migration/rollback |
 | Reconcile loop high CPU | Logs, events, write frequency | Unconditional writes/hot retry | Fix controller logic/backoff |
 | Child objects unexpectedly change | ownerRefs, managedFields, GitOps | Competing reconcilers | Clarify field ownership |
 
 ## 19. Operational acceptance
 
+Record Pass, Fail or Not run with API server and controller versions, UTC time, evidence and owner. Distinguish API-only checks, decision simulations and actual operator execution.
+
 - [ ] CRD group, scope, kind, schema and versions reviewed.
-- [ ] Valid CR accepted; invalid CR rejected by schema.
+- [ ] Valid CR accepted and invalid CR rejected by schema.
 - [ ] Controller-free CR does not falsely appear reconciled.
 - [ ] Real controller reconciliation observed with current status.
 - [ ] RBAC, ServiceAccount and cluster-scoped permissions reviewed.
@@ -375,19 +491,50 @@ Run the vendor-supported upgrade path and validate existing CRs, controller heal
 
 ## 20. Cleanup
 
-**Only in the disposable lab cluster**, and only if no other workload uses this teaching CRD:
+**Approved teardown of the teaching instance only.** Require exclusive ownership throughout cleanup. Stop after partial runs, name reuse, unexpected finalizers, dependencies or concurrent changes. Check that no GitOps parent can recreate the objects. The UID checks cannot prevent a simultaneous replacement. Preserve the evidence first.
 
 ```powershell
-kubectl delete appconfig demo --ignore-not-found
-kubectl delete -f .\appconfig-crd.yaml
+$final = Get-Ch096Demo
+if ($final.metadata.finalizers -or $final.metadata.deletionTimestamp) { throw 'Review deletion dependencies' }
+$inventory = Invoke-Ch096Kube get $type -A -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.uid -cne $demoUid) { throw 'Unexpected inventory' }
+Invoke-Ch096Kube -n $ns delete $type demo '--timeout=90s'
+Confirm-Ch096Lab
+$remaining = Invoke-Ch096Kube get $type -A -o json | ConvertFrom-Json
+if ($remaining.items.Count -ne 0) { throw 'Instances remain' }
 ```
 
-Deleting a CRD deletes all instances of its kind; verify the complete inventory first. Do not uninstall a production operator or delete its CRDs merely to clean up tutorial artifacts. Preserve required backups and audit evidence.
+**Separate CRD retirement approval.** Only for this freshly created teaching API on the disposable cluster, verify the definition UID again, freeze writes and confirm a successful empty inventory across all namespaces. An authorization failure cannot establish emptiness.
 
-## Production takeaways
+```powershell
+Confirm-Ch096Lab
+if ((Read-Host 'Enter approved teaching CRD UID') -cne $crdUid) { throw 'Cancelled' }
+$remaining = Invoke-Ch096Kube get $type -A -o json | ConvertFrom-Json
+if ($null -eq $remaining.items -or $remaining.items.Count -ne 0) { throw 'Review inventory' }
+Invoke-Ch096Kube delete $crd '--timeout=90s'
+Invoke-Ch096Kube get $crd '--ignore-not-found'
+```
 
-CRDs extend the API; controllers provide behavior; operators automate domain-specific operations. Treat controllers as privileged production software with explicit RBAC, ownership, observability, upgrade, backup and recovery procedures. A healthy Deployment is not enough: verify convergence and fresh status for the managed custom resources.
+Leave namespace retirement to its owner after a complete inventory and UID check. The unrelated operator, its resources, its CRDs and its data require their own vendor-approved lifecycle. Never delete a shared definition to fix a single instance.
 
-**Draft status:** examples and labs are written but have not been runtime-validated or independently reviewed.
+## References
 
-**Next:** Chapter 097 — GPU Scheduling and AI Workloads.
+- [Custom resources](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/)
+- [CRD schemas and subresources](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/)
+- [CRD versioning and migration](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/)
+- [Controller pattern](https://kubernetes.io/docs/concepts/architecture/controller/)
+- [Operator pattern](https://kubernetes.io/docs/concepts/extend-kubernetes/operator/)
+- [Owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)
+- [Finalizers](https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/)
+- [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
+- [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [Leases](https://kubernetes.io/docs/concepts/architecture/leases/)
+- [Helm CRD lifecycle](https://helm.sh/docs/chart_best_practices/custom_resource_definitions/)
+- [Kubebuilder envtest](https://book.kubebuilder.io/reference/envtest)
+- [Controller metrics](https://book.kubebuilder.io/reference/metrics-reference)
+
+**Status — Draft.** Full operator execution, upgrade and recovery rehearsals and independent technical review remain pending.
+
+---
+
+[← Previous · 095](095-gitops-and-governance-project.md) · [Chapter index](../README.md) · [Next · Chapter 097 — GPU Scheduling and AI Workloads →](097-gpu-scheduling-and-ai-workloads.md)

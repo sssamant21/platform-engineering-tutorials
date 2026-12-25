@@ -12,46 +12,19 @@ By the end of this chapter, you will be able to:
 4. Inspect contexts, nodes, system Pods, runtime and networking components.
 5. Deploy and verify an application through a Service and local access.
 6. Simulate a workload failure and demonstrate Kubernetes reconciliation.
-7. Safely switch contexts, clean up resources, and troubleshoot local-cluster problems.
+7. Safely target separate contexts, clean up resources, and troubleshoot local-cluster problems.
 
 ## 2. Local Kubernetes architecture
 
 ### kind (Kubernetes IN Docker)
 
-```text
-Windows + Docker Desktop
-          |
-          v
-      Docker Engine
-          |
-     +----+------------------+
-     |                       |
-kind control-plane      kind worker
-(container)             (container)
-     |                       |
-API server / etcd       kubelet / runtime
-scheduler/controllers   application Pods
-     |                       |
-     +---- cluster CNI ------+
-```
-
-kind creates Kubernetes nodes as containers. It is well suited to CI tests, reproducible labs, multi-node experiments, and disposable environments. Each node container runs the services required for its Kubernetes role; the control-plane node also runs kubelet and a container runtime.
+In this exercise Docker Desktop runs two Linux node containers. One hosts the control plane, including etcd and the API server. The worker supplies the usual placement target for application Pods. Each node runs a kubelet and a container runtime. The two nodes share the same physical host. Losing that host takes down both nodes.
 
 ### Minikube
 
-```text
-Windows host
-    |
-Minikube CLI
-    |
-Driver (Docker, Hyper-V, etc.)
-    |
-Minikube node(s)
-    |
-Kubernetes components + workloads
-```
+Minikube uses a driver to create nodes. The Docker driver runs a node as a container. Other drivers can use a virtual machine. This lab uses one Docker-backed Minikube node for both control-plane and application work. A **profile** identifies the Minikube cluster to manage. A **context** selects a Kubernetes API endpoint and credentials for kubectl. They usually share a name but serve different purposes.
 
-Minikube is a local Kubernetes development environment supporting multiple drivers and configurable add-ons. Its exact node topology, IP reachability, storage behavior, and service-access workflow depend on the selected driver and operating system.
+**Prediction.** If both labs reach two Ready replicas, how many different workers can fail without losing both replicas? Check actual Pod placement before answering. Two replicas on one node share its failure risk.
 
 ### Comparison
 
@@ -75,11 +48,12 @@ This chapter targets **Windows PowerShell**. You need:
 - `kubectl` compatible with your Kubernetes server.
 - `kind` and `minikube` executables.
 - Sufficient local CPU, memory, and disk. For running both clusters sequentially, start with approximately 4 available CPUs, 8 GiB free RAM, and 15–20 GiB free disk; actual needs vary.
-- Internet access for node and application images, unless cached.
+- Access to node images, `nginx:stable` and `busybox:1.36` unless cached. The mutable tags are for this exercise. Record the image IDs if you need to compare runs.
 
-Check:
+Run these checks after installation. Verify that Docker points to the local engine. Reserve ports 18087 and 18088.
 
 ```powershell
+docker context show
 docker version
 docker info --format '{{.OSType}}'
 kubectl version --client
@@ -108,20 +82,53 @@ Avoid running unverified download scripts with elevated privileges.
 
 ## 4. Lab safety rules
 
-**All exercises must run in disposable local clusters.** Before every write or delete, confirm the current context or pass an explicit `--context`. Do not reuse production, staging, EKS, AKS, or GKE contexts.
+Use a private working directory outside source control and cloud sync. Keep terminal 1 open for the entire exercise. Terminal 2 only sends HTTP requests. Stop after any unexpected error. The helpers below pin kubectl to separate files and contexts. The Minikube helper temporarily points `KUBECONFIG` at its own file, then restores the previous setting.
 
-Create a working directory:
+**Choose a route.** For a smaller workstation, run Labs A and B, record the kind observations, complete section 11.1, then run Lab C. For a side-by-side comparison, keep kind running until Lab D. Both routes use the same session variables.
 
 ```powershell
-New-Item -ItemType Directory -Force .\k8s-ch007 | Out-Null
-Set-Location .\k8s-ch007
+$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch007') { throw 'Check existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch007 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$kindFile = Join-Path $folder.FullName 'kind.kubeconfig'
+$miniFile = Join-Path $folder.FullName 'mini.kubeconfig'
+$miniProfile = 'ch007-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+$miniProfile
+
+function Assert-Ch007Engine {
+    $engine = docker context show
+    if ($LASTEXITCODE -ne 0 -or !$labEngine -or $engine -ne $labEngine) { throw 'Check Docker context' }
+}
+function Invoke-Ch007Kind {
+    if (!(Test-Path -LiteralPath $kindFile -PathType Leaf)) { throw 'Missing kind file' }
+    & kubectl --kubeconfig $kindFile --context kind-k8s-admin-ch007 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Check kind kubectl output' }
+}
+function Invoke-Ch007Mini {
+    if (!$miniProfile -or !(Test-Path -LiteralPath $miniFile -PathType Leaf)) { throw 'Missing Minikube file' }
+    & kubectl --kubeconfig $miniFile --context $miniProfile @args
+    if ($LASTEXITCODE -ne 0) { throw 'Check Minikube kubectl output' }
+}
+function Invoke-Ch007Profile {
+    Assert-Ch007Engine
+    if (!$miniProfile -or $miniProfile -notmatch '^ch007-[0-9a-f]{8}$' -or !$miniFile) { throw 'Missing lab profile' }
+    $prior = $env:KUBECONFIG
+    if ((Test-Path Env:KUBECONFIG) -and !$prior) { throw 'Start with an unset or nonempty KUBECONFIG' }
+    try {
+        $env:KUBECONFIG = $miniFile
+        & minikube -p $miniProfile @args
+        if ($LASTEXITCODE -ne 0) { throw 'Check Minikube output' }
+    } finally {
+        if ($null -eq $prior) { Remove-Item Env:KUBECONFIG -ErrorAction SilentlyContinue }
+        else { $env:KUBECONFIG = $prior }
+    }
+}
 ```
 
-This chapter uses unique names:
-- kind cluster: `k8s-admin-ch007`
-- kind context: `kind-k8s-admin-ch007`
-- Minikube profile/context: `ch007-minikube`
-- Namespaces: `ch007-kind`, `ch007-mini`
+Record the generated profile name for cleanup. It is different on each run. The profile can also store certificates and state outside this folder. Deleting only the kubeconfig would leave the cluster and profile behind.
 
 ## 5. Hands-on Lab A — Create a two-node kind cluster
 
@@ -134,16 +141,19 @@ apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
   - role: control-plane
   - role: worker
-'@ | Set-Content -Encoding ascii .\kind-ch007.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\kind-ch007.yaml
 ```
 
 ### Step A2 — Create and verify
 
 ```powershell
-kind create cluster --name k8s-admin-ch007 --config .\kind-ch007.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch007 get nodes -o wide
-kubectl --context kind-k8s-admin-ch007 -n kube-system get pods -o wide
+Assert-Ch007Engine
+kind create cluster --name k8s-admin-ch007 --config .\kind-ch007.yaml --kubeconfig $kindFile --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+kubectl --kubeconfig $kindFile config get-contexts
+Invoke-Ch007Kind wait --for=condition=Ready node/k8s-admin-ch007-control-plane node/k8s-admin-ch007-worker --timeout=180s
+Invoke-Ch007Kind get nodes -o wide
+Invoke-Ch007Kind -n kube-system get pods -o wide
 ```
 
 **Expected:** two nodes eventually become `Ready`; the API server, etcd, scheduler, controller manager, and CoreDNS appear in `kube-system`. Image pulls and initialization may take several minutes.
@@ -153,39 +163,51 @@ kubectl --context kind-k8s-admin-ch007 -n kube-system get pods -o wide
 ### Step A3 — Inspect runtime and node topology
 
 ```powershell
-kubectl --context kind-k8s-admin-ch007 get nodes --show-labels
-kubectl --context kind-k8s-admin-ch007 get nodes -o custom-columns='NAME:.metadata.name,ROLE:.metadata.labels.node-role\.kubernetes\.io/control-plane,RUNTIME:.status.nodeInfo.containerRuntimeVersion'
+Invoke-Ch007Kind get nodes --show-labels
+Invoke-Ch007Kind get nodes -o 'custom-columns=NAME:.metadata.name,RUNTIME:.status.nodeInfo.containerRuntimeVersion,KUBELET:.status.nodeInfo.kubeletVersion'
+Invoke-Ch007Kind -n kube-system get daemonsets
 docker ps --filter name=k8s-admin-ch007
 ```
 
-**Expected:** Docker shows the kind node containers; Kubernetes shows the cluster's two nodes. The custom-column ROLE field may be empty depending on label parsing and version; inspect `--show-labels` for authoritative labels.
+**Expected:** Docker shows the kind node containers; Kubernetes shows the cluster's two nodes. Inspect labels to identify the control-plane node. Record the node runtime, kubelet version and networking DaemonSets.
 
 ## 6. Hands-on Lab B — Deploy, expose, and reconcile a kind workload
 
 ### Step B1 — Create the namespace and application
 
 ```powershell
-kubectl --context kind-k8s-admin-ch007 create namespace ch007-kind
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind create deployment web --image=nginx:stable --replicas=2
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind rollout status deployment/web --timeout=180s
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind expose deployment web --port=80 --target-port=80 --type=ClusterIP
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind get deployment,replicaset,pods,service -o wide
+Invoke-Ch007Kind create namespace ch007-kind
+Invoke-Ch007Kind -n ch007-kind create deployment web --image=nginx:stable --replicas=2
+Invoke-Ch007Kind -n ch007-kind rollout status deployment/web --timeout=180s
+Invoke-Ch007Kind -n ch007-kind expose deployment web --port=80 --target-port=80 --type=ClusterIP
+Invoke-Ch007Kind -n ch007-kind get 'deployment,replicaset,pods,service' -o wide
 ```
 
 **Expected:** two Ready replicas and a ClusterIP Service. Pod names and IPs vary.
 
 ### Step B2 — Verify HTTP traffic
 
-In **PowerShell terminal 1**:
+First test from inside the namespace. The short DNS name `web` resolves to the Service in that namespace. Look for two ready addresses across the EndpointSlices. Wait for them before running the client.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind port-forward service/web 18087:80
+Invoke-Ch007Kind -n ch007-kind get endpointslices -l kubernetes.io/service-name=web -o yaml
+Invoke-Ch007Kind -n ch007-kind run http-check --image=busybox:1.36 --restart=Never --command '--' wget -T 10 -O - http://web/
+Invoke-Ch007Kind -n ch007-kind wait '--for=jsonpath={.status.phase}=Succeeded' pod/http-check --timeout=120s
+Invoke-Ch007Kind -n ch007-kind logs http-check
+```
+
+Expect the client Pod to finish successfully and its logs to contain the NGINX welcome page. A single response tests one request through Service DNS and routing. It cannot demonstrate even load distribution. The completed client remains for inspection. If you need to repeat this test, first inspect its logs and delete only the disposable `http-check` Pod in this namespace.
+
+Next test from Windows. Port-forwarding selects one Pod behind the Service and bypasses the ClusterIP. In **PowerShell terminal 1**:
+
+```powershell
+Invoke-Ch007Kind -n ch007-kind port-forward --address 127.0.0.1 service/web 18087:80
 ```
 
 In **PowerShell terminal 2**:
 
 ```powershell
-(Invoke-WebRequest http://localhost:18087 -UseBasicParsing).StatusCode
+(Invoke-WebRequest http://127.0.0.1:18087 -UseBasicParsing).StatusCode
 ```
 
 **Expected:** `200`. Stop port-forward with Ctrl+C in terminal 1.
@@ -193,37 +215,56 @@ In **PowerShell terminal 2**:
 ### Step B3 — Observe reconciliation
 
 ```powershell
-$pod = kubectl --context kind-k8s-admin-ch007 -n ch007-kind get pods -l app=web -o jsonpath='{.items[0].metadata.name}'
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind delete pod $pod
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind rollout status deployment/web --timeout=180s
-kubectl --context kind-k8s-admin-ch007 -n ch007-kind get pods -o wide
+$before = (Invoke-Ch007Kind -n ch007-kind get pods -l app=web -o json | ConvertFrom-Json).items
+if ($before.Count -ne 2) { throw 'Wait for two stable web Pods' }
+$before.metadata | Select-Object name,uid
+$pod = $before[0].metadata.name
+Invoke-Ch007Kind -n ch007-kind delete pod $pod --timeout=90s
+Invoke-Ch007Kind -n ch007-kind rollout status deployment/web --timeout=180s
+Invoke-Ch007Kind -n ch007-kind get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,READY:.status.containerStatuses[0].ready'
 ```
 
-**Expected:** the ReplicaSet creates a replacement Pod and the Deployment returns to two Ready replicas. Deleting a managed Pod is safe for this lab but can cause disruption when production replicas or capacity are insufficient.
+Compare the UIDs. Expect one surviving UID, one new UID and two Ready containers. Repeat the final read if the controller has not caught up. Pod deletion can interrupt live requests. Use this drill only on disposable replicas.
+
+### Step B4 — Save kind observations
+
+```powershell
+$kindEvidence = Invoke-Ch007Kind get nodes -o wide
+$kindEvidence
+Invoke-Ch007Kind get namespace ch007-kind
+Invoke-Ch007Kind get namespace ch007-mini --ignore-not-found -o name
+Invoke-Ch007Kind -n ch007-kind get pods -l app=web -o wide
+```
+
+Expect the first namespace to exist and no name from the second request. The helper stops on API errors. Record the placement and both HTTP results. On the sequential route, now complete **section 11.1 only**, then return here. The saved node output stays in this session.
 
 ## 7. Hands-on Lab C — Create a Minikube cluster
 
-Run Minikube after or alongside kind **only if your machine has sufficient resources**. To conserve resources, you may complete kind Labs A/B, clean up kind, and then start Minikube. Do not delete kind until its acceptance checks are recorded.
-
 ### Step C1 — Start Minikube using the Docker driver
 
+Check that the generated name is unused. If Minikube reports no profiles, that is expected on a new installation. Stop on other inventory errors or a name collision.
+
 ```powershell
-minikube start -p ch007-minikube --driver=docker --cpus=2 --memory=3072
+$miniProfile
 minikube profile list
-kubectl config get-contexts
-kubectl --context ch007-minikube get nodes -o wide
-kubectl --context ch007-minikube -n kube-system get pods
 ```
 
-**Expected:** one Ready Minikube node and healthy system Pods. Startup may fail if Docker Desktop has insufficient resources; adjust within your available capacity and retry.
+```powershell
+Invoke-Ch007Profile start --driver=docker --nodes=1 --cpus=2 --memory=3072
+kubectl --kubeconfig $miniFile config get-contexts
+Invoke-Ch007Mini wait --for=condition=Ready node --all --timeout=180s
+Invoke-Ch007Mini get nodes -o wide
+Invoke-Ch007Mini -n kube-system get pods
+Invoke-Ch007Mini -n kube-system get daemonsets
+```
 
-**Context note:** Minikube typically creates a context named after the profile. Confirm with `kubectl config get-contexts` rather than assuming.
+Expect the generated profile name as the context, one Ready node and healthy system Pods after initialization. Compare the node runtime with kind. Docker is the host driver and the runtime reported inside the node may differ. If the context is missing, inspect the dedicated file and profile status before proceeding.
 
 ### Step C2 — Inspect add-ons
 
 ```powershell
-minikube addons list -p ch007-minikube
-minikube status -p ch007-minikube
+Invoke-Ch007Profile addons list
+Invoke-Ch007Profile status
 ```
 
 **Expected:** supported add-ons and cluster component status. Do not enable unrelated add-ons merely to complete this lab.
@@ -231,27 +272,36 @@ minikube status -p ch007-minikube
 ### Step C3 — Deploy an application
 
 ```powershell
-kubectl --context ch007-minikube create namespace ch007-mini
-kubectl --context ch007-minikube -n ch007-mini create deployment web --image=nginx:stable --replicas=2
-kubectl --context ch007-minikube -n ch007-mini rollout status deployment/web --timeout=180s
-kubectl --context ch007-minikube -n ch007-mini expose deployment web --port=80 --target-port=80 --type=ClusterIP
-kubectl --context ch007-minikube -n ch007-mini get deployment,pods,service
+Invoke-Ch007Mini create namespace ch007-mini
+Invoke-Ch007Mini -n ch007-mini create deployment web --image=nginx:stable --replicas=2
+Invoke-Ch007Mini -n ch007-mini rollout status deployment/web --timeout=180s
+Invoke-Ch007Mini -n ch007-mini expose deployment web --port=80 --target-port=80 --type=ClusterIP
+Invoke-Ch007Mini -n ch007-mini get 'deployment,pods,service' -o wide
 ```
 
 **Expected:** two Ready Pods and a ClusterIP Service.
 
 ### Step C4 — Access the Minikube application
 
+Repeat the internal test after confirming two ready endpoints. The completed client and NGINX response should match Lab B.
+
+```powershell
+Invoke-Ch007Mini -n ch007-mini get endpointslices -l kubernetes.io/service-name=web -o yaml
+Invoke-Ch007Mini -n ch007-mini run http-check --image=busybox:1.36 --restart=Never --command '--' wget -T 10 -O - http://web/
+Invoke-Ch007Mini -n ch007-mini wait '--for=jsonpath={.status.phase}=Succeeded' pod/http-check --timeout=120s
+Invoke-Ch007Mini -n ch007-mini logs http-check
+```
+
 In **PowerShell terminal 1**:
 
 ```powershell
-kubectl --context ch007-minikube -n ch007-mini port-forward service/web 18088:80
+Invoke-Ch007Mini -n ch007-mini port-forward --address 127.0.0.1 service/web 18088:80
 ```
 
 In **PowerShell terminal 2**:
 
 ```powershell
-(Invoke-WebRequest http://localhost:18088 -UseBasicParsing).StatusCode
+(Invoke-WebRequest http://127.0.0.1:18088 -UseBasicParsing).StatusCode
 ```
 
 **Expected:** HTTP `200`. Stop port-forward with Ctrl+C.
@@ -260,62 +310,63 @@ For Minikube-specific Service access, `minikube service` is also available, but 
 
 ## 8. Hands-on Lab D — Context isolation and comparison
 
-### Step D1 — Confirm both clusters
-
-If both are running:
+### Step D1 — Compare the two runs
 
 ```powershell
-kubectl config get-contexts
-kubectl --context kind-k8s-admin-ch007 get nodes
-kubectl --context ch007-minikube get nodes
+$miniEvidence = Invoke-Ch007Mini get nodes -o wide
+$kindEvidence
+$miniEvidence
+Invoke-Ch007Mini get namespace ch007-mini
+Invoke-Ch007Mini get namespace ch007-kind --ignore-not-found -o name
+Invoke-Ch007Mini -n ch007-mini get pods -l app=web -o wide
 ```
 
-**Expected:** kind reports two nodes and Minikube reports one node.
+Expect two nodes in the saved kind output and one in Minikube. The final namespace lookup should print no name. On the sequential route these observations describe separate runs. They do not prove simultaneous isolation.
 
-### Step D2 — Demonstrate namespace isolation
+| Record for each tool | What to look for |
+|---|---|
+| Node count, version and runtime | Compare actual node details with the topology you requested. |
+| Pod placement | If both replicas share a node, losing it removes both backends. |
+| Networking and DNS | Record the system Pods and DaemonSets, ready endpoints and in-cluster response. |
+| Windows access | Record the loopback port and HTTP status independently of the in-cluster result. |
+
+### Step D2 — Check simultaneous isolation when both clusters are running
+
+Skip this block if you already removed kind. Otherwise, confirm each namespace exists in its own cluster and is absent from the other at the same time.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch007 get namespace ch007-kind
-kubectl --context ch007-minikube get namespace ch007-mini
-kubectl --context kind-k8s-admin-ch007 get namespace ch007-mini
+Invoke-Ch007Kind get namespace ch007-kind
+Invoke-Ch007Mini get namespace ch007-mini
+Invoke-Ch007Kind get namespace ch007-mini --ignore-not-found -o name
+Invoke-Ch007Mini get namespace ch007-kind --ignore-not-found -o name
 ```
 
-**Expected:** the third command reports `NotFound`, showing that resources in separate clusters are isolated. A `NotFound` result is expected here, not a lab failure.
-
-### Step D3 — Capture runtime versions and cluster info
-
-```powershell
-kubectl --context kind-k8s-admin-ch007 get nodes -o wide
-kubectl --context ch007-minikube get nodes -o wide
-kubectl --context kind-k8s-admin-ch007 cluster-info
-kubectl --context ch007-minikube cluster-info
-```
-
-Record differences in node count, container runtime, IP addresses, system Pods, and access patterns.
+The final two commands should succeed without printing names. A connection or authorization error is inconclusive. These checks compare API inventories. They do not establish network isolation or tenant security.
 
 ## 9. Troubleshooting runbook
 
 | Symptom | First check | Likely remediation |
 |---|---|---|
 | kind cluster creation fails | `docker info`, `kind version` | Start Docker Desktop, free resources, inspect kind logs |
-| Minikube driver failure | `minikube logs -p ch007-minikube` | Verify Docker driver and available resources |
+| Minikube driver failure | `Invoke-Ch007Profile logs` | Verify Docker driver and available resources |
 | Node NotReady | `kubectl describe node` | Check runtime, kubelet, CNI, disk and memory |
 | CoreDNS Pending | `kubectl -n kube-system describe pod` | Inspect node capacity and networking |
 | `ImagePullBackOff` | Pod events | Check registry access, DNS, image reference |
 | Service not reachable | Pod readiness, endpoints, port-forward | Check selectors, targetPort and local port |
-| Wrong cluster | `kubectl config current-context` | Use explicit `--context` |
+| Wrong cluster | Dedicated kubeconfig and context | Check file, API address and profile |
 | Insufficient resources | Docker Desktop CPU/memory and disk | Stop other clusters, increase resources cautiously |
 | Port-forward bind failure | Local port already used | Choose another local port |
 
 ### Diagnostic commands
 
+Run only the lines for a cluster that still exists. If the HTTP client timed out, inspect `describe pod http-check` and `logs http-check` with the appropriate helper and namespace. A failed image pull means the client never tested the Service. If the Pod ran but DNS failed, check CoreDNS and the namespace. If the name resolved but the request timed out, inspect endpoints, target ports and network policy.
+
 ```powershell
 kind get clusters
 minikube profile list
-kubectl config get-contexts
-kubectl --context kind-k8s-admin-ch007 get events -A --sort-by=.lastTimestamp
-kubectl --context ch007-minikube get events -A --sort-by=.lastTimestamp
-minikube logs -p ch007-minikube
+Invoke-Ch007Kind get events -A --sort-by=.metadata.creationTimestamp
+Invoke-Ch007Mini get events -A --sort-by=.metadata.creationTimestamp
+Invoke-Ch007Profile logs
 ```
 
 For kind cluster creation failures, rerun with increased verbosity or export logs using `kind export logs --name k8s-admin-ch007 <directory>`. Avoid collecting sensitive kubeconfig data in public logs.
@@ -331,29 +382,64 @@ For kind cluster creation failures, rerun with increased verbosity or export log
 
 ## 11. Cleanup and rollback
 
-Stop any port-forward sessions first. Delete resources only with explicit contexts:
+Stop both tunnels before deleting their clusters. Each deletion removes all workloads and cluster-local data for that target. If startup failed, inspect the inventory first. Never delete an unrelated profile or use a global purge.
+
+### 11.1 Remove kind
+
+Verify the original engine and confirm the two node names from A2. If you already removed kind after B4, skip to 11.2.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch007 delete namespace ch007-kind
-kubectl --context ch007-minikube delete namespace ch007-mini
+Assert-Ch007Engine
+kind get nodes --name k8s-admin-ch007
+Invoke-Ch007Kind get nodes
 ```
 
-Then delete the **disposable** clusters:
+Only after confirming ownership, run the following block.
 
 ```powershell
-kind delete cluster --name k8s-admin-ch007
-minikube delete -p ch007-minikube
-kind get clusters
+Assert-Ch007Engine
+kind delete cluster --name k8s-admin-ch007 --kubeconfig $kindFile
+if ($LASTEXITCODE -ne 0) { throw 'Check kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch007') { throw 'Verify kind removal' }
+```
+
+On the sequential route, return to **Lab C** now. Leave the PowerShell session open.
+
+### 11.2 Remove Minikube
+
+Check the generated name against your original record. Confirm this profile contains only your lab.
+
+```powershell
+$miniProfile
+Invoke-Ch007Profile status
+Invoke-Ch007Mini get nodes
+Invoke-Ch007Mini -n ch007-mini get pods
+```
+
+```powershell
+Invoke-Ch007Profile delete
 minikube profile list
 ```
 
-If one cluster was already deleted or never created, skip its corresponding cleanup commands. Remove the generated config if no longer needed:
+Confirm the generated name is absent. If the inventory is empty, Minikube may report that no profiles exist. Other errors require investigation.
+
+### 11.3 Remove remaining credentials
+
+After confirming both clusters are gone, inspect the private folder. If the dedicated files remain, remove just those two files. Keep the kind topology for reuse.
 
 ```powershell
-Remove-Item .\kind-ch007.yaml
+Get-ChildItem -LiteralPath $folder.FullName -Force
 ```
 
-**Warning:** Cluster deletion removes local workloads and cluster-local data. Do not delete unrelated profiles or clusters. Confirm the exact names before executing cleanup.
+```powershell
+foreach ($name in @('kind.kubeconfig','mini.kubeconfig')) {
+    $file = Join-Path $folder.FullName $name
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        Remove-Item -LiteralPath $file -ErrorAction Stop
+    }
+}
+```
 
 ## 12. Acceptance checklist
 
@@ -364,7 +450,8 @@ Remove-Item .\kind-ch007.yaml
 - [ ] Created one-node Minikube cluster with Docker driver.
 - [ ] Deployed Minikube application and received HTTP 200.
 - [ ] Used explicit contexts to inspect both clusters.
-- [ ] Verified cross-cluster namespace isolation.
+- [ ] Recorded both namespace inventories and marked the simultaneous comparison as observed or skipped.
+- [ ] Verified the in-cluster HTTP clients succeeded on both clusters.
 - [ ] Recorded node/runtime and network differences.
 - [ ] Cleaned up both disposable clusters.
 
@@ -378,8 +465,39 @@ Remove-Item .\kind-ch007.yaml
 6. What production behaviors cannot be reliably reproduced with a single-machine local cluster?
 7. What are the tradeoffs between running both labs simultaneously versus sequentially?
 
+### Answer guide
+
+1. Node containers let kind build disposable multi-node topologies without provisioning separate machines. They share host resources.
+2. The driver determines how the node connects to the host. With Docker Desktop on Windows the Minikube node IP may be unreachable directly.
+3. The context selects the API target and credentials. Pinning the file as well prevents ambiguity when names recur in different configurations.
+4. The ReplicaSet controller sees fewer replicas than requested and creates a Pod with a new UID.
+5. ClusterIP is for in-cluster clients. A port-forward tunnels to a selected Pod via the API. A working tunnel can coexist with broken Service DNS or routing.
+6. A single host cannot establish independent failure zones, cloud IAM behavior, cloud load balancer provisioning or managed storage failover.
+7. Sequential runs conserve resources and allow comparison of saved evidence. Simultaneous runs allow direct cross-checks but compete for the same CPU, memory and disk.
+
+### Official references
+
+- [Minikube start options](https://minikube.sigs.k8s.io/docs/commands/start/)
+- [Delete a Minikube profile](https://minikube.sigs.k8s.io/docs/commands/delete/)
+- [Docker driver on Windows](https://minikube.sigs.k8s.io/docs/drivers/docker/)
+- [Accessing Minikube applications](https://minikube.sigs.k8s.io/docs/handbook/accessing/)
+- [Minikube profiles](https://minikube.sigs.k8s.io/docs/commands/profile/)
+- [Minikube add-ons](https://minikube.sigs.k8s.io/docs/commands/addons/)
+- [Minikube installation](https://minikube.sigs.k8s.io/docs/start/)
+- [kind quick start](https://kind.sigs.k8s.io/docs/user/quick-start/)
+- [kind cluster configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
+- [Port-forwarding behavior](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/)
+- [Services and ClusterIP](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [ReplicaSets](https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/)
+- [DNS for Services and Pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [Kubernetes tools](https://kubernetes.io/docs/tasks/tools/)
+- [kubectl run](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_run/)
+- [kubectl wait](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
+
 ## 14. Chapter status and next chapter
 
 **Draft written; lab execution has not been independently verified.** Promote to **Lab Validated** only after completing the acceptance checklist, and to **Complete** after review.
 
-**Next:** Chapter 008 — kubeadm Cluster Installation.
+---
+
+[← Previous · 006](006-kubectl-installation-and-kubeconfig.md) · [Chapter index](../README.md) · [Next · Chapter 008 — kubeadm Cluster Installation →](008-kubeadm-cluster-installation.md)

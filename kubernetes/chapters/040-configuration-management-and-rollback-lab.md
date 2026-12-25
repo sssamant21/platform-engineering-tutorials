@@ -3,17 +3,17 @@
 **Track:** Kubernetes Administration · **Part 08 — Configuration Management (final capstone)**  
 **Status:** Draft — execution and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisites:** Chapters 036–039; Windows PowerShell, kubectl, Helm 3/4; disposable Kubernetes cluster
+**Prerequisites:** Chapters 036–039; PowerShell 7.3+, kubectl with Kustomize v5, Helm 4, Docker Desktop and kind
 
 ## 1. Production incident scenario
 
-A platform team manages a web application across staging and production-like environments. A configuration change breaks the application's readiness check. A subsequent Helm upgrade points to a nonexistent container image. Meanwhile, a credential rotation leaves a consumer using an old environment-injected token. Operators must recover without exposing credentials, deleting unrelated resources or assuming that a Deployment rollback restores external state.
+A platform team manages a web application across staging and production-like environments. A configuration change prevents new containers from starting. A subsequent Helm upgrade points to an image absent from the node. Meanwhile, a credential rotation leaves a consumer using an old environment-injected token. Operators must recover without exposing credentials, deleting unrelated resources or assuming that a Deployment rollback restores external state.
 
 **Capstone goal:** integrate ConfigMaps, Secrets, credential rotation, Helm release history, Kustomize overlays, controlled rollback and incident evidence into a repeatable recovery exercise.
 
 ### Objectives
 
-1. Establish a healthy, versioned baseline with a measurable readiness SLI.
+1. Establish a healthy, versioned baseline with replica counts and an HTTP response check.
 2. Deploy environment-specific configuration with Kustomize.
 3. Reproduce a missing-key application configuration failure.
 4. Diagnose a failed Helm release and restore a known-good revision.
@@ -23,54 +23,101 @@ A platform team manages a web application across staging and production-like env
 
 ## 2. Architecture and fault boundaries
 
-```text
-Git source ──> Kustomize overlay ──> ConfigMap ──┐
-                                                 ├─> Pod environment / files
-Secret authority ──> Kubernetes Secret ──────────┘
-                                                 |
-Helm chart + values ──> release ──> Deployment ──> application
-                             |                       |
-                      revision history          readiness SLI
-```
+| Owner | Object or state | Evidence | Recovery |
+|---|---|---|---|
+| Kustomize overlay | ch040-settings ConfigMap | Rendered keys and startup events | Restore the healthy overlay |
+| Helm release | capstone-app Deployment and Service | History, image policy and Pod events | Restore a tested revision |
+| Simulated issuer | Accepted version policy | Policy observed by each client | Confirm overlap before revocation |
+| Rotation operator | Dummy Secret and client lifecycle | Old and fresh client results | Replace stale consumers |
 
-**Rollback boundaries:** a Helm rollback restores release-managed Kubernetes manifests, not arbitrary externally managed ConfigMaps, Secrets, upstream passwords, database migrations, or persistent data. A Kustomize source revert must be rendered and reapplied; it has no built-in Helm-style release history. Environment variables are fixed at container startup. Projected Secret/ConfigMap files refresh eventually unless mounted through `subPath`; the application must reread them.
+The web application and rotation clients are separate workloads. A Helm rollback cannot restore an external ConfigMap, an upstream credential, volume contents or a database schema. Environment variables are captured at container startup. A projected ConfigMap volume updates eventually and the consumer must reread it. A subPath mount would prevent that refresh.
 
-## 3. Safety, prerequisites and lab layout
+## 3. Isolate the lab
 
-Use only a disposable cluster. Never store actual passwords in manifests or Git, and never print Secret values in incident logs.
+Use only the synthetic markers shown below. Never substitute actual credentials, print Secret data or include environment dumps in evidence. Follow Chapter 038 for Helm installation.
 
 ```powershell
-kubectl config current-context
-kubectl get nodes
-helm version
-kubectl create namespace ch040
-New-Item -ItemType Directory -Force .\ch040\config\base
-New-Item -ItemType Directory -Force .\ch040\config\overlays\lab
-New-Item -ItemType Directory -Force .\ch040\chart\templates
+$helmVersion = helm version --short
+if ($LASTEXITCODE -ne 0 -or $helmVersion -notmatch '^v4\.') { throw 'Use Helm 4 for this lab' }
+$helmVersion
+helm upgrade --help
+helm rollback --help
 ```
 
-The labs use a **fake** credential version to simulate an upstream authority. This is a training model, not an acceptable production credential store.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to `busybox:1.36.1`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
-### File layout
-
-```text
-ch040/
-  config/
-    base/
-      kustomization.yaml
-      configmap.yaml
-    overlays/lab/
-      kustomization.yaml
-      patch.yaml
-  chart/
-    Chart.yaml
-    values.yaml
-    templates/
-      deployment.yaml
-      service.yaml
-  credential.yaml
-  authority.yaml
+```powershell
+docker context show
+docker version
+kind version
+kubectl version --client
 ```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch040') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch040 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch040 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch040Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch040 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch040Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch040Kubectl get nodes -o wide
+Invoke-Ch040Kubectl version
+$clusterUid = Invoke-Ch040Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+```
+
+Verify `kind-k8s-admin-ch040`, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
+
+```powershell
+$node = 'k8s-admin-ch040-control-plane'
+$inventory = Invoke-Ch040Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch040Kubectl create namespace ch040
+$nsUid = Invoke-Ch040Kubectl get namespace ch040 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+```
+
+Use the following wrapper for every cluster-facing Helm command. Keep the default Helm Secrets storage driver. Use a clean shell without Helm driver or Kubernetes connection overrides.
+
+```powershell
+function Invoke-Ch040Helm {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & helm --kubeconfig $labConfig --kube-context kind-k8s-admin-ch040 --namespace ch040 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect Helm output before continuing' }
+}
+Invoke-Ch040Helm list
+```
+
+Expect an empty release list. The lab requires permission to manage the workload, client Pod and release Secrets, and to watch resources. Never reuse the kind administrator credentials outside this cluster.
+
+```powershell
+$overlay = '.\ch040\config\overlays\lab'
+$chart = '.\ch040\chart'
+foreach ($dir in @('.\ch040\config\base', $overlay, "$chart\templates")) {
+    New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+}
+```
+
+Save files as UTF-8 under the new working directory. Keep the kubeconfig private. Record UTC times, relevant object UIDs, versions and sanitized observations in the evidence folder.
 
 ## 4. Lab 1 — Build and verify environment configuration
 
@@ -119,15 +166,18 @@ patches:
 ```
 
 ```powershell
-kubectl kustomize .\ch040\config\overlays\lab
-kubectl diff -k .\ch040\config\overlays\lab
-kubectl apply -k .\ch040\config\overlays\lab
-kubectl -n ch040 get configmap ch040-settings -o jsonpath='{.data.REQUIRED_SETTING}'
+Invoke-Ch040Kubectl kustomize $overlay
+Invoke-Ch040Kubectl -n ch040 apply --dry-run=server --validate=strict -k $overlay
 ```
 
-**Expected:** rendered ConfigMap is in `ch040`, `APP_MODE=lab`, `REQUIRED_SETTING=healthy`. The initial `kubectl diff` can exit nonzero because the resource does not yet exist; review its output rather than treating any nonzero exit code as an application failure.
+Confirm one ch040-settings ConfigMap in ch040 with APP_MODE set to lab and REQUIRED_SETTING set to healthy. The patch overrides one key and retains the other. Apply only after reviewing the render.
 
-## 5. Lab 2 — Package and deploy a healthy Helm release
+```powershell
+Invoke-Ch040Kubectl -n ch040 apply -k $overlay
+Invoke-Ch040Kubectl -n ch040 get configmap ch040-settings -o yaml
+```
+
+## 5. Lab 2 — Build and deploy a healthy Helm release
 
 Save `ch040/chart/Chart.yaml`:
 
@@ -137,7 +187,6 @@ name: ch040-app
 description: Configuration recovery capstone
 type: application
 version: 0.1.0
-appVersion: "1.0"
 ```
 
 Save `ch040/chart/values.yaml`:
@@ -146,18 +195,24 @@ Save `ch040/chart/values.yaml`:
 replicaCount: 2
 image:
   repository: busybox
-  tag: "1.36"
+  tag: "1.36.1"
+  pullPolicy: IfNotPresent
 ```
 
 Save `ch040/chart/templates/deployment.yaml`:
 
-```yaml
+```gotemplate
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-app
 spec:
   replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: {{ .Release.Name }}-app
@@ -169,17 +224,22 @@ spec:
       containers:
         - name: app
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
           command:
             - sh
-            - -c
+            - -ec
             - |
-              while true; do
-                if [ "$REQUIRED_SETTING" != "healthy" ]; then
-                  echo "configuration-invalid"
-                fi
-                sleep 5
-              done
+              mkdir -p /tmp/www
+              printf '%s\n' "$APP_MODE" > /tmp/www/index.html
+              exec httpd -f -p 8080 -h /tmp/www
           env:
+            - name: APP_MODE
+              valueFrom:
+                configMapKeyRef:
+                  name: ch040-settings
+                  key: APP_MODE
             - name: REQUIRED_SETTING
               valueFrom:
                 configMapKeyRef:
@@ -187,7 +247,8 @@ spec:
                   key: REQUIRED_SETTING
           readinessProbe:
             exec:
-              command: ["sh", "-c", "test \"$REQUIRED_SETTING\" = healthy"]
+              command: ["sh", "-c", "test \"$REQUIRED_SETTING\" = healthy && wget -q -T 2 -O /dev/null http://127.0.0.1:8080/"]
+            timeoutSeconds: 3
             periodSeconds: 5
           resources:
             requests:
@@ -200,7 +261,7 @@ spec:
 
 Save `ch040/chart/templates/service.yaml`:
 
-```yaml
+```gotemplate
 apiVersion: v1
 kind: Service
 metadata:
@@ -210,100 +271,149 @@ spec:
     app: {{ .Release.Name }}-app
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080
   type: ClusterIP
 ```
 
-This Service is intentionally only a release-resource example; the BusyBox application does not listen on TCP 80. **Do not use Service connectivity as the SLI for this lab**; use Pod readiness.
+Each Pod serves its environment name on port 8080. The probe checks both the setting and the local HTTP server. A separate client exercises DNS, Service selection and Service-to-container port mapping.
 
 ```powershell
-helm lint .\ch040\chart
-helm template capstone .\ch040\chart -n ch040
-helm install capstone .\ch040\chart -n ch040 --wait --timeout 3m
-kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
-kubectl -n ch040 get deploy,pods,svc
-helm history capstone -n ch040
+helm lint $chart --strict
+if ($LASTEXITCODE -ne 0) { throw 'Fix lint errors' }
+helm template capstone $chart -n ch040
+if ($LASTEXITCODE -ne 0) { throw 'Inspect template errors' }
 ```
 
-**Expected:** two Ready replicas and Helm revision 1 deployed. Record baseline timestamps and the observed readiness SLI.
-
-## 6. Lab 3 — Inject missing-key failure and recover safely
-
-Change `REQUIRED_SETTING` to `BROKEN_SETTING` in the **lab overlay's base ConfigMap** and apply the Kustomize overlay:
+Verify the selector, both required keys, image and port mapping before installation.
 
 ```powershell
-kubectl apply -k .\ch040\config\overlays\lab
-kubectl -n ch040 get configmap ch040-settings
+Invoke-Ch040Helm install capstone $chart --wait --timeout 3m
+Invoke-Ch040Kubectl -n ch040 run observer --image=busybox:1.36.1 --restart=Never --command -- sleep 10800
+Invoke-Ch040Kubectl -n ch040 wait --for=condition=Ready pod/observer --timeout=180s
+function Test-Ch040Http {
+    $body = Invoke-Ch040Kubectl -n ch040 exec observer -- wget -T 5 -qO- http://capstone-app/
+    if ($body -cne 'lab') { throw 'Unexpected Service response' }
+    Get-Date -AsUTC -Format o
+    'HTTP response matched lab'
+}
+function Test-Ch040Recovery {
+    Invoke-Ch040Kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
+    $d = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o json | ConvertFrom-Json
+    $container = $d.spec.template.spec.containers[0]
+    if ($d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
+        $d.status.readyReplicas -ne 2 -or $container.image -ne 'busybox:1.36.1' -or
+        $container.imagePullPolicy -ne 'IfNotPresent') { throw 'Inspect rollout state' }
+    Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods -o wide
+    Invoke-Ch040Kubectl -n ch040 get endpointslices -l kubernetes.io/service-name=capstone-app
+    Test-Ch040Http
+}
+Test-Ch040Recovery
+Invoke-Ch040Helm history capstone
 ```
 
-**Important:** existing Pods still have the old environment snapshot, so the change alone does not break them. Trigger a controlled restart **only in this disposable lab**:
+Record two Ready replicas, the deployed revision and successful requests divided by attempts. A single sample proves only that request. If the observer exits after three hours, stop and restore the test client before assessing availability.
+
+## 6. Lab 3 — Diagnose a missing key
+
+Create a separate fault overlay beside lab. This leaves the shared base and recovery input unchanged.
 
 ```powershell
-kubectl -n ch040 rollout restart deployment/capstone-app
-kubectl -n ch040 get pods -w
+$fault = '.\ch040\config\overlays\fault'
+New-Item -ItemType Directory -Path $fault -ErrorAction Stop
 ```
 
-Stop watching with Ctrl+C. New Pods should report a configuration error because `REQUIRED_SETTING` is missing. Inspect:
-
-```powershell
-kubectl -n ch040 describe deployment capstone-app
-kubectl -n ch040 get pods
-kubectl -n ch040 get events --sort-by=.lastTimestamp
-```
-
-**Expected:** newly created Pods fail configuration/startup; old healthy Pods may remain because rolling updates normally preserve availability. Do not delete the Secret or reinstall the Helm chart.
-
-Restore the base ConfigMap's original `REQUIRED_SETTING: "healthy"` key and remove `BROKEN_SETTING`, then:
-
-```powershell
-kubectl apply -k .\ch040\config\overlays\lab
-kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
-kubectl -n ch040 get pods
-```
-
-**Expected:** new Pods become Ready after the key is restored. If the Deployment is still stuck, inspect events and restart the Deployment deliberately; do not assume that a Helm rollback would restore this Kustomize-managed ConfigMap.
-
-## 7. Lab 4 — Inject a failed Helm upgrade and recover
-
-With configuration healthy, simulate an unavailable image:
-
-```powershell
-helm upgrade capstone .\ch040\chart -n ch040 --set image.tag=ch040-nonexistent --wait --timeout 90s
-helm history capstone -n ch040
-helm status capstone -n ch040
-kubectl -n ch040 get deploy,rs,pods -o wide
-kubectl -n ch040 get events --sort-by=.lastTimestamp
-```
-
-**Expected:** upgrade fails or times out because the new image cannot be pulled. Record the failed revision and last healthy revision. On a clean lab installation, the first healthy revision is 1, but **always verify history**.
-
-Recover by rolling back to the verified healthy revision:
-
-```powershell
-helm rollback capstone 1 -n ch040 --wait --timeout 3m
-kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
-helm history capstone -n ch040
-kubectl -n ch040 get pods
-```
-
-**Expected:** two Ready replicas and a new Helm revision representing the rollback. Rollback does not restore external credential state or arbitrary ConfigMaps.
-
-## 8. Lab 5 — Simulated Secret rotation and stale environment
-
-Save `ch040/credential.yaml`:
+Save `ch040/config/overlays/fault/kustomization.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: demo-credential
-  namespace: ch040
-type: Opaque
-stringData:
-  token: demo-v1
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../lab
+patches:
+  - target:
+      version: v1
+      kind: ConfigMap
+      name: ch040-settings
+    patch: |-
+      - op: remove
+        path: /data/REQUIRED_SETTING
 ```
 
-Save `ch040/authority.yaml`:
+```powershell
+Invoke-Ch040Kubectl kustomize $fault
+```
+
+Confirm only REQUIRED_SETTING disappears. In this disposable cluster, apply the change and observe the old containers before initiating a rolling restart.
+
+```powershell
+Invoke-Ch040Kubectl -n ch040 apply -k $fault
+$settings = Invoke-Ch040Kubectl -n ch040 get configmap ch040-settings -o json | ConvertFrom-Json
+if ($null -ne $settings.data.REQUIRED_SETTING -or $settings.data.APP_MODE -ne 'lab') { throw 'Inspect the fault overlay' }
+Test-Ch040Http
+Invoke-Ch040Kubectl -n ch040 rollout restart deployment/capstone-app
+```
+
+Repeat the following observations for up to 90 seconds. Save the new Pod name and its event before restoring the key.
+
+```powershell
+Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods -o wide
+Invoke-Ch040Kubectl -n ch040 describe pods -l app=capstone-app
+Invoke-Ch040Kubectl -n ch040 get events --sort-by=.metadata.creationTimestamp
+Test-Ch040Http
+```
+
+Expect CreateContainerConfigError and an event naming the missing key. The kubelet cannot assemble the new container environment, so its readiness probe never runs. A present but incorrect value would allow startup and fail the probe instead. Old replicas can still serve. A Pending Pod due to insufficient surge capacity is a different failure. Document the observed result and restore the healthy source even if the intended symptom was absent.
+
+```powershell
+Invoke-Ch040Kubectl kustomize $overlay
+Invoke-Ch040Kubectl -n ch040 apply -k $overlay
+Test-Ch040Recovery
+```
+
+The kubelet retries startup after the key returns. Investigate remaining events if convergence times out. A rollout restart changes the Pod template annotation independently of Helm history.
+
+## 7. Lab 4 — Recover a failed Helm upgrade
+
+Record the last deployed revision only after the recovery checks pass. As in Chapter 038, use a locally absent tag and disable pulling. Leave automatic rollback off so the failed revision can be examined.
+
+```powershell
+$history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
+$good = [int]$history[-1].revision
+if ($good -lt 1 -or $history[-1].status -ne 'deployed') { throw 'Review history' }
+$failed = $false
+try {
+    Invoke-Ch040Helm upgrade capstone $chart --reset-values --set-string image.tag=ch040-absent --set-string image.pullPolicy=Never --wait --timeout 90s
+} catch {
+    $failed = $true
+    Write-Warning $_.Exception.Message
+}
+if (!$failed) { throw 'Unexpected success. Check the image cache' }
+Invoke-Ch040Helm history capstone
+Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods -o wide
+Invoke-Ch040Kubectl -n ch040 describe pods -l app=capstone-app
+Test-Ch040Http
+```
+
+Confirm ErrImageNeverPull on the new Pod and a failed revision. A timeout alone is insufficient. Record any failed HTTP request as impact evidence. If the cause differs, investigate before rolling back.
+
+```powershell
+$history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
+$bad = [int]$history[-1].revision
+if ($bad -ne ($good + 1) -or $history[-1].status -ne 'failed') { throw 'Unexpected release history' }
+Invoke-Ch040Helm rollback capstone $good --wait --timeout 3m
+Test-Ch040Recovery
+$history = Invoke-Ch040Helm history capstone -o json | ConvertFrom-Json
+if ([int]$history[-1].revision -le $bad -or $history[-1].status -ne 'deployed') { throw 'Verify rollback revision' }
+Invoke-Ch040Helm history capstone
+```
+
+Rollback creates a new revision. Compare its image and rollout evidence with the baseline. The externally managed settings remain under Kustomize control.
+
+## 8. Lab 5 — Establish a rotation control
+
+The mock authority publishes a public policy label. A client maps a synthetic marker to a version and checks that policy. This tests lifecycle ordering and environment snapshots. It cannot validate a database login or prove a real authority revoked a credential.
+
+Save `ch040/authority.yaml`.
 
 ```yaml
 apiVersion: v1
@@ -312,30 +422,24 @@ metadata:
   name: demo-authority
   namespace: ch040
 data:
-  accepted: |
-    demo-v1
+  policy: A
 ```
 
-These are dummy values, not actual credentials.
-
-```powershell
-kubectl apply -f .\ch040\credential.yaml
-kubectl apply -f .\ch040\authority.yaml
-```
-
-Save `ch040/rotation-pod.yaml`:
+Save `ch040/rotation-pod.yaml`.
 
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
-  name: rotation-client
+  name: rotation-old
   namespace: ch040
 spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
   containers:
     - name: client
-      image: busybox:1.36
-      command: ["sh", "-c", "while true; do if grep -Fxq \"$TOKEN\" /authority/accepted; then echo auth-ok; else echo auth-failed; fi; sleep 5; done"]
+      image: busybox:1.36.1
+      command: ["sleep", "10800"]
       env:
         - name: TOKEN
           valueFrom:
@@ -352,68 +456,93 @@ spec:
         name: demo-authority
 ```
 
-```powershell
-kubectl apply -f .\ch040\rotation-pod.yaml
-kubectl -n ch040 wait --for=condition=Ready pod/rotation-client --timeout=120s
-kubectl -n ch040 logs rotation-client --tail=5
-```
-
-**Expected:** `auth-ok`. Updating the Kubernetes Secret to `demo-v2` does **not** change the environment of this running Pod:
+Use PowerShell 7.3+ with standard native argument passing. The next block uses only public dummy markers. Command arguments may be logged. Use an approved secret delivery mechanism for any real credential. The single-quoted here-string keeps variable expansion inside the container.
 
 ```powershell
-kubectl -n ch040 patch secret demo-credential --type=merge -p '{"stringData":{"token":"demo-v2"}}'
-kubectl -n ch040 logs rotation-client --tail=5
+$PSNativeCommandArgumentPassing = 'Standard'
+$check = @'
+policy=$(cat /authority/policy) || exit 2
+case "$TOKEN" in
+  demo-v1) version=A ;;
+  demo-v2) version=B ;;
+  *) exit 3 ;;
+esac
+case "$policy:$version" in
+  A:A|AB:A|AB:B|B:B) result=accepted ;;
+  A:B|B:A) result=rejected ;;
+  *) exit 4 ;;
+esac
+printf '%s %s %s\n' "$policy" "$version" "$result"
+'@
+$check = $check.Replace("`r", "")
+function Wait-Ch040Result($pod, $expected) {
+    $limit = (Get-Date).AddMinutes(4)
+    do {
+        $actual = Invoke-Ch040Kubectl -n ch040 exec $pod -c client -- sh -c $check
+        if ($actual -ceq $expected) {
+            Write-Output "$pod $actual"
+            return
+        }
+        Start-Sleep -Seconds 5
+    } while ((Get-Date) -lt $limit)
+    throw "Unexpected policy, version or result on $pod. Stop rotation."
+}
+Invoke-Ch040Kubectl -n ch040 apply -f .\ch040\authority.yaml
+Invoke-Ch040Kubectl -n ch040 create secret generic demo-credential --from-literal=token=demo-v1
+Invoke-Ch040Kubectl -n ch040 create -f .\ch040\rotation-pod.yaml
+Invoke-Ch040Kubectl -n ch040 wait --for=condition=Ready pod/rotation-old --timeout=180s
+Wait-Ch040Result rotation-old 'A A accepted'
 ```
 
-**Expected:** existing Pod continues using `demo-v1`. Do not print the token or dump Secret contents.
+The three fields represent mounted policy, client version and decision. Pod readiness here only indicates that the sleeping client is running. Use the separate decision check for acceptance.
 
-## 9. Lab 6 — Safe overlap, rotation, revocation and recovery
+## 9. Lab 6 — Overlap, replace, verify and revoke
 
-First update the fake upstream authority to accept both versions:
+First permit both versions. Wait until the old client actually observes overlap before changing the Secret. Each check rereads the projected file. Stop on any failure.
 
 ```powershell
-kubectl -n ch040 patch configmap demo-authority --type=merge -p '{"data":{"accepted":"demo-v1\ndemo-v2\n"}}'
+Invoke-Ch040Kubectl -n ch040 patch configmap demo-authority --type=merge -p '{"data":{"policy":"AB"}}'
+Wait-Ch040Result rotation-old 'AB A accepted'
+Invoke-Ch040Kubectl -n ch040 patch secret demo-credential --type=merge -p '{"stringData":{"token":"demo-v2"}}'
+Wait-Ch040Result rotation-old 'AB A accepted'
 ```
 
-Wait until the mounted authority file refreshes, then replace the disposable client Pod so it reads the new Secret at startup:
+The original container still uses A. Start the new client without destroying the control. If the new client captured A, waiting will not refresh its environment. Keep overlap active, investigate the Secret update and replace only the new lab client after diagnosis.
 
 ```powershell
-kubectl -n ch040 delete pod rotation-client
-kubectl apply -f .\ch040\rotation-pod.yaml
-kubectl -n ch040 wait --for=condition=Ready pod/rotation-client --timeout=120s
-kubectl -n ch040 logs rotation-client --tail=5
+$newPod = (Get-Content .\ch040\rotation-pod.yaml -Raw -ErrorAction Stop).Replace('name: rotation-old','name: rotation-new')
+$newPod | Set-Content .\ch040\rotation-new.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch040Kubectl -n ch040 create -f .\ch040\rotation-new.yaml
+Invoke-Ch040Kubectl -n ch040 wait --for=condition=Ready pod/rotation-new --timeout=180s
+Wait-Ch040Result rotation-new 'AB B accepted'
+Wait-Ch040Result rotation-old 'AB A accepted'
 ```
 
-**Expected:** `auth-ok` on version 2. Then revoke the old dummy version:
+The old Pod is now solely a negative control. In production, verify all active consumers and drain old clients before revoking. Only continue after both overlap checks succeed.
 
 ```powershell
-kubectl -n ch040 patch configmap demo-authority --type=merge -p '{"data":{"accepted":"demo-v2\n"}}'
-kubectl -n ch040 logs rotation-client --tail=5
+Invoke-Ch040Kubectl -n ch040 patch configmap demo-authority --type=merge -p '{"data":{"policy":"B"}}'
+Wait-Ch040Result rotation-new 'B B accepted'
+Wait-Ch040Result rotation-old 'B A rejected'
+Invoke-Ch040Kubectl -n ch040 delete pod rotation-old --timeout=120s
+Test-Ch040Recovery
 ```
 
-**Expected:** authentication remains successful after the ConfigMap projection refreshes. In production, never represent an actual authentication authority with a ConfigMap. Rotate credentials in the database, Vault, cloud IAM or another real authority, validate all consumers, and revoke the old credential only after the overlap and acceptance criteria are satisfied.
-
-**Rollback boundary:** if old credentials have been revoked upstream, restoring a previous Kubernetes Secret or Helm revision alone will not restore authentication. Coordinate upstream recovery or rotate forward.
+Both clients must observe policy B before the exercise passes. After revocation, restoring the old Secret alone cannot recover access. Rotate forward or coordinate approved recovery at the issuer. The initial authority.yaml file represents the starting state only. Reapplying it would revert policy to A.
 
 ## 10. Lab 7 — Integrated incident-response acceptance
 
-**Incident ticket:** after a configuration update, the new Pods fail startup. A subsequent Helm upgrade is marked failed. A database credential was recently rotated. The on-call engineer is asked to “roll everything back.”
-
-Required investigation:
+The on-call engineer receives a request to roll everything back. Use the saved observations from each fault and the final state below to recommend the smallest effective recovery. Do not include Secret contents, access tokens or kubeconfigs.
 
 ```powershell
-kubectl config current-context
-kubectl -n ch040 get deployment,pods,configmaps,secrets
-kubectl -n ch040 get events --sort-by=.lastTimestamp
-kubectl -n ch040 describe deployment capstone-app
-helm status capstone -n ch040
-helm history capstone -n ch040
-kubectl kustomize .\ch040\config\overlays\lab
-kubectl diff -k .\ch040\config\overlays\lab
-kubectl -n ch040 logs rotation-client --tail=10
+Invoke-Ch040Kubectl -n ch040 get deployment,replicaset,pods,services
+Invoke-Ch040Kubectl -n ch040 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch040Helm status capstone
+Invoke-Ch040Helm history capstone
+Invoke-Ch040Kubectl kustomize $overlay
+Wait-Ch040Result rotation-new 'B B accepted'
+Test-Ch040Recovery
 ```
-
-Never include decoded Secret values in the incident record.
 
 ### Recovery decision table
 
@@ -428,29 +557,23 @@ Never include decoded Secret values in the incident record.
 
 ### Required incident report
 
-Record:
-- Cluster context and affected namespace.
-- First observed failure and user-facing impact.
-- Helm revisions and overlay source revision.
-- ConfigMap key mismatch and affected Pods.
-- Credential authority state and which consumers were rotated.
-- Recovery action, observed **RTO**, measured application readiness and data-loss assessment.
-- Whether a rollback had external side effects.
-- Prevention: CI render/diff checks, secret rotation runbook, policy controls and ownership.
+Record the cluster and namespace, affected workload, UTC timeline, overlay source, Helm revisions, failed Pod events, successful HTTP samples out of attempts, policy transitions, recovery actions and remaining uncertainty. Assign an owner and preventive check to each failure.
 
-**RTO** is measured from impact detection to validated recovery. **RPO** applies to persistent application data; this stateless demo does not exercise database restore, so do not invent a storage RPO.
+**Recovery time objective (RTO)** is the agreed target for restoring service. Report actual disruption duration separately. If detection occurs at 10:02 UTC and validation at 10:09 UTC, the observed detection-to-validation interval is seven minutes. Without an impact start time, this does not establish seven minutes of downtime. If every sample succeeded, report no observed failed samples and note gaps in coverage.
+
+**Recovery point objective (RPO)** specifies tolerable data loss expressed in time. This stateless exercise cannot measure database recovery or demonstrate an RPO.
 
 ## 11. Production troubleshooting runbook
 
-1. **Establish scope:** namespace, application, release, overlay, user impact and SLI.
-2. **Freeze competing changes:** coordinate Helm, GitOps and manual updates to avoid reconciliation races.
-3. **Preserve evidence:** collect resource metadata, events, rollout history and logs with secret redaction.
-4. **Classify fault:** rendering, admission, missing key, stale environment, failed image, external credential or drift.
-5. **Identify ownership:** which resources are Helm-managed, Kustomize-managed or externally managed?
+1. **Establish scope** — Namespace, application, release, overlay, user impact and SLI.
+2. **Freeze competing changes** — Coordinate Helm, GitOps and manual updates to avoid reconciliation races.
+3. **Preserve evidence** — Collect resource metadata, events, rollout history and logs with secret redaction.
+4. **Classify fault** — Rendering, admission, missing key, stale environment, failed image, external credential or drift.
+5. **Identify ownership** — Which resources are Helm-managed, Kustomize-managed or externally managed?
 6. **Assess rollback limits:** CRDs, hooks, data migrations, Secrets, external identities and PVCs.
-7. **Execute narrow recovery:** fix source configuration or restore known-good Helm revision; coordinate upstream auth separately.
+7. **Execute narrow recovery** — Fix source configuration or restore known-good Helm revision. Coordinate upstream auth separately.
 8. **Validate:** Ready replicas, application transactions, error rate, latency and credential acceptance.
-9. **Close:** document timeline, RTO, root cause, corrective actions, prevention and owners.
+9. **Close** — Document timeline, recovery duration against target, root cause, corrective actions, prevention and owners.
 
 ### Preventive controls
 
@@ -461,21 +584,49 @@ Record:
 - Avoid plaintext credentials in Helm values, Git history and logs.
 - Prefer workload identity or short-lived credentials where supported.
 - Design dual-credential overlap and expiry alerts before production rotations.
-- Include application-level health checks; a Ready Pod does not always imply successful database authentication.
+- Include application-level health checks. A Ready Pod does not always imply successful database authentication.
 - Test rollback in staging and explicitly document irreversible external changes.
 
 ## 12. Cleanup
 
-**Only after confirming the namespace and all resources are disposable:**
+Save sanitized evidence outside the cluster. Retain only object names, permitted configuration values, comparison outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.
 
 ```powershell
-helm list -n ch040
-kubectl -n ch040 get all,configmaps,secrets
-helm uninstall capstone -n ch040 --wait
-kubectl delete namespace ch040
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch040)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch040Kubectl get nodes
+$currentUid = Invoke-Ch040Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch040Kubectl get namespace ch040 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch040Kubectl get pods -A
+Invoke-Ch040Kubectl -n ch040 get deployments,services
 ```
 
-Do not remove shared secret managers, StorageClasses, PVCs, cloud credentials or other namespaces. The lab creates no persistent volumes.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Invoke-Ch040Helm list
+Invoke-Ch040Helm uninstall capstone --cascade foreground --wait --timeout 3m
+Invoke-Ch040Helm list
+Invoke-Ch040Kubectl -n ch040 get deployments,services,pods
+```
+
+Expect the release, web Deployment and Service to be gone. The observer and rotation-new Pods remain. Check for unexpected resources before deleting the entire disposable cluster.
+
+```powershell
+kind delete cluster --name k8s-admin-ch040 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch040') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 13. Part 08 capstone acceptance checklist
 
@@ -483,12 +634,12 @@ Do not remove shared secret managers, StorageClasses, PVCs, cloud credentials or
 - [ ] Chapter 037: stale environment and staged credential rotation demonstrated.
 - [ ] Chapter 038: Helm chart installed, failed upgrade diagnosed and rollback verified.
 - [ ] Chapter 039: Kustomize base/overlay rendered and applied.
-- [ ] Healthy baseline and readiness SLI recorded.
+- [ ] Baseline replica counts and HTTP sample results recorded.
 - [ ] Missing-key failure reproduced and recovered.
 - [ ] Helm failure reproduced and known-good revision restored.
 - [ ] External credential authority versus Kubernetes Secret distinguished.
 - [ ] Rotation overlap and revocation validated without logging credentials.
-- [ ] Incident report contains actual evidence, RTO and prevention.
+- [ ] Incident report contains actual evidence, recovery timing, any agreed target and prevention.
 - [ ] Lab resources cleaned up safely.
 - [ ] Hands-on execution and independent technical review completed before marking Part 08 Lab Validated.
 
@@ -499,8 +650,14 @@ Do not remove shared secret managers, StorageClasses, PVCs, cloud credentials or
 - [Kubernetes ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/)
 - [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
 - [Kubernetes Kustomize](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/)
-- [Helm Documentation](https://helm.sh/docs/)
+- [Secret environment variables](https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/)
+- [Kubernetes image pull policy](https://kubernetes.io/docs/concepts/containers/images/)
+- [Helm upgrade](https://helm.sh/docs/helm/helm_upgrade/)
+- [NIST recovery time objective](https://csrc.nist.gov/glossary/term/recovery_time_objective)
+- [NIST recovery point objective](https://csrc.nist.gov/glossary/term/recovery_point_objective)
 - [Helm Rollback](https://helm.sh/docs/helm/helm_rollback/)
 - [Kubernetes Deployment Rollouts](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 
-**Next:** Chapter 041 — Kubernetes Authentication and RBAC (Part 09).
+---
+
+[← Previous · 039](039-kustomize-and-environment-overlays.md) · [Chapter index](../README.md) · [Next · Chapter 041 — Kubernetes Authentication and RBAC →](041-kubernetes-authentication-and-rbac.md)

@@ -1,9 +1,9 @@
 # Chapter 028 — CoreDNS and Service Discovery
 
 **Track:** Kubernetes Administration · **Part 06 — Kubernetes Networking**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — first content review complete, live validation pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
-**Prerequisites:** Chapters 026–027; Docker Desktop, kind, kubectl and Windows PowerShell
+**Prerequisites:** Chapters 026–027; Docker Desktop, kind, kubectl and PowerShell 7.3+ on Windows
 
 ## 1. Production scenario
 
@@ -14,7 +14,7 @@ A DNS incident can originate from the application resolver, Pod `/etc/resolv.con
 ### Learning outcomes
 
 1. Explain the Kubernetes DNS architecture and CoreDNS request path.
-2. Resolve Services, headless Services and StatefulSet Pod DNS names.
+2. Resolve Service names and derive StatefulSet Pod names from a governing Service.
 3. Distinguish DNS A/AAAA, SRV, CNAME and search-domain behavior.
 4. Interpret `dnsPolicy`, `dnsConfig`, `ndots` and resolver caching.
 5. Read CoreDNS Corefile plugins and identify upstream forwarding dependencies.
@@ -24,26 +24,21 @@ A DNS incident can originate from the application resolver, Pod `/etc/resolv.con
 
 ## 2. DNS architecture
 
-```text
-Application resolver
-       |
-       v
-Pod /etc/resolv.conf
-  nameserver = cluster DNS IP
-  search = namespace.svc.cluster.local, svc.cluster.local, cluster.local
-  options = ndots:5 (common, not universal)
-       |
-       v
-CoreDNS Service (kube-dns)
-       |
-       +--> kubernetes plugin --> Services / EndpointSlices / Pod DNS records
-       |
-       +--> cache / loop / health / ready / errors
-       |
-       +--> forward plugin --> upstream DNS resolvers
-                                  |
-                                  +--> external domains
+A typical Linux Pod uses its resolver settings to choose a DNS server. This diagram shows a query after a local cache miss. The dashed arrow represents a background watch.
+
+```mermaid
+flowchart TD
+  A[Application resolver] --> B[Configured nameserver]
+  B -->|Direct or via node cache| C[CoreDNS]
+  C -->|Cached response| D[Return answer]
+  C -->|Cluster zone| E[Kubernetes plugin]
+  K[Kubernetes API] -. updates .-> E
+  C -->|Forwarded zone| F[Upstream resolver]
+  E --> D
+  F --> D
 ```
+
+A cache hit at the application or node can avoid a CoreDNS query entirely. A successful lookup only gives the client a destination. The client still needs a working network path, listener and application handshake.
 
 The Service often named `kube-dns` is a stable ClusterIP fronting CoreDNS Pods. The Service name does not imply the old kube-dns implementation is running.
 
@@ -67,6 +62,8 @@ The cluster DNS domain is configurable. Verify the actual value from Pod resolve
 
 A normal ClusterIP Service typically resolves to the stable virtual IP. A headless Service with `clusterIP: None` resolves to endpoint addresses. DNS answers for headless Services are subject to endpoint readiness, publication settings, caching and timing.
 
+An A record supplies IPv4 and an AAAA record supplies IPv6. For a named TCP port, the SRV owner begins with `_portname._tcp`. A normal Service advertises its Service port and Service hostname. A headless Service advertises endpoint targets and their resolved ports. A client must explicitly support SRV discovery to use this information.
+
 ### StatefulSet identities
 
 A StatefulSet with `serviceName: db` and a matching headless Service can give Pods stable DNS identities such as `db-0.db.ch028.svc.cluster.local`. Stable identity does **not** guarantee that the Pod is Ready, the database is leader, or the storage is healthy.
@@ -84,6 +81,8 @@ options ndots:5
 ```
 
 These values are examples only. With `ndots:5`, a name with fewer than five dots may be attempted against search domains before an absolute lookup. This can increase DNS queries for external names and affect latency.
+
+For example, `web.ch028.svc.cluster.local` contains four dots. A search-first resolver may first try `web.ch028.svc.cluster.local.ch028.svc.cluster.local.`. That failed candidate can contribute an NXDOMAIN metric even when the application ultimately succeeds.
 
 Use a trailing dot for an absolute fully qualified DNS name where supported, for example `api.ch028.svc.cluster.local.`. Applications and language runtimes may have their own resolver behavior and caches; `nslookup` results are not necessarily identical to Java, Go, glibc or musl resolution behavior.
 
@@ -109,9 +108,9 @@ spec:
   dnsPolicy: None
   dnsConfig:
     nameservers:
-      - 1.1.1.1
+      - 10.96.0.10
     searches:
-      - example.org
+      - ch028.svc.cluster.local
     options:
       - name: ndots
         value: "2"
@@ -121,7 +120,7 @@ spec:
       command: ["sh", "-c", "sleep 3600"]
 ```
 
-**Production warning:** This example uses a public resolver only to illustrate configuration. It would usually **not** resolve private Kubernetes Service names and may violate corporate DNS policy. Do not deploy it in a real workload without an approved resolver design.
+This illustration assumes an approved cluster resolver at `10.96.0.10`. Verify the address and search list before use. With `None`, supply at least one nameserver. Sending internal lookups to a public resolver can expose private names.
 
 ## 6. CoreDNS Corefile and plugins
 
@@ -162,6 +161,10 @@ A representative Corefile (not necessarily identical to your cluster):
 - `reload`: reloads Corefile changes when supported.
 - `loadbalance`: can randomize ordering of multi-address answers; it does not replace a Service datapath.
 
+Read the example as a set of rules. The Kubernetes plugin answers for the cluster zone from its synchronized state. The listed fallthrough zones apply to reverse lookups. The forwarder uses the resolver file inside the CoreDNS Pod. Pointing that file back at CoreDNS can create a loop. The `loop` plugin only detects certain simple loops during startup. The `pods insecure` option can synthesize IP-based Pod records without verifying that a matching Pod exists. Never treat such a record as proof of workload identity.
+
+A cached negative answer can outlive the creation of a new StatefulSet peer. Compare TTLs, query times and the application's own cache policy before restarting anything. `cache 30` sets a ceiling for ordinary entries, not a guaranteed 30-second delay. Check configured minimum TTLs and stale-answer behavior.
+
 **Caution:** Plugin behavior, syntax and metrics depend on the CoreDNS version and packaged configuration. Changing the Corefile can break DNS cluster-wide. Use version-controlled configuration and a staged rollout.
 
 ## 7. DNS failure taxonomy
@@ -171,11 +174,11 @@ A representative Corefile (not necessarily identical to your cluster):
 | NXDOMAIN | Name does not exist in DNS view | Spelling, namespace, Service existence |
 | SERVFAIL | Resolver failed to answer | CoreDNS errors, upstream, plugin failures |
 | Timeout | No response within client deadline | Network path, DNS Service, policy, overload |
-| NOERROR with no answer | Name exists but requested record unavailable | Record type, endpoints, IPv4/IPv6 |
+| NOERROR with no requested data | Possible NODATA after following aliases | Record type, endpoints, IPv4/IPv6 |
 | Stale IP | Client or CoreDNS cache retains old data | TTL, app cache, rollout timing |
 | Slow resolution | Search expansion, upstream latency, retries | ndots, resolver metrics, upstream |
 | Intermittent failures | Load, endpoint churn, packet loss, node-local issues | Node/Pod distribution, DNS logs |
-| Works by IP, fails by name | DNS path issue | Resolver config, CoreDNS, network |
+| Works by IP, fails by name | DNS or name-dependent behavior | Compare resolved IP, TLS SNI and HTTP Host |
 | Name resolves, TCP fails | Not necessarily DNS | Service, EndpointSlice, CNI, policy, app |
 
 A DNS answer alone does not guarantee the target Service has ready endpoints or that the application is accepting connections.
@@ -200,14 +203,25 @@ Never edit provider-managed CoreDNS components without reviewing supported custo
 
 ## 9. Lab environment — isolated kind cluster
 
-Use Windows PowerShell. All kubectl mutations explicitly target the disposable context.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to `busybox:1.36.1` and `nginx:stable`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch028 | Out-Null
-Set-Location .\k8s-ch028
+```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch028') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch028 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 @'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -216,27 +230,57 @@ nodes:
   - role: worker
   - role: worker
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
-kind create cluster --name k8s-admin-ch028 --config .\kind-config.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch028 get nodes -o wide
-kubectl --context kind-k8s-admin-ch028 create namespace ch028
+kind create cluster --name k8s-admin-ch028 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch028Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch028 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch028Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch028Kubectl get nodes -o wide
+Invoke-Ch028Kubectl version
+$clusterUid = Invoke-Ch028Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-**Expected:** context `kind-k8s-admin-ch028`, three Ready nodes and namespace `ch028`. Stop if the cluster is not isolated, Docker is unhealthy or nodes are not Ready.
+Verify `kind-k8s-admin-ch028`, one control plane and two workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
+
+```powershell
+$expected = @('k8s-admin-ch028-control-plane','k8s-admin-ch028-worker','k8s-admin-ch028-worker2')
+$inventory = Invoke-Ch028Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+$workerNodes = @($inventory.items | Where-Object {
+    !$_.metadata.labels.PSObject.Properties['node-role.kubernetes.io/control-plane']
+} | Sort-Object { $_.metadata.name })
+$workers = @($workerNodes | ForEach-Object { $_.metadata.name })
+if ($workers.Count -ne 2) { throw 'Expected two workers' }
+$hostnames = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' })
+$hostLabels = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' } | Where-Object { $_ } | Sort-Object -Unique)
+if ($hostLabels.Count -ne 2) { throw 'Expected two distinct hostname domains' }
+Invoke-Ch028Kubectl create namespace ch028
+$nsUid = Invoke-Ch028Kubectl get namespace ch028 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+```
+
+Start the report in section 21 now. Record UTC timestamps, image IDs, Pod UIDs and addresses at each step. Save transient failures before recovery.
 
 ## 10. Lab A — Inspect cluster DNS architecture
 
 ```powershell
-kubectl --context kind-k8s-admin-ch028 -n kube-system get deployment coredns
-kubectl --context kind-k8s-admin-ch028 -n kube-system get pods -l k8s-app=kube-dns -o wide
-kubectl --context kind-k8s-admin-ch028 -n kube-system get service kube-dns -o wide
-kubectl --context kind-k8s-admin-ch028 -n kube-system get endpointslices -l kubernetes.io/service-name=kube-dns
-kubectl --context kind-k8s-admin-ch028 -n kube-system get configmap coredns -o yaml
+Invoke-Ch028Kubectl -n kube-system rollout status deployment/coredns --timeout=180s
+Invoke-Ch028Kubectl -n kube-system get deployment coredns
+Invoke-Ch028Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+Invoke-Ch028Kubectl -n kube-system get service kube-dns -o wide
+Invoke-Ch028Kubectl -n kube-system get endpointslices -l kubernetes.io/service-name=kube-dns
+Invoke-Ch028Kubectl -n kube-system get configmap coredns -o yaml
 ```
 
 **Expected:** CoreDNS Deployment, ready Pods, kube-dns Service and a Corefile in the ConfigMap. Actual labels, replica counts and plugins may vary with kind/Kubernetes versions.
 
-Record: DNS Service IP, CoreDNS replica count, Corefile Kubernetes zone, upstream forwarding and cache settings. **Read-only inspection only.**
+Record the DNS Service IP, CoreDNS replica count, Corefile Kubernetes zone, upstream forwarding and cache settings. **Read-only inspection only.**
 
 ## 11. Lab B — Service DNS and search domains
 
@@ -304,17 +348,47 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\baseline.yaml
 
-kubectl --context kind-k8s-admin-ch028 apply --dry-run=server -f .\baseline.yaml
-kubectl --context kind-k8s-admin-ch028 apply -f .\baseline.yaml
-kubectl --context kind-k8s-admin-ch028 -n ch028 rollout status deployment/web --timeout=180s
-kubectl --context kind-k8s-admin-ch028 -n ch028 wait --for=condition=Ready pod/client --timeout=180s
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- cat /etc/resolv.conf
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- nslookup web
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- nslookup web.ch028.svc.cluster.local
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- wget -qO- http://web.ch028.svc.cluster.local/
+Invoke-Ch028Kubectl apply --dry-run=server -f .\baseline.yaml
+Invoke-Ch028Kubectl apply -f .\baseline.yaml
+Invoke-Ch028Kubectl -n ch028 rollout status deployment/web --timeout=180s
+Invoke-Ch028Kubectl -n ch028 wait --for=condition=Ready pod/client --timeout=180s
+Invoke-Ch028Kubectl -n ch028 exec client '--' cat /etc/resolv.conf
+$webIP = Invoke-Ch028Kubectl -n ch028 get service web -o jsonpath='{.spec.clusterIP}'
+$dnsIP = Invoke-Ch028Kubectl -n kube-system get service kube-dns -o jsonpath='{.spec.clusterIP}'
+if (!$webIP -or !$dnsIP) { throw 'Missing Service IP' }
+$webName = 'web.ch028.svc.cluster.local.'
+function Read-Ch028A {
+    param([string]$Name, [string]$Server = '')
+    $params = @('-type=a',$Name)
+    if ($Server) { $params += $Server }
+    $lines = Invoke-Ch028Kubectl -n ch028 exec client '--' nslookup @params
+    $lines | Out-Host
+    $answers = @()
+    $inAnswer = $false
+    foreach ($line in $lines) {
+        if ($line -match '^Name:') { $inAnswer = $true }
+        if ($inAnswer -and $line -match '^Address(?: [0-9]+)?:\s+([0-9.]+)\s*$') {
+            $answers += $Matches[1]
+        }
+    }
+    if (!$answers.Count) { throw 'Inspect raw BusyBox answer and output format' }
+    $answers | Sort-Object -Unique
+}
+function Test-Ch028Web {
+    param([string]$Destination)
+    Invoke-Ch028Kubectl -n ch028 exec client '--' wget -T 4 -O- "http://$Destination/"
+}
+Write-Host "web=$webIP kube-dns=$dnsIP"
+foreach ($answer in @((Read-Ch028A $webName), (Read-Ch028A $webName $dnsIP))) {
+    if (($answer -join ',') -ne $webIP) { throw 'Unexpected web A record' }
+}
+Invoke-Ch028Kubectl -n ch028 exec client '--' nslookup -type=srv _http._tcp.web.ch028.svc.cluster.local.
+Test-Ch028Web $webIP
+Test-Ch028Web web
+Test-Ch028Web $webName
 ```
 
-**Expected:** `web` resolves within the namespace, FQDN resolves to ClusterIP, and HTTP succeeds. Compare the DNS answer with `kubectl get service web -o wide`.
+Compare the configured resolver with an explicit query to the DNS Service. Both should return the web VIP in this lab. Ignore the DNS server address printed above the answer. Look for port 80 and the web Service name in the SRV reply. The short HTTP URL exercises the client's search path. The numeric URL bypasses name resolution. All three should return the NGINX page. These probes assume the default virtual host.
 
 ## 12. Lab C — Headless Service and endpoint DNS
 
@@ -337,23 +411,47 @@ spec:
       targetPort: http
 '@ | Set-Content -Encoding ascii .\headless.yaml
 
-kubectl --context kind-k8s-admin-ch028 apply -f .\headless.yaml
-kubectl --context kind-k8s-admin-ch028 -n ch028 get service web-headless
-kubectl --context kind-k8s-admin-ch028 -n ch028 get endpointslices -l kubernetes.io/service-name=web-headless -o wide
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- nslookup web-headless.ch028.svc.cluster.local
+Invoke-Ch028Kubectl apply -f .\headless.yaml
+Invoke-Ch028Kubectl -n ch028 get service web-headless
+Invoke-Ch028Kubectl -n ch028 get endpointslices -l kubernetes.io/service-name=web-headless -o wide
+function Wait-Ch028Web {
+    param([string]$Service)
+    foreach ($attempt in 1..30) {
+        $pods = (Invoke-Ch028Kubectl -n ch028 get pods -l app=web -o json | ConvertFrom-Json).items
+        $wanted = @($pods | Where-Object { !$_.metadata.deletionTimestamp } |
+            ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
+        $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l "kubernetes.io/service-name=$Service" -o json | ConvertFrom-Json).items
+        $ready = @($slices | ForEach-Object { $_.endpoints } |
+            Where-Object { $_.conditions.ready -eq $true } |
+            ForEach-Object { $_.addresses } | Sort-Object -Unique)
+        if ($ready.Count -eq 2 -and ($wanted -join ',') -eq ($ready -join ',')) { return $ready }
+        Start-Sleep 2
+    }
+    throw "Inspect $Service Pod and EndpointSlice convergence"
+}
+$ips = @(Wait-Ch028Web web-headless)
+$answers = @(Read-Ch028A web-headless.ch028.svc.cluster.local.)
+if (Compare-Object $ips $answers) { throw 'DNS and ready addresses differ' }
+foreach ($ip in $ips) { Test-Ch028Web $ip }
 ```
 
-**Expected:** `CLUSTER-IP: None`, two ready backend IPs in EndpointSlices, and DNS answers containing endpoint IP addresses. Ordering and response count can vary with timing and caching.
+Expect two distinct ready addresses and no virtual IP. Compare sets because answer order can vary. If DNS lags behind the controller, save the mismatch, check TTLs and repeat after cache expiry. A persistent mismatch requires investigation.
 
 ## 13. Lab D — Reproduce NXDOMAIN and distinguish missing names
 
+Use a single absolute name and query type. Capture the remote exit status separately so a failed kubectl connection cannot count as a negative DNS result.
+
 ```powershell
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- nslookup does-not-exist.ch028.svc.cluster.local
-kubectl --context kind-k8s-admin-ch028 -n ch028 get service does-not-exist
-kubectl --context kind-k8s-admin-ch028 -n ch028 get service web
+$missing = Invoke-Ch028Kubectl -n ch028 get service does-not-exist --ignore-not-found -o name
+if ($missing) { throw 'Negative control exists' }
+$negative = Invoke-Ch028Kubectl -n ch028 exec client '--' sh -c 'nslookup -type=a does-not-exist.ch028.svc.cluster.local. 2>&1; echo result=$?'
+$negative | Tee-Object -FilePath .\evidence\missing.txt
+if (!($negative -match 'NXDOMAIN')) { throw 'No explicit NXDOMAIN response' }
+if (((Read-Ch028A $webName) -join ',') -ne $webIP) { throw 'Positive control failed' }
+Test-Ch028Web web
 ```
 
-**Expected:** missing name returns a negative DNS response, and Kubernetes confirms the Service does not exist. The working `web` Service remains available.
+The absent Service and explicit NXDOMAIN together support the diagnosis. A timeout, SERVFAIL or generic nonzero exit code is insufficient. If the client omits the response code, mark A07 blocked until an approved DNS tool confirms it.
 
 **Recovery:** correct the application's Service name/namespace or create the intended Service through approved deployment configuration. Do not restart CoreDNS to fix a nonexistent record.
 
@@ -361,7 +459,7 @@ For a real incident, also inspect namespace typos, stale app configuration, and 
 
 ## 14. Lab E — DNS policy contrast
 
-Create a Pod using `dnsPolicy: Default`, which inherits the kind node's resolver configuration:
+Only run this optional comparison if the node resolver is approved for the synthetic lab name. Compare the inherited resolver with an explicit query to the cluster DNS IP. Create a Pod using `dnsPolicy: Default`, which inherits the kind node's resolver configuration:
 
 ```powershell
 @'
@@ -382,10 +480,11 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\node-dns.yaml
 
-kubectl --context kind-k8s-admin-ch028 apply -f .\node-dns.yaml
-kubectl --context kind-k8s-admin-ch028 -n ch028 wait --for=condition=Ready pod/node-dns --timeout=180s
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec node-dns -- cat /etc/resolv.conf
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec node-dns -- nslookup web.ch028.svc.cluster.local
+Invoke-Ch028Kubectl apply -f .\node-dns.yaml
+Invoke-Ch028Kubectl -n ch028 wait --for=condition=Ready pod/node-dns --timeout=180s
+Invoke-Ch028Kubectl -n ch028 exec node-dns '--' cat /etc/resolv.conf
+Invoke-Ch028Kubectl -n ch028 exec node-dns '--' sh -c 'nslookup -type=a web.ch028.svc.cluster.local. 2>&1; echo result=$?'
+Invoke-Ch028Kubectl -n ch028 exec node-dns '--' nslookup -type=a $webName $dnsIP
 ```
 
 **Expected:** `node-dns` resolver settings may differ from `client`. The lookup may fail or succeed depending on kind's node resolver/upstream configuration. **Do not assume failure is deterministic.** Record actual resolver and result.
@@ -395,11 +494,11 @@ kubectl --context kind-k8s-admin-ch028 -n ch028 exec node-dns -- nslookup web.ch
 ## 15. Lab F — CoreDNS readiness and safe observability
 
 ```powershell
-kubectl --context kind-k8s-admin-ch028 -n kube-system get deployment coredns
-kubectl --context kind-k8s-admin-ch028 -n kube-system describe deployment coredns
-kubectl --context kind-k8s-admin-ch028 -n kube-system logs deployment/coredns --tail=100 --prefix=true
-kubectl --context kind-k8s-admin-ch028 -n kube-system get configmap coredns -o yaml
-kubectl --context kind-k8s-admin-ch028 -n kube-system get events --sort-by=.lastTimestamp
+Invoke-Ch028Kubectl -n kube-system get deployment coredns
+Invoke-Ch028Kubectl -n kube-system describe deployment coredns
+Invoke-Ch028Kubectl -n kube-system logs -l k8s-app=kube-dns --tail=100 --prefix=true
+Invoke-Ch028Kubectl -n kube-system get configmap coredns -o yaml
+Invoke-Ch028Kubectl -n kube-system get events --sort-by=.metadata.creationTimestamp
 ```
 
 **Expected:** CoreDNS health and logs can be inspected. Not every DNS query appears in logs; the `log` plugin may not be enabled. Avoid enabling verbose query logging across a production cluster without evaluating volume and data exposure.
@@ -410,9 +509,9 @@ kubectl --context kind-k8s-admin-ch028 -n kube-system get events --sort-by=.last
 
 If CoreDNS exposes a Prometheus endpoint and the environment permits port-forwarding, inspect `/metrics` with approved tools. Metric names differ across CoreDNS versions. Typical families include request counts, response codes, request durations, cache hits and forwarder failures. Verify series existence before writing alerts.
 
-## 16. Lab G — Service name correction and recovery
+## 16. Lab G — Separate a selector failure from a DNS failure
 
-Create a disposable Service alias that initially has the wrong selector:
+Create a second ordinary ClusterIP Service. Despite its name, `web-alias` is not a CNAME. Check the Corefile first. The expected positive answer assumes standard kind settings without `ignore empty_service`. That option can return NXDOMAIN while no endpoints are ready. If enabled, record this difference and mark A10 blocked for this exercise. Leave cluster DNS settings unchanged.
 
 ```powershell
 @'
@@ -429,23 +528,33 @@ spec:
       targetPort: 80
 '@ | Set-Content -Encoding ascii .\alias.yaml
 
-kubectl --context kind-k8s-admin-ch028 apply -f .\alias.yaml
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- nslookup web-alias.ch028.svc.cluster.local
-kubectl --context kind-k8s-admin-ch028 -n ch028 get endpointslices -l kubernetes.io/service-name=web-alias
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- wget -T 3 -qO- http://web-alias.ch028.svc.cluster.local/
+Invoke-Ch028Kubectl apply -f .\alias.yaml
+$aliasName = 'web-alias.ch028.svc.cluster.local.'
+$aliasIP = Invoke-Ch028Kubectl -n ch028 get service web-alias -o jsonpath='{.spec.clusterIP}'
+'{"spec":{"selector":{"app":"web"}}}' | Set-Content -Encoding ascii .\repair.json
+try {
+    if (!$aliasIP -or ((Read-Ch028A $aliasName) -join ',') -ne $aliasIP) { throw 'Check DNS publication' }
+    $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l kubernetes.io/service-name=web-alias -o json | ConvertFrom-Json).items
+    if ($slices.endpoints) { throw 'Unexpected backend' }
+    Invoke-Ch028Kubectl -n ch028 get pods -l app=nonexistent -o wide
+    Invoke-Ch028Kubectl -n ch028 get service web-alias -o yaml
+    Test-Ch028Web $webIP
+    foreach ($ip in (Wait-Ch028Web web)) { Test-Ch028Web $ip }
+    $failure = Invoke-Ch028Kubectl -n ch028 exec client '--' sh -c 'wget -T 3 -O- http://$1/ 2>&1; echo result=$?' probe $aliasIP
+    $failure | Tee-Object -FilePath .\evidence\alias-failure.txt
+    if (!($failure -match 'refused|timed out') -or !($failure -match '^result=[1-9][0-9]*$')) {
+        throw 'Expected connection failure not established'
+    }
+} finally {
+    Invoke-Ch028Kubectl -n ch028 patch service web-alias --type=merge --patch-file .\repair.json
+}
+Wait-Ch028Web web-alias
+if (((Read-Ch028A $aliasName) -join ',') -ne $aliasIP) { throw 'Unexpected DNS change' }
+Test-Ch028Web $aliasIP
+Test-Ch028Web $aliasName
 ```
 
-**Expected:** the ClusterIP name resolves, but the Service has no ready endpoints and HTTP fails. This is **not a DNS failure**.
-
-Correct the selector:
-
-```powershell
-kubectl --context kind-k8s-admin-ch028 -n ch028 patch service web-alias --type=merge -p '{"spec":{"selector":{"app":"web"}}}'
-kubectl --context kind-k8s-admin-ch028 -n ch028 get endpointslices -l kubernetes.io/service-name=web-alias -o wide
-kubectl --context kind-k8s-admin-ch028 -n ch028 exec client -- wget -qO- http://web-alias.ch028.svc.cluster.local/
-```
-
-**Expected:** ready endpoints appear after reconciliation and HTTP succeeds. This proves why the DNS layer must be checked separately from Service routing.
+The original Service and both direct Pod addresses provide positive controls. The second VIP should fail before repair and work afterward, with the same DNS address throughout. If forwarding lags behind EndpointSlice updates, record the delay and retry the last two probes. If interrupted, run the repair command explicitly and verify recovery. Save the failed state before repeating the exercise.
 
 ## 17. Optional StatefulSet DNS design example
 
@@ -499,30 +608,10 @@ Typical peer DNS names: `db-0.db-peers.namespace.svc.cluster.local`, `db-1...`, 
 
 ## 18. Production DNS troubleshooting decision tree
 
-```text
-Application cannot resolve/connect
- |
- +-- DNS query returns NXDOMAIN?
- |     -> verify exact name, namespace, Service, cluster domain
- |
- +-- DNS query times out?
- |     -> Pod resolver, DNS Service IP, NetworkPolicy, CNI, CoreDNS health
- |
- +-- SERVFAIL?
- |     -> CoreDNS plugin/upstream failures, forwarding loops, DNSSEC/path
- |
- +-- DNS resolves but IP is unexpected?
- |     -> ClusterIP vs headless, stale cache, split-horizon
- |
- +-- DNS resolves correctly but TCP/HTTP fails?
- |     -> Service selector, EndpointSlices, targetPort, CNI, app
- |
- +-- Only external domains fail?
- |     -> forward plugin, upstream DNS, NAT/egress, private zones
- |
- +-- Only some nodes or Pods fail?
-       -> node-local cache, per-node network, DNS policy, app resolver
-```
+1. **Check the exact name and record type.** Compare an absolute query from an affected Pod and a healthy Pod. For NXDOMAIN, verify the namespace, cluster suffix, Service and publication rules. For an unexpected address, compare the VIP or published endpoints with each resolver's cached answer.
+2. **If the query times out**, compare the configured resolver and the DNS Service IP. Check UDP and TCP port 53, including TCP fallback after a truncated UDP response. Inspect policies, node-local cache and DNS endpoint readiness.
+3. **For SERVFAIL**, separate cluster and upstream zones. Check plugin errors, API watch synchronization and permissions for cluster names. For forwarded names, check the relevant upstream, routes and forwarding configuration.
+4. **If resolution succeeds**, compare a fresh application connection to the VIP and the actual target port on each eligible Pod. Preserve TLS identity and HTTP Host. Investigate retries, stale connections, readiness and forwarding.
 
 ## 19. Incident response and SRE runbook
 
@@ -536,16 +625,16 @@ Application cannot resolve/connect
 ### B. Read-only triage
 
 ```powershell
-kubectl --context kind-k8s-admin-ch028 -n ch028 get pods -o wide
-kubectl --context kind-k8s-admin-ch028 -n ch028 get services,endpointslices
-kubectl --context kind-k8s-admin-ch028 -n kube-system get deployment coredns
-kubectl --context kind-k8s-admin-ch028 -n kube-system get service kube-dns
-kubectl --context kind-k8s-admin-ch028 -n kube-system get pods -l k8s-app=kube-dns -o wide
-kubectl --context kind-k8s-admin-ch028 -n kube-system logs deployment/coredns --tail=100 --prefix=true
-kubectl --context kind-k8s-admin-ch028 -n ch028 get events --sort-by=.lastTimestamp
+Invoke-Ch028Kubectl -n ch028 get pods -o wide
+Invoke-Ch028Kubectl -n ch028 get services,endpointslices
+Invoke-Ch028Kubectl -n kube-system get deployment coredns
+Invoke-Ch028Kubectl -n kube-system get service kube-dns
+Invoke-Ch028Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+Invoke-Ch028Kubectl -n kube-system logs -l k8s-app=kube-dns --tail=100 --prefix=true
+Invoke-Ch028Kubectl -n ch028 get events --sort-by=.metadata.creationTimestamp
 ```
 
-In production, replace the context and namespace only after explicit authorization. Avoid collecting sensitive DNS query logs without an approved data-handling process.
+This is a kind rehearsal. For production use separately authorized read-only access and scope queries to the affected workloads. Keep this lab helper isolated. Avoid collecting sensitive DNS query logs without an approved data-handling process.
 
 ### C. Isolation
 
@@ -560,7 +649,7 @@ In production, replace the context and namespace only after explicit authorizati
 ### D. Recovery
 
 - Fix wrong names/selectors at the source of truth.
-- Restore failed CoreDNS replicas only after confirming the root cause.
+- If DNS capacity is impaired, preserve evidence and restore known-good capacity through the approved recovery procedure while investigating.
 - Correct upstream forwarding through a controlled change.
 - Avoid mass CoreDNS restarts as a default action; they may amplify load and cache misses.
 - Validate affected applications, not just `nslookup`.
@@ -577,7 +666,7 @@ In production, replace the context and namespace only after explicit authorizati
 
 Track the following, subject to metric availability:
 
-- CoreDNS DNS request volume by response code.
+- Request volume from `coredns_dns_requests_total` and response codes from `coredns_dns_responses_total` grouped by `rcode`. Client timeouts may never produce a recorded response.
 - DNS request duration percentiles.
 - SERVFAIL/NXDOMAIN rates segmented by zone and application impact.
 - CoreDNS Pod availability, restarts and CPU/memory usage.
@@ -605,11 +694,11 @@ These are examples, **not measured or guaranteed cluster values**.
 ```powershell
 New-Item -ItemType Directory -Force .\evidence | Out-Null
 (Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
-kubectl --context kind-k8s-admin-ch028 get nodes -o wide > .\evidence\nodes.txt
-kubectl --context kind-k8s-admin-ch028 -n ch028 get pods -o wide > .\evidence\pods.txt
-kubectl --context kind-k8s-admin-ch028 -n ch028 get services,endpointslices > .\evidence\services-endpoints.txt
-kubectl --context kind-k8s-admin-ch028 -n ch028 get events --sort-by=.lastTimestamp > .\evidence\events.txt
-kubectl --context kind-k8s-admin-ch028 -n kube-system get deployment coredns > .\evidence\coredns-deployment.txt
+Invoke-Ch028Kubectl get nodes -o wide > .\evidence\nodes.txt
+Invoke-Ch028Kubectl -n ch028 get pods -o wide > .\evidence\pods.txt
+Invoke-Ch028Kubectl -n ch028 get services,endpointslices > .\evidence\services-endpoints.txt
+Invoke-Ch028Kubectl -n ch028 get events --sort-by=.metadata.creationTimestamp > .\evidence\events.txt
+Invoke-Ch028Kubectl -n kube-system get deployment coredns > .\evidence\coredns-deployment.txt
 ```
 
 Sanitize evidence before sharing. Do not export Secrets or customer DNS query payloads.
@@ -618,11 +707,11 @@ Sanitize evidence before sharing. Do not export Secrets or customer DNS query pa
 |---|---|---|
 | A01 | Isolated kind cluster | Correct context and Ready nodes |
 | A02 | CoreDNS architecture inspected | Deployment, Service, Corefile |
-| A03 | Service FQDN resolves | ClusterIP matches DNS |
+| A03 | Service FQDN resolves | ClusterIP matches A answer, SRV port 80 |
 | A04 | Short name resolves | Search-domain behavior observed |
 | A05 | Service HTTP works | NGINX response |
 | A06 | Headless DNS works | Endpoint IP answers |
-| A07 | Missing name diagnosed | NXDOMAIN/negative answer |
+| A07 | Missing name diagnosed | Explicit NXDOMAIN, absent Service and successful control |
 | A08 | dnsPolicy contrast observed | Resolver settings compared |
 | A09 | CoreDNS logs/health inspected | Read-only evidence |
 | A10 | Selector failure isolated from DNS | DNS succeeds, HTTP fails |
@@ -670,20 +759,37 @@ Cleanup confirmation:
 Reviewer decision:
 ```
 
-## 22. Cleanup
+## 22. Cleanup and rollback
 
-**Only delete the dedicated disposable kind cluster.**
+Save the evidence before cleanup. Verify the local engine, three nodes and original kube-system namespace UID.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch028 get nodes
-kubectl --context kind-k8s-admin-ch028 delete namespace ch028 --ignore-not-found
-kind delete cluster --name k8s-admin-ch028
-kind get clusters
-Remove-Item .\kind-config.yaml, .\baseline.yaml, .\headless.yaml, .\node-dns.yaml, .\alias.yaml -ErrorAction SilentlyContinue
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch028)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch028Kubectl get nodes
+$currentUid = Invoke-Ch028Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch028Kubectl get namespace ch028 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch028Kubectl get pods -A
 ```
 
-Retain sanitized evidence. Never delete or scale down CoreDNS in a shared environment to reproduce an outage.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Invoke-Ch028Kubectl delete namespace ch028 --timeout=180s
+kind delete cluster --name k8s-admin-ch028 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch028') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 23. Knowledge check
 
@@ -698,8 +804,35 @@ Retain sanitized evidence. Never delete or scale down CoreDNS in a shared enviro
 9. Why is a missing Service not fixed by restarting CoreDNS?
 10. What additional safeguards are needed for StatefulSet database discovery?
 
+### Answer key
+
+1. The conventional Service name preserves compatibility across DNS implementations.
+2. A regular Service returns its virtual address. Headless discovery exposes published endpoint addresses.
+3. A lookup tests neither backend availability nor the application handshake. The application may also use a different resolver or cache.
+4. Below the dot threshold, search candidates may precede the absolute query. Each failed candidate can add retries or delay.
+5. Use it for Linux host-network Pods that require cluster DNS.
+6. It builds DNS answers from Kubernetes API state, including Services and EndpointSlices.
+7. It sends matching queries to configured upstream resolvers. A broken upstream can leave cluster-zone lookups healthy.
+8. The node resolver may lack a route for the cluster zone.
+9. A restart cannot create the missing API object. Fix the name or restore the intended Service.
+10. Verify peer publication, readiness, bootstrap and negative caching. Use role-aware writer routing, persistent storage, replication and fencing for database failover.
+
 ## 24. Status and next chapter
 
-**Draft published.** The commands and expected results have not been executed in this session. Runtime validation and technical review are required before marking this chapter complete.
+### Primary references
 
-**Next:** Chapter 029 — Ingress Controllers and Gateway API.
+- [DNS for Services and Pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [Debugging DNS resolution](https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/)
+- [NodeLocal DNSCache](https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/)
+- [StatefulSet identities and DNS](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
+- [CoreDNS Kubernetes plugin](https://coredns.io/plugins/kubernetes/)
+- [Forwarding](https://coredns.io/plugins/forward/)
+- [Cache behavior](https://coredns.io/plugins/cache/)
+- [Prometheus metrics](https://coredns.io/plugins/metrics/)
+- [Loop detection](https://coredns.io/plugins/loop/)
+
+**Draft.** First content review complete. PowerShell, live DNS responses, Service routing and cleanup still require cluster validation.
+
+---
+
+[← Previous · 027](027-services-and-load-balancing.md) · [Chapter index](../README.md) · [Next · Chapter 029 — Ingress Controllers and Gateway API →](029-ingress-controllers-and-gateway-api.md)

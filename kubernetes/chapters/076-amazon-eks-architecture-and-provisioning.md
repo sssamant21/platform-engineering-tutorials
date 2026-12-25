@@ -25,56 +25,57 @@ A platform team needs to deploy a new Amazon EKS cluster for a customer-facing a
 
 ## 2. EKS architecture and responsibility boundaries
 
-```text
-AWS-managed EKS control plane
-+---------------------------------------------+
-| Kubernetes API servers / scheduler /         |
-| controller manager / etcd                   |
-| Managed by AWS; control-plane endpoints     |
-+---------------------+-----------------------+
-                      |
-                 EKS API endpoint
-                      |
-Customer AWS VPC / subnets
-+---------------------------------------------+
-| Managed node groups / EC2 worker nodes      |
-| or Fargate Pods / Karpenter-provisioned EC2 |
-| VPC CNI / CoreDNS / kube-proxy               |
-| EBS/EFS CSI / ingress / observability        |
-| Application Pods / databases / workloads     |
-+---------------------------------------------+
-                      |
-              IAM / KMS / CloudWatch / S3
-```
+The AWS EKS management API describes clusters, node groups and managed add-ons. The Kubernetes API serves objects such as Deployments. A user can describe an EKS cluster while lacking a route to its Kubernetes API or permission to list Pods.
 
-AWS manages the EKS control-plane infrastructure and its etcd. Customers remain responsible for workload security, IAM configuration, network policies, node/Pod configuration, data backups, add-on lifecycle decisions and application availability. Managed control plane does **not** mean all Kubernetes components are patched or backed up automatically.
+| Layer | AWS responsibility | Platform team verifies |
+|---|---|---|
+| Regional control plane | API servers, scheduler, controllers and etcd across Availability Zones (AZs) | Version lifecycle, endpoint exposure, logging, access and recovery plans |
+| Customer VPC | EKS creates network interfaces in selected cluster subnets | Subnets, security groups, DNS, routes and IP headroom |
+| Compute | Depends on managed groups, Fargate or Auto Mode | Workload placement, disruption, node updates where applicable and capacity |
+| Applications | Underlying cloud services according to their service model | Pod security, authorization, observability, backups and tested recovery |
+
+### Choose a lab path
+
+For an existing staging cluster run sections 3–9, skip provisioning and continue at section 12. For a new cluster complete sections 3–5, read sections 6–9 as design guidance, then choose one provisioning owner in section 10 or 11. After creation run the commands in sections 6–9 before section 12. Without account access complete only the design and tabletop.
 
 ## 3. Lab 1 — Verify tools, AWS identity and region
+
+Use one dedicated PowerShell session and approved short-lived credentials. Avoid conflicting environment credentials. PowerShell uses `$PROFILE` for its own profile path. Keep the AWS selection in a separate variable.
 
 ```powershell
 aws --version
 kubectl version --client
-eksctl version
-terraform version
 aws configure list-profiles
-$profile = 'REPLACE_WITH_APPROVED_AWS_PROFILE'
-$region = 'us-east-1'
-aws sts get-caller-identity --profile $profile
-aws ec2 describe-regions --profile $profile --region $region --query 'Regions[].RegionName' --output table
+$awsProfile = Read-Host 'Approved staging AWS profile'
+$region = Read-Host 'Approved AWS Region'
+$account = Read-Host 'Expected staging account ID'
+if (!$awsProfile -or !$region -or $account -notmatch '^[0-9]{12}$') { throw 'Check staging inputs' }
+function Confirm-Ch076Account {
+    $raw = aws sts get-caller-identity --profile $awsProfile --region $region --output json
+    if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Check credentials and STS connectivity' }
+    $caller = $raw | ConvertFrom-Json
+    if ($caller.Account -ne $account) { throw 'Unexpected AWS account' }
+    $caller.Arn
+}
+Confirm-Ch076Account
 ```
 
-`eksctl` and `terraform` are optional; skip their version commands if not installed. Verify account ID and region before every provisioning action. Prefer AWS IAM Identity Center/SSO or approved short-lived credentials over static access keys.
-
-**Expected:** the correct account, role, region and toolchain are documented. Do not proceed with an unexpected account or an expired SSO session.
+Match the displayed principal to the approved role. Account equality alone cannot establish the role. Use `eksctl version` or `terraform version` only on the corresponding path.
 
 ## 4. Lab 2 — Inventory existing EKS and AWS prerequisites
 
 ```powershell
-aws eks list-clusters --region $region --profile $profile
-aws ec2 describe-vpcs --region $region --profile $profile --query 'Vpcs[].{VpcId:VpcId,Cidr:CidrBlock,State:State}' --output table
-aws ec2 describe-subnets --region $region --profile $profile --query 'Subnets[].{SubnetId:SubnetId,VpcId:VpcId,AZ:AvailabilityZone,Cidr:CidrBlock,AvailableIPs:AvailableIpAddressCount}' --output table
-aws ec2 describe-nat-gateways --region $region --profile $profile --query 'NatGateways[].{Id:NatGatewayId,State:State,VpcId:VpcId}' --output table
+aws eks list-clusters --region $region --profile $awsProfile
+aws eks describe-cluster-versions --version-status STANDARD_SUPPORT --region $region --profile $awsProfile --query 'clusterVersions[].clusterVersion' --output table
+aws ec2 describe-vpcs --region $region --profile $awsProfile --query 'Vpcs[].{VpcId:VpcId,Cidr:CidrBlock,State:State}' --output table
+$vpcId = Read-Host 'Approved staging VPC ID'
+if ($vpcId -notmatch '^vpc-[0-9a-f]+$') { throw 'Check VPC ID' }
+aws ec2 describe-subnets --region $region --profile $awsProfile --filters "Name=vpc-id,Values=$vpcId" --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,Cidr:CidrBlock,Free:AvailableIpAddressCount}' --output table
+aws ec2 describe-route-tables --region $region --profile $awsProfile --filters "Name=vpc-id,Values=$vpcId"
+aws ec2 describe-vpc-endpoints --region $region --profile $awsProfile --filters "Name=vpc-id,Values=$vpcId"
 ```
+
+Stop on failed inventory. Confirm that the selected version is supported by the provisioning tool, node image and add-ons. Trace each subnet to its actual route table, including implicit main-table associations.
 
 ### Inventory worksheet
 
@@ -105,8 +106,8 @@ A production EKS design commonly places worker nodes in private subnets across a
 ### Design considerations
 
 - VPC CIDR and subnet sizes must accommodate node and Pod IP growth.
-- EKS requires suitable subnets in multiple availability zones.
-- Control-plane network interfaces and cluster operations need free subnet IPs.
+- For a regional IPv4 cluster, select cluster subnets in at least two distinct supported AZs. Each needs at least six available IP addresses for EKS. AWS recommends at least 16.
+- Cluster subnets for control-plane interfaces and worker subnets can overlap. Allow room for both demands and upgrades.
 - NAT gateways can create substantial hourly and per-GB charges.
 - Private VPC endpoints can reduce NAT dependency for supported AWS services.
 - EBS volumes are availability-zone scoped; schedule stateful Pods accordingly.
@@ -128,45 +129,67 @@ Growth reserve:
 Available subnet IPs:
 ```
 
-**Expected:** an explicit Pod IP and subnet headroom model, not merely a node count estimate.
+### Worked IPv4 exercise
+
+A shared subnet has 120 free addresses. Assume four additional EC2 nodes in secondary-IP mode, each needing one ENI primary address, 20 Pod addresses and five warm addresses. Assume a compatible instance type. That consumes 4 × (1 + 20 + 5) = 104 addresses. Reserving 16 for EKS leaves zero growth margin. One extra replacement node needs 26 more addresses. This fails the surge test.
+
+Recalculate per AZ using actual interface counts, Pod limits, load balancers and failover demand. IPv4 prefix delegation needs contiguous /28 blocks. Sixteen scattered addresses cannot supply a prefix.
 
 ## 6. Lab 4 — Understand EKS API endpoint access
 
-EKS supports public and private Kubernetes API endpoint access. Public endpoint CIDR restrictions and private network connectivity must be designed together.
+Private nodes and private Kubernetes API access are separate choices. An EKS management interface VPC endpoint serves AWS API requests. The cluster has its own Kubernetes API endpoint. For private access verify VPC DNS support and hostnames, operator routing and cluster security group access to TCP 443. Public CIDR restrictions apply only to the public endpoint.
+
+For nodes without internet egress, map dependencies to reachable services. Examples include ECR API and registry endpoints plus S3 for image layers, regional STS for IRSA, EKS Auth for Pod Identity and CloudWatch Logs for log shipping. Mirror public images to an accessible registry when required.
+
+Run only after the cluster exists. Keep the returned metadata for later checks.
 
 ```powershell
-$cluster = 'REPLACE_WITH_EXISTING_CLUSTER'
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.{Status:status,Version:version,Endpoint:endpoint,ResourcesVpcConfig:resourcesVpcConfig,AccessConfig:accessConfig}' --output json
+$cluster = Read-Host 'Approved existing cluster name'
+if (!$cluster) { throw 'Cluster name required' }
+$raw = aws eks describe-cluster --name $cluster --region $region --profile $awsProfile --query cluster --output json
+if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Cannot inspect cluster' }
+$eks = $raw | ConvertFrom-Json
+if ($eks.status -ne 'ACTIVE' -or $eks.resourcesVpcConfig.vpcId -ne $vpcId) { throw 'Check status and VPC' }
+$eks.arn
+$eks.version
+$eks.endpoint
+$eks.resourcesVpcConfig
+$eks.accessConfig
+$eks.logging
 ```
 
-For a new production-oriented design, prefer private endpoint access where operational connectivity permits, with a documented VPN, Direct Connect, bastion or approved access path. If public access is required, restrict CIDRs and audit exceptions.
-
-**Expected:** API endpoint reachability is intentional; a private-only endpoint will not be accessible from an arbitrary public workstation.
+Match the ARN, version, subnets and endpoint settings to the independent approval record. ACTIVE alone says nothing about usable node capacity.
 
 ## 7. Lab 5 — IAM roles, EKS access entries and authorization
 
-### Three separate permission layers
+Separate the EKS cluster service role, EC2 node role, operator role and application role. For IAM-based operator access, the AWS CLI obtains a token, EKS authenticates the principal and Kubernetes RBAC or EKS access policies can authorize the request.
 
-1. **AWS IAM permissions:** who may create/describe/update EKS and AWS resources.
-2. **EKS authentication and access entries:** how IAM principals authenticate to the Kubernetes API.
-3. **Kubernetes RBAC/EKS access policies:** what authenticated principals can do.
+| Mode | IAM identity mapping |
+|---|---|
+| `CONFIG_MAP` | Legacy aws-auth mappings |
+| `API_AND_CONFIG_MAP` | Both stores. An access entry takes precedence for the same principal. |
+| `API` | EKS access entries |
 
-Do not assume an IAM AdministratorAccess policy automatically implies Kubernetes cluster-admin in every cluster configuration.
+Enabling access entries is a one-way change. Inventory existing mappings and test an independent recovery administrator before migration. Use a listed IAM role ARN, not an STS session ARN.
 
 ```powershell
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.accessConfig'
-aws eks list-access-entries --cluster-name $cluster --region $region --profile $profile
-aws eks list-associated-access-policies --cluster-name $cluster --principal-arn REPLACE_WITH_PRINCIPAL_ARN --region $region --profile $profile
+if ($eks.accessConfig.authenticationMode -in @('API', 'API_AND_CONFIG_MAP')) {
+    aws eks list-access-entries --cluster-name $cluster --region $region --profile $awsProfile
+    if ($LASTEXITCODE -ne 0) { throw 'Check access entry permissions' }
+    $principal = Read-Host 'Listed IAM role ARN'
+    aws eks describe-access-entry --cluster-name $cluster --principal-arn $principal --region $region --profile $awsProfile
+    aws eks list-associated-access-policies --cluster-name $cluster --principal-arn $principal --region $region --profile $awsProfile
+}
 ```
 
-Access-entry commands require a compatible cluster authentication mode and an existing principal entry. Older clusters may still use the legacy `aws-auth` ConfigMap; assess migration rather than changing authentication modes casually.
+Review group bindings and policy scopes. Test specific verbs and namespaces with the actual intended identity.
 
 ### Security principles
 
 - Prefer IAM Identity Center and short-lived credentials.
 - Use least-privilege cluster access and namespace RBAC.
 - Separate break-glass cluster admin from routine operators.
-- Use EKS Pod Identity or IRSA for application AWS permissions.
+- On supported Linux EC2 nodes, EKS Pod Identity needs the agent or equivalent Auto Mode capability and a role association. IAM roles for service accounts (IRSA) use an IAM OIDC provider and scoped trust. Use a supported path such as IRSA for Fargate.
 - Never grant node IAM roles broad application permissions.
 - Audit access entries, CloudTrail and Kubernetes audit logs.
 
@@ -177,32 +200,28 @@ Access-entry commands require a compatible cluster authentication mode and an ex
 | EKS managed node groups | AWS-managed node group lifecycle | Node sizing, updates and capacity still require planning |
 | Self-managed EC2 nodes | Customization and control | Greater bootstrap and patching responsibility |
 | EKS Fargate | No customer-managed worker EC2 nodes for supported Pods | Workload/daemon/storage limitations and pricing |
-| Karpenter | Flexible, workload-aware EC2 provisioning | NodePool/NodeClass policies, limits and disruption safeguards |
+| Self-managed Karpenter | Flexible EC2 provisioning | Operate the controller, NodePools, EC2NodeClasses and disruption policy |
+| EKS Auto Mode | AWS manages additional compute, networking and storage capabilities | Check feature compatibility and the Auto Mode NodeClass API |
 
-For DBRE workloads, assess storage attachment, local storage, networking, kernel requirements, Pod placement and graceful shutdown. Stateful services may need more controlled placement than stateless APIs.
+Fargate does not support DaemonSets or EBS volume mounts. For DBRE workloads, assess storage attachment, local storage, networking, kernel requirements, Pod placement and graceful shutdown. Stateful services may need more controlled placement than stateless APIs.
 
 ```powershell
-aws eks list-nodegroups --cluster-name $cluster --region $region --profile $profile
-aws eks list-fargate-profiles --cluster-name $cluster --region $region --profile $profile
-kubectl get nodepools
-kubectl get nodeclaims
+aws eks list-nodegroups --cluster-name $cluster --region $region --profile $awsProfile
+aws eks list-fargate-profiles --cluster-name $cluster --region $region --profile $awsProfile
 ```
 
-The last two commands apply only where Karpenter CRDs are installed.
+These lists do not enumerate every compute type. Inspect nodes and discover NodePool APIs in section 12. A maximum group size alone does not enable demand-based scaling.
 
 ## 9. Lab 7 — Plan and verify EKS add-ons
 
 Common cluster components include Amazon VPC CNI, CoreDNS, kube-proxy, EBS CSI, EFS CSI, load balancer controller, metrics and observability agents.
 
 ```powershell
-aws eks list-addons --cluster-name $cluster --region $region --profile $profile
-aws eks describe-addon-versions --addon-name vpc-cni --region $region --profile $profile --query 'addons[].addonVersions[].addonVersion' --output table
-kubectl -n kube-system get daemonsets,deployments
-kubectl get csidrivers
-kubectl get storageclasses
+aws eks list-addons --cluster-name $cluster --region $region --profile $awsProfile
+aws eks describe-addon-versions --addon-name vpc-cni --kubernetes-version $eks.version --region $region --profile $awsProfile --query 'addons[].addonVersions[].addonVersion' --output table
 ```
 
-**Compatibility:** add-on versions must match the supported Kubernetes version and platform configuration. Use AWS compatibility information and release notes; do not automatically install the newest version without review.
+The list covers EKS-managed add-ons. Compare it with section 12. Check platform compatibility, architecture, configuration and health. Auto Mode supplies several capabilities directly. Its EBS provisioner is `ebs.csi.eks.amazonaws.com`, while the standard EBS CSI driver uses `ebs.csi.aws.com`. Use AWS compatibility information and release notes; do not automatically install the newest version without review.
 
 ### Operational checks
 
@@ -218,7 +237,13 @@ kubectl get storageclasses
 
 **Cost and change warning:** creating an EKS cluster provisions billable AWS resources, potentially including EKS control plane, EC2, EBS, NAT and load balancers. Run only in an approved isolated AWS account with an owner, budget and teardown plan.
 
-Save `ch076-eksctl.yaml`:
+### Choose one provisioning owner
+
+The AWS CLI exposes individual service operations. eksctl orchestrates resources through CloudFormation. Terraform tracks declared infrastructure in state. GitOps reconciles selected Kubernetes objects once the cluster is accessible. Record who owns each resource to prevent two tools from overwriting one another.
+
+### Review the design before creating resources
+
+Save `ch076-eksctl.yaml`. This example is for an existing IPv4 VPC in us-east-1 with two private subnets. Replace all placeholders, including the public administrator egress address. Match the AZ keys to the subnets and the Region to section 3. The example deliberately permits a restricted public management path alongside private access. If policy requires private-only access from creation, skip this design and use a supported private provisioning workflow with a connected runner.
 
 ```yaml
 apiVersion: eksctl.io/v1alpha5
@@ -226,18 +251,29 @@ kind: ClusterConfig
 metadata:
   name: ch076-eks-lab
   region: us-east-1
-  version: "REPLACE_WITH_SUPPORTED_EKS_VERSION"
-iam:
-  withOIDC: true
+  version: "REPLACE_VERSION"
+  tags:
+    environment: staging
+    owner: platform-team
+accessConfig:
+  authenticationMode: API
 vpc:
+  id: "REPLACE_VPC_ID"
+  subnets:
+    private:
+      us-east-1a:
+        id: "REPLACE_SUBNET_A"
+      us-east-1b:
+        id: "REPLACE_SUBNET_B"
   clusterEndpoints:
     publicAccess: true
     privateAccess: true
   publicAccessCIDRs:
-    - "REPLACE_WITH_APPROVED_PUBLIC_IP/32"
+    - "REPLACE_APPROVED_EGRESS_IPV4/32"
 managedNodeGroups:
   - name: general
     instanceType: t3.large
+    amiFamily: AmazonLinux2023
     desiredCapacity: 2
     minSize: 2
     maxSize: 3
@@ -249,19 +285,45 @@ managedNodeGroups:
       owner: platform-team
 ```
 
-This is a **design template**, not ready-to-run configuration. Confirm version support, VPC/subnets, egress/NAT, identity, cluster endpoint policy, node AMI, add-ons, quotas and cost. A new eksctl-created VPC may incur NAT costs; existing-VPC provisioning requires explicit subnet configuration.
+The Region comes from the file. Check that the AZs support EKS in this account. Validate egress, cluster creator privileges, recovery admin access, required roles, logging and add-on ownership before running. The example relies on eksctl to create supporting resources and does not configure every production control. Two desired nodes do not guarantee one node in each AZ.
 
 ```powershell
-eksctl create cluster -f .\ch076-eksctl.yaml
+eksctl version
+$cfg = '.\ch076-eksctl.yaml'
+$design = Get-Content -LiteralPath $cfg -Raw -ErrorAction Stop
+if ($design -match 'REPLACE_|0\.0\.0\.0/0|::/0') { throw 'Resolve placeholders and public exposure' }
+if ($design -notmatch "(?m)^  region: $region\s*$" -or !$design.Contains($vpcId)) { throw 'Reconcile Region and VPC' }
+Confirm-Ch076Account
+$savedProfile = $env:AWS_PROFILE
+try {
+    $env:AWS_PROFILE = $awsProfile
+    eksctl create cluster --config-file $cfg --dry-run
+    if ($LASTEXITCODE -ne 0) { throw 'Review eksctl configuration' }
+    $reviewHash = (Get-FileHash -LiteralPath $cfg -Algorithm SHA256).Hash
+} finally {
+    $env:AWS_PROFILE = $savedProfile
+}
 ```
 
-**Do not run** until the reviewed file is populated, the AWS account is confirmed, a change is approved and budget guardrails are active.
+eksctl dry-run requires the AWS profile through the environment. The block restores the previous value. The text checks alone cannot validate the schema. Review the expanded configuration, including endpoint CIDRs, subnets, IAM, AMI and defaults. Dry-run output is not a cost estimate or a guarantee of successful creation.
 
-**Expected:** an approved, reproducible cluster provisioning design; runtime execution is optional and must be marked Not run when not performed.
+### Optional billable execution
+
+Run only with a reviewed configuration, authorized staging role, approved budget and teardown owner. Verify the role printed above and check that the cluster name is unused. Suppress the automatic kubeconfig write so section 12 can create an isolated file.
+
+```powershell
+Confirm-Ch076Account
+if ((Read-Host 'Type the approved cluster name to create') -cne 'ch076-eks-lab') { throw 'Cancelled' }
+if (!$reviewHash -or (Get-FileHash -LiteralPath $cfg -Algorithm SHA256).Hash -ne $reviewHash) { throw 'Repeat review after any file change' }
+eksctl create cluster --profile $awsProfile --config-file $cfg '--write-kubeconfig=false'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect CloudFormation events and residual resources before retrying' }
+```
+
+Return to sections 6–9 and inspect `ch076-eks-lab`. If creation failed, inventory partial stacks and charges with the platform owner.
 
 ## 11. Lab 9 — Provisioning with Terraform and IaC governance
 
-Terraform can manage EKS clusters, IAM, VPC, managed node groups and add-ons through AWS resources or approved modules.
+Use this as an alternative to section 10. Work only in a reviewed, initialized Terraform project. The AWS CLI profile variable does not automatically configure the Terraform provider or state backend. Confirm both identities, workspace and Region. Configure provider account restrictions and inspect any assumed roles.
 
 ### IaC design checklist
 
@@ -285,9 +347,10 @@ Destroy protection and teardown:
 ```
 
 ```powershell
+terraform workspace show
 terraform fmt -check
 terraform validate
-terraform plan -out=ch076.plan
+terraform plan '-out=ch076.plan'
 terraform show ch076.plan
 ```
 
@@ -295,20 +358,31 @@ Run these commands only in a reviewed Terraform project with initialized provide
 
 ## 12. Lab 10 — Validate cluster creation and kubeconfig
 
-After an approved cluster exists:
+After sections 6–9, create a new local kubeconfig under a private user directory. AWS CLI writes the current context inside the specified file. Pass both the file and context to every subsequent kubectl command. Keep the same authenticated session and check the actual principal before making changes.
 
 ```powershell
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.{Status:status,Version:version,Endpoint:endpoint}' --output table
-aws eks update-kubeconfig --name $cluster --region $region --profile $profile --alias ch076-eks-lab
-kubectl config current-context
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl -n kube-system get pods
-kubectl get storageclasses
-kubectl auth can-i get pods --all-namespaces
+Confirm-Ch076Account
+$approvedArn = Read-Host 'Expected staging cluster ARN from inventory'
+if (!$approvedArn -or $approvedArn -cne $eks.arn -or $cluster -cne $eks.name) { throw 'Cluster mismatch' }
+$kube = Join-Path $HOME ('ch076-' + [guid]::NewGuid().ToString('N') + '.yaml')
+$ctx = 'ch076-staging'
+aws eks update-kubeconfig --name $cluster --region $region --profile $awsProfile --kubeconfig $kube --alias $ctx
+if ($LASTEXITCODE -ne 0) { throw 'Check EKS permissions' }
+function Confirm-Ch076Cluster {
+    $url = kubectl --kubeconfig $kube --context $ctx config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if ($LASTEXITCODE -ne 0 -or !$url -or $url -cne $eks.endpoint) { throw 'Unexpected API endpoint' }
+}
+Confirm-Ch076Cluster
+kubectl --kubeconfig $kube --context $ctx cluster-info
+kubectl --kubeconfig $kube --context $ctx get nodes -L topology.kubernetes.io/zone -o wide
+kubectl --kubeconfig $kube --context $ctx -n kube-system get 'pods,daemonsets,deployments'
+kubectl --kubeconfig $kube --context $ctx get csidrivers
+kubectl --kubeconfig $kube --context $ctx get storageclasses
+kubectl --kubeconfig $kube --context $ctx api-resources | Select-String -Pattern 'nodepool|nodeclaim'
+kubectl --kubeconfig $kube --context $ctx auth can-i get pods -n kube-system
 ```
 
-The alias does not grant access. IAM authentication, access entries/RBAC, network reachability and valid AWS credentials must all work. `update-kubeconfig` modifies local kubeconfig; review the context before applying resources.
+Expect access only within the approved role scope. A denied operation under a restricted identity may be the intended result. Record missing evidence and ask the authorized administrator to perform the inventory. During a connectivity failure, distinguish AWS service access, private DNS, TCP routing and TLS from authentication and authorization.
 
 ### Acceptance checks
 
@@ -321,16 +395,15 @@ The alias does not grant access. IAM authentication, access entries/RBAC, networ
 - Control-plane logs, audit and alerts configured.
 - Cluster tagging, budgets and inventory recorded.
 
-## 13. Lab 11 — EKS networking, scheduling and storage smoke test
+## 13. Lab 11 — Test scheduling, DNS and internal HTTP
 
-**Approved staging cluster only.** Save `ch076-smoke.yaml`:
+Use an approved staging cluster with Linux EC2 nodes. Save the two files below. Replace both mutable BusyBox tags with the same approved, reachable image digest containing `httpd` and `wget`. The server writes a synthetic response to its disposable container filesystem and listens on an unprivileged port. It creates no load balancer or persistent disk.
+
+### Server and internal Service
+
+Save `ch076-smoke.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch076
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -340,17 +413,40 @@ spec:
   replicas: 2
   selector:
     matchLabels:
-      app: web
+      app: ch076-web
   template:
     metadata:
       labels:
-        app: web
+        app: ch076-web
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: web
-          image: nginx:stable
+          image: busybox:1.36
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mkdir /tmp/site
+              echo ch076-ok > /tmp/site/index.html
+              exec httpd -f -p 8080 -h /tmp/site
           ports:
-            - containerPort: 80
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 5
           resources:
             requests:
               cpu: 50m
@@ -365,23 +461,96 @@ metadata:
   name: web
   namespace: ch076
 spec:
+  type: ClusterIP
   selector:
-    app: web
+    app: ch076-web
   ports:
     - port: 80
-      targetPort: 80
-  type: ClusterIP
+      targetPort: 8080
+```
+
+Confirm the recorded role and endpoint, then create a fresh namespace. Stop on an existing namespace, an unexpected identity or any failed command. Review partially created objects before cleanup.
+
+```powershell
+Confirm-Ch076Account
+Confirm-Ch076Cluster
+$nsUid = kubectl --kubeconfig $kube --context $ctx create namespace ch076 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$nsUid) { throw 'Fresh namespace required' }
+function Confirm-Ch076Namespace {
+    Confirm-Ch076Cluster
+    $found = kubectl --kubeconfig $kube --context $ctx get namespace ch076 -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$nsUid -or $found -ne $nsUid) { throw 'Namespace mismatch' }
+}
+Confirm-Ch076Namespace
+kubectl --kubeconfig $kube --context $ctx -n ch076 create -f .\ch076-smoke.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Inspect admission or partial setup' }
+kubectl --kubeconfig $kube --context $ctx -n ch076 rollout status deployment/web '--timeout=180s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect placement and readiness' }
+kubectl --kubeconfig $kube --context $ctx -n ch076 get pods -o wide
+kubectl --kubeconfig $kube --context $ctx -n ch076 get endpointslices -l 'kubernetes.io/service-name=web'
+```
+
+Check for two Ready backends and record actual node and zone placement. A replica count alone does not enforce distribution.
+
+### One-shot client
+
+Save `ch076-check.yaml`. The client resolves the Service name inside the namespace and compares the body. It stops after success, a command failure or the Pod deadline.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: check
+  namespace: ch076
+  labels:
+    app: ch076-check
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 90
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: client
+      image: busybox:1.36
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          reply=$(wget -T 5 -qO- http://web/)
+          test "$reply" = ch076-ok
+          echo ch076-ok
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
 ```
 
 ```powershell
-kubectl apply -f .\ch076-smoke.yaml
-kubectl -n ch076 rollout status deployment/web --timeout=180s
-kubectl -n ch076 get pods -o wide
-kubectl -n ch076 get service web
-kubectl -n ch076 get events --sort-by=.lastTimestamp
+Confirm-Ch076Namespace
+kubectl --kubeconfig $kube --context $ctx -n ch076 create -f .\ch076-check.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Client creation failed' }
+kubectl --kubeconfig $kube --context $ctx -n ch076 wait '--for=jsonpath={.status.phase}=Succeeded' pod/check '--timeout=120s'
+if ($LASTEXITCODE -ne 0) {
+    kubectl --kubeconfig $kube --context $ctx -n ch076 describe pod check
+    throw 'Inspect DNS, endpoints, network policy and client logs'
+}
+$reply = kubectl --kubeconfig $kube --context $ctx -n ch076 logs check -c client
+if ($LASTEXITCODE -ne 0 -or $reply -cne 'ch076-ok') { throw 'Unexpected HTTP result' }
 ```
 
-**Expected:** two Ready Pods, correct node placement and ClusterIP service. This smoke test does not validate external ingress or persistent storage; test those separately with approved workloads.
+A pass proves one working in-cluster name and HTTP path. It does not establish traffic distribution, cross-AZ resilience, external ingress or storage durability. For a separate authorized storage check, use a disposable claim, verify the driver and zone, write a unique marker and verify it after remounting on a replacement Pod. Check reclaim policy and charges first. Record storage as untested until that succeeds.
 
 ## 14. Lab 12 — Production readiness and failure tabletop
 
@@ -400,7 +569,9 @@ kubectl -n ch076 get events --sort-by=.lastTimestamp
 9. Review IAM permissions for add-ons and Pod identities.
 10. Record corrective actions, rollback and change approval.
 
-**Expected:** distinguish cloud networking, IAM, Kubernetes scheduling and add-on faults without defaulting to node replacement.
+### Worked response
+
+From an approved connected runner, check the private Kubernetes endpoint first. A workstation timeout with successful access from the runner points toward workstation DNS, routing or firewall policy. Next distinguish unbound Pods with FailedScheduling from bound Pods with FailedCreatePodSandBox. The former call for scheduler evidence and the latter for CNI and IP allocation checks. For a running client compare Service-name access with access to its ClusterIP. If only the name fails, inspect resolver settings, DNS policy and CoreDNS endpoints. If both fail, check Service selectors, EndpointSlices and network policy before assigning a cause.
 
 ## 15. Operational observability and cost controls
 
@@ -432,7 +603,7 @@ Expected monthly budget:
 Cost owner:
 ```
 
-No cost figures are hard-coded because rates vary by region, pricing model and usage.
+For a six-hour lab with two nodes, budget six cluster-hours and twelve node-hours. A third node for two hours adds two node-hours. Apply current regional prices and include disks, network processing, private endpoints and logs. Check Kubernetes support tier because extended support can raise cluster cost. A budget alert does not stop resources.
 
 ## 16. EKS production provisioning runbook
 
@@ -472,7 +643,7 @@ No cost figures are hard-coded because rates vary by region, pricing model and u
 | kubectl Unauthorized | AWS auth/token/role | STS, kubeconfig, access entries |
 | kubectl Forbidden | Kubernetes authorization | RBAC/access policy |
 | Nodes NotReady | Bootstrap, CNI, IAM, network | Node conditions, kubelet/CNI |
-| Pods Pending | Resources, taints, IPs | Scheduler Events |
+| Pods Pending | Placement or startup | PodScheduled, node assignment, scheduler and kubelet events |
 | Pods cannot resolve DNS | CoreDNS/CNI/network | CoreDNS logs and Service |
 | PVC Pending | CSI role, StorageClass, topology | PVC Events, EBS CSI logs |
 | LoadBalancer Pending | Controller/IAM/subnet tags | Controller logs and Events |
@@ -480,13 +651,23 @@ No cost figures are hard-coded because rates vary by region, pricing model and u
 
 ## 18. Cleanup and safeguards
 
-For an approved staging smoke test:
+Use the original session. Inspect ownership and stop on any mismatch. Clean up only the objects created by the drill. Leave namespace removal to the staging owner after reviewing any residual resources.
 
 ```powershell
-kubectl config current-context
-kubectl -n ch076 get deployments,pods,services
-kubectl delete namespace ch076
+Confirm-Ch076Namespace
+kubectl --kubeconfig $kube --context $ctx -n ch076 get 'pods,services,deployments,pvc' -o wide
 ```
+
+After the ownership check, remove the named objects and verify their absence.
+
+```powershell
+Confirm-Ch076Namespace
+kubectl --kubeconfig $kube --context $ctx -n ch076 delete pod/check service/web deployment/web --ignore-not-found '--cascade=foreground' '--timeout=120s'
+if ($LASTEXITCODE -ne 0) { throw 'Review remaining smoke-test resources' }
+kubectl --kubeconfig $kube --context $ctx -n ch076 get 'pods,services,deployments'
+```
+
+Retire the dedicated local kubeconfig under the workstation policy when finished. These commands leave the billable cluster and node group running. Track the teardown owner, deadline and final billing review.
 
 **Do not delete an EKS cluster, VPC, node group, KMS key or shared IAM role as routine tutorial cleanup.** A lab-owned cluster can be decommissioned only under a separate reviewed plan that checks PVC reclaim policies, snapshots, load balancers, Terraform state, CloudFormation stacks and residual AWS charges.
 
@@ -512,14 +693,28 @@ kubectl delete namespace ch076
 ## 20. References
 
 - [Amazon EKS User Guide](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html)
-- [EKS Best Practices Guide](https://aws.github.io/aws-eks-best-practices/)
+- [EKS architecture](https://docs.aws.amazon.com/eks/latest/userguide/eks-architecture.html)
+- [EKS network requirements](https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html)
+- [Private cluster dependencies](https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html)
+- [IPv4 prefix delegation](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
+- [IAM authentication modes](https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html)
+- [Pod Identity limitations](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+- [Fargate constraints](https://docs.aws.amazon.com/eks/latest/userguide/fargate.html)
+- [EBS CSI and Auto Mode](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html)
+- [AWS CLI kubeconfig behavior](https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html)
+- [eksctl VPC configuration](https://docs.aws.amazon.com/eks/latest/eksctl/vpc-configuration.html)
+- [eksctl endpoint access](https://docs.aws.amazon.com/eks/latest/eksctl/vpc-cluster-access.html)
+- [eksctl access entries](https://docs.aws.amazon.com/eks/latest/eksctl/access-entries.html)
 - [EKS Cluster Endpoint Access](https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html)
 - [EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
 - [EKS Managed Node Groups](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html)
 - [EKS VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [EKS Add-ons](https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html)
+- [eksctl dry-run and profile selection](https://docs.aws.amazon.com/eks/latest/eksctl/dry-run.html)
 - [eksctl Documentation](https://eksctl.io/)
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Terraform AWS Provider](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
 
-**Next:** Chapter 077 — EKS Node Groups and Karpenter.
+---
+
+[← Previous · 075](075-disaster-recovery-simulation-project.md) · [Chapter index](../README.md) · [Next · Chapter 077 — EKS Node Groups and Karpenter →](077-eks-node-groups-and-karpenter.md)

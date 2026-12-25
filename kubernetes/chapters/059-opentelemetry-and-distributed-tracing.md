@@ -23,25 +23,14 @@ A patient-facing API request passes through an ingress controller, an applicatio
 
 ## 2. Distributed tracing architecture
 
-```text
-Client -> Ingress -> API Gateway -> Service A -> Service B -> Database
-             |           |            |           |
-           spans        spans        spans       spans
-             +-----------+------------+-----------+
-                              |
-                        OTLP exporter
-                              |
-                     OpenTelemetry Collector
-                      receivers/processors
-                              |
-                       trace exporter
-                              |
-                 Jaeger / Tempo / APM backend
-                              |
-                    Trace waterfall view
-```
+Follow two separate paths through the system.
 
-A trace is a collection of related spans identified by a trace ID. Each span represents an operation with timing, status and attributes. Parent-child links describe causal relationships, not necessarily a strictly sequential execution order. Parallel operations can overlap.
+| Path | What travels | How to verify it |
+|---|---|---|
+| Request | The gateway calls a service and injects trace context into request metadata. The service extracts it and starts a server span. | Compare the trace ID and the caller span ID with the server's parent ID. |
+| Telemetry | Each process exports completed spans through its SDK. A Collector can receive, process and forward them to a backend. | Match the exported span identities with application evidence and check for delivery failures. |
+
+A trace groups related operations under one trace ID. Each span has its own span ID, timing, attributes and status. A span has at most one parent but can link to several other spans. A root has no parent. A missing parent in a backend can indicate a dropped span even when propagation worked. A Collector cannot reconstruct a missing parent relationship from timing alone.
 
 ### Signal model
 
@@ -71,32 +60,44 @@ OTLP/gRPC conventionally uses port 4317 and OTLP/HTTP uses port 4318. These are 
 
 ## 4. Safety and environment prerequisites
 
-The labs use an isolated namespace and example service. Do not instrument production applications or enable broad tracing without approval. Healthcare, financial and identity-related workloads require strict controls: **never export patient identifiers, access tokens, raw SQL parameters, credentials, request bodies or other sensitive attributes by default**.
+Labs 1–2 are design exercises. Lab 4 runs locally without Kubernetes by default. Lab 3 and the optional export step require a disposable Linux staging environment and permission to create and remove a dedicated namespace. Labs 5–7 cover evidence, capacity and incident analysis.
+
+Use synthetic data only. Exclude patient identifiers, credentials, cookies, request bodies, SQL parameters and raw URLs from telemetry. Prefer an allowlist at instrumentation time. Review resource attributes, exception messages and baggage as well as span attributes. A detailed debug exporter writes to container logs that may be collected centrally. Check log access and retention before proceeding.
 
 ```powershell
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get namespaces
-kubectl get pods -A | Select-String 'otel|collector|jaeger|tempo'
-kubectl auth can-i create deployments -n default
+$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+$ctx
 ```
 
-**Expected:** identify an approved staging context and existing telemetry infrastructure. If Collector or backend is unavailable, complete the configuration and tabletop labs without deploying an unapproved stack.
+Verify that the context belongs to the sandbox before the following checks. If any required permission is missing, use the local exercise only.
+
+```powershell
+kubectl --context $ctx auth can-i create namespaces
+kubectl --context $ctx auth can-i delete namespaces
+kubectl --context $ctx auth can-i create deployments.apps -n ch059
+kubectl --context $ctx auth can-i create configmaps -n ch059
+kubectl --context $ctx auth can-i create pods --subresource=portforward -n ch059
+kubectl --context $ctx auth can-i get pods --subresource=log -n ch059
+```
+
+The staging walkthrough also requires read access to the demo Deployment and its Pods. Keep the original session for cleanup.
 
 ## 5. Lab 1 — Map a request path and trace model
 
 **Scenario:** `POST /api/orders` calls an inventory service and then a PostgreSQL query.
 
-```text
-trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
-root span: POST /api/orders                800 ms
-  child: HTTP GET inventory                110 ms
-  child: validate business rules            40 ms
-  child: PostgreSQL SELECT                 570 ms
-  child: serialize response                  20 ms
-```
+Use the API server span as time zero. Suppose inventory lookup and validation can run concurrently and the database operation waits for both.
 
-The numbers are illustrative. Span durations can overlap, and the difference between total root duration and child durations includes uninstrumented work and timing gaps.
+| Operation | Start (ms) | End (ms) | Duration (ms) |
+|---|---:|---:|---:|
+| API request | 0 | 800 | 800 |
+| Inventory HTTP client | 20 | 130 | 110 |
+| Local validation | 40 | 80 | 40 |
+| PostgreSQL client | 150 | 720 | 570 |
+| Serialize response | 740 | 760 | 20 |
+
+The four child durations sum to 740 ms. Validation overlaps inventory completely, so their combined coverage with the remaining children is 700 ms. The parent has 100 ms outside the union of its child intervals. That time could include scheduling, serialization overhead or uninstrumented work. It is not a CPU measurement. Reducing validation by 20 ms would leave the inventory dependency on the critical path.
 
 ### Required exercise
 
@@ -117,7 +118,9 @@ W3C Trace Context uses the `traceparent` HTTP header:
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 ```
 
-It encodes version, trace ID, parent span ID and trace flags. A downstream service extracts the incoming context and starts a child span with the same trace ID and an appropriate parent relationship.
+Version 00 uses a 32-hex-digit trace ID, a 16-hex-digit parent ID and two hex digits for flags. Neither ID may be all zeros. Here the low bit of 01 indicates sampled. This flag cannot guarantee storage or delivery. The parent ID identifies the sending span. The receiving server creates a new span ID under that parent. A subsequent client call injects its own active span ID.
+
+Use the configured propagator for optional `tracestate` and gRPC metadata. Baggage is a separate mechanism for application context and should be restricted at trust boundaries. Reject invalid trace context and start an independent trace when appropriate.
 
 ### Common context propagation failures
 
@@ -132,16 +135,18 @@ It encodes version, trace ID, parent span ID and trace flags. A downstream servi
 
 ## 7. Lab 3 — Configure an isolated OpenTelemetry Collector
 
-**Staging only.** This Collector example receives OTLP and exports traces to its own logs for learning. It is **not** a production backend and may generate substantial log volume if exposed to broad traffic.
+**Optional staging path.** This Collector accepts only OTLP/HTTP on Pod loopback. Use kubectl port-forward to reach it. No Service or public listener is required. The debug exporter is for inspecting synthetic spans. There is no persistent trace backend. The pinned contrib image is a training example. Verify the approved digest and component compatibility before execution.
 
-Save `ch059-collector.yaml`:
+```powershell
+$created = kubectl --context $ctx create namespace ch059 -o json
+if ($LASTEXITCODE -ne 0) { throw "Use a fresh namespace" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Missing namespace identity" }
+```
+
+Save these two resources as `ch059-collector.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch059
----
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -152,10 +157,8 @@ data:
     receivers:
       otlp:
         protocols:
-          grpc:
-            endpoint: 0.0.0.0:4317
           http:
-            endpoint: 0.0.0.0:4318
+            endpoint: 127.0.0.1:4318
     processors:
       memory_limiter:
         check_interval: 1s
@@ -166,7 +169,7 @@ data:
         send_batch_size: 128
     exporters:
       debug:
-        verbosity: basic
+        verbosity: detailed
     service:
       pipelines:
         traces:
@@ -189,12 +192,12 @@ spec:
       labels:
         app: otel-collector
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: collector
-          image: otel/opentelemetry-collector-contrib:0.111.0
+          image: otel/opentelemetry-collector-contrib:0.167.0
           args: ["--config=/etc/otelcol/config.yaml"]
           ports:
-            - containerPort: 4317
             - containerPort: 4318
           resources:
             requests:
@@ -206,103 +209,167 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/otelcol
+              readOnly: true
       volumes:
         - name: config
           configMap:
             name: otel-collector-config
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: otel-collector
-  namespace: ch059
-spec:
-  selector:
-    app: otel-collector
-  ports:
-    - name: otlp-grpc
-      port: 4317
-      targetPort: 4317
-    - name: otlp-http
-      port: 4318
-      targetPort: 4318
 ```
-
-The image version is an illustrative pinned example; review supported Collector releases, image provenance and component compatibility before execution.
 
 ```powershell
-kubectl apply -f .\ch059-collector.yaml
-kubectl -n ch059 rollout status deployment/otel-collector --timeout=180s
-kubectl -n ch059 get pods,services,configmaps
-kubectl -n ch059 logs deployment/otel-collector --tail=100
+kubectl --context $ctx create -f .\ch059-collector.yaml
+if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
+kubectl --context $ctx -n ch059 rollout status deployment/otel-collector --timeout=180s
+if ($LASTEXITCODE -ne 0) { throw "Inspect Collector startup logs" }
+kubectl --context $ctx -n ch059 logs deployment/otel-collector --tail=40
+kubectl --context $ctx -n ch059 port-forward --address 127.0.0.1 deployment/otel-collector 14318:4318
 ```
 
-**Expected:** Collector starts with OTLP receiver and debug exporter. It has no tracing backend; spans are visible only through its debug logs.
+Keep this terminal open. Verify the forward started successfully. A successful rollout does not verify ingestion. The memory limiter runs first and can refuse data under pressure. The batch processor delays small exports for up to its configured timeout. Inspect the receiver and exporter evidence after Lab 4.
 
-## 8. Lab 4 — Instrument a simple Python service
+## 8. Lab 4 — Verify HTTP propagation with Python
 
-The following is an **application-side code example**, not a complete Kubernetes Deployment. Use an approved isolated Python environment with compatible OpenTelemetry packages installed.
+Use a separate local PowerShell session with Python 3.12 and a clean environment without inherited OTLP credentials, custom headers or proxies for loopback. The example uses two SDK providers in one process, separate threads and a real HTTP request. It uses manual instrumentation to expose the propagation steps. In a framework with automatic instrumentation, check for existing spans before adding manual client or server spans.
+
+```powershell
+python -m venv .venv-ch059
+$py = '.\.venv-ch059\Scripts\python.exe'
+& $py -m pip install opentelemetry-sdk==1.46.2 opentelemetry-exporter-otlp-proto-http==1.46.2
+if ($LASTEXITCODE -ne 0) { throw "Check Python environment" }
+```
+
+Save as `trace_demo.py`. The default run needs no Collector. With `--export` both providers send OTLP/HTTP protobuf to the local forward. Simple span processing is synchronous and suitable for this small demonstration. Use batching and explicit shutdown handling when designing a real service.
 
 ```python
-from flask import Flask
-from opentelemetry import trace
+import argparse
+import json
+from datetime import datetime, timezone
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
+from opentelemetry.trace import SpanKind
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.flask import FlaskInstrumentor
 
-app = Flask(__name__)
-provider = TracerProvider(resource=Resource.create({"service.name": "ch059-api"}))
-provider.add_span_processor(
-    BatchSpanProcessor(
-        OTLPSpanExporter(endpoint="http://localhost:4318/v1/traces")
-    )
-)
-trace.set_tracer_provider(provider)
-FlaskInstrumentor().instrument_app(app)
-tracer = trace.get_tracer(__name__)
 
-@app.route("/work")
-def work():
-    with tracer.start_as_current_span("business-operation"):
-        return {"status": "ok"}
+def provider(name, export):
+    sdk = TracerProvider(resource=Resource({"service.name": name}), sampler=ALWAYS_ON)
+    if export:
+        sender = OTLPSpanExporter(endpoint="http://127.0.0.1:14318/v1/traces", timeout=3)
+        sdk.add_span_processor(SimpleSpanProcessor(sender))
+    return sdk
+
+
+def identity(span):
+    ctx = span.get_span_context()
+    return {
+        "trace_id": f"{ctx.trace_id:032x}",
+        "span_id": f"{ctx.span_id:016x}",
+        "parent_id": f"{span.parent.span_id:016x}" if span.parent else None,
+    }
+
+
+def run(drop, export):
+    caller = provider("ch059-client", export)
+    api = provider("ch059-api", export)
+    propagator = TraceContextTextMapPropagator()
+    spans = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            incoming = propagator.extract(self.headers)
+            tracer = api.get_tracer("ch059")
+            with tracer.start_as_current_span("GET /work", context=incoming,
+                                              kind=SpanKind.SERVER) as server:
+                spans["server"] = identity(server)
+                with tracer.start_as_current_span("validate") as child:
+                    spans["child"] = identity(child)
+                    print(json.dumps(dict(spans["child"], service="ch059-api",
+                                          timestamp=datetime.now(timezone.utc).isoformat(),
+                                          message="synthetic validation")))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+    try:
+        with HTTPServer(("127.0.0.1", 0), Handler) as http:
+            http.timeout = 10
+            thread = Thread(target=http.handle_request, daemon=True)
+            thread.start()
+            tracer = caller.get_tracer("ch059")
+            with tracer.start_as_current_span("GET", kind=SpanKind.CLIENT) as client:
+                spans["client"] = identity(client)
+                headers = {}
+                if not drop:
+                    propagator.inject(headers)
+                conn = HTTPConnection("127.0.0.1", http.server_port, timeout=15)
+                try:
+                    conn.request("GET", "/work", headers=headers)
+                    response = conn.getresponse()
+                    if response.status != 200 or response.read() != b"ok":
+                        raise RuntimeError("Unexpected HTTP response")
+                finally:
+                    conn.close()
+            thread.join(timeout=15)
+            if thread.is_alive():
+                raise RuntimeError("Server did not finish")
+    finally:
+        caller.shutdown()
+        api.shutdown()
+
+    c, s, h = (spans[k] for k in ("client", "server", "child"))
+    print(json.dumps(spans, indent=2))
+    if h["trace_id"] != s["trace_id"] or h["parent_id"] != s["span_id"]:
+        raise RuntimeError("Local child context failed")
+    if drop:
+        if s["parent_id"] is not None or c["trace_id"] == s["trace_id"]:
+            raise RuntimeError("Expected a separate server trace")
+    elif c["trace_id"] != s["trace_id"] or s["parent_id"] != c["span_id"]:
+        raise RuntimeError("HTTP context failed")
+    print("PASS local relationships only")
+
 
 if __name__ == "__main__":
-    app.run(port=8080)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--drop-header", action="store_true")
+    parser.add_argument("--export", action="store_true")
+    args = parser.parse_args()
+    run(args.drop_header, args.export)
 ```
-
-For local testing, forward the Collector's OTLP/HTTP port:
 
 ```powershell
-kubectl -n ch059 port-forward service/otel-collector 4318:4318
+& $py .\trace_demo.py
+& $py .\trace_demo.py --drop-header
 ```
 
-In another terminal, run the Python application and call:
+| Run | Expected trace count | Parent relationships |
+|---|---:|---|
+| Default | 1 | Client → server → validate |
+| Dropped header | 2 | Client is a root. Server starts a different trace and remains the parent of validate. |
+
+**Optional export.** While the Lab 3 forward is running, execute `& $py .\trace_demo.py --export`. Wait at least five seconds. Stop the forward with Ctrl+C in the original terminal and read the Collector output there.
 
 ```powershell
-Invoke-RestMethod -Uri http://localhost:8080/work
-kubectl -n ch059 logs deployment/otel-collector --since=5m
+kubectl --context $ctx -n ch059 logs deployment/otel-collector --since=5m --tail=200
 ```
 
-**Expected:** HTTP request generates a server span and a child business-operation span. The Collector debug exporter logs received span summaries. Python dependencies and port-forwarding must be validated in the actual lab environment.
+Find the exact printed trace ID, three distinct span IDs, both service names and the two parent relationships. Exports can arrive out of order. SDK export failures may only appear in diagnostics, so the local PASS message cannot establish delivery.
 
 ## 9. Lab 5 — Trace-to-log correlation
 
 Application logs should include trace and span identifiers when a valid active span exists, allowing engineers to pivot between trace waterfall and structured logs.
 
-Example conceptual JSON log:
+Use the first JSON line from Lab 4. Match its `trace_id` and `span_id` to the validate span, then follow its parent to the server. Repeat with the dropped header. Searching the client trace alone now misses the server log even though the HTTP response succeeded.
 
-```json
-{
-  "timestamp": "2026-10-13T15:00:00Z",
-  "service": "ch059-api",
-  "severity": "ERROR",
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "span_id": "00f067aa0ba902b7",
-  "message": "Downstream dependency timed out"
-}
-```
+Use low-cardinality dimensions such as service, route and time window to locate the affected population in metrics. Where supported, an exemplar can link a metric observation to a trace. Keep trace IDs out of ordinary metric labels. A sampled-out trace may still leave a correlated log with no stored trace.
 
 ### Acceptance questions
 
@@ -326,7 +393,13 @@ Example conceptual JSON log:
 | Parent-based | Consistent distributed decision | Depends on upstream flags |
 | Tail-based | Retain slow/error traces selectively | Buffering, memory, latency, topology complexity |
 
-Tail sampling requires Collector architecture that keeps all spans for a trace together at the decision point. Multi-replica Collectors may require trace-ID-aware routing; otherwise spans can be split and sampling decisions incomplete.
+Tail sampling needs spans for the same trace at one decision point. Route by trace ID before a pool of tail samplers. A generic round-robin load balancer can split a trace. A head sampler can discard evidence before a later tail policy sees it. A tail rule for errors therefore cannot promise retention of all errors. Account for late spans, decision wait and what happens when a sampler restarts.
+
+### Worked sizing exercise
+
+Assume 200 new traces per second, eight spans per trace and 1 KiB of encoded payload per span. The Collector receives 1,600 spans per second. A 10-second decision window represents roughly 2,000 traces and 15.625 MiB of encoded payload at steady state. A 12-second request may finish after that decision. Test a longer window and measure late-span behavior before choosing a policy.
+
+At the same unsampled rate, a 60-second backend outage produces 96,000 spans or 93.75 MiB of encoded payload. This is a separate exporter backlog estimate. Queue units can be requests, items or bytes depending on configuration. Measure actual batch sizes, memory overhead, retry limits and sustained drain throughput. The demo debug pipeline provides no durable outage buffer.
 
 ### Collector production safeguards
 
@@ -354,17 +427,17 @@ Tail sampling requires Collector architecture that keeps all spans for a trace t
 7. Validate hypothesis with PostgreSQL logs/statistics and application metrics.
 8. Apply approved remediation and verify p95, error rate and DB health.
 
-**Expected:** a reasoned conclusion supported by traces **and** database telemetry. A slow database client span alone does not prove PostgreSQL execution is slow.
+**Worked decision.** For one 8-second trace, suppose the 6.8-second client span includes 5.9 seconds waiting for a pool connection and 0.7 seconds executing a query. That leaves 0.2 seconds within the client span to investigate. Check pool occupancy, checkout duration and long-held connections before increasing the pool. If the client span begins only after checkout, that subtraction is invalid. Instrument acquisition separately. Do not subtract a span from the population p95 unless comparing durations from the same request.
 
 ## 12. Trace instrumentation patterns
 
 ### HTTP/gRPC
 
-Propagate W3C Trace Context, instrument client/server operations and record bounded HTTP route labels. Do not use raw URLs containing user identifiers as span names.
+Inject into HTTP headers or gRPC metadata at the client and extract before creating the receiving server span. Verify proxy forwarding. Use bounded HTTP route templates. Do not use raw URLs containing user identifiers as span names.
 
 ### Asynchronous messaging
 
-Inject context into message headers, extract on consumers and use appropriate span links where one message depends on multiple producers. Avoid leaking headers containing credentials.
+Inject context into message metadata before publishing. Extract it for each delivery. For a batch from multiple producers, associate processing with the contributing contexts using span links. End each consumer scope before processing unrelated work to avoid context leaks. Avoid leaking headers containing credentials.
 
 ### Databases
 
@@ -430,12 +503,16 @@ Record trace IDs as incident evidence only in approved internal systems, capture
 
 ## 16. Cleanup
 
+Skip these commands for local-only runs. Stop port-forwarding and confirm that the original Lab 3 namespace contains only disposable resources. Namespace deletion removes everything in it.
+
 ```powershell
-kubectl -n ch059 get deployment,service,configmap,pods
-kubectl delete namespace ch059
+kubectl --context $ctx -n ch059 get deployment,configmap,pods
+$uid = kubectl --context $ctx get namespace ch059 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+kubectl --context $ctx delete namespace ch059 --timeout=120s
 ```
 
-Stop local port-forward and Python processes separately. This lab does not install or change any production tracing infrastructure.
+This lab does not install or change any production tracing infrastructure.
 
 **Status:** Draft — runtime validation and technical review pending.
 
@@ -448,5 +525,14 @@ Stop local port-forward and Python processes separately. This lab does not insta
 - [OTLP Specification](https://opentelemetry.io/docs/specs/otlp/)
 - [W3C Trace Context](https://www.w3.org/TR/trace-context/)
 - [Kubernetes Observability](https://kubernetes.io/docs/concepts/cluster-administration/observability/)
+- [Python context propagation](https://opentelemetry.io/docs/languages/python/propagation/)
+- [Collector configuration](https://opentelemetry.io/docs/collector/configuration/)
+- [Collector resiliency](https://opentelemetry.io/docs/collector/resiliency/)
+- [Handling sensitive data](https://opentelemetry.io/docs/security/handling-sensitive-data/)
+- [Python exporters](https://opentelemetry.io/docs/languages/python/exporters/)
+- [Scaling the Collector](https://opentelemetry.io/docs/collector/scaling/)
+- [Collector release v0.167.0](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0)
 
-**Next:** Chapter 060 — Production Observability and Alerting Project (Part 12 capstone).
+---
+
+[← Previous · 058](058-grafana-dashboards-and-alertmanager.md) · [Chapter index](../README.md) · [Next · Chapter 060 — Production Observability and Alerting Project →](060-production-observability-and-alerting-project.md)

@@ -1,9 +1,9 @@
 # Chapter 033 — Dynamic Provisioning and Volume Access Modes
 
 **Track:** Kubernetes Administration · **Part 07 — Kubernetes Storage**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — first content review complete, live validation pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
-**Prerequisites:** Chapters 031–032; kubectl, Windows PowerShell; isolated Kubernetes cluster with a functional StorageClass and a CSI driver for RWOP exercises
+**Prerequisites:** Chapters 031–032; kubectl, PowerShell 7.3+ on Windows and a disposable cluster with native CSI provisioning
 
 ## 1. Production scenario
 
@@ -23,23 +23,20 @@ The administrator must choose the right access mode, identify actual driver capa
 
 ## 2. Dynamic provisioning architecture
 
-```text
-Pod --> PVC (namespace)
-           |
-           v
-      StorageClass (cluster)
-           |
-           v
-    CSI provisioner --> backend storage volume
-           |
-           v
-       PV (cluster)
-           |
-           v
-   scheduler / attach / mount --> Pod filesystem or block device
+A PVC can bind to existing storage or trigger provisioning. Check which happened before attributing a successful mount to the provisioner.
+
+```mermaid
+flowchart TD
+  A[PVC requests a class and access mode] --> B{Binding mode}
+  B -->|Immediate| C[Match or provision storage]
+  B -->|WaitForFirstConsumer| D[Scheduler considers consumer placement]
+  D --> C
+  C --> E[Bound PV and PVC]
+  E --> F[Attach if required and publish on node]
+  F --> G[Pod uses filesystem or device]
 ```
 
-A PVC requests storage size, access modes, volumeMode and a StorageClass. The provisioner creates a suitable PV. The scheduler accounts for binding mode and topology. Kubelet and CSI node components handle staging and publishing. A `Bound` PVC does not guarantee a healthy attachment or filesystem.
+A PVC requests storage size, access modes, volumeMode and a StorageClass. For dynamic provisioning, the external provisioner requests storage from the CSI controller and creates a PV representing that asset. The scheduler accounts for binding mode and topology. Kubelet and CSI node components handle staging and publishing. A `Bound` PVC does not guarantee a healthy attachment or filesystem.
 
 ## 3. Access modes and guarantees
 
@@ -50,254 +47,415 @@ A PVC requests storage size, access modes, volumeMode and a StorageClass. The pr
 | ReadWriteMany (RWX) | Read/write mount by many nodes | Shared filesystems | Application must handle concurrent writes |
 | ReadWriteOncePod (RWOP) | Read/write use by one Pod cluster-wide | Single-writer CSI workload | Requires CSI support and compatible sidecars |
 
-RWOP is supported for CSI volumes, with sufficiently recent Kubernetes and CSI sidecars; check driver compatibility and cluster version. **None of these modes provides application-level transaction fencing, distributed locks, or a database consistency guarantee.**
+RWOP became stable in Kubernetes 1.29. It is CSI-only and must be the sole requested mode. Check driver support and applicable sidecar minimums of csi-provisioner v3.0.0, csi-attacher v3.3.0 and csi-resizer v1.3.0. A second Pod cannot use an active RWOP claim even as a reader. Multiple containers inside the owning Pod can still share the mount. **None of these modes provides application-level transaction fencing, distributed locks, or a database consistency guarantee.**
 
-`volumeMounts.readOnly: true` controls a container mount and is distinct from the PV/PVC access mode. Read-only mounts do not make the underlying storage immutable.
+`volumeMounts.readOnly: true` controls a container mount and is distinct from the PV/PVC access mode. Read-only mounts do not make the underlying storage immutable. RWO, ROX and RWX describe matching and mounting capabilities. ROX alone does not enforce write protection. For a reader, explicitly request a read-only mount and verify the effective mount flags. For the backend itself, also enforce the appropriate storage permissions.
 
 ## 4. Lab setup and safety
 
-Use a disposable cluster and identify a working StorageClass. Do not assume kind's default local provisioner is CSI or supports RWX/RWOP.
+Use an isolated cluster and approved classes for 1Gi filesystem claims. Four successful exercises can allocate four separate volumes. Confirm minimum billable sizes, quotas, retention, cost and disposal ownership first. Select classes by documented backend capability. The same class need not support every mode. Standard kind local-path provisioning is insufficient evidence of CSI behavior. Mark unsupported optional exercises Skipped and record the driver documentation. A failed test on a supported platform needs investigation.
+
+Run the blocks in order from one PowerShell session. Supply a dedicated kubeconfig containing only the approved lab context. Compare the endpoint and kube-system namespace UID against your lab inventory before continuing. Stop on an unexpected result.
 
 ```powershell
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get storageclass
-kubectl get csidrivers
-kubectl get csinodes
-kubectl get volumeattachments
-kubectl create namespace ch033
-$sc = "<replace-with-working-storageclass>"
-kubectl get storageclass $sc -o yaml
+$labConfig = (Resolve-Path -LiteralPath (Read-Host 'Lab kubeconfig path') -ErrorAction Stop).Path
+$ctx = Read-Host 'Exact disposable cluster context'
+$contexts = @(kubectl --kubeconfig $labConfig config get-contexts -o name)
+if ($LASTEXITCODE -ne 0 -or !$ctx -or $contexts.Count -ne 1 -or $contexts[0] -cne $ctx) {
+    throw 'Check dedicated kubeconfig and context'
+}
+function Invoke-Ch033Kubectl {
+    & kubectl --kubeconfig $labConfig --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+Invoke-Ch033Kubectl cluster-info
+Invoke-Ch033Kubectl version
+Invoke-Ch033Kubectl get nodes -o wide
+$clusterUid = Invoke-Ch033Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+Write-Host "Cluster UID $clusterUid"
+Invoke-Ch033Kubectl get storageclasses
+Invoke-Ch033Kubectl get csidrivers
+Invoke-Ch033Kubectl get csinodes
 ```
 
-Replace `REPLACE_STORAGECLASS` in all manifests with a real class. Record driver, access modes, topology, binding mode, reclaim policy, cost and cleanup approval. Labs requiring unsupported features must be **skipped with evidence**, not falsely marked passed.
+Use a new namespace and keep the generated files and UID records in the same session. Stop if an unrelated resource appears. These exercises assume Linux nodes, the default scheduler and permission to inspect cluster storage metadata.
+
+```powershell
+$folder = New-Item -ItemType Directory -Path .\k8s-ch033 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$lab = Invoke-Ch033Kubectl create namespace ch033 -o json | ConvertFrom-Json
+$nsUid = $lab.metadata.uid
+$claims = @{}
+$consumers = @{}
+function Assert-Ch033Lab {
+    $id = Invoke-Ch033Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+    $ns = Invoke-Ch033Kubectl get namespace ch033 -o jsonpath='{.metadata.uid}'
+    if (!$nsUid -or $ns -ne $nsUid -or !$clusterUid -or $id -ne $clusterUid) { throw 'Lab identity changed' }
+}
+Assert-Ch033Lab
+```
 
 ## 5. Lab 1 — Dynamically provision an RWO PVC
 
-Save as `ch033-rwo-pvc.yaml`:
+Use this helper for each new claim. It records the pre-existing PV identities and refuses a class with an available static candidate. Review the selected class before submitting the claim. The double-quoted PowerShell here-string substitutes the selected values.
 
-```yaml
+```powershell
+function New-Ch033Claim {
+    param([string]$Name, [string]$Mode, [string]$ClassName)
+    Assert-Ch033Lab
+    if ($ClassName -cnotmatch '^[a-z0-9][a-z0-9.-]*$' -or $claims.ContainsKey($Name)) { throw 'Check claim or class' }
+    $sc = Invoke-Ch033Kubectl get storageclass $ClassName -o json | ConvertFrom-Json
+    Invoke-Ch033Kubectl get csidriver $sc.provisioner
+    $inventory = (Invoke-Ch033Kubectl get pv -o json | ConvertFrom-Json).items
+    if ($inventory | Where-Object { $_.spec.storageClassName -eq $ClassName -and $_.status.phase -ne 'Bound' }) {
+        throw 'Review existing volumes for this class'
+    }
+    $file = ".\$Name.yaml"
+@"
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: rwo-data
+  name: $Name
   namespace: ch033
 spec:
-  storageClassName: REPLACE_STORAGECLASS
-  accessModes: [ReadWriteOnce]
+  storageClassName: "$ClassName"
+  accessModes: [$Mode]
+  volumeMode: Filesystem
   resources:
     requests:
       storage: 1Gi
+"@ | Set-Content -Encoding ascii $file -ErrorAction Stop
+    $c = Invoke-Ch033Kubectl create -f $file -o json | ConvertFrom-Json
+    $claims[$Name] = @{uid=$c.metadata.uid; mode=$Mode; sc=$sc; prior=@($inventory.metadata.uid)}
+    if ($sc.volumeBindingMode -eq 'Immediate') {
+        Invoke-Ch033Kubectl -n ch033 wait '--for=jsonpath={.status.phase}=Bound' "pvc/$Name" --timeout=300s
+    }
+    Invoke-Ch033Kubectl -n ch033 describe pvc $Name
+}
+$rwoClass = Read-Host 'Approved RWO class'
+Invoke-Ch033Kubectl get storageclass $rwoClass -o yaml
 ```
+
+Check the provisioner, binding mode and reclaim policy. Run the next command only after confirming the class and cost.
 
 ```powershell
-kubectl apply -f .\ch033-rwo-pvc.yaml
-kubectl -n ch033 get pvc rwo-data
-kubectl -n ch033 describe pvc rwo-data
+New-Ch033Claim rwo-data ReadWriteOnce $rwoClass
 ```
 
-**Expected:** `Bound` for Immediate provisioning; `Pending` can be normal for `WaitForFirstConsumer` until a Pod is scheduled. Inspect events and StorageClass binding mode before diagnosing failure.
+Immediate provisioning should bind without a Pod. With WaitForFirstConsumer, continue to Lab 2 even if the claim is Pending. A consumer supplies the scheduling constraints needed to choose suitable storage.
 
 ## 6. Lab 2 — First consumer and persistence
 
-Save `ch033-writer.yaml`:
+Define these helpers once. All Pods sleep until you issue an explicit probe. A node selector constrains placement without bypassing scheduling. The read-only flag applies at both the volume source and the container mount.
 
-```yaml
+```powershell
+function New-Ch033Pod {
+    param([string]$Name, [string]$Claim, [bool]$ReadOnly, [string]$Hostname = '')
+    Assert-Ch033Lab
+    if ($consumers.ContainsKey($Name) -or !$claims.ContainsKey($Claim)) { throw 'Check Pod and claim names' }
+    $current = Invoke-Ch033Kubectl -n ch033 get pvc $Claim -o jsonpath='{.metadata.uid}'
+    if ($current -ne $claims[$Claim].uid) { throw 'Claim changed' }
+    $selector = if ($Hostname) { @{ 'kubernetes.io/hostname'=$Hostname } | ConvertTo-Json -Compress } else { '{}' }
+    $ro = $ReadOnly.ToString().ToLowerInvariant()
+    $file = ".\$Name.yaml"
+@"
 apiVersion: v1
 kind: Pod
 metadata:
-  name: writer
+  name: $Name
   namespace: ch033
 spec:
+  nodeSelector: $selector
   containers:
     - name: app
-      image: busybox:1.36
+      image: busybox:1.36.1
       command: ["sh", "-c", "sleep 36000"]
       volumeMounts:
         - name: data
           mountPath: /data
+          readOnly: $ro
   volumes:
     - name: data
       persistentVolumeClaim:
-        claimName: rwo-data
+        claimName: $Claim
+        readOnly: $ro
+"@ | Set-Content -Encoding ascii $file -ErrorAction Stop
+    $p = Invoke-Ch033Kubectl create -f $file -o json | ConvertFrom-Json
+    $consumers[$Name] = @{uid=$p.metadata.uid; claim=$Claim; ro=$ReadOnly}
+}
+function Assert-Ch033Volume {
+    param([string]$Claim)
+    Assert-Ch033Lab
+    $record = $claims[$Claim]
+    $c = Invoke-Ch033Kubectl -n ch033 get pvc $Claim -o json | ConvertFrom-Json
+    if (!$record.uid -or $c.metadata.uid -ne $record.uid -or $c.status.phase -ne 'Bound' -or
+        !$c.spec.volumeName -or $c.spec.storageClassName -ne $record.sc.metadata.name -or
+        ($c.spec.accessModes -join ',') -ne $record.mode) { throw 'Unexpected claim' }
+    $v = Invoke-Ch033Kubectl get pv $c.spec.volumeName -o json | ConvertFrom-Json
+    if ($record.prior -contains $v.metadata.uid -or $v.status.phase -ne 'Bound' -or
+        $v.spec.claimRef.uid -ne $record.uid -or $v.spec.csi.driver -ne $record.sc.provisioner -or
+        !$v.spec.csi.volumeHandle -or $v.spec.accessModes -notcontains $record.mode -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $v.spec.storageClassName -ne $c.spec.storageClassName -or
+        $v.spec.persistentVolumeReclaimPolicy -ne $record.sc.reclaimPolicy) { throw 'Check PV origin and policy' }
+    if (!$record.pvUid) { Invoke-Ch033Kubectl -n ch033 describe pvc $Claim | Out-Host }
+    if ($record.pvUid -and ($v.metadata.uid -ne $record.pvUid -or $v.spec.csi.volumeHandle -cne $record.handle)) {
+        throw 'Backing volume changed'
+    }
+    $record.pvUid = $v.metadata.uid
+    $record.pv = $v.metadata.name
+    $record.handle = $v.spec.csi.volumeHandle
+    Write-Host "$Claim $($record.mode) PV=$($record.pv) reclaim=$($v.spec.persistentVolumeReclaimPolicy)"
+}
+function Wait-Ch033Pod {
+    param([string]$Name)
+    $entry = $consumers[$Name]
+    Invoke-Ch033Kubectl -n ch033 wait --for=condition=Ready "pod/$Name" --timeout=300s | Out-Host
+    $p = Invoke-Ch033Kubectl -n ch033 get pod $Name -o json | ConvertFrom-Json
+    $data = @($p.spec.volumes | Where-Object name -eq data)
+    $mount = @($p.spec.containers[0].volumeMounts | Where-Object mountPath -eq /data)
+    if ($mount.Count -ne 1 -or $mount[0].name -ne 'data' -or [bool]$mount[0].readOnly -ne $entry.ro) {
+        throw 'Unexpected mount'
+    }
+    if (!$entry.uid -or $p.metadata.uid -ne $entry.uid -or $p.metadata.deletionTimestamp -or
+        $data.Count -ne 1 -or $data[0].persistentVolumeClaim.claimName -ne $entry.claim) { throw 'Unexpected Pod' }
+    Assert-Ch033Volume $entry.claim
+    return $p.spec.nodeName
+}
+function Remove-Ch033Pod {
+    param([string]$Name)
+    Assert-Ch033Lab
+    $id = Invoke-Ch033Kubectl -n ch033 get pod $Name -o jsonpath='{.metadata.uid}'
+    if (!$id -or $id -ne $consumers[$Name].uid) { throw 'Unexpected Pod identity' }
+    Invoke-Ch033Kubectl -n ch033 delete pod $Name --timeout=180s
+    $consumers.Remove($Name)
+}
+New-Ch033Pod writer rwo-data $false
+$originalNode = Wait-Ch033Pod writer
+Invoke-Ch033Kubectl -n ch033 describe pvc rwo-data
+Invoke-Ch033Kubectl -n ch033 get pod writer -o wide
+```
+
+Compare the new PV identity, provisioning events and driver with a provider creation record. Stop if the volume's origin is uncertain. Keep handles private. Use a fresh marker on this disposable filesystem only.
+
+```powershell
+function Write-Ch033Marker {
+    param([string]$Name, [string]$File)
+    $null = Wait-Ch033Pod $Name
+    Invoke-Ch033Kubectl -n ch033 exec $Name '--' sh -ec 'set -C; echo "$1" > "/data/$2"' probe $token $File
+}
+function Test-Ch033Marker {
+    param([string]$Name, [string]$File)
+    $null = Wait-Ch033Pod $Name
+    $value = Invoke-Ch033Kubectl -n ch033 exec $Name '--' cat "/data/$File"
+    if (!$token -or $value -cne $token) { throw 'Marker mismatch' }
+}
+$token = [guid]::NewGuid().ToString()
+Write-Ch033Marker writer marker.txt
+Test-Ch033Marker writer marker.txt
+$oldUid = $consumers['writer'].uid
+Remove-Ch033Pod writer
+New-Ch033Pod writer rwo-data $false
+$writerNode = Wait-Ch033Pod writer
+if ($consumers['writer'].uid -eq $oldUid) { throw 'Expected a different Pod UID' }
+Test-Ch033Marker writer marker.txt
+Write-Host "Original node $originalNode, replacement node $writerNode"
+```
+
+The second Pod reads without rewriting the file. Compare the Pod UIDs and node names. This establishes persistence across Pod recreation only. It does not establish a backup, replication or safe database failover.
+
+## 7. Lab 3 — Same-node RWO and a read-only mount
+
+Use the replacement writer's actual hostname label. A node name and its hostname label can differ. Verify the second Pod is on the same node and the original writer remains Ready.
+
+```powershell
+function Get-Ch033Hostname {
+    param([string]$Node)
+    $item = Invoke-Ch033Kubectl get node $Node -o json | ConvertFrom-Json
+    $label = $item.metadata.labels.'kubernetes.io/hostname'
+    if (!$label) { throw 'No hostname label' }
+    return $label
+}
+function Test-Ch033ReadOnly {
+    param([string]$Name)
+    $null = Wait-Ch033Pod $Name
+    $mounts = Invoke-Ch033Kubectl -n ch033 exec $Name '--' cat /proc/mounts
+    $dataMount = @($mounts | Where-Object { ($_ -split '\s+')[1] -eq '/data' })
+    if ($dataMount.Count -ne 1 -or (($dataMount[0] -split '\s+')[3] -split ',') -notcontains 'ro') {
+        throw 'Read-only mount not verified'
+    }
+    $dataMount | Out-Host
+}
+New-Ch033Pod second-reader rwo-data $true (Get-Ch033Hostname $writerNode)
+$readerNode = Wait-Ch033Pod second-reader
+if ($readerNode -ne $writerNode) { throw 'Node mismatch' }
+Test-Ch033ReadOnly second-reader
+Test-Ch033Marker second-reader marker.txt
+Test-Ch033Marker writer marker.txt
+Invoke-Ch033Kubectl -n ch033 get pods -o wide
+Remove-Ch033Pod second-reader
+```
+
+A successful result shows two Pods using one RWO claim on the same node, with one reader explicitly read-only. It does not test simultaneous writes. If the second Pod cannot mount, inspect its events, driver capabilities and scheduling constraints. Record the limitation before removing the test Pod. A failure alone does not establish single-Pod exclusivity.
+
+## 8. Lab 4 — RWOP exclusion and handoff
+
+Use a separate approved RWOP class and claim. Both Pods request a writable mount but start only a sleep process. Keep their priority equal. Do not force-delete the owner or attach a production database.
+
+```powershell
+$rwopClass = Read-Host 'Approved RWOP class'
+Invoke-Ch033Kubectl get storageclass $rwopClass -o yaml
+New-Ch033Claim rwop-data ReadWriteOncePod $rwopClass
+New-Ch033Pod rwop-owner rwop-data $false
+$ownerNode = Wait-Ch033Pod rwop-owner
+Invoke-Ch033Kubectl -n ch033 describe pvc rwop-data
+```
+
+Confirm fresh provisioning before writing. Constrain the contender to the same node so a cross-node attachment conflict cannot explain the result.
+
+```powershell
+Write-Ch033Marker rwop-owner owner.txt
+New-Ch033Pod rwop-contender rwop-data $false (Get-Ch033Hostname $ownerNode)
+Invoke-Ch033Kubectl -n ch033 describe pod rwop-contender
+Invoke-Ch033Kubectl -n ch033 get events --sort-by=.metadata.creationTimestamp
+Test-Ch033Marker rwop-owner owner.txt
+```
+
+Wait for reconciliation and inspect the contender's conditions and events again. Require a scheduling or mount conflict that explicitly identifies the in-use RWOP claim. A Pending phase, image pull failure or insufficient resources is inconclusive. If both Pods become Ready concurrently, stop, preserve evidence and investigate. Do not issue writes from the contender.
+
+Run the handoff only after capturing evidence of exclusion.
+
+```powershell
+$other = Invoke-Ch033Kubectl -n ch033 get pod rwop-contender -o json | ConvertFrom-Json
+if ($other.metadata.uid -ne $consumers['rwop-contender'].uid -or $other.status.phase -ne 'Pending') {
+    throw 'Inspect the contender before handoff'
+}
+Test-Ch033Marker rwop-owner owner.txt
+Remove-Ch033Pod rwop-owner
+$nextNode = Wait-Ch033Pod rwop-contender
+if ($nextNode -ne $ownerNode) { throw 'Unexpected handoff node' }
+Test-Ch033Marker rwop-contender owner.txt
+Remove-Ch033Pod rwop-contender
+```
+
+The same contender should become Ready after normal owner termination and read the original marker. This positive control helps rule out a permanently unschedulable Pod. Leave the claim for section 14.
+
+## 9. Lab 5 — Two-node RWX and ROX tests
+
+Each optional exercise needs two distinct eligible Linux nodes. Inspect the node list, taints, capacity and topology. Use node names from that inventory. For a delayed class, the first consumer triggers provisioning.
+
+```powershell
+Invoke-Ch033Kubectl get nodes -L kubernetes.io/hostname,topology.kubernetes.io/zone
+$nodeA = Read-Host 'First eligible node name'
+$nodeB = Read-Host 'Second eligible node name'
+$hostA = Get-Ch033Hostname $nodeA
+$hostB = Get-Ch033Hostname $nodeB
+if ($nodeA -eq $nodeB -or $hostA -eq $hostB) { throw 'Need two distinct hosts' }
+function Assert-Ch033Pair {
+    param([string]$First, [string]$Second)
+    $a = Wait-Ch033Pod $First
+    $b = Wait-Ch033Pod $Second
+    if ($a -ne $nodeA -or $b -ne $nodeB -or $a -eq $b) { throw 'Verify placement' }
+    Invoke-Ch033Kubectl -n ch033 get pods -o wide
+}
+```
+
+### RWX
+
+Use a driver supporting dynamic RWX filesystem provisioning. Verify the new claim and storage origin before the second block.
+
+```powershell
+$rwxClass = Read-Host 'Approved RWX class'
+Invoke-Ch033Kubectl get storageclass $rwxClass -o yaml
+New-Ch033Claim shared-data ReadWriteMany $rwxClass
+New-Ch033Pod share-a shared-data $false $hostA
+$null = Wait-Ch033Pod share-a
+New-Ch033Pod share-b shared-data $false $hostB
+Assert-Ch033Pair share-a share-b
+Invoke-Ch033Kubectl -n ch033 describe pvc shared-data
 ```
 
 ```powershell
-kubectl apply -f .\ch033-writer.yaml
-kubectl -n ch033 wait --for=condition=Ready pod/writer --timeout=300s
-kubectl -n ch033 exec writer -- sh -c 'echo persistent-033 > /data/marker.txt'
-kubectl -n ch033 exec writer -- cat /data/marker.txt
-kubectl -n ch033 get pod writer -o wide
-kubectl -n ch033 get pvc rwo-data -o wide
+Write-Ch033Marker share-a from-a.txt
+Test-Ch033Marker share-b from-a.txt
+Write-Ch033Marker share-b from-b.txt
+Test-Ch033Marker share-a from-b.txt
+Assert-Ch033Pair share-a share-b
 ```
 
-Now delete and recreate the Pod, not the PVC:
+Separate filenames demonstrate visibility in both directions while both mounts are active. They do not exercise locking, atomic updates to the same file or database coordination. If reads lag, capture the delay and check backend cache semantics.
+
+### ROX
+
+Run only if the backend supports a new dynamically provisioned ROX filesystem. Some drivers require a prepopulated source or do not offer ROX at all. Record that constraint and skip this specific test. Never substitute an existing data volume.
 
 ```powershell
-kubectl -n ch033 delete pod writer
-kubectl apply -f .\ch033-writer.yaml
-kubectl -n ch033 wait --for=condition=Ready pod/writer --timeout=300s
-kubectl -n ch033 exec writer -- cat /data/marker.txt
+$roxClass = Read-Host 'Approved ROX class'
+Invoke-Ch033Kubectl get storageclass $roxClass -o yaml
+New-Ch033Claim readonly-data ReadOnlyMany $roxClass
+New-Ch033Pod read-a readonly-data $true $hostA
+$null = Wait-Ch033Pod read-a
+New-Ch033Pod read-b readonly-data $true $hostB
+Assert-Ch033Pair read-a read-b
+Invoke-Ch033Kubectl -n ch033 describe pvc readonly-data
+foreach ($reader in 'read-a','read-b') {
+    Test-Ch033ReadOnly $reader
+    Invoke-Ch033Kubectl -n ch033 exec $reader '--' ls -ld /data
+}
 ```
 
-**Expected:** same file persists. This does not prove replication, backup, zone failover or database consistency.
+Require two distinct nodes, one bound ROX claim and an effective read-only mount in each container. This checks mount behavior only. It cannot establish that some other client lacks write permission to the underlying storage.
 
-## 7. Lab 3 — RWO versus single-Pod exclusivity
+## 10. Lab 6 — Filesystem versus raw Block
 
-RWO is a **single-node** restriction. On a single-node lab, another Pod may mount the same RWO claim concurrently. Do not run this exercise with a real database or production data.
+Filesystem volumes use `volumeMounts`. Raw block uses `volumeDevices` and gives a device-aware application a device path. Volume mode and access mode answer different questions. A block-backed disk can be presented to an application as a filesystem.
 
-Save `ch033-second-reader.yaml`:
-
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: second-reader
-  namespace: ch033
-spec:
-  nodeName: REPLACE_NODE_NAME
-  containers:
-    - name: reader
-      image: busybox:1.36
-      command: ["sh", "-c", "sleep 36000"]
-      volumeMounts:
-        - name: data
-          mountPath: /data
-          readOnly: true
-  volumes:
-    - name: data
-      persistentVolumeClaim:
-        claimName: rwo-data
-        readOnly: true
-```
-
-Use the node on which `writer` is running, and replace `REPLACE_NODE_NAME` in the manifest. This explicit node assignment is for an **already bound** lab volume only; it is not appropriate for WaitForFirstConsumer provisioning.
-
-```powershell
-kubectl -n ch033 get pod writer -o wide
-kubectl apply -f .\ch033-second-reader.yaml
-kubectl -n ch033 get pod second-reader -o wide
-kubectl -n ch033 describe pod second-reader
-kubectl -n ch033 exec second-reader -- cat /data/marker.txt
-```
-
-**Expected if the driver permits the shared same-node mount:** second-reader reads the marker while writer is still running. Some drivers or security controls may disallow this; record the observed behavior. **Do not infer that RWO protects against concurrent writers.**
-
-```powershell
-kubectl -n ch033 delete pod second-reader
-```
-
-## 8. Lab 4 — ReadWriteOncePod (RWOP)
-
-This lab requires a CSI driver that explicitly supports RWOP and compatible sidecars. It uses a **separate** claim; do not try to mutate the existing bound RWO claim's access modes.
-
-Save `ch033-rwop.yaml`:
+Read the following paired objects as a design example only. The class is fictitious. Do not submit them. Identify the matching claim, the volume name and the container device path.
 
 ```yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: rwop-data
+  name: raw-block-claim
   namespace: ch033
 spec:
-  storageClassName: REPLACE_STORAGECLASS
-  accessModes: [ReadWriteOncePod]
-  resources:
-    requests:
-      storage: 1Gi
----
-apiVersion: v1
-kind: Pod
-metadata:
-  name: rwop-owner
-  namespace: ch033
-spec:
-  containers:
-    - name: app
-      image: busybox:1.36
-      command: ["sh", "-c", "sleep 36000"]
-      volumeMounts:
-        - name: data
-          mountPath: /data
-  volumes:
-    - name: data
-      persistentVolumeClaim:
-        claimName: rwop-data
-```
-
-```powershell
-kubectl apply -f .\ch033-rwop.yaml
-kubectl -n ch033 get pod,pvc
-kubectl -n ch033 describe pvc rwop-data
-```
-
-After owner is Ready, create a second Pod with a different name that references `rwop-data` and observe scheduler/volume events. **Expected on a correctly supported RWOP driver:** a second Pod cannot concurrently use the same claim. Delete the second Pod before cleanup. If provisioning fails due to unsupported access mode, record a skipped/unsupported lab, not a successful exclusivity test.
-
-## 9. Lab 5 — RWX and ROX capability assessment
-
-Shared access requires a driver and backend that support the requested mode. **Do not assume block-disk CSI drivers support RWX or ROX.**
-
-Save `ch033-rwx.yaml`:
-
-```yaml
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: shared-data
-  namespace: ch033
-spec:
-  storageClassName: REPLACE_STORAGECLASS
-  accessModes: [ReadWriteMany]
-  resources:
-    requests:
-      storage: 1Gi
-```
-
-Apply only if the selected driver documents RWX support:
-
-```powershell
-kubectl apply -f .\ch033-rwx.yaml
-kubectl -n ch033 describe pvc shared-data
-kubectl -n ch033 get pvc shared-data
-```
-
-**Expected with RWX-capable storage:** claim binds (immediately or after consumer scheduling). If unsupported, the claim may stay Pending or provisioning may fail; inspect events and driver docs. Do not repeatedly retry an unsupported request. For ROX, verify driver support and create a **separate** claim with `ReadOnlyMany` when appropriate. Test concurrent mounting only in a dedicated shared-storage lab.
-
-## 10. Lab 6 — Filesystem versus Block volumeMode
-
-`volumeMode: Filesystem` is the default. It provides a mounted filesystem path through `volumeMounts`. `volumeMode: Block` provides a raw block device through `volumeDevices` and is supported only by suitable drivers.
-
-Example raw-block PVC and Pod fragments (**illustrative; do not apply without driver support**):
-
-```yaml
-# PVC spec fragment
-spec:
-  storageClassName: REPLACE_BLOCK_STORAGECLASS
+  storageClassName: example-block
   volumeMode: Block
   accessModes: [ReadWriteOnce]
   resources:
     requests:
       storage: 1Gi
 ---
-# Container and volume spec fragments
-# containers:
-# - name: app
-#   volumeDevices:
-#   - name: raw
-#     devicePath: /dev/xvdb
-# volumes:
-# - name: raw
-#   persistentVolumeClaim:
-#     claimName: raw-block-claim
+apiVersion: v1
+kind: Pod
+metadata:
+  name: raw-example
+  namespace: ch033
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 36000"]
+      volumeDevices:
+        - name: raw
+          devicePath: /dev/labdisk
+  volumes:
+    - name: raw
+      persistentVolumeClaim:
+        claimName: raw-block-claim
 ```
 
-Never format a raw device or run destructive filesystem commands on a shared or production volume. For this chapter, inspect the capabilities and document whether the driver supports raw block mode. A PVC with `volumeMode: Block` cannot bind to an incompatible filesystem PV.
+A filesystem PV is incompatible with this raw claim. Check vendor documentation for Block support. Do not format a device or write test bytes. Record this exercise as a design review only.
 
-## 11. Lab 7 — Failure injection and recovery acceptance
+## 11. Lab 7 — Diagnose a classless Pending claim
 
-Create an intentionally incompatible static claim to demonstrate matching constraints without allocating backend storage:
+Use a unique selector and explicitly disable default-class assignment. This avoids a large quota request and makes the mismatch independent of capacity. A nonempty PVC selector prevents dynamic provisioning.
 
-```yaml
+```powershell
+Assert-Ch033Lab
+$nonce = [guid]::NewGuid().ToString()
+if (Invoke-Ch033Kubectl get pv -l "ch033-test=$nonce" -o name) { throw 'Unexpected candidate' }
+@"
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -305,42 +463,34 @@ metadata:
   namespace: ch033
 spec:
   storageClassName: ""
-  accessModes: [ReadWriteMany]
+  selector:
+    matchLabels:
+      ch033-test: "$nonce"
+  accessModes: [ReadWriteOnce]
   resources:
     requests:
-      storage: 100Ti
+      storage: 1Gi
+"@ | Set-Content -Encoding ascii .\impossible.yaml -ErrorAction Stop
+$bad = Invoke-Ch033Kubectl create -f .\impossible.yaml -o json | ConvertFrom-Json
+Start-Sleep 10
+Invoke-Ch033Kubectl -n ch033 describe pvc impossible
+Invoke-Ch033Kubectl -n ch033 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch033Kubectl get pv -l "ch033-test=$nonce"
 ```
 
-Save `ch033-impossible.yaml`.
+A new claim can be briefly Pending during reconciliation. Confirm the missing candidate and capture binder events before removing only this claim. If admission rejected it, record the admission failure separately.
 
 ```powershell
-kubectl apply -f .\ch033-impossible.yaml
-kubectl -n ch033 get pvc impossible
-kubectl -n ch033 describe pvc impossible
-kubectl -n ch033 get events --sort-by=.lastTimestamp
-kubectl get pv,storageclass
-kubectl get volumeattachments
+Assert-Ch033Lab
+$check = Invoke-Ch033Kubectl -n ch033 get pvc impossible -o json | ConvertFrom-Json
+if (!$bad.metadata.uid -or $check.metadata.uid -ne $bad.metadata.uid -or
+    $check.status.phase -ne 'Pending' -or $check.spec.volumeName -or
+    $check.spec.storageClassName -cne '' -or $check.spec.selector.matchLabels.'ch033-test' -ne $nonce) {
+    throw 'Unexpected negative control'
+}
+Invoke-Ch033Kubectl -n ch033 delete pvc impossible --timeout=120s
+Test-Ch033Marker writer marker.txt
 ```
-
-**Expected:** Pending unless a preexisting matching static PV is present (unlikely in an isolated lab). Explain mismatch across size, class, access mode and volumeMode. Remove only the lab claim:
-
-```powershell
-kubectl -n ch033 delete pvc impossible
-```
-
-### Acceptance matrix
-
-| Check | Required evidence |
-|---|---|
-| Dynamic provisioning | PVC/PV binding and actual provisioner |
-| Pod mount | Read/write marker in filesystem |
-| Pod recreation | Marker survives |
-| RWO same-node behavior | Actual observed result, not assumption |
-| RWOP exclusivity | Supported-driver test or documented skip |
-| RWX/ROX | Supported-driver result or documented skip |
-| Raw block | Driver capability and safe distinction |
-| Incompatible claim | Pending plus event analysis |
-| Recovery safety | No force detach or unsafe deletion |
 
 ## 12. Production troubleshooting runbook
 
@@ -356,13 +506,13 @@ kubectl -n ch033 delete pvc impossible
 ### Useful commands
 
 ```powershell
-kubectl -n ch033 get pvc,pods -o wide
-kubectl -n ch033 describe pvc rwo-data
-kubectl -n ch033 describe pod writer
-kubectl -n ch033 get events --sort-by=.lastTimestamp
-kubectl get pv -o wide
-kubectl get volumeattachments
-kubectl get csidrivers,csinodes
+Invoke-Ch033Kubectl -n ch033 get pvc,pods -o wide
+Invoke-Ch033Kubectl -n ch033 describe pvc rwo-data
+Invoke-Ch033Kubectl -n ch033 describe pod writer
+Invoke-Ch033Kubectl -n ch033 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch033Kubectl get pv -o wide
+Invoke-Ch033Kubectl get volumeattachments
+Invoke-Ch033Kubectl get csidrivers,csinodes
 ```
 
 ## 13. Production design guidance
@@ -379,44 +529,84 @@ kubectl get csidrivers,csinodes
 
 ## 14. Cleanup
 
-Before deletion, check the dynamically provisioned PV's reclaim policy and cloud resource cost. Delete only disposable lab resources:
+Keep the same PowerShell session. Inspect every claim, its actual reclaim policy and the provider's storage record before deletion. Delete can permanently destroy the backend. Retain can leave a billable asset. If a claim never bound, or a test stopped before identity checks completed, investigate it separately. Do not bulk-delete the namespace as a shortcut.
 
 ```powershell
-kubectl -n ch033 get pod,pvc
-kubectl -n ch033 delete pod writer rwop-owner --ignore-not-found
-kubectl -n ch033 delete pod second-reader --ignore-not-found
-kubectl -n ch033 get pvc -o wide
-kubectl get pv -o wide
+Assert-Ch033Lab
+Invoke-Ch033Kubectl -n ch033 get pods,pvc -o wide
+foreach ($claimName in $claims.Keys) {
+    Assert-Ch033Volume $claimName
+    Invoke-Ch033Kubectl get pv ($claims[$claimName].pv) -o wide
+}
 ```
 
-Delete PVCs **only after confirming lab data is disposable**; a `Delete` reclaim policy may delete backend storage:
+Save evidence first. Confirm that every tracked Pod is a disposable lab consumer. The copy of the key list lets the helper remove each entry safely during iteration.
 
 ```powershell
-kubectl delete namespace ch033
+foreach ($podName in @($consumers.Keys)) { Remove-Ch033Pod $podName }
+Invoke-Ch033Kubectl -n ch033 get pods,pvc
 ```
 
-Verify the backend volumes have been cleaned up by the provisioner if deletion was intended. Do not uninstall a shared CSI driver or StorageClass.
+Release one reviewed claim at a time. Run this block separately for each claim whose data can be discarded. Check that no controller can recreate a consumer.
+
+```powershell
+$chosen = Read-Host 'Exact disposable claim name reviewed for release'
+if (!$claims.ContainsKey($chosen)) { throw 'Untracked claim' }
+Assert-Ch033Volume $chosen
+if (Invoke-Ch033Kubectl -n ch033 get pods -o name) { throw 'Consumers remain' }
+$entry = $claims[$chosen]
+$policy = $entry.sc.reclaimPolicy
+if ($policy -notin 'Delete','Retain') { throw 'Review reclaim policy' }
+Invoke-Ch033Kubectl -n ch033 delete pvc $chosen --timeout=180s
+if ($policy -eq 'Delete') {
+    Invoke-Ch033Kubectl wait --for=delete "pv/$($entry.pv)" --timeout=300s
+} else {
+    Invoke-Ch033Kubectl wait '--for=jsonpath={.status.phase}=Released' "pv/$($entry.pv)" --timeout=180s
+}
+```
+
+Confirm Delete outcomes with the provider. For Retain, record the original PV UID, backend identity, reclamation owner and remaining cost. Never force-detach a volume or remove protection finalizers to make cleanup finish. Inspect other resource types before deleting the namespace. The final check covers only Pods and PVCs.
+
+```powershell
+Assert-Ch033Lab
+if (Invoke-Ch033Kubectl -n ch033 get pods,pvc -o name) { throw 'Lab resources remain' }
+Invoke-Ch033Kubectl delete namespace ch033 --timeout=180s
+```
 
 ## 15. Acceptance checklist
 
-- [ ] Dynamic PVC binding verified.
-- [ ] Data survives Pod replacement.
-- [ ] RWO node-scoped semantics understood.
-- [ ] RWOP capability and exclusivity validated or explicitly skipped.
-- [ ] RWX/ROX capabilities validated or explicitly skipped.
-- [ ] Filesystem versus raw Block behavior explained.
-- [ ] Pending PVC failure diagnosed without destructive action.
-- [ ] CSI driver and reclaim behavior recorded.
-- [ ] Production recovery and monitoring documented.
-- [ ] Hands-on execution and independent technical review completed before status becomes Lab Validated.
+Record UTC times, cluster and driver versions, class, Pod UIDs, nodes, claim and PV UIDs, events, marker results and cleanup disposition. Redact sensitive identifiers. Use Pass, Fail, Blocked, Skipped or Not Run for each row. Attach support evidence for a skip.
 
-**Status:** Draft; runtime validation and technical review pending.
+| Exercise | Evidence required |
+|---|---|
+| Dynamic RWO | New CSI volume, claim mapping and creation evidence |
+| Replacement | Changed Pod UID, unchanged claim and PV identities, matching token |
+| Same-node RWO | Writer and reader simultaneously Ready on the same node, read-only reader and matching marker |
+| RWOP | Explicit conflict while owner runs, then same contender succeeds and reads the token |
+| RWX | Distinct nodes, simultaneous mounts and successful cross-reads in both directions |
+| ROX | Distinct nodes, matching ROX claim and both mounts verified read-only |
+| Raw Block | Design explanation and documented driver capability only |
+| Pending control | No matching PV, binder diagnosis and healthy original writer |
+| Cleanup | Reclaim policy, backend disposition, residual costs and namespace state |
+
+### Knowledge check and answers
+
+1. **Can a rolling update overlap database writers on RWO storage?** Yes. Two Pods on one node may share the volume. Use a safe rollout and application fencing.
+2. **Does a Pending contender prove RWOP?** No. Confirm the conflict reason and successful handoff after the original owner stops.
+3. **Does a read-only RWO mount demonstrate ROX support?** No. It tests one container's mount. ROX requires a compatible volume and multi-node read-only capability.
+4. **Can RWX make a shared PostgreSQL data directory safe for independent servers?** No. Filesystem accessibility cannot coordinate database writers.
+5. **Why avoid assigning nodeName directly?** It bypasses scheduler placement and can defeat delayed binding or invalidate a scheduling test.
+
+**Status:** Draft. First content review complete. Driver-specific provisioning, concurrent access, handoff, cleanup and independent review remain pending.
 
 ## 16. References
 
-- [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
-- [Kubernetes StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/)
-- [Kubernetes CSI Volumes](https://kubernetes.io/docs/concepts/storage/volumes/#csi)
-- [Kubernetes Volume Modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode)
+- [Kubernetes Persistent Volumes and access modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes)
+- [StorageClasses and delayed binding](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [Read-only mounts](https://kubernetes.io/docs/concepts/storage/volumes/#read-only-mounts)
+- [Assigning Pods to nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+- [Volume modes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode)
 
-**Next:** Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle.
+---
+
+[← Previous · 032](032-storageclasses-and-csi-drivers.md) · [Chapter index](../README.md) · [Next · Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle →](034-volume-expansion-snapshots-and-storage-lifecycle.md)

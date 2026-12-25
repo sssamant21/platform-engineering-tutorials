@@ -2,9 +2,14 @@
 
 **105 chapters / 21 parts** — from Kubernetes fundamentals to production SRE capstones, with dedicated Amazon EKS, Azure AKS and Google GKE modules.
 
+**Review status** — All 105 chapters have had a first content review. Labs have varying levels of test coverage. Full operational qualification and independent acceptance remain open. Use disposable environments and review the [quality audit](QUALITY-AUDIT.md) before starting.
+
 - [Complete chapter roadmap](MASTER-PLAN.md)
 - [Chapter progress tracker](PROGRESS-TRACKER.md)
-- [Chapter 001 — What Is Kubernetes?](chapters/001-what-is-kubernetes.md)
+
+## Chapters
+
+- [Chapter 001 — What Is Kubernetes? Architecture and Use Cases](chapters/001-what-is-kubernetes.md)
 - [Chapter 002 — Containers, Images and Container Runtimes](chapters/002-containers-images-and-container-runtimes.md)
 - [Chapter 003 — Kubernetes Architecture and Components](chapters/003-kubernetes-architecture-and-components.md)
 - [Chapter 004 — Control Plane, Worker Nodes and etcd](chapters/004-control-plane-worker-nodes-and-etcd.md)

@@ -7,7 +7,7 @@
 
 ## 1. Production incident scenario
 
-A production EKS application experiences intermittent connection failures. New Pods remain Pending because subnet IP capacity is low, an internet-facing ALB shows unhealthy targets, and a PostgreSQL Pod cannot attach its EBS volume after moving to another availability zone. The team must separate Kubernetes scheduling problems from AWS VPC, load balancer and CSI storage failures.
+A production EKS application experiences intermittent connection failures. Some Pods have a node but fail sandbox creation as subnet IPs run low, an internet-facing ALB shows unhealthy targets, and a PostgreSQL Pod cannot schedule because replacement capacity is in another availability zone. The team must separate Kubernetes scheduling problems from AWS VPC, load balancer and CSI storage failures.
 
 **Mission:** map the EKS network and storage data paths, validate AWS integrations, deploy bounded staging tests, diagnose representative failures and document production-safe recovery procedures.
 
@@ -28,49 +28,38 @@ A production EKS application experiences intermittent connection failures. New P
 
 ## 2. EKS networking and storage architecture
 
-```text
-Internet / private clients
-           |
-    Route 53 / DNS / TLS
-           |
-       ALB or NLB
-           |
-       Target group
-           |
-    Node / Pod endpoint
-           |
-      Kubernetes Service
-           |
-         Pods
-           |
-       VPC CNI
-           |
-   ENIs / subnet IPs / SGs
+| Path | What carries the traffic | First check |
+|---|---|---|
+| Internal client | Service DNS name resolves to ClusterIP, then the Service dataplane selects a ready backend | Compare name, ClusterIP and Pod IP from the same client |
+| ALB or NLB with IP targets | Listener to target group to Pod IP and target port | Match registered IPs and ports to EndpointSlices |
+| ALB or NLB with instance targets | Listener to target group to node IP and NodePort, then Service forwarding to a Pod | Check the allocated NodePort and externalTrafficPolicy |
+| EBS | CSI controller provisions and attaches a zonal block volume, node plugin mounts it | Compare PV node affinity with eligible nodes |
+| EFS | Node mounts a shared filesystem through an NFS mount target | Check DNS, network access and POSIX identity |
 
-Pod persistent storage
-           |
-       CSI driver
-           |
-       EBS (AZ-scoped)
-       EFS (regional shared filesystem)
-```
+The controller reads Kubernetes objects to configure AWS. With IP targets the load balancer sends packets directly to the backend, bypassing the Service virtual IP. For the ALB example below, switching to instance mode also requires a NodePort or LoadBalancer Service with a node port.
 
 **Responsibility boundary:** AWS operates managed services such as EKS control-plane infrastructure and the underlying EBS/EFS platforms. The customer configures VPC routes, security groups, IAM, load balancer controllers, CSI add-ons, StorageClasses, Kubernetes Services, workloads and recovery procedures.
 
 ## 3. Lab 1 — Establish account, cluster and network inventory
 
-```powershell
-$profile = 'REPLACE_WITH_APPROVED_AWS_PROFILE'
-$region = 'us-east-1'
-$cluster = 'REPLACE_WITH_STAGING_EKS_CLUSTER'
-aws sts get-caller-identity --profile $profile
-aws eks describe-cluster --name $cluster --region $region --profile $profile --query 'cluster.{Name:name,Status:status,Version:version,Vpc:resourcesVpcConfig}' --output json
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
-```
+Use a standard IPv4 EKS cluster with Linux EC2 workers. For an existing approved cluster, follow [Chapter 076](076-amazon-eks-architecture-and-provisioning.md) sections 3–6 and 12 for identity, cluster lookup and isolated kubeconfig only. Skip provisioning. Keep the same PowerShell session. Match the caller ARN, cluster ARN and VPC to the approved record before proceeding. Keep logs and identifiers private.
 
-**Stop** if the AWS account, region or kubeconfig context is not the approved staging environment.
+```powershell
+Confirm-Ch076Account
+Confirm-Ch076Cluster
+$awsOptions = @('--profile', $awsProfile, '--region', $region, '--no-cli-pager')
+$raw = aws eks describe-cluster --name $cluster @awsOptions --output json
+if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Cannot verify cluster' }
+$target = ($raw | ConvertFrom-Json).cluster
+if (!$vpcId -or $target.resourcesVpcConfig.vpcId -ne $vpcId -or $target.endpoint -cne $eks.endpoint -or $target.status -ne 'ACTIVE') { throw 'Cluster mismatch' }
+$target.arn
+function Invoke-Ch078 {
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'kubectl failed, stop and inspect' }
+}
+Invoke-Ch078 get nodes -o wide
+Invoke-Ch078 get pods -A -o wide
+```
 
 ### Inventory worksheet
 
@@ -94,13 +83,14 @@ Security group / IAM owner:
 ## 4. Lab 2 — Inspect VPC, subnet and route capacity
 
 ```powershell
-aws ec2 describe-vpcs --region $region --profile $profile --query 'Vpcs[].{Id:VpcId,Cidr:CidrBlock}' --output table
-aws ec2 describe-subnets --region $region --profile $profile --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,FreeIPs:AvailableIpAddressCount,Vpc:VpcId}' --output table
-aws ec2 describe-route-tables --region $region --profile $profile --query 'RouteTables[].{Id:RouteTableId,Vpc:VpcId}' --output table
-aws ec2 describe-security-groups --region $region --profile $profile --query 'SecurityGroups[].{Id:GroupId,Name:GroupName,Vpc:VpcId}' --output table
+$filter = "Name=vpc-id,Values=$vpcId"
+aws ec2 describe-vpcs --vpc-ids $vpcId @awsOptions
+aws ec2 describe-subnets --filters $filter @awsOptions --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,FreeIPs:AvailableIpAddressCount,Tags:Tags}' --output json
+aws ec2 describe-route-tables --filters $filter @awsOptions
+aws ec2 describe-security-groups --filters $filter @awsOptions
 ```
 
-These account-wide queries may return unrelated resources. Restrict scope to the cluster VPC before drawing conclusions.
+Stop on any AWS CLI failure. Map node ENIs, Pod subnets, cluster interfaces and load balancer subnets separately. A shared VPC includes unrelated resources. Check explicit route associations and the main table for implicit associations.
 
 ### IP capacity design
 
@@ -111,20 +101,22 @@ These account-wide queries may return unrelated resources. Restrict scope to the
 - Watch subnet CIDR fragmentation when using prefix delegation.
 - Validate route tables, NAT or VPC endpoints for private nodes.
 
+For example, 80 free IPv4 addresses minus 48 additional secondary addresses, 4 new node addresses and a 16-address reserve leaves 12. Count only new allocations. In prefix mode even 80 scattered free addresses may yield zero contiguous /28 blocks (16 addresses each). Check each subnet separately.
+
 **Expected:** a documented Pod IP capacity budget and subnet growth threshold.
 
 ## 5. Lab 3 — Inspect Amazon VPC CNI and Pod networking
 
 ```powershell
-aws eks describe-addon --cluster-name $cluster --addon-name vpc-cni --region $region --profile $profile
-kubectl -n kube-system get daemonset aws-node
-kubectl -n kube-system get pods -l k8s-app=aws-node -o wide
-kubectl -n kube-system describe daemonset aws-node
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
+aws eks list-addons --cluster-name $cluster @awsOptions
+Invoke-Ch078 -n kube-system get daemonset aws-node
+Invoke-Ch078 -n kube-system get pods -l 'k8s-app=aws-node' -o wide
+Invoke-Ch078 -n kube-system describe daemonset aws-node
+Invoke-Ch078 get nodes -o wide
+Invoke-Ch078 get pods -A -o wide
 ```
 
-If VPC CNI is self-managed rather than an EKS add-on, the AWS describe-addon call may not return an installed add-on. Inspect the DaemonSet and installation owner instead.
+Run `aws eks describe-addon --cluster-name $cluster --addon-name vpc-cni @awsOptions` only if listed. If VPC CNI is self-managed rather than an EKS add-on, the AWS describe-addon call may not return an installed add-on. Inspect the DaemonSet and installation owner instead.
 
 ### Key operational concepts
 
@@ -139,12 +131,13 @@ If VPC CNI is self-managed rather than an EKS add-on, the AWS describe-addon cal
 ## 6. Lab 4 — Troubleshoot CoreDNS and Kubernetes Services
 
 ```powershell
-kubectl -n kube-system get deployment coredns
-kubectl -n kube-system get pods -l k8s-app=kube-dns
-kubectl -n kube-system get service kube-dns
-kubectl get services -A
-kubectl get endpointslices -A
-kubectl -n kube-system logs deployment/coredns --tail=100
+Invoke-Ch078 -n kube-system get deployment coredns
+Invoke-Ch078 -n kube-system get pods -l 'k8s-app=kube-dns'
+Invoke-Ch078 -n kube-system get service kube-dns
+Invoke-Ch078 -n kube-system get daemonset kube-proxy
+Invoke-Ch078 get services -A
+Invoke-Ch078 get endpointslices -A
+Invoke-Ch078 -n kube-system logs deployment/coredns '--tail=100'
 ```
 
 ### DNS diagnosis sequence
@@ -155,6 +148,8 @@ kubectl -n kube-system logs deployment/coredns --tail=100
 4. Verify Service IP routing and kube-proxy or alternate dataplane.
 5. Check CNI network policy, security groups and DNS egress.
 6. Review upstream resolver latency, VPC DNS and private hosted zones.
+
+For a standard ClusterIP Service, DNS can resolve even with no ready endpoints. From an approved client compare HTTP by name, Service IP and ready Pod IP using their respective ports. If only the name fails, check DNS including UDP and TCP 53. If only direct Pod access works, inspect Service forwarding and port mapping. Check policy at both ends. Confirm enforcement with approved allow and deny controls. Skip the DaemonSet check for a replacement dataplane.
 
 **Expected:** distinguish application DNS lookup failures from missing endpoints or network connectivity failures.
 
@@ -171,25 +166,20 @@ kubectl -n kube-system logs deployment/coredns --tail=100
 Do not assume every `Service type=LoadBalancer` is reconciled by the AWS Load Balancer Controller; behavior depends on annotations, controller installation and EKS mode/configuration.
 
 ```powershell
-kubectl -n kube-system get deployment aws-load-balancer-controller
-kubectl get ingressclasses
-kubectl get ingress -A
-kubectl get services -A
-kubectl get targetgroupbindings -A
+Invoke-Ch078 -n kube-system get deployment aws-load-balancer-controller
+Invoke-Ch078 get ingressclasses
+Invoke-Ch078 get ingress -A
+Invoke-Ch078 get services -A
+Invoke-Ch078 get targetgroupbindings -A
 ```
 
-`TargetGroupBinding` CRDs exist only when the relevant controller is installed.
+Check API discovery before querying optional bindings. A leftover CRD does not prove that reconciliation is running. Skip controller-specific commands for EKS Auto Mode or another owner. Inspect IngressClass, Service loadBalancerClass, events and actual AWS resources.
 
 ## 8. Lab 6 — Deploy an internal staging Service
 
-Save `ch078-service.yaml`:
+Use an exclusive, newly created namespace. Review both files locally, including all object names. Substitute approved immutable image digests after verifying BusyBox applets and non-root operation. Save `ch078-service.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch078
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -205,15 +195,26 @@ spec:
       labels:
         app: web
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: nginx:stable
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site && echo ch078-ok > /tmp/site/index.html && exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           readinessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
             initialDelaySeconds: 3
             periodSeconds: 5
           resources:
@@ -234,22 +235,36 @@ spec:
     app: web
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080
   type: ClusterIP
 ```
 
 ```powershell
-kubectl apply -f .\ch078-service.yaml
-kubectl -n ch078 rollout status deployment/web --timeout=180s
-kubectl -n ch078 get pods,services,endpointslices
-kubectl -n ch078 describe service web
+Confirm-Ch076Account
+Confirm-Ch076Cluster
+$labUid = Invoke-Ch078 create namespace ch078 -o 'jsonpath={.metadata.uid}'
+if (!$labUid) { throw 'No namespace UID' }
+function Confirm-Ch078Lab {
+    Confirm-Ch076Account
+    Confirm-Ch076Cluster
+    $liveUid = Invoke-Ch078 get namespace ch078 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $liveUid -cne $labUid) { throw 'Namespace changed' }
+}
+Confirm-Ch078Lab
+Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-service.yaml
+Invoke-Ch078 -n ch078 create -f .\ch078-service.yaml
+Invoke-Ch078 -n ch078 rollout status deployment/web '--timeout=180s'
+Invoke-Ch078 -n ch078 get 'pods,services,endpointslices'
+Invoke-Ch078 -n ch078 describe service web
+$body = Invoke-Ch078 -n ch078 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
+if ($body -cne 'ch078-ok') { throw 'Unexpected Service response' }
 ```
 
 **Expected:** two Ready Pods and an internal ClusterIP Service with healthy endpoints. This test does not create a billable AWS load balancer.
 
 ## 9. Lab 7 — Review an ALB Ingress design
 
-**Do not apply until an approved ingress controller, subnet tags, IAM permissions and security design are verified.** Example:
+**Design only. Do not apply.** For a regional ALB, plan at least two subnets in distinct AZs with at least eight free IPs each. Verify private subnet discovery tags (`kubernetes.io/role/internal-elb`) or explicit approved subnet IDs. The example uses HTTP on a private network. Production HTTPS requires a matching certificate, listener and reviewed backend encryption policy.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -294,15 +309,16 @@ The host is a placeholder and does not create DNS. Applying this Ingress can cre
 
 ## 10. Lab 8 — Diagnose ALB/NLB target health
 
+Use a tabletop unless an existing approved target group is available. Match its ARN, VPC, listener and owning resource first. The Service exercise alone has no target group.
+
 ```powershell
-kubectl -n ch078 get ingress
-kubectl -n ch078 describe ingress web
-kubectl -n ch078 get pods -o wide
-kubectl -n ch078 get endpointslices
-kubectl -n kube-system logs deployment/aws-load-balancer-controller --tail=100
+$tg = Read-Host 'Approved target group ARN'
+if (!$tg) { throw 'Missing target group' }
+aws elbv2 describe-target-groups --target-group-arns $tg @awsOptions
+aws elbv2 describe-target-health --target-group-arn $tg @awsOptions
 ```
 
-If no ALB was deployed, perform a tabletop instead.
+Example for the proposed ALB with the default traffic port health check. A target at Pod IP port 8080 returning 404 suggests a path or virtual host mismatch. A timeout warrants checking the listening socket and network path. A passing Kubernetes probe alone proves neither path from AWS nor listener routing.
 
 ### Unhealthy target decision tree
 
@@ -320,14 +336,16 @@ If no ALB was deployed, perform a tabletop instead.
 ## 11. Lab 9 — Inspect EBS CSI and StorageClass behavior
 
 ```powershell
-aws eks list-addons --cluster-name $cluster --region $region --profile $profile
-kubectl get csidrivers
-kubectl -n kube-system get deployments,daemonsets | Select-String 'ebs'
-kubectl get storageclasses -o yaml
-kubectl get pv
-kubectl get pvc -A
-kubectl get volumesnapshotclasses
+aws eks list-addons --cluster-name $cluster @awsOptions
+Invoke-Ch078 get csidrivers
+Invoke-Ch078 -n kube-system get 'deployments,daemonsets' | Select-String 'ebs'
+Invoke-Ch078 get storageclasses -o yaml
+Invoke-Ch078 get pv
+Invoke-Ch078 get pvc -A
+Invoke-Ch078 api-resources | Select-String snapshot
 ```
+
+Check snapshot classes only when the snapshot APIs are installed. Verify the snapshot controller and test recovery separately. Standard CSI uses `ebs.csi.aws.com`. Auto Mode uses `ebs.csi.eks.amazonaws.com` and manages separate volumes. EBS cannot mount on Fargate Pods.
 
 ### EBS characteristics
 
@@ -342,7 +360,7 @@ kubectl get volumesnapshotclasses
 
 ## 12. Lab 10 — Provision a disposable EBS-backed PVC
 
-**Approved staging only.** Use an explicitly approved EBS CSI StorageClass. Save `ch078-ebs-pvc.yaml`:
+**Approved staging only.** This optional step incurs charges. Use a fresh encrypted gp3 volume, an approved standard CSI class with WaitForFirstConsumer and Delete, and eligible EC2 nodes. Review KMS grants, costs and teardown first. Replace `approved-gp3` in both places. ReadWriteOnce allows multiple Pods on one node and cannot fence a database writer. Save `ch078-ebs-pvc.yaml`.
 
 ```yaml
 apiVersion: v1
@@ -353,7 +371,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: REPLACE_WITH_APPROVED_EBS_STORAGECLASS
+  storageClassName: approved-gp3
   resources:
     requests:
       storage: 1Gi
@@ -364,15 +382,34 @@ metadata:
   name: ebs-writer
   namespace: ch078
 spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
   containers:
     - name: writer
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      readinessProbe:
+        exec:
+          command: ["cat", "/data/marker.txt"]
       image: busybox:1.36
       command:
         - /bin/sh
-        - -c
+        - -ec
         - |
           echo ch078-ebs-data > /data/marker.txt
-          sleep 360000
+          exec sleep 540
       volumeMounts:
         - name: data
           mountPath: /data
@@ -383,30 +420,45 @@ spec:
 ```
 
 ```powershell
-kubectl apply -f .\ch078-ebs-pvc.yaml
-kubectl -n ch078 get pvc,pods -o wide
-kubectl -n ch078 describe pvc ebs-test
-kubectl -n ch078 wait --for=condition=Ready pod/ebs-writer --timeout=180s
-kubectl -n ch078 exec ebs-writer -- cat /data/marker.txt
-kubectl -n ch078 exec ebs-writer -- sha256sum /data/marker.txt
+Confirm-Ch078Lab
+$scName = 'approved-gp3'
+$sc = Invoke-Ch078 get storageclass $scName -o json | ConvertFrom-Json
+if ($sc.provisioner -ne 'ebs.csi.aws.com' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete' -or $sc.parameters.type -ne 'gp3' -or $sc.parameters.encrypted -ne 'true') { throw 'Review storage class' }
+Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-ebs-pvc.yaml
+Invoke-Ch078 -n ch078 create -f .\ch078-ebs-pvc.yaml
+Invoke-Ch078 -n ch078 get 'pvc,pods' -o wide
+Invoke-Ch078 -n ch078 describe pvc ebs-test
+Invoke-Ch078 -n ch078 wait '--for=condition=Ready' pod/ebs-writer '--timeout=180s'
+$claim = Invoke-Ch078 -n ch078 get pvc ebs-test -o json | ConvertFrom-Json
+if ($claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
+$pv = Invoke-Ch078 get pv $claim.spec.volumeName -o json | ConvertFrom-Json
+$volume = $pv.spec.csi.volumeHandle
+if ($pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
+aws ec2 describe-volumes --volume-ids $volume @awsOptions
+$marker = Invoke-Ch078 -n ch078 exec ebs-writer '--' cat /data/marker.txt
+if ($marker -cne 'ch078-ebs-data') { throw 'Marker mismatch' }
+Invoke-Ch078 -n ch078 exec ebs-writer '--' sha256sum /data/marker.txt
 ```
 
-**Expected:** PVC Bound, Pod Ready, and data marker readable. This creates billable EBS storage; do not apply without approval.
+**Expected:** PVC Bound, Pod Ready, and data marker readable. Compare AWS zone and encryption with the scheduled node and expected key. This verifies a single mount. A durability test needs a separate reader after unmount. Pod expiry leaves storage billable.
 
 ## 13. Lab 11 — Evaluate EFS CSI for shared storage
 
 Amazon EFS provides shared filesystem access across supported availability zones and can be used with Kubernetes ReadWriteMany PVCs through the EFS CSI driver.
 
 ```powershell
-kubectl get csidrivers
-kubectl -n kube-system get deployments,daemonsets | Select-String 'efs'
-kubectl get storageclasses
-aws efs describe-file-systems --region $region --profile $profile --query 'FileSystems[].{Id:FileSystemId,State:LifeCycleState,Encrypted:Encrypted}' --output table
+Invoke-Ch078 get csidrivers
+Invoke-Ch078 -n kube-system get 'deployments,daemonsets' | Select-String 'efs'
+Invoke-Ch078 get storageclasses
+$fs = Read-Host 'Approved existing EFS ID'
+if ($fs -notmatch '^fs-[a-f0-9]+$') { throw 'Invalid filesystem ID' }
+aws efs describe-file-systems --file-system-id $fs @awsOptions
+aws efs describe-mount-targets --file-system-id $fs @awsOptions
 ```
 
 ### EFS design considerations
 
-- Mount targets in required AZs and security group access to NFS.
+- For Regional EFS plan a mount target per client AZ. One Zone has a single mount target in its AZ. Allow TCP 2049 outbound from the mount client and inbound at the target from the client security group. Fargate supports static EFS provisioning only.
 - POSIX permissions, access points and identity mapping.
 - Throughput/performance mode and cost.
 - Shared-file locking and application consistency.
@@ -422,10 +474,10 @@ aws efs describe-file-systems --region $region --profile $profile --query 'FileS
 
 ### Tasks
 
-1. Confirm node, Pod and PV zone labels.
+1. Read the Pod nodeName, node topology.kubernetes.io/zone, PV spec.nodeAffinity and AWS volume AZ. An unscheduled Pod has no assigned node.
 2. Inspect PVC/PV binding and VolumeAttachment objects.
 3. Check scheduler Events for volume node affinity conflict.
-4. Identify a safe same-AZ node placement or approved data migration path.
+4. Restore eligible same-AZ capacity. WaitForFirstConsumer cannot relocate a bound volume. For AZ loss, fence the old writer and use approved replica promotion or restore to a new volume in the destination AZ. Check recovery point, WAL replay and single-writer ownership before cutover. Never force detach to bypass fencing.
 5. Inspect ALB target health and controller logs.
 6. Validate security groups and health check ports.
 7. Review VPC CNI Pod IP availability.
@@ -442,7 +494,7 @@ aws efs describe-file-systems --region $region --profile $profile --query 'FileS
 - Subnet free IPs, ENI allocation failures and CNI warm pool usage.
 - CoreDNS query latency, errors and restarts.
 - Service EndpointSlice availability.
-- ALB/NLB healthy targets, latency, 4xx/5xx and connection resets.
+- Track healthy targets by AZ for both. For ALB separate load balancer and target HTTP errors and target response time. For NLB compare client, load balancer and target TCP resets.
 - AWS Load Balancer Controller reconciliation errors.
 - EBS volume IOPS, throughput, latency and attachment failures.
 - EFS throughput, burst credits and client connection health.
@@ -476,7 +528,7 @@ Idle resources and cleanup owner:
 
 ### A. Pods cannot obtain IP addresses
 
-1. Inspect Pod Events and VPC CNI logs.
+1. No assigned node with FailedScheduling points to placement. With an assigned node and FailedCreatePodSandBox, inspect the event text and aws-node on that node before attributing failure to IP exhaustion.
 2. Check subnet free IPs and prefix fragmentation.
 3. Verify ENI limits, instance types and warm allocation settings.
 4. Review IAM and EC2 API throttling.
@@ -507,12 +559,12 @@ Idle resources and cleanup owner:
 |---|---|---|
 | Pod sandbox creation fails | CNI IP allocation | aws-node logs, subnet IPs |
 | DNS lookup timeout | CoreDNS, network policy, upstream DNS | CoreDNS and VPC DNS |
-| Service has no endpoints | Selector/readiness mismatch | EndpointSlices |
+| Service has no endpoints | Selector mismatch or no ready backends | EndpointSlices |
 | ALB not created | Controller/IAM/subnet discovery | Controller logs, Ingress Events |
 | ALB target unhealthy | SG, path/port, Pod readiness | Target health and Service |
 | NLB traffic drops | Target mode, SG, health check | Target group and network |
-| PVC Pending | CSI, StorageClass, quotas | PVC Events |
-| EBS attach conflict | AZ mismatch or attachment limit | PV topology, VolumeAttachment |
+| PVC Pending | Waiting for consumer, CSI, class or quotas | PVC Events |
+| EBS attach conflict | Prior attachment or attachment limit | PV topology, VolumeAttachment |
 | EFS mount timeout | Mount target, NFS SG, DNS | EFS CSI and VPC |
 | Unexpected storage cost | Orphaned EBS/EFS/snapshots | Tags and AWS inventory |
 
@@ -520,14 +572,36 @@ Idle resources and cleanup owner:
 
 **Staging only.** Confirm namespace, PV reclaim policy, cloud volume ownership and any retained snapshot before cleanup.
 
+Inventory first. Stop if ownership changed or any resource is unexpected. The commands assume an exclusive lab with no concurrent editors. For partial runs, reconcile with the staging owner using creation records. Never adopt an existing namespace.
+
 ```powershell
-kubectl config current-context
-kubectl -n ch078 get deployments,pods,services,pvc
-kubectl get pv
-kubectl delete namespace ch078
+Confirm-Ch078Lab
+Invoke-Ch078 -n ch078 get 'deployments,pods,services,pvc,ingresses' -o wide
 ```
 
-Namespace deletion may delete PVCs and, under `Delete` reclaim policy, backing EBS volumes. Do not remove shared load balancers, EFS file systems, snapshots, KMS keys, security groups or production resources as part of this lab.
+Only after the successful optional storage lab, match the recorded PVC UID, PV, EBS ID and writer to the disposable run. Ensure no other consumer or recovery dependency exists.
+
+```powershell
+Confirm-Ch078Lab
+$current = Invoke-Ch078 -n ch078 get pvc ebs-test -o json | ConvertFrom-Json
+$bound = Invoke-Ch078 get pv $current.spec.volumeName -o json | ConvertFrom-Json
+if (!$volume -or !$claim.metadata.uid -or $current.metadata.uid -cne $claim.metadata.uid -or $bound.spec.claimRef.uid -cne $claim.metadata.uid -or $bound.spec.csi.volumeHandle -cne $volume -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Stop and review storage ownership' }
+if ((Read-Host 'Enter disposable volume ID to approve deletion') -cne $volume) { throw 'Deletion cancelled' }
+Invoke-Ch078 -n ch078 delete pod/ebs-writer '--timeout=120s'
+Invoke-Ch078 -n ch078 delete pvc/ebs-test '--timeout=120s'
+Invoke-Ch078 get pv $bound.metadata.name '--ignore-not-found'
+aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume" @awsOptions
+```
+
+Verify successful reads show no PV and an empty Volumes list after reconciliation. Investigate leftovers with the storage owner. Never strip finalizers. For the Service lab remove only the reviewed objects.
+
+```powershell
+Confirm-Ch078Lab
+Invoke-Ch078 -n ch078 delete service/web deployment/web '--cascade=foreground' '--timeout=120s'
+Invoke-Ch078 -n ch078 get 'deployments,pods,services,pvc'
+```
+
+Leave namespace retirement to the owner after a full inventory. Namespace deletion may delete PVCs and, under `Delete` reclaim policy, backing EBS volumes. Do not remove shared load balancers, EFS file systems, snapshots, KMS keys, security groups or production resources as part of this lab.
 
 ## 19. Acceptance checklist
 
@@ -552,13 +626,21 @@ Namespace deletion may delete PVCs and, under `Delete` reclaim policy, backing E
 
 - [Amazon EKS Networking](https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
-- [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/)
+- [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/)
 - [Amazon EKS EBS CSI](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html)
 - [Amazon EKS EFS CSI](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html)
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Kubernetes Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/)
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes Storage Classes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
-- [EKS Best Practices Guide](https://aws.github.io/aws-eks-best-practices/)
+- [EKS Best Practices Guide](https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html)
+- [ALB subnet and target requirements](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html)
+- [NLB provisioning](https://docs.aws.amazon.com/eks/latest/userguide/network-load-balancing.html)
+- [IPv4 prefix allocation](https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html)
+- [Target health reasons](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/check-target-health.html)
+- [EBS attachment constraints](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html)
+- [EFS network access](https://docs.aws.amazon.com/efs/latest/ug/network-access.html)
 
-**Next:** Chapter 079 — EKS Security, Identity, Monitoring and Upgrades.
+---
+
+[← Previous · 077](077-eks-node-groups-and-karpenter.md) · [Chapter index](../README.md) · [Next · Chapter 079 — EKS Security, Identity, Monitoring and Upgrades →](079-eks-security-identity-monitoring-and-upgrades.md)

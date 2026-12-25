@@ -1,19 +1,21 @@
 # Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab
 
 **Track:** Kubernetes Administration · **Part 05 — Scheduling and Resource Management**  
-**Type:** Integrated production-operations capstone · **Status:** Draft — runtime validation and technical review pending  
-**Prerequisites:** Chapters 021–024, Docker Desktop, kind, kubectl, Windows PowerShell
+**Type:** Integrated production-operations capstone · **Status:** Draft — first content review complete, runtime acceptance pending  
+**Prerequisites:** Chapters 021–024, Docker Desktop, kind, kubectl, PowerShell 7.3+ on Windows
 
 ## 1. Mission: recover a degraded application safely
 
-You are the on-call SRE for a Kubernetes service with four concurrent symptoms:
+You are the on-call SRE. The API is healthy at baseline, but several proposed workload changes fail. Reproduce six incidents one at a time so you can identify the cause of each failure.
 
-- A new application replica is **Pending** after a placement-policy change.
-- A batch Pod is **Pending** even though nodes report low current CPU utilization.
-- A worker has been reserved for maintenance with a **NoSchedule** taint.
-- A container is repeatedly terminated after exceeding a **memory limit**.
+- A selector matches no worker.
+- A dedicated worker rejects a Pod without a toleration.
+- A CPU request exceeds every node’s allocatable capacity.
+- A hard spread rule cannot place a second replica.
+- A disposable container attempts an allocation larger than its memory limit.
+- A namespace quota denies a second Pod.
 
-A fifth problem emerges: a namespace **ResourceQuota** rejects a rollout. Your task is to distinguish scheduler decisions from admission and runtime failures, recover each workload with minimal impact, and produce evidence of restoration.
+Keep the API available while you troubleshoot. The standalone Pods isolate scheduler decisions from controller retries. For a managed workload, correct its owning template through the approved delivery process.
 
 This chapter integrates **021 Scheduler Internals**, **022 Node Selectors and Affinity Rules**, **023 Taints, Tolerations and Topology Spread**, and **024 Resource Requests, Limits, QoS and Quotas**.
 
@@ -29,40 +31,19 @@ By the end of this capstone you should be able to:
 4. Explain how topology spread changes eligible placement and why replicas can remain Pending.
 5. Distinguish CPU scheduling reservation from CPU usage and throttling.
 6. Differentiate `OOMKilled` from node-pressure `Evicted`.
-7. Diagnose LimitRange and ResourceQuota admission failures.
+7. Verify LimitRange defaults and diagnose ResourceQuota admission failures.
 8. Validate recovery using Pod placement, Ready replicas, Service endpoints and application HTTP.
 9. Write an incident timeline, root-cause summary, rollback and prevention plan.
 
 ## 3. Architecture and fault domains
 
-```text
-                         API server
-                             |
-                    Admission controls
-                  LimitRange / ResourceQuota
-                             |
-                       Pod accepted?
-                      /            \
-                    No              Yes
-                    |                |
-             API rejection       Scheduler
-                                   |
-                       filter feasible nodes:
-                        selectors / affinity
-                        taints / tolerations
-                        topology spread
-                        requests / allocatable
-                                   |
-                            Node assigned?
-                            /           \
-                          No             Yes
-                          |               |
-                   FailedScheduling     kubelet
-                                          |
-                                   image / runtime
-                                          |
-                                 OOM / probes / Ready
-```
+| Checkpoint | Question | Evidence |
+|---|---|---|
+| Admission | Was the Pod stored? | API response or a controller’s FailedCreate event |
+| Scheduling | Can any node satisfy all hard requirements? | PodScheduled condition, scheduler event and node labels |
+| Startup | Can the assigned node start the container? | Pull, mount and sandbox events |
+| Runtime | Did a process terminate or did the kubelet evict the Pod? | Container termination reason, Pod status and node health |
+| Service | Does the application answer? | Ready target UIDs, DNS resolution and an HTTP response |
 
 **Key diagnostic rule:** Do not investigate a quota-denied object as a Pending Pod; it may not exist. Do not investigate an already-bound Pod's `OOMKilled` state as a scheduler failure.
 
@@ -82,24 +63,35 @@ These are **training targets**, not real production service-level guarantees.
 | A08 | Resource recovery | Realistic request leads to Ready Pod |
 | A09 | Topology failure | Hard spread prevents some replicas |
 | A10 | Topology recovery | Eligible domains restored, desired Ready |
-| A11 | OOM | Container OOMKilled, or documented environment block |
+| A11 | OOM | OOMKilled termination reason with zero restarts |
 | A12 | Quota rejection | API denial and quota usage evidence |
 | A13 | Quota recovery | Object admitted after controlled capacity release |
 | A14 | Final health | API HTTP, Ready Pods, expected endpoints |
 | A15 | Evidence/cleanup | Sanitized incident report and cluster deletion |
 
-**Mandatory for full validation:** A01–A10, A12–A15. A11 may be Blocked if the disposable environment cannot reproduce the bounded OOM test; full validation requires a compatible environment later. Never mark a test Passed without observed output.
+**Mandatory for the training score:** A01–A10 and A12–A15. Full validation requires all 15 items. A11 may be Blocked if the disposable environment cannot reproduce the bounded OOM test; full validation requires a compatible environment later. Never mark a test Passed without observed output.
 
 ## 5. Phase 0 — Build a disposable environment
 
-**Requirements:** Windows PowerShell, Docker Desktop, kind, kubectl; container image access to `nginx:stable`, `busybox:1.36.1`, and `python:3.12-alpine`.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to `busybox:1.36.1`, `nginx:stable` and `python:3.12-alpine`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch025 | Out-Null
-Set-Location .\k8s-ch025
+```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch025') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch025 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 @'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -108,22 +100,84 @@ nodes:
   - role: worker
   - role: worker
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
-kind create cluster --name k8s-admin-ch025 --config .\kind-config.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch025 get nodes -o wide
-kubectl --context kind-k8s-admin-ch025 create namespace ch025
-kubectl --context kind-k8s-admin-ch025 create namespace ch025-policy
-$workers = @((kubectl --context kind-k8s-admin-ch025 get nodes -l '!node-role.kubernetes.io/control-plane' -o json | ConvertFrom-Json).items | ForEach-Object { $_.metadata.name })
-if ($workers.Count -ne 2) { throw "Expected exactly two workers" }
-foreach ($node in $workers) {
-  kubectl --context kind-k8s-admin-ch025 label node $node workload.example.com/pool=training
+kind create cluster --name k8s-admin-ch025 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch025Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch025 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
 }
-kubectl --context kind-k8s-admin-ch025 get nodes --show-labels
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch025Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch025Kubectl get nodes -o wide
+Invoke-Ch025Kubectl version
+$clusterUid = Invoke-Ch025Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-**Expected:** current context is `kind-k8s-admin-ch025`, one Ready control plane and two Ready workers. **Stop** if the context is wrong, any node is not Ready, or the cluster is not disposable.
+Verify `kind-k8s-admin-ch025`, one control plane and two workers. Use Kubernetes v1.33 or newer for the stable node inclusion policies in this lab. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
 
-All mutations below explicitly specify the kind context. Keep `$workers` in the same PowerShell session.
+```powershell
+$expected = @('k8s-admin-ch025-control-plane','k8s-admin-ch025-worker','k8s-admin-ch025-worker2')
+$inventory = Invoke-Ch025Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+$workerNodes = @($inventory.items | Where-Object {
+    !$_.metadata.labels.PSObject.Properties['node-role.kubernetes.io/control-plane']
+} | Sort-Object { $_.metadata.name })
+$workers = @($workerNodes | ForEach-Object { $_.metadata.name })
+if ($workers.Count -ne 2) { throw 'Expected two workers' }
+$hostnames = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' })
+$hostLabels = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' } | Where-Object { $_ } | Sort-Object -Unique)
+if ($hostLabels.Count -ne 2) { throw 'Expected two distinct hostname domains' }
+foreach ($node in $inventory.items) {
+    if ($node.metadata.labels.PSObject.Properties['workload.example.com/pool'] -or
+        ($node.spec.taints | Where-Object { $_.key -like 'workload.example.com/*' })) { throw 'Existing lab key' }
+    if ($node.metadata.name -in $workers -and $node.spec.taints) { throw 'Inspect unexpected worker taints' }
+}
+Invoke-Ch025Kubectl create namespace ch025
+$nsUid = Invoke-Ch025Kubectl get namespace ch025 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace UID' }
+Invoke-Ch025Kubectl create namespace ch025-policy
+$policyUid = Invoke-Ch025Kubectl get namespace ch025-policy -o jsonpath='{.metadata.uid}'
+if (!$policyUid) { throw 'Missing policy namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+foreach ($node in $workers) {
+    Invoke-Ch025Kubectl label node $node workload.example.com/pool=training
+}
+Invoke-Ch025Kubectl get nodes -L workload.example.com/pool,kubernetes.io/hostname
+$workers
+```
+
+### How to collect evidence
+
+Keep the UTC time, Pod UID, scheduler, node name, PodScheduled condition and matching event for each exercise. These helpers wait for the expected reason so an unrelated Pending state cannot pass. Event wording and retention vary. If a check times out, inspect the full event and mark the result unverified until the cause is established.
+
+```powershell
+function Get-Ch025Pod {
+    param([string]$Name)
+    Invoke-Ch025Kubectl -n ch025 get pod $Name -o json | ConvertFrom-Json
+}
+function Wait-Ch025Blocked {
+    param([string]$Name,[string]$Pattern)
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $p = Get-Ch025Pod $Name
+        if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
+        $uid = $p.metadata.uid
+        $condition = $p.status.conditions | Where-Object type -eq PodScheduled
+        $events = Invoke-Ch025Kubectl -n ch025 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
+            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $reason | ConvertTo-Json -Depth 12 | Set-Content ".\evidence\$Name-$uid.json"
+            $reason | Format-Table reason,message -Wrap | Out-Host
+            return $uid
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Inspect conditions and events for $Name"
+}
+```
 
 ## 6. Phase 1 — Healthy application baseline
 
@@ -158,6 +212,8 @@ spec:
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
@@ -193,11 +249,11 @@ spec:
       targetPort: http
 '@ | Set-Content -Encoding ascii .\baseline.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply --dry-run=server -f .\baseline.yaml
-kubectl --context kind-k8s-admin-ch025 apply -f .\baseline.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 rollout status deployment/api --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 get deployment,replicaset,pod,service -o wide
-kubectl --context kind-k8s-admin-ch025 -n ch025 get endpointslices -l kubernetes.io/service-name=api
+Invoke-Ch025Kubectl apply --dry-run=server -f .\baseline.yaml
+Invoke-Ch025Kubectl apply -f .\baseline.yaml
+Invoke-Ch025Kubectl -n ch025 rollout status deployment/api --timeout=180s
+Invoke-Ch025Kubectl -n ch025 get deployment,replicaset,pod,service -o wide
+Invoke-Ch025Kubectl -n ch025 get endpointslices -l kubernetes.io/service-name=api
 ```
 
 Create a client for in-cluster DNS/HTTP verification:
@@ -220,13 +276,38 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\client.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\client.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 wait --for=condition=Ready pod/client --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 exec client -- nslookup api.ch025.svc.cluster.local
-kubectl --context kind-k8s-admin-ch025 -n ch025 exec client -- wget -qO- http://api.ch025.svc.cluster.local
+Invoke-Ch025Kubectl apply -f .\client.yaml
+Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/client --timeout=180s
+Invoke-Ch025Kubectl -n ch025 exec client -- nslookup api.ch025.svc.cluster.local
+function Test-Ch025Api {
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $deployment = Invoke-Ch025Kubectl -n ch025 get deployment api -o json | ConvertFrom-Json
+        $pods = Invoke-Ch025Kubectl -n ch025 get pods -l app=api -o json | ConvertFrom-Json
+        $slices = Invoke-Ch025Kubectl -n ch025 get endpointslices -l kubernetes.io/service-name=api -o json | ConvertFrom-Json
+        $ready = @($pods.items | Where-Object {
+            !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
+                $_.type -eq 'Ready' -and $_.status -eq 'True'
+            })
+        })
+        $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating -and $_.targetRef.kind -eq 'Pod'
+        } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+        if ($deployment.spec.replicas -eq 2 -and $deployment.status.availableReplicas -eq 2 -and
+            $ready.Count -eq 2 -and $targets.Count -eq 2 -and
+            !(Compare-Object $workers $ready.spec.nodeName) -and !(Compare-Object $ready.metadata.uid $targets)) {
+            $ready.metadata | Format-Table name,uid
+            Invoke-Ch025Kubectl -n ch025 exec client -- wget -T 5 -t 1 -qO- http://api.ch025.svc.cluster.local
+            return
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw 'Inspect placement, available replicas and EndpointSlice targets'
+}
+Test-Ch025Api
 ```
 
-**Expected:** 2/2 Ready replicas and a successful NGINX HTTP response. Capture this baseline before fault injection.
+**Expected:** 2/2 Ready replicas and a successful NGINX HTTP response. Record the two distinct target UIDs and the HTTP response before fault injection. A single request samples one route. These checks cannot establish continuous availability.
 
 ## 7. Phase 2 — Incident A: incorrect required placement
 
@@ -252,9 +333,10 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\placement-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\placement-blocked.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pod placement-blocked -o wide
-kubectl --context kind-k8s-admin-ch025 -n ch025 describe pod placement-blocked
+Invoke-Ch025Kubectl apply -f .\placement-blocked.yaml
+Invoke-Ch025Kubectl -n ch025 get pod placement-blocked -o wide
+$oldUid = Wait-Ch025Blocked placement-blocked 'affinity|selector'
+Invoke-Ch025Kubectl -n ch025 describe pod placement-blocked
 ```
 
 **Expected:** Pending Pod with no node assignment and a `FailedScheduling` event mentioning node affinity/selector mismatch.
@@ -262,12 +344,18 @@ kubectl --context kind-k8s-admin-ch025 -n ch025 describe pod placement-blocked
 ### Diagnose and recover
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 get nodes --show-labels
-kubectl --context kind-k8s-admin-ch025 -n ch025 delete pod placement-blocked
+Invoke-Ch025Kubectl get nodes --show-labels
 (Get-Content .\placement-blocked.yaml -Raw).Replace('pool: nonexistent','pool: training') | Set-Content -Encoding ascii .\placement-fixed.yaml
-kubectl --context kind-k8s-admin-ch025 apply -f .\placement-fixed.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 wait --for=condition=Ready pod/placement-blocked --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pod placement-blocked -o wide
+$fix = Invoke-Ch025Kubectl create --dry-run=client -f .\placement-fixed.yaml -o json | ConvertFrom-Json
+if ($fix.metadata.name -ne 'placement-blocked' -or $fix.spec.nodeSelector.'workload.example.com/pool' -ne 'training') { throw 'Review replacement manifest' }
+Invoke-Ch025Kubectl -n ch025 delete pod placement-blocked --timeout=120s
+Invoke-Ch025Kubectl apply --dry-run=server -f .\placement-fixed.yaml
+Invoke-Ch025Kubectl apply -f .\placement-fixed.yaml
+Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/placement-blocked --timeout=180s
+$new = Get-Ch025Pod placement-blocked
+if (!$new.spec.nodeName -or $new.metadata.uid -eq $oldUid -or $new.spec.nodeName -notin $workers) { throw 'Check recovered Pod' }
+$oldUid, $new.metadata.uid, $new.spec.nodeName
+Invoke-Ch025Kubectl -n ch025 get pod placement-blocked -o wide
 ```
 
 **Expected:** Pod becomes Ready. The root cause was an impossible hard selector, not a node outage.
@@ -277,7 +365,7 @@ kubectl --context kind-k8s-admin-ch025 -n ch025 get pod placement-blocked -o wid
 ### Inject
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 taint node $workers[0] workload.example.com/dedicated=training:NoSchedule
+Invoke-Ch025Kubectl taint node $workers[0] workload.example.com/dedicated=training:NoSchedule
 @'
 apiVersion: v1
 kind: Pod
@@ -286,7 +374,7 @@ metadata:
   namespace: ch025
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   containers:
     - name: app
       image: busybox:1.36.1
@@ -295,10 +383,11 @@ spec:
         requests:
           cpu: 25m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
+'@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\taint-blocked.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 describe pod taint-blocked
+Invoke-Ch025Kubectl apply -f .\taint-blocked.yaml
+$oldUid = Wait-Ch025Blocked taint-blocked 'workload\.example\.com/dedicated'
+Invoke-Ch025Kubectl -n ch025 describe pod taint-blocked
 ```
 
 **Expected:** Pod Pending due to untolerated taint. The hostname selector excludes other nodes.
@@ -306,7 +395,6 @@ kubectl --context kind-k8s-admin-ch025 -n ch025 describe pod taint-blocked
 ### Recover with narrow toleration
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 -n ch025 delete pod taint-blocked
 @'
 apiVersion: v1
 kind: Pod
@@ -315,7 +403,7 @@ metadata:
   namespace: ch025
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   tolerations:
     - key: workload.example.com/dedicated
       operator: Equal
@@ -329,11 +417,18 @@ spec:
         requests:
           cpu: 25m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[0]) | Set-Content -Encoding ascii .\taint-fixed.yaml
+'@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-fixed.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\taint-fixed.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 wait --for=condition=Ready pod/taint-blocked --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pod taint-blocked -o wide
+$fix = Invoke-Ch025Kubectl create --dry-run=client -f .\taint-fixed.yaml -o json | ConvertFrom-Json
+if ($fix.metadata.name -ne 'taint-blocked' -or $fix.spec.nodeSelector.'kubernetes.io/hostname' -ne $hostnames[0]) { throw 'Review replacement manifest' }
+Invoke-Ch025Kubectl -n ch025 delete pod taint-blocked --timeout=120s
+Invoke-Ch025Kubectl apply --dry-run=server -f .\taint-fixed.yaml
+Invoke-Ch025Kubectl apply -f .\taint-fixed.yaml
+Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/taint-blocked --timeout=180s
+$new = Get-Ch025Pod taint-blocked
+if (!$new.spec.nodeName -or $new.metadata.uid -eq $oldUid -or $new.spec.nodeName -ne $workers[0]) { throw 'Check recovered Pod' }
+$oldUid, $new.metadata.uid, $new.spec.nodeName
+Invoke-Ch025Kubectl -n ch025 get pod taint-blocked -o wide
 ```
 
 **Expected:** Pod Ready on `$workers[0]`. The toleration permits the tainted node; the hostname selector enforces the target.
@@ -341,10 +436,12 @@ kubectl --context kind-k8s-admin-ch025 -n ch025 get pod taint-blocked -o wide
 **Restore node policy after the test:**
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 taint node $workers[0] workload.example.com/dedicated=training:NoSchedule-
+Invoke-Ch025Kubectl taint node $workers[0] workload.example.com/dedicated=training:NoSchedule-
 ```
 
 ## 9. Phase 4 — Incident C: unrealistic CPU request
+
+Check `status.allocatable.cpu` in the node inventory. Proceed only if each node exposes fewer than 1,000 CPUs. The value `"1000"` means 1,000 cores. `1000m` would mean one core.
 
 ```powershell
 @'
@@ -364,18 +461,25 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\request-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\request-blocked.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 describe pod request-blocked
-kubectl --context kind-k8s-admin-ch025 describe node $workers[0]
+Invoke-Ch025Kubectl apply -f .\request-blocked.yaml
+$oldUid = Wait-Ch025Blocked request-blocked 'Insufficient cpu'
+Invoke-Ch025Kubectl -n ch025 describe pod request-blocked
+Invoke-Ch025Kubectl describe node $workers[0]
 ```
 
 **Expected:** `Insufficient cpu` scheduling event. The Pod has not consumed 1000 cores; it is rejected because its request cannot fit allocatable resources.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 -n ch025 delete pod request-blocked
 (Get-Content .\request-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\request-fixed.yaml
-kubectl --context kind-k8s-admin-ch025 apply -f .\request-fixed.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 wait --for=condition=Ready pod/request-blocked --timeout=180s
+$fix = Invoke-Ch025Kubectl create --dry-run=client -f .\request-fixed.yaml -o json | ConvertFrom-Json
+if ($fix.metadata.name -ne 'request-blocked' -or $fix.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Review replacement manifest' }
+Invoke-Ch025Kubectl -n ch025 delete pod request-blocked --timeout=120s
+Invoke-Ch025Kubectl apply --dry-run=server -f .\request-fixed.yaml
+Invoke-Ch025Kubectl apply -f .\request-fixed.yaml
+Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/request-blocked --timeout=180s
+$new = Get-Ch025Pod request-blocked
+if (!$new.spec.nodeName -or $new.metadata.uid -eq $oldUid -or $new.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Check recovered Pod' }
+$oldUid, $new.metadata.uid, $new.spec.nodeName
 ```
 
 **Expected:** Pod Ready with corrected request. The change is intentionally made in the Pod spec rather than hiding capacity pressure.
@@ -387,29 +491,23 @@ kubectl --context kind-k8s-admin-ch025 -n ch025 wait --for=condition=Ready pod/r
 The `api` Deployment already uses hard hostname spread with `maxSkew: 1` and only worker-pool nodes are eligible. Verify:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pods -l app=api -o wide
-kubectl --context kind-k8s-admin-ch025 get nodes --show-labels
+Invoke-Ch025Kubectl -n ch025 get pods -l app=api -o wide
+Invoke-Ch025Kubectl get nodes --show-labels
 ```
 
 **Expected:** two API replicas on separate workers under normal capacity.
 
-### Remove one eligible worker domain
+### Predict the fault
 
-Temporarily remove the training-pool label from the second worker, then request a third API replica:
+Keep the API at two replicas. A separate Deployment uses a different label, so the API Pods do not count toward its spread. The control plane lacks the training label. Temporarily removing that label from worker two leaves only one eligible hostname for new placements. Already bound Pods normally remain on the relabeled node.
 
-```powershell
-kubectl --context kind-k8s-admin-ch025 label node $workers[1] workload.example.com/pool-
-kubectl --context kind-k8s-admin-ch025 -n ch025 scale deployment/api --replicas=3
-kubectl --context kind-k8s-admin-ch025 -n ch025 get deployment api
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pods -l app=api -o wide
-kubectl --context kind-k8s-admin-ch025 -n ch025 get events --sort-by=.lastTimestamp
-```
+| Eligible hostnames | Minimum domains | Existing counts | Global minimum | Candidate calculation |
+|---|---:|---|---:|---|
+| One | 1 (default) | 1 | 1 | 2 − 1 = 1, allowed |
+| One | 2 | 1 | 0 | 2 − 0 = 2, blocked |
+| Two | 2 | 1 and 0 | 0 | 1 − 0 = 1 on the restored worker, allowed |
 
-**Interpretation:** An existing Pod on the relabeled worker is not automatically evicted. With only one currently eligible hostname domain, `maxSkew: 1` alone **does not guarantee a Pending Pod**, because skew is evaluated across eligible domains and a single domain can satisfy the rule. Do not claim this is a deterministic failure.
-
-### Deterministic hard-spread fault using minDomains
-
-Create a separate Deployment requiring at least two eligible hostname domains:
+The first Pod fits even with only one domain. The second exceeds `maxSkew: 1` because `minDomains: 2` forces a zero minimum. Validate the manifest before changing node labels.
 
 ```powershell
 @'
@@ -434,6 +532,8 @@ spec:
         - maxSkew: 1
           minDomains: 2
           topologyKey: kubernetes.io/hostname
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
@@ -441,31 +541,60 @@ spec:
       containers:
         - name: nginx
           image: nginx:stable
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            periodSeconds: 3
           resources:
             requests:
               cpu: 25m
               memory: 32Mi
 '@ | Set-Content -Encoding ascii .\strict-spread.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply --dry-run=server -f .\strict-spread.yaml
-kubectl --context kind-k8s-admin-ch025 apply -f .\strict-spread.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pods -l app=strict-spread -o wide
-kubectl --context kind-k8s-admin-ch025 -n ch025 get events --sort-by=.lastTimestamp
+Invoke-Ch025Kubectl apply --dry-run=server -f .\strict-spread.yaml
 ```
 
-**Expected:** with only one eligible worker and `minDomains: 2`, the global minimum for skew is zero. The first Pod may schedule, while the second is blocked by `maxSkew: 1`. Capture the actual FailedScheduling event. If server-side dry-run rejects `minDomains`, record this test **Blocked — incompatible Kubernetes API** and do not run the subsequent strict-spread commands.
-
-### Recover eligibility
+If validation fails, inspect the actual admission response and API compatibility. Leave A09 and A10 open. Otherwise run the block together so the label is restored even if the test fails.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 label node $workers[1] workload.example.com/pool=training
-kubectl --context kind-k8s-admin-ch025 -n ch025 rollout status deployment/strict-spread --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 scale deployment/api --replicas=2
-kubectl --context kind-k8s-admin-ch025 -n ch025 rollout status deployment/api --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pods -l app=api -o wide
+$heldUid = $null
+Invoke-Ch025Kubectl label node $workers[1] workload.example.com/pool-
+try {
+    Invoke-Ch025Kubectl apply -f .\strict-spread.yaml
+    $deadline = (Get-Date).AddSeconds(180)
+    do {
+        $list = Invoke-Ch025Kubectl -n ch025 get pods -l app=strict-spread -o json | ConvertFrom-Json
+        $waiting = @($list.items | Where-Object { !$_.spec.nodeName -and !$_.metadata.deletionTimestamp })
+        $running = @($list.items | Where-Object {
+            $_.spec.nodeName -eq $workers[0] -and ($_.status.conditions | Where-Object {
+                $_.type -eq 'Ready' -and $_.status -eq 'True'
+            })
+        })
+        if ($waiting.Count -eq 1 -and $running.Count -eq 1) { break }
+        if ((Get-Date) -ge $deadline) { throw 'Inspect replica creation, scheduling and readiness' }
+        Start-Sleep 2
+    } while ($true)
+    $heldName = $waiting[0].metadata.name
+    $heldUid = Wait-Ch025Blocked $heldName 'topology spread'
+    Invoke-Ch025Kubectl -n ch025 get pods -l app=strict-spread -o wide
+    Test-Ch025Api
+} finally {
+    Invoke-Ch025Kubectl label node $workers[1] workload.example.com/pool=training
+}
 ```
 
-**Expected:** two eligible domains are restored; strict-spread reaches 2/2 Ready, and API returns to 2/2 Ready. Verify the application HTTP endpoint after recovery.
+### Verify recovery
+
+```powershell
+if (!$heldUid) { throw 'No verified topology rejection' }
+Invoke-Ch025Kubectl -n ch025 rollout status deployment/strict-spread --timeout=180s
+$released = Get-Ch025Pod $heldName
+if ($released.metadata.uid -ne $heldUid -or $released.spec.nodeName -ne $workers[1]) { throw 'Check recovered Pod identity' }
+$heldUid, $released.spec.nodeName
+Invoke-Ch025Kubectl -n ch025 get pods -l app=strict-spread -o wide
+Test-Ch025Api
+```
+
+**Expected.** The same Pod binds to the restored worker. Both Deployments reach 2/2 availability. If interrupted, verify the worker label before continuing. Never use a production label change to bypass a placement constraint without reviewing its purpose.
 
 ## 11. Phase 6 — Incident E: bounded OOM fault injection
 
@@ -495,18 +624,25 @@ spec:
           memory: 32Mi
 '@ | Set-Content -Encoding ascii .\oom-demo.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\oom-demo.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pod oom-demo
-kubectl --context kind-k8s-admin-ch025 -n ch025 describe pod oom-demo
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pod oom-demo -o jsonpath='{.status.containerStatuses[0].state.terminated.reason}'
+Invoke-Ch025Kubectl apply -f .\oom-demo.yaml
+Invoke-Ch025Kubectl -n ch025 wait --for=jsonpath='{.status.containerStatuses[0].state.terminated.reason}' pod/oom-demo --timeout=180s
+$oom = Get-Ch025Pod oom-demo
+$end = $oom.status.containerStatuses[0].state.terminated
+$oom.status | ConvertTo-Json -Depth 12 | Set-Content .\evidence\oom-status.json
+$end | Format-List reason,exitCode,startedAt,finishedAt
+if ($end.reason -ne 'OOMKilled' -or $oom.status.containerStatuses[0].restartCount -ne 0) {
+    Write-Warning 'Record the actual result. A11 is not verified.'
+}
+Invoke-Ch025Kubectl -n ch025 describe pod oom-demo
+Invoke-Ch025Kubectl -n ch025 get pod oom-demo -o jsonpath='{.status.containerStatuses[0].state.terminated.reason}'
 ```
 
 **Expected on a typical Linux cgroup kind cluster:** terminated reason `OOMKilled`. The Pod may transition to Failed because restartPolicy is Never. If the image cannot be pulled or the runtime reports another reason, document the actual result.
 
-**Root-cause distinction:** This is a container memory-limit event, not a node-pressure eviction or a scheduler rejection. In production, investigate heap, off-heap allocations, page cache and application memory spikes before changing limits.
+**Root-cause distinction.** The 96Mi allocation exceeds the 32Mi limit. Check node health and Pod reason as well. Exit code 137 alone cannot prove a container-limit OOM. An evicted Pod typically reports `status.reason: Evicted` with an explanation. This lab never deliberately exhausts node memory. In production, investigate heap, off-heap allocations, page cache and application memory spikes before changing limits.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 -n ch025 delete pod oom-demo --ignore-not-found
+Invoke-Ch025Kubectl -n ch025 delete pod oom-demo --ignore-not-found
 ```
 
 ## 12. Phase 7 — Incident F: quota rejection and recovery
@@ -544,9 +680,9 @@ spec:
     limits.memory: 256Mi
 '@ | Set-Content -Encoding ascii .\policy.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\policy.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe limitrange defaults
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe resourcequota budget
+Invoke-Ch025Kubectl apply -f .\policy.yaml
+Invoke-Ch025Kubectl -n ch025-policy describe limitrange defaults
+Invoke-Ch025Kubectl -n ch025-policy describe resourcequota budget
 @'
 apiVersion: v1
 kind: Pod
@@ -560,19 +696,62 @@ spec:
       command: ["sh", "-c", "sleep 3600"]
 '@ | Set-Content -Encoding ascii .\policy-first.yaml
 
-kubectl --context kind-k8s-admin-ch025 apply -f .\policy-first.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy wait --for=condition=Ready pod/policy-first --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy get pod policy-first -o jsonpath='{.spec.containers[0].resources}'
+function Test-Ch025Defaults {
+    param($Pod)
+    $r = $Pod.spec.containers[0].resources
+    return ($r.requests.cpu -eq '50m' -and $r.requests.memory -eq '32Mi' -and
+            $r.limits.cpu -eq '250m' -and $r.limits.memory -eq '128Mi')
+}
+function Wait-Ch025Budget {
+    param([int]$Count)
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $q = Invoke-Ch025Kubectl -n ch025-policy get resourcequota budget -o json | ConvertFrom-Json
+        $used = $q.status.used
+        if ($Count -eq 0 -and $q.status.hard.pods -eq '1' -and $used.pods -eq '0' -and
+            $used.'requests.cpu' -eq '0' -and $used.'requests.memory' -eq '0' -and
+            $used.'limits.cpu' -eq '0' -and $used.'limits.memory' -eq '0') { return }
+        if ($q.status.hard.pods -eq '1' -and $used.pods -eq "$Count" -and
+            $used.'requests.cpu' -eq "$($Count * 50)m" -and $used.'requests.memory' -eq "$($Count * 32)Mi" -and
+            $used.'limits.cpu' -eq "$($Count * 250)m" -and $used.'limits.memory' -eq "$($Count * 128)Mi") {
+            $used | ConvertTo-Json
+            return
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw 'Review quota status, non-terminal Pods and admitted resources'
+}
+Wait-Ch025Budget 0
+$preview = Invoke-Ch025Kubectl create --dry-run=server -f .\policy-first.yaml -o json | ConvertFrom-Json
+if (!(Test-Ch025Defaults $preview)) { throw 'Check LimitRange propagation and admitted defaults' }
+Invoke-Ch025Kubectl create -f .\policy-first.yaml
+Wait-Ch025Budget 1
+Invoke-Ch025Kubectl -n ch025-policy wait --for=condition=Ready pod/policy-first --timeout=180s
+Invoke-Ch025Kubectl -n ch025-policy get pod policy-first -o jsonpath='{.spec.containers[0].resources}'
 ```
 
 **Expected:** LimitRange defaults the resources, and the first Pod is admitted.
 
-Try to create a second Pod:
+Each Pod requests 50m CPU and 32Mi memory, with limits of 250m and 128Mi. Two would total 100m, 64Mi, 500m and 256Mi respectively. Each compute total exactly fits its quota. Only the projected count of two exceeds the single non-terminal Pod slot.
+
+Use a server dry run to exercise admission before persisting a second Pod. Record the response. A generic permission failure cannot pass A12.
 
 ```powershell
 (Get-Content .\policy-first.yaml -Raw).Replace('name: policy-first','name: policy-second') | Set-Content -Encoding ascii .\policy-second.yaml
-kubectl --context kind-k8s-admin-ch025 apply -f .\policy-second.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe resourcequota budget
+function Assert-Ch025Denied {
+    param([string]$Path,[string]$Name,[string]$Pattern)
+    $PSNativeCommandUseErrorActionPreference = $false
+    $message = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch025 -n ch025-policy create --dry-run=server -f $Path 2>&1
+    $code = $LASTEXITCODE
+    $detail = $message -join ' '
+    $detail
+    if ($code -eq 0 -or $detail -notmatch $Pattern) { throw "Unexpected admission result for $Name" }
+    if (Invoke-Ch025Kubectl -n ch025-policy get pod $Name --ignore-not-found -o name) { throw 'Unexpected existing Pod' }
+}
+Assert-Ch025Denied .\policy-second.yaml policy-second 'exceeded quota: budget.*requested: pods=1.*used: pods=1.*limited: pods=1' |
+    Tee-Object -FilePath .\evidence\quota-denial.txt
+Wait-Ch025Budget 1
+Invoke-Ch025Kubectl -n ch025-policy describe resourcequota budget
 ```
 
 **Expected:** the API rejects the second Pod because the namespace quota allows only one Pod. This object is not Pending; it was denied before scheduling.
@@ -580,10 +759,12 @@ kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe resourcequota bu
 Recover by removing the disposable first Pod, then retry:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy delete pod policy-first
-kubectl --context kind-k8s-admin-ch025 apply -f .\policy-second.yaml
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy wait --for=condition=Ready pod/policy-second --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe resourcequota budget
+Invoke-Ch025Kubectl -n ch025-policy delete pod policy-first --timeout=120s
+Wait-Ch025Budget 0
+Invoke-Ch025Kubectl create -f .\policy-second.yaml
+Invoke-Ch025Kubectl -n ch025-policy wait --for=condition=Ready pod/policy-second --timeout=180s
+Wait-Ch025Budget 1
+Invoke-Ch025Kubectl -n ch025-policy describe resourcequota budget
 ```
 
 **Expected:** the second Pod is admitted after the first Pod's quota usage is released. If quota accounting is delayed, inspect `used` and retry after reconciliation.
@@ -591,13 +772,18 @@ kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe resourcequota bu
 ## 13. Phase 8 — Final application recovery verification
 
 ```powershell
-kubectl --context kind-k8s-admin-ch025 -n ch025 rollout status deployment/api --timeout=180s
-kubectl --context kind-k8s-admin-ch025 -n ch025 get deployment api
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pods -l app=api -o wide
-kubectl --context kind-k8s-admin-ch025 -n ch025 get endpointslices -l kubernetes.io/service-name=api
-kubectl --context kind-k8s-admin-ch025 -n ch025 exec client -- wget -qO- http://api.ch025.svc.cluster.local
-kubectl --context kind-k8s-admin-ch025 get nodes --show-labels
-kubectl --context kind-k8s-admin-ch025 -n ch025 get events --sort-by=.lastTimestamp
+Invoke-Ch025Kubectl -n ch025 rollout status deployment/api --timeout=180s
+Invoke-Ch025Kubectl -n ch025 get deployment api
+Invoke-Ch025Kubectl -n ch025 get pods -l app=api -o wide
+Invoke-Ch025Kubectl -n ch025 get endpointslices -l kubernetes.io/service-name=api
+Test-Ch025Api
+foreach ($worker in $workers) {
+    $currentNode = Invoke-Ch025Kubectl get node $worker -o json | ConvertFrom-Json
+    if ($currentNode.metadata.labels.'workload.example.com/pool' -ne 'training' -or
+        ($currentNode.spec.taints | Where-Object key -eq 'workload.example.com/dedicated')) { throw 'Worker policy drift' }
+}
+Invoke-Ch025Kubectl get nodes --show-labels
+Invoke-Ch025Kubectl -n ch025 get events --sort-by=.metadata.creationTimestamp
 ```
 
 **Expected:** API 2/2 Ready, two healthy Service endpoints, HTTP success, and training pool labels restored on both workers. Confirm there are no lingering taints from the test.
@@ -606,28 +792,10 @@ kubectl --context kind-k8s-admin-ch025 -n ch025 get events --sort-by=.lastTimest
 
 ## 14. Incident decision tree
 
-```text
-Workload unhealthy
- |
- +-- Was Pod creation rejected by API?
- |      +-- Yes -> ResourceQuota, LimitRange, policy/admission error
- |      +-- No
- |           |
- |           +-- Pod has spec.nodeName?
- |                 +-- No -> scheduling
- |                 |       +-- selector/affinity mismatch
- |                 |       +-- untolerated taint
- |                 |       +-- insufficient requests capacity
- |                 |       +-- topology spread / storage constraint
- |                 +-- Yes -> kubelet/runtime/application
- |                         +-- ImagePullBackOff
- |                         +-- ContainerCreating/volume
- |                         +-- OOMKilled / exit code
- |                         +-- probes and application readiness
- |
- +-- Recovery validated?
-        +-- Ready replicas, endpoints, HTTP and SLO metrics
-```
+1. **No Pod exists.** Check the create response and controller events. For example, an accepted Deployment can have a ReplicaSet that cannot create Pods under quota.
+2. **The Pod has no assigned node.** Check scheduling gates and scheduler name. For FailedScheduling, compare the request, selector, tolerations, spread rule and storage constraints with each node.
+3. **The Pod has an assigned node.** Inspect kubelet events, image pulls, volume mounts and container states. Check both current and previous termination details.
+4. **The Pod is Ready.** Inspect Service selectors and EndpointSlices, exercise the request path and verify the production service objectives.
 
 ## 15. Production troubleshooting matrix
 
@@ -641,21 +809,21 @@ Workload unhealthy
 | Pod Evicted | Pod status and node events | Node resource pressure | Remediate node pressure |
 | API quota denial | kubectl apply error, quota used/hard | Namespace admission budget | Free approved budget or review quota |
 | High latency, low CPU | Throttling counters and traces | CPU limit contention | Review limit and application profile |
-| New replicas blocked during rollout | Deployment events, quota | Surge Pods exceed quota | Reserve rollout headroom |
+| New replicas blocked during rollout | ReplicaSet FailedCreate events, quota | Surge Pods exceed quota | Reserve rollout headroom |
 
 ## 16. Evidence capture and incident handover
 
-Create a local evidence directory:
+Add the final snapshots to the evidence directory created in Phase 0. Keep the earlier UID-specific events because transient failures can disappear after recovery.
 
 ```powershell
 New-Item -ItemType Directory -Force .\evidence | Out-Null
 (Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
-kubectl --context kind-k8s-admin-ch025 get nodes -o wide > .\evidence\nodes.txt
-kubectl --context kind-k8s-admin-ch025 -n ch025 get pods -o wide > .\evidence\pods.txt
-kubectl --context kind-k8s-admin-ch025 -n ch025 get events --sort-by=.lastTimestamp > .\evidence\events.txt
-kubectl --context kind-k8s-admin-ch025 -n ch025 get deployments -o wide > .\evidence\deployments.txt
-kubectl --context kind-k8s-admin-ch025 -n ch025 get endpointslices > .\evidence\endpointslices.txt
-kubectl --context kind-k8s-admin-ch025 -n ch025-policy describe resourcequota budget > .\evidence\quota.txt
+Invoke-Ch025Kubectl get nodes -o wide > .\evidence\nodes.txt
+Invoke-Ch025Kubectl -n ch025 get pods -o wide > .\evidence\pods.txt
+Invoke-Ch025Kubectl -n ch025 get events --sort-by=.metadata.creationTimestamp > .\evidence\events.txt
+Invoke-Ch025Kubectl -n ch025 get deployments -o wide > .\evidence\deployments.txt
+Invoke-Ch025Kubectl -n ch025 get endpointslices > .\evidence\endpointslices.txt
+Invoke-Ch025Kubectl -n ch025-policy describe resourcequota budget > .\evidence\quota.txt
 ```
 
 These are **read-only** snapshots. Review and sanitize names, internal IPs and metadata before sharing. Do not export Secret contents or customer data.
@@ -726,6 +894,8 @@ Reviewer decision:
 | Evidence, RCA, cleanup and handover | 10 |
 | **Total** | **100** |
 
+Award five of the 15 memory and quota points for A11, five for A12 and five for A13. A blocked A11 earns zero points and leaves runtime acceptance open.
+
 **Training pass target:** at least 85 points, all mandatory acceptance items Passed, and no unsafe production-like actions. A compatibility block on `minDomains` means A09/A10 remain Blocked and full capstone validation must be completed later on a supported disposable cluster. The scoring rubric is a course assessment, not a professional certification.
 
 ## 18. Production prevention checklist
@@ -743,28 +913,51 @@ Reviewer decision:
 
 ## 19. Cleanup and rollback
 
-**Destructive operations below apply only to the disposable kind cluster.** Confirm:
+Save the evidence before cleanup. Verify the local engine, three nodes and original kube-system namespace UID.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch025 get nodes
-$workers
-```
-
-If the PowerShell session was restarted, rediscover the worker names using Section 5 rather than guessing.
-
-```powershell
-kubectl --context kind-k8s-admin-ch025 taint node $workers[0] workload.example.com/dedicated=training:NoSchedule- 2>$null
-foreach ($node in $workers) {
-  kubectl --context kind-k8s-admin-ch025 label node $node workload.example.com/pool- 2>$null
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch025)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
 }
-kubectl --context kind-k8s-admin-ch025 delete namespace ch025 ch025-policy --ignore-not-found
-kind delete cluster --name k8s-admin-ch025
-kind get clusters
-Remove-Item .\kind-config.yaml, .\baseline.yaml, .\client.yaml, .\placement-blocked.yaml, .\placement-fixed.yaml, .\taint-blocked.yaml, .\taint-fixed.yaml, .\request-blocked.yaml, .\request-fixed.yaml, .\strict-spread.yaml, .\oom-demo.yaml, .\policy.yaml, .\policy-first.yaml, .\policy-second.yaml -ErrorAction SilentlyContinue
+Invoke-Ch025Kubectl get nodes
+$currentUid = Invoke-Ch025Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch025Kubectl get namespace ch025 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+$currentPolicy = Invoke-Ch025Kubectl get namespace ch025-policy -o jsonpath='{.metadata.uid}'
+if (!$policyUid -or $currentPolicy -ne $policyUid) { throw 'Policy namespace changed' }
+Invoke-Ch025Kubectl get pods -A
 ```
 
-Retain the sanitized acceptance report and evidence directory. Never delete a shared namespace or change production node labels as part of this lab.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Invoke-Ch025Kubectl delete namespace ch025 ch025-policy --timeout=180s
+foreach ($worker in $workers) {
+    $currentNode = Invoke-Ch025Kubectl get node $worker -o json | ConvertFrom-Json
+    $original = $workerNodes | Where-Object { $_.metadata.name -eq $worker }
+    if ($currentNode.metadata.uid -ne $original.metadata.uid) { throw 'Node identity changed' }
+    foreach ($taint in $currentNode.spec.taints) {
+        $entry = "$($taint.key)=$($taint.value):$($taint.effect)"
+        if ($entry -eq 'workload.example.com/dedicated=training:NoSchedule') {
+            Invoke-Ch025Kubectl taint node $worker "$entry-"
+        }
+    }
+    if ($currentNode.metadata.labels.'workload.example.com/pool' -eq 'training') {
+        Invoke-Ch025Kubectl label node $worker workload.example.com/pool-
+    }
+}
+kind delete cluster --name k8s-admin-ch025 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch025') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 20. Final acceptance checklist
 
@@ -794,6 +987,19 @@ Retain the sanitized acceptance report and evidence directory. Never delete a sh
 9. Why is Pod Ready insufficient as the sole recovery signal?
 10. What placement and resource rules should be reviewed for PostgreSQL, Kafka and Elasticsearch?
 
+### Answer key
+
+1. The scheduler compares requests with remaining allocatable capacity. Current CPU usage can be low while requests already consume the available budget.
+2. Quota can reject a create request before the Pod exists. FailedScheduling concerns an admitted Pod that cannot be placed.
+3. A matching toleration removes an exclusion. A selector or required affinity directs placement.
+4. Required affinity filters nodes. With the Honor policy the scheduler also uses those requirements when counting domains. A candidate must pass the hard skew check and all other filters.
+5. Below the minimum eligible domain count, the global minimum is zero. With maxSkew one, a second matching replica cannot enter the only occupied domain.
+6. Changing a label affects future placement. The selector alone does not evict bound Pods.
+7. Compare container termination reason and restart history with the Pod reason, eviction message, node conditions and kernel evidence.
+8. Old and new Pods coexist during a rolling update. A surge replica may need another Pod slot plus CPU and memory budget. Check ReplicaSet events.
+9. Readiness does not prove that DNS, Service routing, dependencies or customer requests work. Check endpoints, responses, latency and error rate.
+10. Verify storage locality, application-level replication, quorum and failure domains, plus peak CPU, memory, cache and off-heap needs. Follow the workload operator’s recovery procedure.
+
 ## 22. Part 05 milestone and next chapter
 
 | Chapter | Topic | Writing status |
@@ -804,6 +1010,21 @@ Retain the sanitized acceptance report and evidence directory. Never delete a sh
 | 024 | Resource Requests, Limits, QoS and Quotas | Draft |
 | 025 | Scheduling and Resource Pressure Troubleshooting Lab | Draft |
 
-**Part 05 writing milestone reached:** all five chapter drafts are published. Runtime execution, evidence-based acceptance and technical review are still pending.
+All five chapters have received a first content review. Runtime execution and acceptance evidence remain pending.
 
-**Next:** Chapter 026 — Kubernetes Networking Architecture and CNI, the first chapter of Part 06 — Kubernetes Networking.
+### Primary references
+
+- [Node assignment](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+- [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
+- [Topology spread and minimum domains](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
+- [Resource requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [LimitRange defaults](https://kubernetes.io/docs/concepts/policy/limit-range/)
+- [ResourceQuota admission](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Memory limits and OOM diagnosis](https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/)
+- [Node-pressure eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+- [EndpointSlice readiness](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Server dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+
+---
+
+[← Previous · 024](024-resource-requests-limits-qos-and-quotas.md) · [Chapter index](../README.md) · [Next · Chapter 026 — Kubernetes Networking Architecture and CNI →](026-kubernetes-networking-architecture-and-cni.md)

@@ -3,11 +3,11 @@
 **Track:** Kubernetes Administration · **Part 19 — GitOps and Platform Automation**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** Kubernetes administrators, SREs, platform engineers, security engineers  
-**Prerequisites:** Chapters 021–045, 091–092; kubectl, Git, PowerShell, a disposable cluster with a CNI that enforces NetworkPolicy, and authorization to administer a test cluster.
+**Prerequisites:** Chapters 021–045, 091–092; kubectl, Git, PowerShell, a disposable Linux IPv4 cluster with a CNI that enforces NetworkPolicy, and authorization to administer a test cluster.
 
 ## Learning outcomes
 
-Design tenant boundaries; apply least-privilege RBAC; enforce resource budgets and Pod Security Admission; isolate network traffic; govern service accounts and admission policies; implement GitOps ownership; detect and recover from policy failures; and demonstrate measurable isolation with negative and positive tests.
+Choose an isolation model, verify effective authorization, distinguish admission decisions from scheduling failures, and test traffic in both directions. Capture evidence before onboarding a tenant or expanding access.
 
 ## 1. Multi-tenancy architecture
 
@@ -18,13 +18,13 @@ Common patterns:
 | Model | Isolation | Tradeoff |
 |---|---|---|
 | Shared cluster, namespace per team | Logical and policy-based | Efficient but shared failure domains |
-| Shared cluster, dedicated node pools | Stronger scheduling separation | Nodes and control plane still shared |
+| Shared cluster, dedicated node pools | Stronger scheduling separation | Control plane remains shared. Placement controls must prevent unintended co-location. |
 | Dedicated cluster per tenant | Stronger operational boundary | Higher cost and fleet complexity |
 | Virtual clusters | Tenant-specific API abstraction | Extra controllers and security assumptions |
 
-For untrusted tenants or strict regulatory boundaries, evaluate dedicated clusters rather than relying on namespaces alone. Define a threat model, trust level, compliance requirements, shared infrastructure, and blast radius before choosing.
+For untrusted tenants or strict regulatory boundaries, evaluate dedicated clusters rather than relying on namespaces alone. Define a threat model, trust level, compliance requirements, shared infrastructure, and blast radius before choosing. Dedicated pools require both placement requirements and controls over who may tolerate their taints. A toleration alone does not require placement there.
 
-**Reference design:** platform administrators own cluster-scoped policy, ingress, CNI, DNS, storage classes and observability. Tenant teams own approved namespaced workloads. Admission, RBAC, network policy and quotas enforce the contract.
+**Reference design.** platform administrators own cluster-scoped policy, ingress, CNI, DNS, storage classes and observability. Tenant teams own approved namespaced workloads. Admission, RBAC, network policy and quotas enforce the contract.
 
 ## 2. Governance contract
 
@@ -32,48 +32,95 @@ Every tenant should have an owner, cost center, environment, support channel, ap
 
 Recommended labels: `platform.example.com/team`, `platform.example.com/environment`, `platform.example.com/cost-center`, and `platform.example.com/managed-by`. Avoid placing secrets or personal information in labels. Document which actor may create namespaces and which changes require platform approval.
 
+Treat security-sensitive labels as access controls. Restrict changes to namespace labels, selected workload labels and service accounts through authorization and admission. A tenant able to assign itself a trusted label can gain a network path. Labels are not authenticated application identities.
+
+| Control | Platform responsibility | Tenant evidence |
+|---|---|---|
+| Identity | Approve groups, namespace roles and cloud bindings | Review members and service account usage |
+| Capacity | Set quotas, defaults and surge allowance | Show peak requests, rollout headroom and owner |
+| Connectivity | Approve dependencies and enforce isolation | Supply source, destination, protocol and port |
+| Retirement | Check reconcilers, backups and data retention | Confirm handoff and release unused resources |
+
 ## 3. Lab prerequisites and safety (Lab 01)
 
-Use a **disposable** cluster. Confirm the current context and authorization before applying anything:
+Use one exclusive disposable cluster with no sensitive data, cloud grants, existing tenants or concurrent GitOps writers. Run the sections in order in one PowerShell session. The operator administers both namespaces. The example deployer is only an authorization subject. Never issue it credentials. All persisted changes require staging approval. Use a trusted dedicated kubeconfig with certificate verification and compare the destination with an independently approved inventory.
 
 ```powershell
-kubectl config current-context
-kubectl cluster-info
-kubectl auth can-i create namespaces
-kubectl get nodes -o wide
-kubectl get networkpolicy -A
+$ErrorActionPreference = 'Stop'
+# Handle expected native denials explicitly in this dedicated session.
+$PSNativeCommandUseErrorActionPreference = $false
+$kube = Read-Host 'Absolute path to approved kubeconfig'
+$ctx = Read-Host 'Approved disposable context'
+$server = Read-Host 'Expected API URL'
+$subject = Read-Host 'Expected Kubernetes username'
+if (!(Test-Path -LiteralPath $kube -PathType Leaf) -or !$ctx -or !$subject -or $server -notlike 'https://*') { throw 'Check inputs' }
+$alpha = 'ch093-alpha'
+$beta = 'ch093-beta'
+$nsIds = @{}
+$ids = @{}
+function Invoke-Ch093Kube {
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
+}
+function Confirm-Ch093Target {
+    $url = Invoke-Ch093Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if ($url -cne $server) { throw 'Unexpected endpoint' }
+    $who = Invoke-Ch093Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($who -cne $subject) { throw 'Unexpected identity' }
+}
+function Confirm-Ch093Lab($ns) {
+    Confirm-Ch093Target
+    $uid = Invoke-Ch093Kube get namespace $ns -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $nsIds[$ns]) { throw 'Namespace changed' }
+}
+function New-Ch093Objects($ns,$file,$names) {
+    Confirm-Ch093Lab $ns
+    Invoke-Ch093Kube -n $ns create '--dry-run=server' -f $file
+    Invoke-Ch093Kube -n $ns create -f $file
+    foreach ($name in $names) {
+        $uid = Invoke-Ch093Kube -n $ns get $name -o 'jsonpath={.metadata.uid}'
+        if (!$uid) { throw 'Object identity missing' }
+        $ids["$ns/$name"] = $uid
+    }
+}
+Confirm-Ch093Target
+Invoke-Ch093Kube auth can-i create namespaces
+Invoke-Ch093Kube version
+Invoke-Ch093Kube get networkpolicies -A
 ```
 
-Create two tenants and a shared test namespace:
+Verify CNI enforcement, DNS mode, admission defaults and cluster-wide policies with the platform owner. Stop if either name is already in use. Do not adopt existing namespaces or continue after a partial failure.
 
 ```powershell
-kubectl create namespace tenant-alpha
-kubectl create namespace tenant-beta
-kubectl create namespace shared-services
-kubectl label namespace tenant-alpha platform.example.com/team=alpha platform.example.com/environment=lab
-kubectl label namespace tenant-beta platform.example.com/team=beta platform.example.com/environment=lab
-kubectl label namespace shared-services platform.example.com/team=platform platform.example.com/environment=lab
-kubectl get namespaces --show-labels
+foreach ($ns in @($alpha,$beta)) {
+    Confirm-Ch093Target
+    $nsIds[$ns] = Invoke-Ch093Kube create namespace $ns -o 'jsonpath={.metadata.uid}'
+    Confirm-Ch093Lab $ns
+    $team = $ns.Substring(6)
+    Invoke-Ch093Kube label namespace $ns "platform.example.com/team=$team" 'platform.example.com/environment=lab'
+    Invoke-Ch093Kube get namespace $ns '--show-labels'
+}
 ```
 
-**Acceptance:** namespace labels are visible and the context is confirmed. Do not use production namespaces for experiments.
+Record both UIDs and verify the team labels alpha and beta. The beta namespace is a test control, not a production tenant configuration. Keep access restricted until all controls have been tested.
 
 ## 4. RBAC: least-privilege namespace access (Lab 02)
 
-Roles and RoleBindings scope access to namespaced resources. A RoleBinding may reference a ClusterRole, but still grants permissions only within the RoleBinding namespace for namespaced resources. RBAC is additive: no explicit deny rule. Be especially careful with permission to create Pods, read Secrets, impersonate identities, or modify Roles/RoleBindings.
+A RoleBinding grants namespaced permissions in its own namespace even if it references a ClusterRole. Grants are additive. Check all other bindings and authorizers. Save `alpha-rbac.yaml`.
 
 ```yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: alpha-deployer
-  namespace: tenant-alpha
+  namespace: ch093-alpha
+automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: workload-editor
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 rules:
 - apiGroups: ["apps"]
   resources: ["deployments"]
@@ -86,38 +133,55 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: alpha-deployer-binding
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 subjects:
 - kind: ServiceAccount
   name: alpha-deployer
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 roleRef:
   kind: Role
   name: workload-editor
   apiGroup: rbac.authorization.k8s.io
 ```
 
-Save as `alpha-rbac.yaml` and apply:
+**Security boundary.** A Deployment editor can influence Pod templates, mounted Secrets, service accounts and network labels. Denial of direct Secret reads cannot establish confidentiality against that editor. For real tenants, isolate sensitive workloads and enforce approved identities, volumes, images and labels before granting workload write access.
 
 ```powershell
-kubectl apply -f .\alpha-rbac.yaml
-kubectl auth can-i create deployments -n tenant-alpha --as=system:serviceaccount:tenant-alpha:alpha-deployer
-kubectl auth can-i create deployments -n tenant-beta --as=system:serviceaccount:tenant-alpha:alpha-deployer
-kubectl auth can-i get secrets -n tenant-alpha --as=system:serviceaccount:tenant-alpha:alpha-deployer
+New-Ch093Objects $alpha '.\alpha-rbac.yaml' @('serviceaccount/alpha-deployer','role/workload-editor','rolebinding/alpha-deployer-binding')
+function Test-Ch093Access($ns,$verb,$resource,$expected) {
+    Confirm-Ch093Lab $ns
+    $identityArgs = @('--as=system:serviceaccount:ch093-alpha:alpha-deployer',
+        '--as-group=system:serviceaccounts','--as-group=system:serviceaccounts:ch093-alpha',
+        '--as-group=system:authenticated')
+    $reply = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $resource -n $ns @identityArgs
+    $code = $LASTEXITCODE
+    if (@($reply).Count -ne 1) { throw 'No reliable decision' }
+    if ($code -eq 0 -and $reply -ceq 'yes') { $actual = 'yes' }
+    elseif ($code -eq 1 -and $reply -cmatch '^no( - .+)?$') { $actual = 'no' }
+    else { throw 'Review impersonation and authorization errors' }
+    "$ns $verb $resource $actual"
+    if ($actual -cne $expected) { throw 'Unexpected permission' }
+}
+Test-Ch093Access $alpha create deployments.apps yes
+Test-Ch093Access $beta create deployments.apps no
+Test-Ch093Access $alpha get secrets no
+Test-Ch093Access $alpha create pods no
+Test-Ch093Access $alpha patch networkpolicies.networking.k8s.io no
+Test-Ch093Access $alpha create rolebindings.rbac.authorization.k8s.io no
 ```
 
-Expected: **yes**, **no**, **no**, assuming no broader bindings exist. `--as` requires impersonation permission and is a useful administrative test, not proof of effective credentials. Inspect existing ClusterRoleBindings if results differ.
+Impersonating the account and its groups requires specific permissions. If unavailable, mark these cases Not run. A Forbidden response to impersonation or access review is inconclusive. No Secret is requested. These checks cover authorization, not admission.
 
 ## 5. Human access and escalation (Lab 03)
 
-Bind an IdP-managed group to a narrow namespace Role; do not bind all developers to `cluster-admin`. Keep platform-admin and break-glass paths separate, audited and time-limited.
+**Review only.** Map the verified identity provider group to an approved read role. Keep platform administration and time-limited emergency access separate.
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: alpha-viewers
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 subjects:
 - kind: Group
   name: k8s-alpha-viewers
@@ -128,18 +192,18 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
 ```
 
-Validate the identity provider's actual group claims. The built-in `view` role deliberately excludes Secrets, but other bindings may grant more access. Document onboarding, offboarding and emergency access review.
+Validate the identity provider's actual group claims. The built-in `view` role deliberately excludes Secrets, but other bindings may grant more access. Inspect aggregated rules, custom resources, ConfigMaps and log access for sensitive content. Document onboarding, offboarding and emergency access review.
 
 ## 6. ResourceQuota: tenant budgets (Lab 04)
 
-Quotas prevent tenants from monopolizing namespaced compute and object counts. They do **not** reserve node capacity, guarantee performance or cap cluster-wide usage by themselves.
+Save `alpha-quota.yaml`. ResourceQuota limits aggregate declared resources and object counts. It does not reserve capacity on nodes. A replica surge can exhaust quota even when the steady-state workload fits.
 
 ```yaml
 apiVersion: v1
 kind: ResourceQuota
 metadata:
   name: alpha-budget
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 spec:
   hard:
     requests.cpu: "2"
@@ -152,21 +216,22 @@ spec:
 ```
 
 ```powershell
-kubectl apply -f .\alpha-quota.yaml
-kubectl describe resourcequota alpha-budget -n tenant-alpha
-kubectl get resourcequota -n tenant-alpha -o yaml
+New-Ch093Objects $alpha '.\alpha-quota.yaml' @('resourcequota/alpha-budget')
+Invoke-Ch093Kube -n $alpha describe resourcequota alpha-budget
 ```
 
-Test a Pod whose requests exceed the budget and capture the admission rejection. Some quotas require each applicable Pod/container to declare requests and limits; pair quotas with LimitRanges and validate both.
+Wait until status.hard reflects the specification and record status.used. At 500m CPU request per Pod, four replicas consume the full two-core request budget. A fifth surge Pod needs another 500m. A Deployment can be accepted while its ReplicaSet receives FailedCreate. Inspect the actual rejection before changing quota.
 
 ## 7. LimitRange: defaults and boundaries (Lab 05)
+
+Save `alpha-limitrange.yaml`. These limits apply to individual containers. ResourceQuota aggregates across applicable Pods in the namespace.
 
 ```yaml
 apiVersion: v1
 kind: LimitRange
 metadata:
   name: alpha-container-limits
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 spec:
   limits:
   - type: Container
@@ -185,77 +250,282 @@ spec:
 ```
 
 ```powershell
-kubectl apply -f .\alpha-limitrange.yaml
-kubectl describe limitrange -n tenant-alpha
+New-Ch093Objects $alpha '.\alpha-limitrange.yaml' @('limitrange/alpha-container-limits')
+Invoke-Ch093Kube -n $alpha describe limitrange alpha-container-limits
 ```
 
-Defaulting happens at admission; changing a LimitRange does not retroactively change existing Pods. Check that defaults are compatible with ResourceQuota and workload behavior. CPU throttling and memory OOM kills are runtime effects, not proof of admission failure.
+Save `probe.yaml` for server previews only. Substitute an approved immutable Linux BusyBox digest throughout before cluster use. Run these checks before creating any live Pods. Account for any platform-injected sidecars or runtime overhead.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: admission-probe
+  namespace: ch093-alpha
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: busybox:1.36
+      command: ["sh", "-c", "exit 0"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+```
+
+```powershell
+Confirm-Ch093Lab $alpha
+Invoke-Ch093Kube -n $alpha create '--dry-run=server' -f '.\probe.yaml' -o yaml
+```
+
+Expect 100m CPU and 128Mi memory requests with 500m and 512Mi limits. Prepare these independent copies, keeping all security fields. Set CPU request and limit to the same value on each container. Leave memory defaulted.
+
+| File | Containers and CPU per container | Expected admission evidence |
+|---|---|---|
+| fit.yaml | Two named one and two, 1000m each | Allowed at exactly 2 CPU requested with empty quota usage |
+| over-quota.yaml | Same two containers, 1100m each | 2200m total exceeds requests.cpu while both containers fit the LimitRange |
+| below-min.yaml | One container, 10m | Below 25m container minimum while aggregate quota fits |
+
+Use this negative preview helper. Inspect the actual error for the named control and resource. RBAC denial, a malformed manifest or another webhook error cannot pass the test.
+
+```powershell
+function Test-Ch093Rejection($file) {
+    Confirm-Ch093Lab $alpha
+    kubectl --kubeconfig $kube --context $ctx -n $alpha create '--dry-run=server' -f $file
+    if ($LASTEXITCODE -eq 0) { throw "Unexpected admission of $file" }
+}
+Invoke-Ch093Kube -n $alpha create '--dry-run=server' -f '.\fit.yaml'
+Test-Ch093Rejection '.\over-quota.yaml'
+Test-Ch093Rejection '.\below-min.yaml'
+```
+
+Server previews do not consume quota persistently. LimitRange defaults apply at admission. Existing Pods retain their specifications. Throttling and OOM kills are runtime symptoms.
 
 ## 8. Pod Security Admission (Lab 06)
 
-Pod Security Admission uses namespace labels for `privileged`, `baseline` and `restricted` profiles with `enforce`, `audit` and `warn` modes. Start with warnings/audit, remediate, then enforce. Profile versions should be pinned to the supported Kubernetes minor version during controlled rollouts.
+Pod Security Admission (PSA) uses privileged, baseline and restricted profiles. Pin a version supported by the API server. Start with warn and audit on both new namespaces. Stop on a label conflict and review existing controls. Never lower an existing policy to run this exercise.
 
 ```powershell
-kubectl label namespace tenant-alpha pod-security.kubernetes.io/warn=restricted --overwrite
-kubectl label namespace tenant-alpha pod-security.kubernetes.io/audit=restricted --overwrite
-kubectl get namespace tenant-alpha --show-labels
+$profileVersion = Read-Host 'Approved PSA minor, for example v1.34'
+if ($profileVersion -cnotmatch '^v1\.[0-9]+$') { throw 'Check PSA version' }
+foreach ($ns in @($alpha,$beta)) {
+    Confirm-Ch093Lab $ns
+    Invoke-Ch093Kube label namespace $ns 'pod-security.kubernetes.io/warn=restricted' "pod-security.kubernetes.io/warn-version=$profileVersion" 'pod-security.kubernetes.io/audit=restricted' "pod-security.kubernetes.io/audit-version=$profileVersion"
+}
 ```
 
-Review a noncompliant Pod in staging, then enforce after remediation:
+Copy probe.yaml to `psa-negative.yaml` and change only allowPrivilegeEscalation to true. Preview it with server dry run. Expect a warning and an audit annotation when applicable. Audit evidence requires access to the API audit backend. A stricter cluster default or another control may already reject the request. Record the cause and keep that protection in place.
 
 ```powershell
-kubectl label namespace tenant-alpha pod-security.kubernetes.io/enforce=restricted --overwrite
+Confirm-Ch093Lab $alpha
+Invoke-Ch093Kube -n $alpha create '--dry-run=server' -f '.\psa-negative.yaml'
 ```
 
-A compatible example container security context:
+After owner review and remediation, enforce restricted on the two empty namespaces. Verify the positive fixture still passes and the negative response specifically cites Pod Security and privilege escalation.
 
-```yaml
-securityContext:
-  runAsNonRoot: true
-  runAsUser: 10001
-  allowPrivilegeEscalation: false
-  capabilities:
-    drop: ["ALL"]
-  seccompProfile:
-    type: RuntimeDefault
+```powershell
+foreach ($ns in @($alpha,$beta)) {
+    Confirm-Ch093Lab $ns
+    Invoke-Ch093Kube label namespace $ns 'pod-security.kubernetes.io/enforce=restricted' "pod-security.kubernetes.io/enforce-version=$profileVersion"
+}
+Invoke-Ch093Kube -n $alpha create '--dry-run=server' -f '.\probe.yaml'
+Test-Ch093Rejection '.\psa-negative.yaml'
 ```
 
-This snippet belongs under a **container**; Pod-level security context has a different field set. Check Linux/Windows and workload-specific requirements before reuse. Namespace exemptions and privileged platform workloads require explicit security review.
+Enforcement occurs on Pods. A controller object can persist even when admission blocks its Pods. Inspect ReplicaSet events. Applying stricter labels does not evict existing Pods.
 
 ## 9. NetworkPolicy: deny by default (Lab 07)
 
-**Critical prerequisite:** your CNI must implement Kubernetes NetworkPolicy; otherwise policies can be accepted but have no traffic effect. Standard NetworkPolicy governs supported L3/L4 traffic, not arbitrary HTTP identities or DNS domain names.
+**Approved staging changes.** Establish a positive baseline before introducing isolation. Use only an empty disposable environment where temporary cross-namespace test traffic is explicitly permitted. If platform controls already isolate tenants, keep them in place and document which baseline checks are unavailable.
+
+Save `traffic.yaml` without namespace fields. The commands supply each namespace explicitly. Use the same approved BusyBox digest with httpd, wget, nslookup and timeout. The server returns its namespace via the downward API so a wrong destination is detectable. Pods expire after 30 minutes. Stop and reconcile expired fixtures before continuing.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: server
+  labels: {app: server}
+spec:
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 1800
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command: ["sh", "-ec", "mkdir -p /tmp/site && echo $TENANT > /tmp/site/index.html && exec httpd -f -p 8080 -h /tmp/site"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {cpu: 100m, memory: 128Mi}
+      env:
+        - name: TENANT
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+      ports:
+        - containerPort: 8080
+      readinessProbe:
+        httpGet: {path: /, port: 8080}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client
+  labels: {app: client}
+spec:
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 1800
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command: ["sleep", "1800"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {cpu: 100m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: ClusterIP
+  selector: {app: server}
+  ports:
+    - port: 80
+      targetPort: 8080
+```
+
+```powershell
+$addresses = @{}
+foreach ($ns in @($alpha,$beta)) {
+    New-Ch093Objects $ns '.\traffic.yaml' @('pod/server','pod/client','service/web')
+    Invoke-Ch093Kube -n $ns wait '--for=condition=Ready' pod/server pod/client '--timeout=180s'
+    $addresses[$ns] = Invoke-Ch093Kube -n $ns get pod/server -o 'jsonpath={.status.podIP}'
+    if (!$addresses[$ns]) { throw 'No backend IP' }
+    Invoke-Ch093Kube -n $ns get endpointslices -l 'kubernetes.io/service-name=web' -o wide
+}
+function Test-Ch093Path($from,$to,$expected) {
+    Confirm-Ch093Lab $from
+    Confirm-Ch093Lab $to
+    $ip = Invoke-Ch093Kube -n $to get pod/server -o 'jsonpath={.status.podIP}'
+    if (!$ip -or $ip -cne $addresses[$to]) { throw 'Backend changed' }
+    $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec client '--' wget -T 4 -t 1 -O - "http://${ip}:8080/"
+    $code = $LASTEXITCODE
+    "$from to $to exit=$code"
+    if ($expected -eq 'allow') {
+        if ($code -ne 0 -or @($reply).Count -ne 1 -or $reply -cne $to) { throw 'Positive control failed' }
+    } elseif ($expected -eq 'block') {
+        if ($code -eq 0) { throw 'Unexpected connectivity' }
+        'Candidate block only. Inspect stderr, endpoint health and CNI evidence.'
+    } else { throw 'Unknown expectation' }
+}
+foreach ($from in @($alpha,$beta)) {
+    foreach ($to in @($alpha,$beta)) { Test-Ch093Path $from $to allow }
+}
+```
+
+Expect four correct responses before isolation. Confirm that EndpointSlices list the respective ready server address on 8080. Save `alpha-default-deny.yaml`.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
 ```
 
 ```powershell
-kubectl apply -f .\alpha-default-deny.yaml
-kubectl describe networkpolicy default-deny -n tenant-alpha
+New-Ch093Objects $alpha '.\alpha-default-deny.yaml' @('networkpolicy/default-deny')
+Invoke-Ch093Kube -n $alpha get networkpolicies -o yaml
 ```
 
-New and existing tenant-alpha Pods selected by this policy become isolated for both directions, **if enforced by the CNI**. NetworkPolicy rules are additive: another policy can allow traffic. Default-deny may break DNS, metrics, image-related application calls and dependencies; prepare explicit allow rules and a rollback path before production enforcement.
+After the CNI converges, open fresh connections. Alpha client to alpha server and both cross-namespace paths should now fail. Beta to beta must still work. After confirming the endpoints still have the original IPs, run the intermediate checks.
+
+```powershell
+Test-Ch093Path $beta $beta allow
+Test-Ch093Path $alpha $alpha block
+Test-Ch093Path $alpha $beta block
+Test-Ch093Path $beta $alpha block
+```
+
+Check for other permits if any isolated path succeeds. Standard NetworkPolicy allows the union of matching rules per direction. Both source egress and destination ingress must permit a new connection. Replies to permitted connections are implicitly allowed. Node and host-network traffic need separate review.
 
 ## 10. Controlled DNS and intra-tenant access (Lab 08)
 
-Example DNS egress policy; adjust CoreDNS labels and namespace for your distribution:
+Save `alpha-web.yaml`. Within a peer, podSelector alone matches Pods in the policy namespace. Even though beta uses identical labels it cannot match these peers.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: client-egress
+  namespace: ch093-alpha
+spec:
+  podSelector:
+    matchLabels: {app: client}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: server}
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: server-ingress
+  namespace: ch093-alpha
+spec:
+  podSelector:
+    matchLabels: {app: server}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: client}
+      ports:
+        - {protocol: TCP, port: 8080}
+```
+
+```powershell
+New-Ch093Objects $alpha '.\alpha-web.yaml' @('networkpolicy/client-egress','networkpolicy/server-ingress')
+Invoke-Ch093Kube -n $alpha exec client '--' cat /etc/resolv.conf
+Invoke-Ch093Kube -n kube-system get pods -l 'k8s-app=kube-dns' -o wide
+Invoke-Ch093Kube -n kube-system get services -o wide
+```
+
+Compare the client resolver with the DNS Service, actual endpoint labels and CNI handling of Service translation. Save `alpha-dns.yaml` only for the matching Pod-backed resolver design. NodeLocal DNSCache or managed DNS can use a different destination. Obtain the platform-specific narrow rule in that case. Do not allow all egress to compensate.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-dns
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 spec:
-  podSelector: {}
+  podSelector:
+    matchLabels: {app: client}
   policyTypes: ["Egress"]
   egress:
   - to:
@@ -272,85 +542,88 @@ spec:
       port: 53
 ```
 
-Before applying, verify the actual DNS Pods' labels with `kubectl get pods -n kube-system --show-labels`. For intra-tenant services, add narrow ingress and egress rules using tenant labels and named workload selectors. Avoid blanket cross-namespace allowances.
+```powershell
+New-Ch093Objects $alpha '.\alpha-dns.yaml' @('networkpolicy/allow-dns')
+```
+
+The DNS namespaceSelector and podSelector are in one peer, so both must match. Separate list items would allow either peer. Allow UDP and TCP 53 for DNS. This does not restrict which names can be queried.
 
 ## 11. Verify isolation with real traffic (Lab 09)
 
-Deploy small HTTP server and test-client Pods to each tenant using approved images from your environment. Validate four scenarios: alpha-to-alpha explicitly allowed; beta-to-alpha denied; alpha-to-beta denied; alpha-to-approved-DNS allowed. Record commands, destination IP/service, protocol, policy YAML, CNI version and observed timeout/success.
-
-Useful diagnostics:
+After convergence run each check on a fresh connection. Direct Pod IP tests avoid DNS and Service translation. The final pair tests the actual Service name and port.
 
 ```powershell
-kubectl get networkpolicy -A
-kubectl describe networkpolicy -n tenant-alpha
-kubectl get pods -A -o wide
-kubectl get endpointslice -A
-kubectl get events -n tenant-alpha --sort-by=.lastTimestamp
+Test-Ch093Path $alpha $alpha allow
+Test-Ch093Path $beta $beta allow
+Test-Ch093Path $beta $alpha block
+Test-Ch093Path $alpha $beta block
+Invoke-Ch093Kube -n $alpha exec client '--' timeout 8 nslookup web
+$body = Invoke-Ch093Kube -n $alpha exec client '--' wget -T 4 -t 1 -qO- 'http://web:80/'
+if (@($body).Count -ne 1 -or $body -cne $alpha) { throw 'Service response mismatch' }
+Invoke-Ch093Kube -n $alpha get 'pods,services,endpointslices,networkpolicies' -o wide
+Invoke-Ch093Kube -n $alpha get events '--sort-by=.metadata.creationTimestamp'
 ```
 
-A blocked connection is not enough by itself to prove policy enforcement: also demonstrate the positive control, service health and DNS resolution. Note that host-network traffic and node-level paths have implementation-specific considerations.
+| New TCP connection | Baseline | Alpha default deny | After scoped allows |
+|---|---|---|---|
+| Alpha to alpha | Allow | Block | Allow |
+| Beta to alpha | Allow | Block | Block at alpha ingress |
+| Alpha to beta | Allow | Block | Block at alpha egress |
+| Beta to beta | Allow | Allow | Allow |
+
+Recheck both positive paths after negative tests. A failed exec, missing binary, expired Pod, stale address, HTTP error or unavailable server invalidates a negative result. Correlate expected failures with flow logs or CNI diagnostics where available. Compare the lookup with the alpha Service VIP. Direct success with failed DNS suggests a resolver path issue. Successful DNS with failed Service traffic calls for EndpointSlice, port mapping and dataplane checks. Record UTC, namespace UIDs, CNI version, exact selectors, destination IP, port and evidence. These checks cover selected IPv4 paths only.
 
 ## 12. Service accounts and workload identity (Lab 10)
 
-Create one service account per workload trust boundary. Disable automatic token mounting when the application does not call the Kubernetes API:
+**Design example only.** The traffic fixtures already disable token mounting at Pod level. Create one service account per workload trust boundary. Disable automatic token mounting when the application does not call the Kubernetes API:
 
 ```yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: alpha-api
-  namespace: tenant-alpha
+  namespace: ch093-alpha
 automountServiceAccountToken: false
 ```
 
-For cloud API access, use the provider's workload identity mechanism (EKS Pod Identity/IRSA, AKS Workload Identity or GKE Workload Identity Federation) with narrowly scoped IAM. Kubernetes RBAC and cloud IAM are separate authorization systems. Avoid long-lived service-account token Secrets and do not store credentials in Git.
+Inspect the actual admitted Pod for projected tokens and injected identity volumes. Pod settings can override service account defaults. A Deployment author can choose another service account unless admission restricts that choice. For cloud API access, use the provider's workload identity mechanism (EKS Pod Identity/IRSA, AKS Workload Identity or GKE Workload Identity Federation) with narrowly scoped IAM. Kubernetes RBAC and cloud IAM are separate authorization systems. Avoid long-lived service-account token Secrets and do not store credentials in Git.
 
 ## 13. Namespace lifecycle through GitOps (Lab 11)
 
-Example repository structure:
+Use [Chapter 091](091-gitops-with-argo-cd-and-flux.md) to separate platform-owned tenant controls from application delivery.
 
-```text
-platform/
-  tenants/
-    alpha/
-      namespace.yaml
-      rbac.yaml
-      quota.yaml
-      limitrange.yaml
-      networkpolicy.yaml
-      serviceaccounts.yaml
-    beta/
-      ...
-  policies/
-    admission/
-  environments/
-    staging/
-    production/
-```
+| Protected path | Allowed changes |
+|---|---|
+| platform/tenants/alpha/ | Namespace labels, roles, quota, defaults, identities and network policies |
+| platform/policies/ | Admission and exception controls |
+| apps/alpha/ | Approved workloads within the alpha destination |
+| environments/ | Reviewed revision pins per environment |
 
-Platform owns namespace creation and cluster-scoped controls; tenants may propose approved namespaced workload changes. Configure Argo CD AppProjects or Flux reconciliation permissions so a tenant cannot deploy cluster-scoped resources or write into another tenant's namespace. Protect main branches; require code owners, automated schema/policy tests, staging promotion and documented rollback. **Git repository ownership alone is not a Kubernetes security boundary.**
+Platform owns namespace creation and cluster-scoped controls. Tenants may propose approved namespaced workload changes. Configure Argo CD AppProjects or Flux reconciliation permissions so a tenant cannot deploy cluster-scoped resources or write into another tenant's namespace. Protect main branches and require code owners, automated schema/policy tests, staging promotion and documented rollback. Verify effective controller permissions independently. Provision controls before tenant write access. Do not allow an application reconciler to prune the namespace or its guardrails.
 
 ## 14. Admission policy and exception governance (Lab 12)
 
-Integrate Chapter 092 Kyverno/Gatekeeper policies to require ownership labels, disallow privileged containers, enforce approved registries and validate workload resources. Use audit before enforce and avoid contradictory controls. Explicitly document exception scope, reason, owner, expiration, approver and monitoring. Never use a broad exemption for all tenant namespaces to resolve one application issue.
+Adapt the [Chapter 092](092-policy-as-code-with-kyverno-and-gatekeeper.md) label exercise to the intended tenant scope. Its original policy targets policy-lab and checks a nonempty label only. Enforce the actual namespace-to-team mapping and protect trusted labels. Validate service account choices, registries and resources separately. Use audit before enforce and avoid contradictory controls. Explicitly document exception scope, reason, owner, expiration, approver and monitoring. Never use a broad exemption for all tenant namespaces to resolve one application issue.
 
 ## 15. Troubleshooting and incident recovery (Lab 13)
 
 | Symptom | Likely control | Investigation | Safe response |
 |---|---|---|---|
-| `Forbidden` API response | RBAC | `kubectl auth can-i`, bindings, identity | Correct least-privilege binding |
+| 403 Forbidden | Authorization or admission | Response reason, access review, quota and policy evidence | Correct only the identified cause |
 | `exceeded quota` | ResourceQuota | `kubectl describe quota` | Right-size request or approved budget |
-| Pod rejected by PSA | Pod Security Admission | Events, namespace labels, Pod spec | Fix security context, not broad exemption |
+| Pod rejected by PSA | Pod Security Admission | Events, namespace labels, Pod spec | Correct the Pod template |
 | Service unreachable | NetworkPolicy/CNI/DNS | Positive/negative tests, CNI logs | Restore narrow necessary flow |
 | GitOps sync failure | Ownership/admission | Controller events, policy errors | Revert bad Git revision |
 | Pods Pending | Scheduling/capacity | Events, requests, nodes, taints | Adjust capacity or requests |
 
-**Exercise:** in staging, intentionally apply a deny-all egress policy to a healthy test workload. Record impact, identify policy selectors, apply a narrowly scoped DNS/application allow policy, retest positive and negative paths, and document time to restore. Reverting Git state is necessary for GitOps-managed objects; a manual `kubectl delete` may be immediately reconciled back. Maintain a tested break-glass procedure.
+**Recovery exercise.** Use the transition in sections 9–11. Measure the interval from observed denial to restored alpha HTTP and DNS while both cross-tenant paths remain blocked. Adding another empty deny policy cannot cancel an existing allow. For GitOps-managed objects correct the owning revision and verify reconciliation. Keep emergency access audited and time-limited.
 
 ## 16. Operational acceptance (Lab 14)
 
+Record Pass, Fail or Not run per control. Separate schema checks and modeled results from live authorization, admission and traffic evidence.
+
 - [ ] Tenant ownership, inventory, lifecycle and cost center documented.
-- [ ] Alpha workload identity can manage only approved alpha resources.
+- [ ] Deployment editor permissions, indirect Secret access and admission restrictions reviewed.
 - [ ] Cross-tenant authorization and Secret access negative tests denied.
 - [ ] ResourceQuota and LimitRange defaults/denials demonstrated.
 - [ ] Pod Security warn/audit and enforce behavior verified.
@@ -363,18 +636,56 @@ Integrate Chapter 092 Kyverno/Gatekeeper policies to require ownership labels, d
 
 ## Cleanup and rollback
 
-Remove only resources created for this exercise, after checking GitOps ownership and whether any workloads depend on them:
+Use the original session after explicit disposal approval. Save evidence and stop if any object changed ownership, is shared, has unexpected dependents or is reconciled from Git. The UID check cannot prevent concurrent replacement. For partial runs reconcile the inventory manually with the platform owner.
 
 ```powershell
-kubectl delete namespace tenant-alpha tenant-beta shared-services --ignore-not-found
+function Remove-Ch093Object($ns,$name) {
+    Confirm-Ch093Lab $ns
+    $uid = Invoke-Ch093Kube -n $ns get $name -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids["$ns/$name"]) { throw 'Object changed' }
+    Invoke-Ch093Kube -n $ns delete $name '--timeout=90s'
+}
+foreach ($ns in @($alpha,$beta)) {
+    Confirm-Ch093Lab $ns
+    Invoke-Ch093Kube -n $ns get 'deployments,pods,services,pvc,roles,rolebindings,networkpolicies'
+}
 ```
 
-Namespace deletion is destructive and can remove PVC objects and workloads. **Never run this cleanup against production or shared namespaces.** For a shared cluster, use a dedicated disposable test cluster or a reviewed manifest-by-manifest rollback instead.
+For a successful full run, revoke access first and remove workloads before relaxing isolation. Keep the restricted namespace labels in place.
 
-## Production takeaways
+```powershell
+Remove-Ch093Object $alpha 'rolebinding/alpha-deployer-binding'
+foreach ($ns in @($alpha,$beta)) {
+    foreach ($obj in @('pod/client','service/web','pod/server')) {
+        Remove-Ch093Object $ns $obj
+    }
+}
+foreach ($obj in @('role/workload-editor','serviceaccount/alpha-deployer',
+    'networkpolicy/client-egress','networkpolicy/server-ingress','networkpolicy/allow-dns',
+    'networkpolicy/default-deny','limitrange/alpha-container-limits','resourcequota/alpha-budget')) {
+    Remove-Ch093Object $alpha $obj
+}
+```
 
-Namespaces organize tenancy; security comes from layered authorization, admission, workload identity, quotas, scheduling controls and enforced network isolation. Test both what is **allowed** and what is **denied**, document the shared-cluster failure domains, and make governance changes auditable and reversible.
+Recheck both inventories and report residual resources. Leave namespace retirement to the owner after full namespaced resource discovery, GitOps checks, PVC and backing storage review, retention approval and UID verification. Preserve unrelated resources.
 
-**Draft status:** examples are provided for review and lab execution; they have **not** been runtime-validated in this publication workflow.
+## References
 
-**Next:** Chapter 094 — Kubernetes Cost Management and FinOps.
+- [Multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+- [RBAC authorization](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
+- [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Limit ranges](https://kubernetes.io/docs/concepts/policy/limit-range/)
+- [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
+- [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+- [Network policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [DNS for Services and Pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [Service accounts for Pods](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/)
+- [Authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
+- [NodeLocal DNSCache](https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/)
+
+**Status — Draft.** Runtime validation and independent technical review remain pending.
+
+---
+
+[← Previous · 092](092-policy-as-code-with-kyverno-and-gatekeeper.md) · [Chapter index](../README.md) · [Next · Chapter 094 — Kubernetes Cost Management and FinOps →](094-kubernetes-cost-management-and-finops.md)

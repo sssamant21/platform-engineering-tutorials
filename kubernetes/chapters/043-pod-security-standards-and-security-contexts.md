@@ -3,13 +3,13 @@
 **Track:** Kubernetes Administration · **Part 09 — Kubernetes Security**  
 **Status:** Draft — runtime validation and technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisites:** Chapters 016–020 and 041–042; kubectl, Windows PowerShell, isolated cluster with Pod Security Admission (PSA) enabled
+**Prerequisites:** Chapters 016–020 and 041–042; kubectl, PowerShell 7.3+, Docker Desktop, kind, isolated Linux cluster with Pod Security Admission (PSA) enabled
 
 ## 1. Production scenario
 
-A Deployment upgrade is rejected with `violates PodSecurity "restricted"`. The previous workload used root, allowed privilege escalation and omitted a seccomp profile. The on-call team must diagnose the admission response, modify the Pod template, verify the workload starts and preserve the namespace's security posture.
+A Deployment update succeeds, but no replacement Pods appear. A ReplicaSet reports `FailedCreate` with `violates PodSecurity "restricted"`. The on-call engineer needs to identify the rejected field, restore the rollout and show that the namespace policy stayed in place.
 
-This chapter covers **Pod Security Standards (PSS)**, **Pod Security Admission (PSA)** and Linux security contexts. PSS defines policy profiles; PSA enforces or reports them through namespace labels. Security contexts define runtime privileges on Pods and containers.
+This chapter covers **Pod Security Standards (PSS)**, **Pod Security Admission (PSA)** and Linux security contexts. PSS defines policy profiles. PSA enforces or reports them through namespace labels. Security contexts define runtime privileges on Pods and containers.
 
 ### Learning objectives
 
@@ -21,33 +21,23 @@ This chapter covers **Pod Security Standards (PSS)**, **Pod Security Admission (
 6. Apply seccomp RuntimeDefault and a read-only root filesystem.
 7. Complete seven labs and a production security-incident acceptance exercise.
 
-## 2. Security control layers
+## 2. Where a rollout can fail
 
-```text
-User / CI / controller
-          |
-     Kubernetes API
-          |
-  Authentication + RBAC
-          |
-    Pod Security Admission
-  (enforce / audit / warn)
-          |
-   Pod scheduled to node
-          |
-   Runtime security context
-  (UID, capabilities, seccomp)
-          |
-    Container process
-```
+| Stage | Evidence | What it establishes |
+|---|---|---|
+| Authentication and authorization | API response and access review | Whether the caller may submit the operation |
+| Workload admission | Deployment response, warnings and audit annotations | Whether the controller object was accepted |
+| Pod admission | Direct Pod response or ReplicaSet events | Whether the proposed Pod passed applicable policy |
+| Scheduling and startup | Pod conditions, events and container state | Whether a node was selected and the process started |
+| Runtime verification | Process identity, mount options, capability masks and probes | Which protections and application behaviors you actually observed |
 
-PSA checks Pod specifications against policy; it does not replace RBAC, image scanning, network policies, node hardening or runtime threat detection. Security contexts apply at Pod and/or container scope; container-specific settings may override relevant Pod-level defaults.
+A securityContext expresses the requested settings. The Pod sets defaults for fields such as runAsUser and seccompProfile. A container can override corresponding defaults, subject to policy. Capabilities, readOnlyRootFilesystem and allowPrivilegeEscalation belong on individual containers. Review init and ephemeral containers too.
 
 ## 3. PSS profiles and admission modes
 
 | Profile | Intent | Typical impact |
 |---|---|---|
-| Privileged | Unrestricted | Permits dangerous host and container privileges |
+| Privileged | No PSS restrictions | Other admission and runtime controls still apply |
 | Baseline | Prevent known privilege escalations | Restricts privileged containers, host namespaces and other risky settings |
 | Restricted | Stronger hardening | Requires non-root-oriented controls, seccomp and capability restrictions |
 
@@ -57,231 +47,330 @@ PSA checks Pod specifications against policy; it does not replace RBAC, image sc
 | `warn` | Returns warnings to the requesting client |
 | `audit` | Annotates audit events for policy violations |
 
-Namespace labels use `pod-security.kubernetes.io/enforce`, `warn`, `audit`, with optional `*-version` labels such as `latest` or a pinned supported Kubernetes minor version. In production, pin policy versions deliberately and test upgrades.
+Use namespace labels under `pod-security.kubernetes.io/`. Each mode has an independent level and version. A version such as `v1.34` selects a policy revision. The special value `latest` can change after a control-plane upgrade. Test newer revisions before promoting them.
 
-**Important:** a namespace labeled `restricted` is not proof every running Pod is compliant. Existing Pods are not automatically evicted when policy changes, and certain workload/controller checks can produce warnings rather than blocking a controller resource itself. Inspect new Pods and the actual admission results.
+Built-in PSA applies warn and audit to supported workload templates. It enforces the standard on the resulting Pods. Other admission policies can reject the Deployment itself. Tightening enforcement does not evict existing Pods. A replacement after a node failure can therefore expose a previously hidden incompatibility.
 
 ## 4. Lab prerequisites and safety
 
-Use a disposable namespace and verify cluster support. These labs assume Linux nodes with an OCI-compatible container runtime.
+Use a fresh, non-exempt kind cluster with PSA enabled and Linux nodes. The exercise changes only a newly created lab namespace's policy. Do not disable a webhook or edit cluster exemptions to match these examples. Record any additional policy decisions. Use a supported Kubernetes release with a matching kubectl client.
+
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to `python:3.12-alpine`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl create namespace ch043
-kubectl get namespace ch043 --show-labels
+docker context show
+docker version
+kind version
+kubectl version --client
 ```
 
-Do not relabel production namespaces. Some managed clusters enforce additional admission policies; record any differences rather than disabling protections.
-
-## 5. Lab 1 — Establish Baseline policy and observe a safe Pod
+Run one block at a time and stop on unexpected errors.
 
 ```powershell
-kubectl label namespace ch043 pod-security.kubernetes.io/enforce=baseline --overwrite
-kubectl label namespace ch043 pod-security.kubernetes.io/warn=restricted --overwrite
-kubectl label namespace ch043 pod-security.kubernetes.io/audit=restricted --overwrite
-kubectl get namespace ch043 --show-labels
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch043') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch043 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch043 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch043Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch043Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch043Kubectl get nodes -o wide
+Invoke-Ch043Kubectl version
+$clusterUid = Invoke-Ch043Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-Save `ch043-baseline.yaml`:
+Verify `kind-k8s-admin-ch043`, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
+
+```powershell
+$node = 'k8s-admin-ch043-control-plane'
+$inventory = Invoke-Ch043Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch043Kubectl create namespace ch043
+$nsUid = Invoke-Ch043Kubectl get namespace ch043 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+```
+
+## 5. Lab 1 — Compare Baseline enforcement with Restricted warnings
+
+Use the API server's minor version for all three labels in this lab. This keeps the comparison on one policy revision. Record the value so you can repeat the experiment.
+
+```powershell
+$server = (Invoke-Ch043Kubectl version -o json | ConvertFrom-Json).serverVersion
+$minor = [regex]::Match($server.gitVersion, '^v1\.[0-9]+(?=\.)')
+if (!$minor.Success) { throw 'Check server version' }
+$policy = $minor.Value
+$key = 'pod-security.kubernetes.io'
+$labels = @("$key/enforce=baseline", "$key/enforce-version=$policy",
+            "$key/warn=restricted", "$key/warn-version=$policy",
+            "$key/audit=restricted", "$key/audit-version=$policy")
+Invoke-Ch043Kubectl label namespace ch043 @labels
+Invoke-Ch043Kubectl get namespace ch043 --show-labels
+```
+
+Save `ch043-candidate.yaml` as UTF-8. This Linux Pod deliberately omits one Restricted control. It requests no privileged mode or host access. Use this candidate only in server dry runs.
 
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
-  name: baseline-demo
+  name: security-demo
   namespace: ch043
 spec:
-  containers:
-    - name: app
-      image: busybox:1.36
-      command: ["sh", "-c", "sleep 36000"]
-```
-
-```powershell
-kubectl apply -f .\ch043-baseline.yaml
-kubectl -n ch043 get pod baseline-demo
-```
-
-**Expected:** Baseline may admit the Pod while Restricted warnings identify missing hardening fields. Warning output depends on API version and admission configuration. The Pod may run as root even though it passes Baseline.
-
-## 6. Lab 2 — Reproduce a Restricted admission rejection
-
-Switch only the disposable namespace to Restricted enforcement:
-
-```powershell
-kubectl label namespace ch043 pod-security.kubernetes.io/enforce=restricted --overwrite
-```
-
-Save `ch043-insecure.yaml`:
-
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: insecure-demo
-  namespace: ch043
-spec:
-  containers:
-    - name: app
-      image: busybox:1.36
-      command: ["sh", "-c", "sleep 36000"]
-      securityContext:
-        privileged: true
-        allowPrivilegeEscalation: true
-```
-
-```powershell
-kubectl apply -f .\ch043-insecure.yaml
-kubectl -n ch043 get pod insecure-demo
-```
-
-**Expected:** Pod creation is rejected; no insecure Pod should exist. Capture the rejection reason without changing the namespace policy. The message may identify privileged mode, non-root, capabilities and seccomp requirements.
-
-## 7. Lab 3 — Apply a Restricted-compatible security context
-
-Save `ch043-restricted.yaml`:
-
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: restricted-demo
-  namespace: ch043
-spec:
+  os:
+    name: linux
+  nodeSelector:
+    kubernetes.io/os: linux
+  automountServiceAccountToken: false
   securityContext:
     runAsNonRoot: true
     runAsUser: 10001
     runAsGroup: 10001
+    fsGroup: 10001
     seccompProfile:
       type: RuntimeDefault
   containers:
     - name: app
-      image: busybox:1.36
-      command: ["sh", "-c", "id; sleep 36000"]
+      image: python:3.12-alpine
+      command: ["sleep", "10800"]
       securityContext:
-        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
         capabilities:
           drop: ["ALL"]
-        readOnlyRootFilesystem: true
+      volumeMounts:
+        - name: scratch
+          mountPath: /work
+  volumes:
+    - name: scratch
+      emptyDir:
+        sizeLimit: 16Mi
 ```
 
 ```powershell
-kubectl apply -f .\ch043-restricted.yaml
-kubectl -n ch043 wait --for=condition=Ready pod/restricted-demo --timeout=120s
-kubectl -n ch043 logs restricted-demo
-kubectl -n ch043 get pod restricted-demo -o yaml
+Invoke-Ch043Kubectl create --dry-run=server --validate=strict -f .\ch043-candidate.yaml
+Invoke-Ch043Kubectl -n ch043 get pods
 ```
 
-**Expected:** Pod is admitted and runs as UID/GID 10001. `readOnlyRootFilesystem` is an additional hardening control and is not itself required by the Restricted PSS profile. Image compatibility and node runtime support determine whether a Pod actually starts.
+Expect a successful dry run with a Restricted warning about allowPrivilegeEscalation and no persisted Pod. A client-side dry run would skip admission. If the warning is absent, inspect namespace labels, mutations and exemptions. A configured audit label alone cannot demonstrate that a backend captured an event. Record audit evidence as unavailable unless you inspect an authorized audit record.
 
-## 8. Lab 4 — Investigate UID, group and filesystem permissions
+## 6. Lab 2 — Reproduce a Restricted rejection
+
+Change only enforcement. The earlier version pin remains in force.
 
 ```powershell
-kubectl -n ch043 exec restricted-demo -- id
-kubectl -n ch043 exec restricted-demo -- sh -c 'test ! -w / && echo root-filesystem-not-writable'
-kubectl -n ch043 describe pod restricted-demo
+Invoke-Ch043Kubectl label namespace ch043 "$key/enforce=restricted" --overwrite
+Invoke-Ch043Kubectl get namespace ch043 --show-labels
 ```
 
-**Expected:** process uses non-root UID and root filesystem is not writable. Some applications require writable paths such as `/tmp`; provide a narrowly scoped `emptyDir` or persistent volume mount rather than disabling all hardening.
-
-For a real application, inspect image `USER`, file ownership, supplemental groups, `fsGroup` behavior and storage driver semantics. `runAsNonRoot` can prevent startup when the image's effective user cannot be verified as non-root.
-
-## 9. Lab 5 — Capabilities and privilege escalation
-
-Compare the Restricted Pod configuration with an unsafe container specification:
-
-```yaml
-securityContext:
-  allowPrivilegeEscalation: true
-  capabilities:
-    add: ["SYS_ADMIN"]
-```
-
-**Do not apply this unsafe configuration.** Under Restricted PSA, adding `SYS_ADMIN` and enabling privilege escalation violates the policy.
-
-Inspect the safe Pod's configured controls:
+Submit the same direct Pod again. Require both the policy reason and the specific field. A connection error, RBAC refusal or invalid YAML does not count.
 
 ```powershell
-kubectl -n ch043 get pod restricted-demo -o jsonpath='{.spec.containers[0].securityContext.allowPrivilegeEscalation}'
-kubectl -n ch043 get pod restricted-demo -o jsonpath='{.spec.containers[0].securityContext.capabilities.drop}'
-kubectl -n ch043 get pod restricted-demo -o jsonpath='{.spec.securityContext.seccompProfile.type}'
+function Test-Ch043Rejection {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $detail = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 create --dry-run=server --validate=strict -f .\ch043-candidate.yaml 2>&1
+    $code = $LASTEXITCODE
+    $message = $detail -join ' '
+    $message
+    if ($code -eq 0 -or $message -notmatch 'violates PodSecurity.*restricted' -or
+        $message -notmatch 'allowPrivilegeEscalation') { throw 'Expected Restricted rejection was not confirmed' }
+}
+Test-Ch043Rejection
 ```
 
-**Expected:** `false`, `ALL`, `RuntimeDefault`. Linux capabilities are finer-grained privileges than full root access; dropping `ALL` is a useful default, and only explicitly justified capabilities should be reintroduced. Restricted PSS permits only tightly limited additions, subject to policy version.
+The changed result isolates the enforcement level. Neither dry run creates a Pod, so an empty Pod list alone cannot distinguish acceptance from rejection.
 
-## 10. Lab 6 — Namespace policy audit and staged rollout
+## 7. Lab 3 — Correct the container and start it
 
-Simulate a safe policy rollout in a second disposable namespace:
+Add the missing field beside readOnlyRootFilesystem. Generate the corrected file from the reviewed candidate. The guard stops if the expected line is missing or duplicated.
 
 ```powershell
-kubectl create namespace ch043-audit
-kubectl label namespace ch043-audit pod-security.kubernetes.io/warn=restricted --overwrite
-kubectl label namespace ch043-audit pod-security.kubernetes.io/audit=restricted --overwrite
-kubectl get namespace ch043-audit --show-labels
+$source = Get-Content .\ch043-candidate.yaml -Raw -ErrorAction Stop
+$line = '        readOnlyRootFilesystem: true'
+if ([regex]::Matches($source, $line).Count -ne 1) { throw 'Review the candidate' }
+$fixed = $source.Replace($line, "        allowPrivilegeEscalation: false`n$line")
+$fixed | Set-Content .\ch043-restricted.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch043Kubectl create --dry-run=server --validate=strict -f .\ch043-restricted.yaml -o yaml
 ```
 
-First review warnings in a non-enforcing namespace using a copied baseline Pod with `namespace: ch043-audit`. Save it as `ch043-audit-pod.yaml`, then:
+Review the admitted settings before creating the Pod. Restricted requires the explicit false setting for this Linux container. A read-only root filesystem, numeric GID and disabled token automount are additional hardening choices. The writable emptyDir is scoped to /work and lasts for the Pod lifetime.
 
 ```powershell
-kubectl apply --dry-run=server -f .\ch043-audit-pod.yaml
+Invoke-Ch043Kubectl create -f .\ch043-restricted.yaml
+Invoke-Ch043Kubectl -n ch043 wait --for=condition=Ready pod/security-demo --timeout=180s
+Invoke-Ch043Kubectl -n ch043 get pod security-demo -o jsonpath='{.status.containerStatuses[0].imageID}'
+Invoke-Ch043Kubectl -n ch043 exec security-demo -- id
 ```
 
-**Expected:** warning output can reveal Restricted violations without creating a Pod. When ready, add `enforce=restricted` and deploy only compliant Pod templates. For production namespaces, inventory Deployments, DaemonSets, StatefulSets, Jobs, CronJobs and system add-ons before enforcing policy.
+Expect UID and primary GID 10001. A numeric UID avoids ambiguity about a named image user. Image files still need compatible permissions. Record supplemental groups and the resolved image ID because the tag is mutable. This sleeping container has no readiness probe, so Ready says little about a real application's health.
 
-## 11. Lab 7 — Production security incident acceptance
+## 8. Lab 4 — Separate filesystem permissions from mount flags
 
-Scenario: a rollout in a Restricted namespace fails after an image upgrade. The operator must distinguish admission rejection from a container runtime failure.
+A write to / can fail for a non-root user even when the filesystem is writable. Inspect the root mount in the container's own Linux mount namespace, then write a disposable file to the intended scratch volume.
+
+Save `check_mount.py` locally.
+
+```python
+import os
+from pathlib import Path
+from tempfile import TemporaryFile
+
+
+def root_readonly(lines):
+    roots = [row.split()[5].split(",") for row in lines
+             if len(row.split()) >= 6 and row.split()[4] == "/"]
+    return len(roots) == 1 and "ro" in roots[0] and "rw" not in roots[0]
+
+
+if __name__ == "__main__":
+    if (os.geteuid(), os.getegid()) != (10001, 10001):
+        raise SystemExit("Unexpected effective UID or GID")
+    if not root_readonly(Path("/proc/self/mountinfo").read_text().splitlines()):
+        raise SystemExit("Cannot confirm a single read-only root mount")
+    with TemporaryFile(dir="/work") as scratch:
+        scratch.write(b"probe")
+        scratch.seek(0)
+        if scratch.read() != b"probe":
+            raise SystemExit("Scratch file did not round-trip")
+    print("UID/GID 10001, root ro, /work write and read succeeded")
+```
+
+Stream the script directly to Python in the container. The earlier wrapper does not forward pipeline input.
 
 ```powershell
-kubectl get namespace ch043 --show-labels
-kubectl -n ch043 get pods
-kubectl -n ch043 get events --sort-by=.lastTimestamp
-kubectl -n ch043 describe pod restricted-demo
-kubectl -n ch043 get pod restricted-demo -o jsonpath='{.spec.securityContext}'
-kubectl -n ch043 get pod restricted-demo -o jsonpath='{.spec.containers[0].securityContext}'
+Get-Content .\check_mount.py -Raw -ErrorAction Stop | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 -n ch043 exec -i security-demo -- python -
+if ($LASTEXITCODE -ne 0) { throw 'Inspect UID, mount options and volume ownership' }
 ```
 
-**Required diagnostic separation:**
-- **Admission rejection:** the Pod object is not created; review API error and policy violations.
-- **Scheduling failure:** Pod exists but remains Pending; inspect events and node resources.
-- **Runtime/startup failure:** Pod exists but container fails; inspect status, logs, image user and filesystem permissions.
-- **Readiness failure:** container runs but fails probes; inspect application and dependencies.
+Field five of mountinfo is the mount point and field six contains per-mount options. A read-only root does not prevent writes to separately mounted filesystems. For persistent storage, check driver support for fsGroup and ownership changes before relying on them.
 
-### Acceptance matrix
+## 9. Lab 5 — Inspect capabilities, privilege escalation and seccomp
 
-| Check | Evidence |
+Compare the admitted specification with the running container's main process. In this example PID 1 is sleep.
+
+```powershell
+$pod = Invoke-Ch043Kubectl -n ch043 get pod security-demo -o json | ConvertFrom-Json
+$pod.spec.securityContext.seccompProfile
+$pod.spec.containers[0].securityContext
+Invoke-Ch043Kubectl -n ch043 exec security-demo -- grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+```
+
+| Observation | Meaning for this Pod |
 |---|---|
-| Baseline | Namespace label and admitted baseline Pod |
-| Restricted rejection | Rejected privileged Pod |
-| Non-root | UID/GID verification |
-| Privilege escalation | Disabled |
-| Capabilities | ALL dropped |
-| Seccomp | RuntimeDefault |
-| Read-only filesystem | Write check denied |
-| Staged policy | Warn/audit before enforce |
-| Recovery | Corrected manifest accepted without policy downgrade |
+| CapEff consists of zeros | The main process has no effective Linux capabilities. The manifest drops ALL and adds none. |
+| NoNewPrivs is 1 | Executing a new program cannot grant additional privilege through mechanisms such as setuid. |
+| Seccomp is 2 | Filter mode is active. The admitted Pod requests RuntimeDefault. The number alone cannot identify the exact filter or allowed syscalls. |
+
+Restricted allows only NET_BIND_SERVICE to be added back after dropping ALL for this Linux example. Do not add it unless needed. RuntimeDefault depends on the container runtime. Investigate missing or unexpected fields before recording success.
+
+## 10. Lab 6 — Trace a Deployment to a rejected Pod
+
+Use the candidate and corrected Pod specifications from the first three labs to build two Deployment inputs. Client-side dry run here only converts YAML into JSON. The server dry run below separately evaluates the Deployment. Neither dry run exercises the ReplicaSet controller.
+
+```powershell
+function New-Ch043Deployment($inputFile, $outputFile) {
+    $obj = Invoke-Ch043Kubectl create --dry-run=client -f $inputFile -o json | ConvertFrom-Json
+    $labelsForApp = @{ app = 'ch043-rollout' }
+    $deploy = @{
+        apiVersion = 'apps/v1'
+        kind = 'Deployment'
+        metadata = @{ name = 'ch043-rollout'; namespace = 'ch043' }
+        spec = @{
+            replicas = 1
+            selector = @{ matchLabels = $labelsForApp }
+            template = @{ metadata = @{ labels = $labelsForApp }; spec = $obj.spec }
+        }
+    }
+    $deploy | ConvertTo-Json -Depth 40 | Set-Content $outputFile -Encoding utf8 -ErrorAction Stop
+}
+New-Ch043Deployment .\ch043-candidate.yaml .\rollout-candidate.json
+New-Ch043Deployment .\ch043-restricted.yaml .\rollout-fixed.json
+Test-Ch043Rejection
+Invoke-Ch043Kubectl apply --dry-run=server --validate=strict -f .\rollout-candidate.json
+```
+
+Confirm the namespace still enforces Restricted. Expect built-in PSA to allow the Deployment with a warning. If an additional controller blocks the Deployment, record the rejecting policy and stop this reproduction. Do not bypass the policy. Only in this fresh kind cluster, persist the candidate Deployment after the direct Pod rejection is confirmed.
+
+```powershell
+Invoke-Ch043Kubectl apply -f .\rollout-candidate.json
+Invoke-Ch043Kubectl -n ch043 get deployment ch043-rollout
+Invoke-Ch043Kubectl -n ch043 get replicasets,pods -l app=ch043-rollout
+Invoke-Ch043Kubectl -n ch043 describe replicasets -l app=ch043-rollout
+Invoke-Ch043Kubectl -n ch043 get events --sort-by=.metadata.creationTimestamp
+```
+
+Repeat the read-only observations for up to 90 seconds while controllers reconcile. Expect a ReplicaSet with a FailedCreate event identifying Restricted and allowPrivilegeEscalation, and no matching Pod. The independent security-demo Pod is outside this selector. If a candidate Pod runs, stop the reproduction, remove the lab Deployment and investigate exemptions or mutations. Preserve sanitized evidence before recovery.
+
+## 11. Lab 7 — Recover without changing the policy
+
+Compare the two generated templates. Confirm the correction belongs to the app container. Use a fresh name for the Pod dry run because security-demo already exists. Review the fixed Pod and Deployment before applying the new template.
+
+```powershell
+$probe = $fixed.Replace('name: security-demo','name: security-preflight')
+$probe | Set-Content .\preflight.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch043Kubectl create --dry-run=server -f .\preflight.yaml -o name
+Invoke-Ch043Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.json -o yaml
+```
+
+```powershell
+Invoke-Ch043Kubectl apply -f .\rollout-fixed.json
+Invoke-Ch043Kubectl -n ch043 rollout status deployment/ch043-rollout --timeout=180s
+Invoke-Ch043Kubectl -n ch043 get replicasets,pods -l app=ch043-rollout -o wide
+$ns = Invoke-Ch043Kubectl get namespace ch043 -o json | ConvertFrom-Json
+if ($ns.metadata.uid -ne $nsUid -or $ns.metadata.labels.'pod-security.kubernetes.io/enforce' -ne 'restricted' -or
+    $ns.metadata.labels.'pod-security.kubernetes.io/enforce-version' -ne $policy) {
+    throw 'Namespace identity or enforcement changed'
+}
+Test-Ch043Rejection
+```
+
+Expect one Ready replacement Pod and continued rejection of the original direct Pod input. A real incident also requires an application transaction or health check. Explain the evidence that distinguishes these outcomes.
+
+| Observation | Next investigation |
+|---|---|
+| Deployment submission fails | Read the API error and identify the refusing authorizer or admission policy. |
+| Deployment exists but no child Pod appears | Inspect ReplicaSet FailedCreate events for PSA, quota or other admission failures. |
+| Pod exists with PodScheduled false | Inspect scheduler conditions, node selectors, taints and resources. |
+| Pod is scheduled but a container waits | Check image pulls, volume setup, image user and runtime errors. |
+| Container runs but is unready | Check readiness probes, application logs and dependency health. |
+
+For an existing namespace, start with warn and audit at the proposed version. Preview the enforcement label change using server dry run, review controller templates including scheduled Jobs, and test replacement Pods in staging. Namespace checks of existing Pods cannot cover every future template. Record the owner, target version, exception process and rollback decision before enforcing.
 
 ## 12. Production hardening guidelines
 
-- Enforce Restricted where application compatibility permits; use Baseline as a migration stage, not a permanent substitute for risk assessment.
+- Enforce Restricted where application compatibility permits. Evaluate residual risks during a Baseline migration.
 - Apply warn/audit labels before enforce in existing namespaces.
 - Pin policy versions and test Kubernetes upgrades.
 - Run containers as non-root with an explicit, appropriate UID/GID.
 - Set `allowPrivilegeEscalation: false` and drop unnecessary capabilities.
-- Use `seccompProfile.type: RuntimeDefault`; consider AppArmor/SELinux where supported and required.
+- Use `seccompProfile.type: RuntimeDefault`. Consider AppArmor/SELinux where supported and required.
 - Prefer read-only root filesystems with explicit writable mounts.
 - Avoid privileged containers, hostNetwork, hostPID, hostIPC, hostPath and unnecessary host ports.
 - Treat Pod Security Admission exemptions as sensitive cluster-wide configuration requiring strict review.
 - Apply least-privilege RBAC, network policies, workload identity and image verification alongside PSS.
-- Evaluate Linux and Windows workloads separately; supported PSS controls vary by OS and Kubernetes version.
+- Evaluate Linux and Windows workloads separately. Supported PSS controls vary by OS and Kubernetes version.
 
 ## 13. Troubleshooting matrix
 
 | Symptom | Likely cause | First check |
 |---|---|---|
 | `violates PodSecurity` | PSA policy rejection | API error, namespace labels |
-| Pod Pending | Scheduler/resource constraints | Pod events |
+| Pod Pending | Scheduling or container setup | Pod events |
 | `runAsNonRoot` failure | Image user root or unverified | Pod status and image metadata |
 | Permission denied on volume | UID/GID/fsGroup mismatch | Mount ownership, securityContext |
 | Read-only filesystem error | App writes to image filesystem | Logs, writable mounts |
@@ -295,34 +384,55 @@ kubectl -n ch043 get pod restricted-demo -o jsonpath='{.spec.containers[0].secur
 2. Capture admission error, Pod events and security-context manifests.
 3. Identify exact Restricted/Baseline violation and whether it originates at Pod or container level.
 4. Check image UID, filesystem needs, Linux capabilities, seccomp compatibility and storage ownership.
-5. Correct the manifest or image; do not weaken namespace enforcement as the default recovery.
+5. Correct the manifest or image. Do not weaken namespace enforcement as the default recovery.
 6. Validate in staging using server-side dry run and a representative runtime test.
 7. Roll out gradually and verify Pods Ready, application transactions and error rates.
-8. Document the exception process if a privileged workload is unavoidable; isolate and approve it separately.
+8. Document the exception process if a privileged workload is unavoidable. Isolate and approve it separately.
 9. Add CI policy validation and admission checks to prevent recurrence.
 
 ## 15. Cleanup
 
-Only in disposable lab namespaces:
+Save sanitized evidence outside the cluster. Retain only object names, review outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.
 
 ```powershell
-kubectl -n ch043 get pods
-kubectl delete namespace ch043
-kubectl delete namespace ch043-audit
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch043)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch043Kubectl get nodes
+$currentUid = Invoke-Ch043Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch043Kubectl get namespace ch043 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch043Kubectl get pods -A
+Invoke-Ch043Kubectl -n ch043 get deployments,replicasets,pods
 ```
 
-Do not remove or relabel shared namespaces or modify admission configuration cluster-wide.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+kind delete cluster --name k8s-admin-ch043 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch043') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 16. Acceptance checklist
 
 - [ ] PSS profiles and PSA modes explained.
 - [ ] Baseline policy demonstrated.
-- [ ] Restricted policy rejects unsafe Pod.
+- [ ] Restricted dry run rejects the same candidate for missing allowPrivilegeEscalation.
 - [ ] Restricted-compatible Pod runs as non-root.
 - [ ] Privilege escalation disabled and capabilities dropped.
-- [ ] Seccomp RuntimeDefault verified.
+- [ ] RuntimeDefault requested and runtime filter mode checked.
 - [ ] Read-only root filesystem behavior tested.
-- [ ] Warn/audit rollout staged before enforce.
+- [ ] Warning recorded and audit evidence distinguished from configured labels.
+- [ ] ReplicaSet rejection and recovery verified without reducing enforcement.
 - [ ] Admission, scheduling and runtime failures distinguished.
 - [ ] Production incident runbook and cleanup documented.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
@@ -335,5 +445,9 @@ Do not remove or relabel shared namespaces or modify admission configuration clu
 - [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
 - [Configure a Security Context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/)
 - [Pod Security Admission Namespace Labels](https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/)
+- [Linux process status fields](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html)
+- [Linux mount information](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html)
 
-**Next:** Chapter 044 — Admission Policies and Image Security.
+---
+
+[← Previous · 042](042-serviceaccounts-and-workload-identity.md) · [Chapter index](../README.md) · [Next · Chapter 044 — Admission Policies and Image Security →](044-admission-policies-and-image-security.md)

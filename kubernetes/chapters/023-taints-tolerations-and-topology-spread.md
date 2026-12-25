@@ -1,6 +1,6 @@
 # Chapter 023 — Taints, Tolerations and Topology Spread
 
-**Track:** Kubernetes Administration · **Part 05:** Scheduling and Resource Management · **Status:** Draft — hands-on lab validation and technical review pending
+**Track:** Kubernetes Administration · **Part 05:** Scheduling and Resource Management · **Status:** Draft — first content review complete, runtime acceptance pending
 
 ## 1. Scenario and learning outcomes
 
@@ -18,43 +18,21 @@ By the end of this chapter, you will:
 
 ## 2. Mental model
 
-```text
-New Pod
-   |
-   v
-Node candidate filtering
-   +-- Node labels / required affinity
-   +-- Node taints vs Pod tolerations
-   +-- Resource requests and allocatable
-   +-- Required Pod affinity/anti-affinity
-   +-- Storage and topology constraints
-   +-- DoNotSchedule topology spread
-   |
-   v
-Score feasible nodes
-   +-- Soft affinity
-   +-- PreferNoSchedule taints
-   +-- ScheduleAnyway topology spread
-   +-- Other scheduler scoring plugins
-   |
-   v
-Bind Pod to selected node -> kubelet starts containers
-```
+Ask three questions before changing a node.
+
+| Question | Evidence | Example |
+|---|---|---|
+| Which nodes can host this Pod? | Hard filters, including requests, storage, selectors and untolerated hard taints | A worker has enough CPU but rejects the Pod because of a dedicated-pool taint. |
+| Which domains contribute to the spread calculation? | Topology labels, inclusion policies and matching Pods in the same namespace | A tainted worker can still contribute an empty domain to the calculation. |
+| Which feasible node is preferred? | Scores from spread, affinity and other plugins | A soft taint lowers preference but the only feasible worker can still win. |
+
+After binding, the kubelet starts the workload. Adding a hard scheduling rule later does not automatically move existing Pods. A `NoExecute` taint can instead trigger eviction.
 
 Taints and tolerations are **not** a node selector. A Pod tolerating a taint can still be placed on another eligible node unless required node affinity or a selector constrains it. Tolerations also do not override CPU/memory, storage, or required affinity constraints.
 
 ## 3. Taints: node-level repulsion
 
-Taint syntax:
-
-```bash
-kubectl taint nodes NODE key=value:NoSchedule
-kubectl taint nodes NODE key=value:PreferNoSchedule
-kubectl taint nodes NODE key=value:NoExecute
-kubectl taint nodes NODE key=value:NoSchedule-
-```
-
-The last command removes the matching taint. The precise key/value/effect matter: do not remove broad sets of production taints during incident response.
+Read sections 3–8 as examples. Run commands only in the isolated cluster starting in section 10. A taint has a key, optional value and effect, for example `workload.example.com/dedicated=analytics:NoSchedule`. A trailing minus sign in the kubectl taint argument requests removal. Inspect existing taints before changing them and use the specific training key and effect.
 
 | Effect | New Pod scheduling | Already-running Pods | Operational use |
 |---|---|---|---|
@@ -79,7 +57,7 @@ tolerations:
 ```
 
 - `Equal` matches key, value, and optionally effect.
-- `Exists` matches the key regardless of value; omitting key with `Exists` can match all keys and should be reviewed carefully.
+- `Exists` matches the key regardless of value. Leave `value` empty. Omitting key with `Exists` can match all keys and should be reviewed carefully.
 - An omitted `effect` can match any effect for the specified key/operator.
 - `tolerationSeconds` applies to `NoExecute` and controls how long a Pod may remain bound after the matching taint appears. It does not delay initial scheduling.
 - Multiple taints are evaluated together. A Pod must tolerate every relevant hard taint to remain eligible.
@@ -99,7 +77,7 @@ Kubernetes uses taints to represent some node conditions. Common examples includ
 - `node.kubernetes.io/pid-pressure`
 - `node.kubernetes.io/unschedulable`
 
-Not every condition produces the same taint effect or lifecycle behavior. Normal Pods may receive default `NoExecute` tolerations for `not-ready` and `unreachable` through admission, typically with a bounded period unless explicitly overridden. DaemonSet Pods have additional tolerations depending on their configuration and Kubernetes version.
+`unschedulable` reflects a cordon. The default admission configuration typically adds 300-second `NoExecute` tolerations for `not-ready` and `unreachable` unless explicitly specified. DaemonSet Pods normally tolerate those two taints indefinitely. Inspect the admitted Pod before predicting eviction. A custom maintenance taint is separate from those built-in keys.
 
 **Do not remove a node-condition taint to conceal an unhealthy node.** Diagnose node pressure, kubelet connectivity, disk usage and runtime health first.
 
@@ -126,11 +104,11 @@ A topology domain is the set of nodes sharing the same value for the specified `
 | `maxSkew` | Allowed skew relative to the global minimum | Must be positive; behavior depends on policy |
 | `topologyKey` | Node label defining domains | All intended nodes should have the label |
 | `whenUnsatisfiable` | `DoNotSchedule` or `ScheduleAnyway` | Hard filtering versus soft scoring |
-| `labelSelector` | Which existing Pods count | Must match the workload's own Pod labels |
+| `labelSelector` | Which existing Pods count | Use the workload’s own Pod labels so incoming replicas count themselves |
 | `matchLabelKeys` | Additional keys from incoming Pod labels | Useful for revision-aware spread on supported versions |
-| `minDomains` | Minimum eligible domains for skew calculation | Relevant with `DoNotSchedule`; compatibility varies |
-| `nodeAffinityPolicy` | Whether to honor/ignore incoming Pod's node affinity in eligibility | Verify supported API behavior |
-| `nodeTaintsPolicy` | Whether to honor/ignore taints when determining eligible domains | Verify supported API behavior |
+| `minDomains` | Minimum eligible domains for skew calculation | Only valid with `DoNotSchedule`. Defaults to 1 |
+| `nodeAffinityPolicy` | Include only nodes satisfying required node affinity and node selector with `Honor` | Defaults to `Honor` |
+| `nodeTaintsPolicy` | With `Honor`, exclude nodes with untolerated hard taints from the calculation | Defaults to `Ignore` |
 
 ### DoNotSchedule versus ScheduleAnyway
 
@@ -145,7 +123,9 @@ Multiple topology spread constraints are combined; a candidate node must satisfy
 
 ## 7. How skew is calculated
 
-For `DoNotSchedule`, consider three eligible hostname domains with matching Pod counts:
+For `DoNotSchedule`, start with the smallest matching Pod count across eligible domains **before** placing the new Pod. If fewer domains qualify than `minDomains`, use zero instead. Subtract this global minimum from the candidate domain's count after adding the incoming matching Pod. The result must be at most `maxSkew`.
+
+Consider three eligible hostname domains with matching Pod counts.
 
 | Node/domain | Existing matching Pods | Candidate Pod makes count | Difference from global minimum (0) |
 |---|---:|---:|---:|
@@ -155,6 +135,18 @@ For `DoNotSchedule`, consider three eligible hostname domains with matching Pod 
 
 With `maxSkew: 1`, only worker-c is eligible for the new Pod in this simplified example. The global minimum depends on eligible domains, `minDomains`, and node affinity/taint eligibility policies; it is not always the count on the least-loaded physical node in the entire cluster.
 
+### A tainted worker can change the answer
+
+Suppose two workers each host one matching Pod. A third worker is empty and has an untolerated `NoSchedule` taint. All three match the pool selector and have distinct hostnames. Assume `maxSkew: 1` and a hard spread rule.
+
+| Taint policy | Minimum domains | Counts used | Global minimum | Can a usable worker take Pod 3? |
+|---|---:|---|---:|---|
+| Ignore (default) | 1 | 1, 1, 0 | 0 | No. 2 − 0 = 2 |
+| Honor | 1 | 1, 1 | 1 | Yes. 2 − 1 = 1 |
+| Honor | 3 | 1, 1 | 0 | No. 2 − 0 = 2 |
+
+Ignoring taints for counting never grants a toleration. A domain may also count despite a separate scheduling obstacle such as insufficient CPU. Spread constraints guide new placements. They do not continuously rebalance running Pods.
+
 **Operational implication:** A node can have spare CPU yet reject a Pod because placing it there would violate a hard topology rule.
 
 ## 8. Combining taints, affinity and topology spread
@@ -162,6 +154,12 @@ With `maxSkew: 1`, only worker-c is eligible for the new Pod in this simplified 
 Consider a critical service that must run only on `critical` pool nodes, tolerate that pool's dedicated taint, and spread across zones.
 
 ```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: critical-api
+  labels:
+    app: critical-api
 spec:
   nodeSelector:
     workload.example.com/pool: critical
@@ -186,7 +184,7 @@ spec:
           memory: 128Mi
 ```
 
-This works only if enough eligible nodes and topology domains exist. The toleration allows use of dedicated nodes; the selector requires the pool; the spread rule distributes matching replicas when feasible. Check that your cluster exposes real zone labels. **Do not fabricate availability-zone labels and claim production zone resilience.**
+With the default minimum of one domain, this rule alone cannot guarantee multi-zone availability. If only one zone qualifies, replicas can all land there. The toleration allows use of dedicated nodes; the selector requires the pool; the spread rule distributes matching replicas when feasible. Check that your cluster exposes real zone labels. **Do not fabricate availability-zone labels and claim production zone resilience.**
 
 ## 9. Production workload tradeoffs
 
@@ -202,16 +200,27 @@ This works only if enough eligible nodes and topology domains exist. The tolerat
 
 A hard rule that leaves Pods Pending can be preferable to unsafe colocation for quorum-sensitive systems. For customer-facing stateless services, an overly strict rule can worsen availability during node loss. Choose based on failure consequences, not a universal default.
 
-## 10. Lab environment and safety
+## 10. Lab prerequisites and safety
 
-**Requirements:** Windows PowerShell, Docker Desktop, kind, kubectl. The cluster contains one control-plane node and three workers.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable four-node cluster with access to `busybox:1.36.1` and `nginx:stable`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch023 | Out-Null
-Set-Location .\k8s-ch023
+```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch023') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch023 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 @'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -221,31 +230,86 @@ nodes:
   - role: worker
   - role: worker
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
-kind create cluster --name k8s-admin-ch023 --config .\kind-config.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch023 get nodes -o wide
+kind create cluster --name k8s-admin-ch023 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch023Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch023 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch023Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch023Kubectl get nodes -o wide
+Invoke-Ch023Kubectl version
+$clusterUid = Invoke-Ch023Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-**Expected:** `kind-k8s-admin-ch023` context and four Ready nodes. If Docker capacity cannot support the lab, stop and record Blocked; do not use a shared cluster.
+Verify `kind-k8s-admin-ch023`, one control plane and three workers. Use Kubernetes v1.33 or newer for the stable node inclusion policies in this lab. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 create namespace ch023
-$workers = @((kubectl --context kind-k8s-admin-ch023 get nodes -l '!node-role.kubernetes.io/control-plane' -o json | ConvertFrom-Json).items | ForEach-Object { $_.metadata.name })
-if ($workers.Count -ne 3) { throw "Expected three worker nodes" }
-foreach ($node in $workers) {
-  kubectl --context kind-k8s-admin-ch023 label node $node workload.example.com/pool=training
+$expected = @('k8s-admin-ch023-control-plane','k8s-admin-ch023-worker','k8s-admin-ch023-worker2','k8s-admin-ch023-worker3')
+$inventory = Invoke-Ch023Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+$workerNodes = @($inventory.items | Where-Object {
+    !$_.metadata.labels.PSObject.Properties['node-role.kubernetes.io/control-plane']
+} | Sort-Object { $_.metadata.name })
+$workers = @($workerNodes | ForEach-Object { $_.metadata.name })
+if ($workers.Count -ne 3) { throw 'Expected three workers' }
+$hostnames = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' })
+$hostLabels = @($workerNodes | ForEach-Object { $_.metadata.labels.'kubernetes.io/hostname' } | Where-Object { $_ } | Sort-Object -Unique)
+if ($hostLabels.Count -ne 3) { throw 'Expected three distinct hostname domains' }
+foreach ($node in $inventory.items) {
+    if ($node.metadata.labels.PSObject.Properties['workload.example.com/pool'] -or
+        ($node.spec.taints | Where-Object { $_.key -like 'workload.example.com/*' })) { throw 'Existing lab key' }
+    if ($node.metadata.name -in $workers -and $node.spec.taints) { throw 'Inspect unexpected worker taints' }
 }
-kubectl --context kind-k8s-admin-ch023 get nodes --show-labels
+Invoke-Ch023Kubectl create namespace ch023
+$nsUid = Invoke-Ch023Kubectl get namespace ch023 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace UID' }
+foreach ($node in $workers) {
+    Invoke-Ch023Kubectl label node $node workload.example.com/pool=training
+}
+Invoke-Ch023Kubectl get nodes -L workload.example.com/pool,kubernetes.io/hostname
+$workers
 ```
 
-**Safety:** All mutations below use an explicit disposable context. Never copy the node-taint or deletion commands to production without approval and impact review.
+### How to collect evidence
+
+Keep the UTC time, Pod UID, scheduler, node name, PodScheduled condition and matching event for each exercise. These helpers wait for the expected reason so an unrelated Pending state cannot pass. Event wording and retention vary. If a check times out, inspect the full event and mark the result unverified until the cause is established.
+
+```powershell
+function Get-Ch023Pod {
+    param([string]$Name)
+    Invoke-Ch023Kubectl -n ch023 get pod $Name -o json | ConvertFrom-Json
+}
+function Wait-Ch023Blocked {
+    param([string]$Name,[string]$Pattern)
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $p = Get-Ch023Pod $Name
+        if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
+        $uid = $p.metadata.uid
+        $condition = $p.status.conditions | Where-Object type -eq PodScheduled
+        $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
+            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $reason | Format-Table reason,message -Wrap | Out-Host
+            return $uid
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Inspect conditions and events for $Name"
+}
+```
 
 ## 11. Lab A — NoSchedule taint blocks a Pod
 
 Taint one worker and create a Pod required to run there:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 taint node $workers[0] workload.example.com/dedicated=training:NoSchedule
+Invoke-Ch023Kubectl taint node $workers[0] workload.example.com/dedicated=training:NoSchedule
 @'
 apiVersion: v1
 kind: Pod
@@ -254,7 +318,7 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   containers:
     - name: app
       image: busybox:1.36.1
@@ -263,11 +327,12 @@ spec:
         requests:
           cpu: 20m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
+'@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply -f .\taint-blocked.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pod taint-blocked -o wide
-kubectl --context kind-k8s-admin-ch023 -n ch023 describe pod taint-blocked
+Invoke-Ch023Kubectl apply -f .\taint-blocked.yaml
+$blockedUid = Wait-Ch023Blocked taint-blocked 'workload\.example\.com/dedicated'
+Invoke-Ch023Kubectl -n ch023 get pod taint-blocked -o wide
+Invoke-Ch023Kubectl -n ch023 describe pod taint-blocked
 ```
 
 **Expected:** Pending, empty nodeName and `FailedScheduling` event indicating an untolerated taint. Other workers are excluded by the required hostname selector.
@@ -277,7 +342,6 @@ kubectl --context kind-k8s-admin-ch023 -n ch023 describe pod taint-blocked
 Delete the disposable Pod and recreate with a narrow toleration:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 -n ch023 delete pod taint-blocked
 @'
 apiVersion: v1
 kind: Pod
@@ -286,7 +350,7 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   tolerations:
     - key: workload.example.com/dedicated
       operator: Equal
@@ -300,12 +364,16 @@ spec:
         requests:
           cpu: 20m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[0]) | Set-Content -Encoding ascii .\taint-tolerated.yaml
+'@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-tolerated.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply --dry-run=server -f .\taint-tolerated.yaml
-kubectl --context kind-k8s-admin-ch023 apply -f .\taint-tolerated.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 wait --for=condition=Ready pod/taint-blocked --timeout=180s
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pod taint-blocked -o wide
+Invoke-Ch023Kubectl create --dry-run=client -f .\taint-tolerated.yaml -o yaml
+Invoke-Ch023Kubectl -n ch023 delete pod taint-blocked --timeout=120s
+Invoke-Ch023Kubectl apply --dry-run=server -f .\taint-tolerated.yaml
+Invoke-Ch023Kubectl apply -f .\taint-tolerated.yaml
+Invoke-Ch023Kubectl -n ch023 wait --for=condition=Ready pod/taint-blocked --timeout=180s
+$tolerated = Get-Ch023Pod taint-blocked
+if ($tolerated.metadata.uid -eq $blockedUid -or $tolerated.spec.nodeName -ne $workers[0]) { throw 'Check replacement and node' }
+Invoke-Ch023Kubectl -n ch023 get pod taint-blocked -o wide
 ```
 
 **Expected:** Pod schedules to `$workers[0]`. The selector determines the target node; the toleration only removes the taint exclusion.
@@ -315,7 +383,7 @@ kubectl --context kind-k8s-admin-ch023 -n ch023 get pod taint-blocked -o wide
 Apply a soft taint to the second worker and create a Pod required to use that worker:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 taint node $workers[1] workload.example.com/prefer-avoid=true:PreferNoSchedule
+Invoke-Ch023Kubectl taint node $workers[1] workload.example.com/prefer-avoid=true:PreferNoSchedule
 @'
 apiVersion: v1
 kind: Pod
@@ -324,7 +392,7 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   containers:
     - name: app
       image: busybox:1.36.1
@@ -333,18 +401,20 @@ spec:
         requests:
           cpu: 20m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[1]) | Set-Content -Encoding ascii .\soft-taint.yaml
+'@.Replace('PLACEHOLDER', $hostnames[1]) | Set-Content -Encoding ascii .\soft-taint.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply -f .\soft-taint.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 wait --for=condition=Ready pod/soft-taint --timeout=180s
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pod soft-taint -o wide
+Invoke-Ch023Kubectl apply -f .\soft-taint.yaml
+Invoke-Ch023Kubectl -n ch023 wait --for=condition=Ready pod/soft-taint --timeout=180s
+if ((Get-Ch023Pod soft-taint).spec.nodeName -ne $workers[1]) { throw 'Check hostname selector' }
+Invoke-Ch023Kubectl -n ch023 get pod soft-taint -o wide
+Invoke-Ch023Kubectl taint node $workers[1] workload.example.com/prefer-avoid=true:PreferNoSchedule-
 ```
 
 **Expected:** Pod can schedule on the softly tainted worker because `PreferNoSchedule` is not a hard exclusion. This does not imply the scheduler would prefer that node without the hostname selector.
 
 ## 14. Lab D — NoExecute eviction and tolerationSeconds
 
-This exercise changes only a disposable worker. First create a Pod pinned to `$workers[2]` with a finite `NoExecute` toleration:
+A custom NoExecute taint affects every namespace on the worker. Inspect its Pods before proceeding. Stop if any workload cannot tolerate disruption. First create a Pod pinned to `$workers[2]` with a finite `NoExecute` toleration:
 
 ```powershell
 @'
@@ -355,7 +425,7 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   tolerations:
     - key: workload.example.com/maintenance
       operator: Equal
@@ -370,28 +440,63 @@ spec:
         requests:
           cpu: 20m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[2]) | Set-Content -Encoding ascii .\finite-toleration.yaml
+'@.Replace('PLACEHOLDER', $hostnames[2]) | Set-Content -Encoding ascii .\finite-toleration.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply -f .\finite-toleration.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 wait --for=condition=Ready pod/finite-toleration --timeout=180s
-kubectl --context kind-k8s-admin-ch023 taint node $workers[2] workload.example.com/maintenance=planned:NoExecute
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pod finite-toleration -o wide
-kubectl --context kind-k8s-admin-ch023 -n ch023 get events --sort-by=.lastTimestamp
+Invoke-Ch023Kubectl apply -f .\finite-toleration.yaml
+Invoke-Ch023Kubectl -n ch023 wait --for=condition=Ready pod/finite-toleration --timeout=180s
+$finite = Get-Ch023Pod finite-toleration
+if ($finite.spec.nodeName -ne $workers[2]) { throw 'Inspect target worker' }
+$uid = $finite.metadata.uid
+Invoke-Ch023Kubectl get pods -A --field-selector "spec.nodeName=$($workers[2])" -o wide
 ```
 
-**Expected:** the Pod is eligible to remain for roughly the configured toleration period, after which taint-based eviction should occur. Controller processing is asynchronous; do not claim exact 20-second termination timing.
-
-Remove the taint immediately after observing the behavior:
+Run the next block only after reviewing the worker inventory. Keep the taint in place until the test finishes. The cleanup runs even if the deletion wait times out.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 taint node $workers[2] workload.example.com/maintenance=planned:NoExecute-
+$start = [DateTime]::UtcNow
+$added = $false
+try {
+    Invoke-Ch023Kubectl taint node $workers[2] workload.example.com/maintenance=planned:NoExecute
+    $added = $true
+    Invoke-Ch023Kubectl -n ch023 wait --for=delete pod/finite-toleration --timeout=120s
+    $end = [DateTime]::UtcNow
+    $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+    $events.items | Format-Table reason,message -Wrap
+    Write-Output "UID=$uid elapsed seconds=$(($end - $start).TotalSeconds)"
+    if (!($events.items | Where-Object reason -eq TaintManagerEviction)) {
+        Write-Warning 'Deletion observed. Verify eviction cause before passing Lab D.'
+    }
+} finally {
+    if ($added) {
+        Invoke-Ch023Kubectl taint node $workers[2] workload.example.com/maintenance=planned:NoExecute-
+    }
+}
 ```
 
-**Important:** `NoExecute` can evict other Pods on that worker if they do not tolerate the taint. Only use it on this disposable cluster.
+**Expected.** The standalone Pod disappears after its finite toleration expires. Inspect the UID-specific event for a deletion decision, including any cancellation. The observed interval includes API latency, controller processing and termination grace. It cannot establish an exact 20-second shutdown time. If the controller is disabled or events are unavailable, record the limitation. Verify the maintenance taint is gone before Lab E.
 
 ## 15. Lab E — Hard hostname topology spread
 
-Create a Deployment with three replicas and `DoNotSchedule` skew 1, constrained to labeled workers:
+Keep the Lab A taint on the first worker. The next Deployment explicitly honors hard taints when counting domains. With three matching Pods, two usable hostnames and no explicit minimum, predict a 2/1 split. The helper reports Ready counts in worker order, including zeros.
+
+```powershell
+function Get-Ch023Counts {
+    param([string]$App)
+    $list = Invoke-Ch023Kubectl -n ch023 get pods -l "app=$App" -o json | ConvertFrom-Json
+    $ready = @($list.items | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
+            $_.type -eq 'Ready' -and $_.status -eq 'True'
+        })
+    })
+    if ($ready | Where-Object { $_.spec.nodeName -notin $workers }) { throw 'Unexpected placement' }
+    foreach ($worker in $workers) {
+        @($ready | Where-Object { $_.spec.nodeName -eq $worker }).Count
+    }
+}
+Invoke-Ch023Kubectl get nodes -o custom-columns='NAME:.metadata.name,TAINTS:.spec.taints'
+```
+
+Verify only the first worker retains a training taint. Server validation checks the manifest. It does not simulate the scheduler.
 
 ```powershell
 @'
@@ -415,6 +520,8 @@ spec:
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
@@ -422,33 +529,47 @@ spec:
       containers:
         - name: nginx
           image: nginx:stable
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            periodSeconds: 3
           resources:
             requests:
               cpu: 25m
               memory: 32Mi
 '@ | Set-Content -Encoding ascii .\spread-hard.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply -f .\spread-hard.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout status deployment/spread-hard --timeout=180s
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pods -l app=spread-hard -o wide
+Invoke-Ch023Kubectl apply --dry-run=server -f .\spread-hard.yaml
+Invoke-Ch023Kubectl apply -f .\spread-hard.yaml
+Invoke-Ch023Kubectl -n ch023 rollout status deployment/spread-hard --timeout=180s
+Invoke-Ch023Kubectl -n ch023 get pods -l app=spread-hard -o wide
 ```
 
-**Expected:** three replicas become Ready, normally one on each worker. Note that the taint on `$workers[0]` remains; it is **not** tolerated by these Pods, so that worker is ineligible. With two eligible workers and three replicas, a 2/1 split is allowed by maxSkew 1. Record actual distribution rather than assuming one per node.
-
-For a clean three-domain experiment, remove the Lab A taint and restart the Deployment:
+**Expected.** The first worker has zero matching replicas. Either of the other workers can have two. Remove the old replicas before testing all three domains so there is no surge overlap. Scaling to zero interrupts this disposable workload. Never use this reset as a production rebalancing procedure.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 taint node $workers[0] workload.example.com/dedicated=training:NoSchedule-
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout restart deployment/spread-hard
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout status deployment/spread-hard --timeout=180s
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pods -l app=spread-hard -o wide
+$two = @(Get-Ch023Counts spread-hard)
+$two -join ','
+if ($two[0] -ne 0 -or (($two | Sort-Object) -join ',') -ne '0,1,2') { throw 'Check domain inclusion and events' }
+Invoke-Ch023Kubectl -n ch023 scale deployment/spread-hard --replicas=0
+Invoke-Ch023Kubectl -n ch023 rollout status deployment/spread-hard --timeout=180s
+$deadline = (Get-Date).AddSeconds(180)
+while (Invoke-Ch023Kubectl -n ch023 get pods -l app=spread-hard -o name) {
+    if ((Get-Date) -ge $deadline) { throw 'Old replicas still present' }
+    Start-Sleep 2
+}
+Invoke-Ch023Kubectl taint node $workers[0] workload.example.com/dedicated=training:NoSchedule-
+Invoke-Ch023Kubectl -n ch023 scale deployment/spread-hard --replicas=3
+Invoke-Ch023Kubectl -n ch023 rollout status deployment/spread-hard --timeout=180s
+$three = @(Get-Ch023Counts spread-hard)
+$three -join ','
+if (($three -join ',') -ne '1,1,1') { throw 'Review all three domains' }
 ```
 
-**Expected:** three eligible worker domains. A one-per-node distribution is expected at steady state if no other constraints interfere, but check actual scheduling events.
+**Expected.** Three empty eligible domains now receive one replica each. Removing a taint alone would not move the existing Pods.
 
 ## 16. Lab F — Hard topology spread under node loss of eligibility
 
-For a deterministic blocked case, use two eligible worker domains and a stricter topology configuration that requires at least three domains. This exercise relies on `minDomains` support.
+Use two eligible workers and set `minDomains: 3`. This changes the minimum used for skew without preventing the first two replicas from scheduling. Predict which replica will wait before running the test.
 
 ```powershell
 @'
@@ -473,6 +594,8 @@ spec:
         - maxSkew: 1
           minDomains: 3
           topologyKey: kubernetes.io/hostname
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
@@ -480,40 +603,56 @@ spec:
       containers:
         - name: nginx
           image: nginx:stable
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            periodSeconds: 3
           resources:
             requests:
               cpu: 25m
               memory: 32Mi
 '@ | Set-Content -Encoding ascii .\spread-min-domains.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply --dry-run=server -f .\spread-min-domains.yaml
-kubectl --context kind-k8s-admin-ch023 apply -f .\spread-min-domains.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout status deployment/spread-min-domains --timeout=180s
+Invoke-Ch023Kubectl apply --dry-run=server -f .\spread-min-domains.yaml
 ```
 
-**Expected:** with three eligible domains, three replicas become Ready.
-
-Now remove the training pool label from one worker and restart the Deployment to create new Pods under the reduced eligible-domain set:
+If validation fails, inspect the API version, permissions and admission policy before making a node change. With a clean validation, remove the third worker's training label **before** creating the new Deployment. This isolates the scheduling decision from rolling-update behavior. Existing Lab E Pods can remain assigned after the label change. Their different app label excludes them from this count.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 label node $workers[2] workload.example.com/pool-
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout restart deployment/spread-min-domains
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pods -l app=spread-min-domains -o wide
-kubectl --context kind-k8s-admin-ch023 -n ch023 get events --sort-by=.lastTimestamp
+$heldUid = $null
+Invoke-Ch023Kubectl label node $workers[2] workload.example.com/pool-
+try {
+    Invoke-Ch023Kubectl apply -f .\spread-min-domains.yaml
+    $deadline = (Get-Date).AddSeconds(180)
+    do {
+        $list = Invoke-Ch023Kubectl -n ch023 get pods -l app=spread-min-domains -o json | ConvertFrom-Json
+        $waiting = @($list.items | Where-Object { !$_.spec.nodeName -and !$_.metadata.deletionTimestamp })
+        $counts = @(Get-Ch023Counts spread-min-domains)
+        if ($waiting.Count -eq 1 -and ($counts -join ',') -eq '1,1,0') { break }
+        if ((Get-Date) -ge $deadline) { throw 'Inspect placement and replica readiness' }
+        Start-Sleep 2
+    } while ($true)
+    $heldName = $waiting[0].metadata.name
+    $heldUid = Wait-Ch023Blocked $heldName 'topology spread'
+    $heldUid
+    Invoke-Ch023Kubectl -n ch023 get pods -l app=spread-min-domains -o wide
+} finally {
+    Invoke-Ch023Kubectl label node $workers[2] workload.example.com/pool=training
+}
 ```
 
-**Expected:** scheduling may stall when a candidate would exceed maxSkew relative to the global minimum of zero because fewer than three domains are eligible. Existing Pods can remain on the relabeled node under `IgnoredDuringExecution`, and rolling-update surge behavior affects the exact observed counts. Do not assert a specific number of Pending Pods without observing it.
-
-Restore the label:
+With two domains and `minDomains: 3`, the global minimum is zero. A second Pod on either occupied worker would produce skew 2. The last Pod waits. The block restores the label even on a failed check. Inspect the label before proceeding if interrupted.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 label node $workers[2] workload.example.com/pool=training
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout status deployment/spread-min-domains --timeout=180s
+if (!$heldUid) { throw 'Missing rejection evidence' }
+Invoke-Ch023Kubectl -n ch023 rollout status deployment/spread-min-domains --timeout=180s
+$recovered = Get-Ch023Pod $heldName
+$counts = @(Get-Ch023Counts spread-min-domains)
+if ($recovered.metadata.uid -ne $heldUid -or $recovered.spec.nodeName -ne $workers[2] -or
+    ($counts -join ',') -ne '1,1,1') { throw 'Review restored eligibility and Pod identities' }
+$counts -join ','
 ```
 
-**Expected:** the Deployment completes after sufficient eligible topology domains are restored.
-
-**Compatibility:** If `minDomains` is rejected by server-side dry-run, mark this lab Blocked due to cluster API compatibility and skip the mutation. Do not weaken production policies to make a demonstration pass.
+**Expected.** The same pending Pod binds to the restored worker. Record its UID, the scheduling event and the final distribution.
 
 ## 17. Lab G — Soft topology spread and practical tradeoffs
 
@@ -539,6 +678,8 @@ spec:
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
@@ -546,15 +687,21 @@ spec:
       containers:
         - name: nginx
           image: nginx:stable
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            periodSeconds: 3
           resources:
             requests:
               cpu: 25m
               memory: 32Mi
 '@ | Set-Content -Encoding ascii .\spread-soft.yaml
 
-kubectl --context kind-k8s-admin-ch023 apply -f .\spread-soft.yaml
-kubectl --context kind-k8s-admin-ch023 -n ch023 rollout status deployment/spread-soft --timeout=180s
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pods -l app=spread-soft -o wide
+Invoke-Ch023Kubectl apply -f .\spread-soft.yaml
+Invoke-Ch023Kubectl -n ch023 rollout status deployment/spread-soft --timeout=180s
+Invoke-Ch023Kubectl -n ch023 get pods -l app=spread-soft -o wide
+$soft = @(Get-Ch023Counts spread-soft)
+$soft -join ','
+if (($soft | Measure-Object -Sum).Sum -ne 4) { throw 'Expected four Ready replicas' }
 ```
 
 **Expected:** four replicas schedule if capacity permits. The scheduler prefers lower skew but may choose a nonideal distribution. This is a soft scoring policy, not a hard 2/1/1 guarantee.
@@ -575,13 +722,13 @@ kubectl --context kind-k8s-admin-ch023 -n ch023 get pods -l app=spread-soft -o w
 ### Read-only evidence commands
 
 ```powershell
-kubectl --context kind-k8s-admin-ch023 get nodes -o wide
-kubectl --context kind-k8s-admin-ch023 get nodes --show-labels
-kubectl --context kind-k8s-admin-ch023 describe nodes
-kubectl --context kind-k8s-admin-ch023 -n ch023 get pods -o wide
-kubectl --context kind-k8s-admin-ch023 -n ch023 get events --sort-by=.lastTimestamp
-kubectl --context kind-k8s-admin-ch023 -n ch023 describe deployment spread-min-domains
-kubectl --context kind-k8s-admin-ch023 -n ch023 get deployments
+Invoke-Ch023Kubectl get nodes -o wide
+Invoke-Ch023Kubectl get nodes --show-labels
+Invoke-Ch023Kubectl describe nodes
+Invoke-Ch023Kubectl -n ch023 get pods -o wide
+Invoke-Ch023Kubectl -n ch023 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch023Kubectl -n ch023 describe deployment spread-min-domains
+Invoke-Ch023Kubectl -n ch023 get deployments
 ```
 
 ## 19. Production SRE runbook
@@ -599,7 +746,7 @@ kubectl --context kind-k8s-admin-ch023 -n ch023 get deployments
 
 1. Confirm the Pod is unscheduled (`spec.nodeName` empty) versus bound but unready.
 2. Capture FailedScheduling events, node taints, Pod tolerations and topology rules.
-3. Calculate eligible nodes/domains after all hard constraints.
+3. Calculate the domains used for skew separately from nodes passing all scheduling filters.
 4. Decide whether capacity, labels, or workload policy is incorrect.
 5. Apply the smallest approved correction; avoid blindly removing isolation controls.
 6. Watch scheduling, readiness, EndpointSlices and application SLOs.
@@ -616,30 +763,51 @@ kubectl --context kind-k8s-admin-ch023 -n ch023 get deployments
 
 ## 20. Cleanup and rollback
 
-Verify context and worker variables before destructive operations:
+Save the evidence before cleanup. Verify the local engine, four nodes and original kube-system namespace UID.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch023 get nodes
-$workers
-```
-
-If `$workers` was lost, rerun the worker discovery from Section 10; do not guess names.
-
-```powershell
-kubectl --context kind-k8s-admin-ch023 taint node $workers[0] workload.example.com/dedicated=training:NoSchedule- 2>$null
-kubectl --context kind-k8s-admin-ch023 taint node $workers[1] workload.example.com/prefer-avoid=true:PreferNoSchedule- 2>$null
-kubectl --context kind-k8s-admin-ch023 taint node $workers[2] workload.example.com/maintenance=planned:NoExecute- 2>$null
-foreach ($node in $workers) {
-  kubectl --context kind-k8s-admin-ch023 label node $node workload.example.com/pool- 2>$null
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch023)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 4 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
 }
-kubectl --context kind-k8s-admin-ch023 delete namespace ch023
-kind delete cluster --name k8s-admin-ch023
-kind get clusters
-Remove-Item .\kind-config.yaml, .\taint-blocked.yaml, .\taint-tolerated.yaml, .\soft-taint.yaml, .\finite-toleration.yaml, .\spread-hard.yaml, .\spread-min-domains.yaml, .\spread-soft.yaml -ErrorAction SilentlyContinue
+Invoke-Ch023Kubectl get nodes
+$currentUid = Invoke-Ch023Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch023Kubectl get namespace ch023 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch023Kubectl get pods -A
 ```
 
-**Destructive warning:** These commands are for the disposable cluster only. Do not delete shared namespaces or alter production node taints as part of this lab.
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
+
+```powershell
+Invoke-Ch023Kubectl delete namespace ch023 --timeout=180s
+foreach ($worker in $workers) {
+    $currentNode = Invoke-Ch023Kubectl get node $worker -o json | ConvertFrom-Json
+    $original = $workerNodes | Where-Object { $_.metadata.name -eq $worker }
+    if ($currentNode.metadata.uid -ne $original.metadata.uid) { throw 'Node identity changed' }
+    foreach ($taint in $currentNode.spec.taints) {
+        $entry = "$($taint.key)=$($taint.value):$($taint.effect)"
+        if ($entry -in @('workload.example.com/dedicated=training:NoSchedule',
+            'workload.example.com/prefer-avoid=true:PreferNoSchedule',
+            'workload.example.com/maintenance=planned:NoExecute')) {
+            Invoke-Ch023Kubectl taint node $worker "$entry-"
+        }
+    }
+    if ($currentNode.metadata.labels.'workload.example.com/pool' -eq 'training') {
+        Invoke-Ch023Kubectl label node $worker workload.example.com/pool-
+    }
+}
+kind delete cluster --name k8s-admin-ch023 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch023') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+```
+
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 21. Acceptance checklist
 
@@ -650,10 +818,25 @@ Remove-Item .\kind-config.yaml, .\taint-blocked.yaml, .\taint-tolerated.yaml, .\
 - [ ] `PreferNoSchedule` did not hard-block placement.
 - [ ] `NoExecute` finite toleration and eventual eviction observed.
 - [ ] Hard topology spread evaluated across eligible hostnames.
-- [ ] `minDomains` scenario tested or compatibility block recorded.
+- [ ] `minDomains` rejection and recovery verified for the same Pod UID. Leave open if blocked.
 - [ ] Soft topology spread tested without assuming guaranteed distribution.
 - [ ] Captured node taints, events, placement and readiness evidence.
 - [ ] Restored node labels/taints and removed disposable resources.
+
+### Lab evidence record
+
+Capture UTC times, cluster version and sanitized output. Use Pass, Fail, Blocked or Not Run. Record a timeout separately from a confirmed scheduling rejection.
+
+| Lab | Required evidence | Result and observation |
+|---|---|---|
+| A | Pod UID and untolerated training taint event | |
+| B | New UID and worker 1 placement | |
+| C | Ready on worker 2 despite the soft taint | |
+| D | Eviction evidence, elapsed time and taint removal | |
+| E | Counts on two and three eligible workers | |
+| F | Skew calculation, failed scheduling and recovered UID | |
+| G | Actual counts adding up to four Ready replicas | |
+| Cleanup | Cluster identity checked and deletion verified | |
 
 ## 22. Knowledge check
 
@@ -668,8 +851,36 @@ Remove-Item .\kind-config.yaml, .\taint-blocked.yaml, .\taint-tolerated.yaml, .\
 9. What must be considered when combining taints, affinity and PVC topology?
 10. What evidence proves a topology scheduling incident has recovered?
 
+### Answer key
+
+1. A toleration removes a matching exclusion. A required selector or affinity rule directs placement.
+2. NoSchedule blocks new untolerated placements. PreferNoSchedule discourages them. NoExecute also triggers eviction of bound Pods that lack an effective toleration.
+3. A finite value limits how long the Pod tolerates a matching NoExecute taint. Removing the taint in time can cancel pending eviction.
+4. Removing a pressure taint leaves the underlying condition unresolved. Check node resources and kubelet health first.
+5. For a hard rule, compare the prospective hostname count with the global minimum. A difference greater than maxSkew fails the check.
+6. ScheduleAnyway influences scoring. DoNotSchedule filters candidates that exceed the bound.
+7. With fewer eligible domains than minDomains, the minimum becomes zero. This can prevent adding replicas to surviving zones.
+8. A selector is checked during placement. A later label change alone does not evict a bound Pod.
+9. Compare domains counted for skew with nodes that also satisfy taints, required placement, resource requests and volume topology. Protect quorum and storage ownership.
+10. Verify the actual domain counts, Pod readiness, restored policy, eligible endpoints and user-facing service health.
+
 ## 23. Status and next chapter
 
-**Draft published.** Labs have not been executed or independently validated. Mark **Lab Validated** only after collecting acceptance evidence and **Complete** after technical review.
+### Primary references
 
-**Next:** Chapter 024 — Resource Requests, Limits, QoS and Quotas.
+- [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
+- [Pod topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
+- [Pod API and inclusion policies](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)
+- [Node assignment](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+- [kubectl taint](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_taint/)
+- [DaemonSet tolerations](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
+- [Scaling Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Default toleration admission](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/)
+
+### Validation status
+
+**Draft.** All seven labs and cleanup require observed runtime evidence. Local kind workers share a host and cannot demonstrate real zone fault tolerance.
+
+---
+
+[← Previous · 022](022-node-selectors-and-affinity-rules.md) · [Chapter index](../README.md) · [Next · Chapter 024 — Resource Requests, Limits, QoS and Quotas →](024-resource-requests-limits-qos-and-quotas.md)

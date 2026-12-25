@@ -1,10 +1,10 @@
 # Chapter 021 — Kubernetes Scheduler Internals
 
-**Track:** Kubernetes Administration · **Part 05:** Scheduling and Resource Management · **Status:** Draft — lab execution and review pending
+**Track:** Kubernetes Administration · **Part 05:** Scheduling and Resource Management · **Status:** Draft — first content review complete, runtime acceptance pending
 
 ## 1. Objectives and operational scenario
 
-You are the on-call SRE for a Kubernetes cluster. An application Deployment reports `Pending` Pods while nodes appear healthy. The incident involves resource requests, placement constraints, and scheduling events. You must determine **why the scheduler cannot bind the Pods**, apply the smallest safe change, and prove recovery.
+You are the on-call SRE for a Kubernetes cluster. An application rollout stalls. Several Pods are `Pending` even though the nodes look healthy. First establish whether each Pod reached the scheduler and whether a node was assigned. Then identify the constraint, make the smallest safe change and prove recovery. The labs use standalone Pods to isolate each decision. For a Deployment, correct the owning template through its delivery process.
 
 By the end of this chapter you should be able to:
 
@@ -18,34 +18,23 @@ By the end of this chapter you should be able to:
 
 ## 2. Scheduler architecture
 
-```text
-API server: new Pod (spec.nodeName empty)
-                  |
-                  v
-          Scheduler watches Pods
-                  |
-          Active / backoff / unschedulable queues
-                  |
-             Scheduling cycle
-                  |
-          PreFilter -> Filter feasible nodes
-                  |
-          PostFilter (e.g. preemption when needed)
-                  |
-             PreScore -> Score
-                  |
-             Select preferred node
-                  |
-              Binding cycle
-                  |
-       Reserve -> Permit -> PreBind -> Bind -> PostBind
-                  |
-           API server binding
-                  |
-           kubelet on chosen node
-                  |
-       image, volume, sandbox, container setup
+A scheduling attempt has two cycles. The scheduling cycle selects a node. The binding cycle commits the assignment through the API. In the normal single-Pod path, scheduling cycles run serially within a scheduler, while binding cycles can overlap.
+
+```mermaid
+flowchart TD
+    Q["Eligible queued Pod"] --> F["PreFilter and Filter"]
+    F --> D{"Any feasible node?"}
+    D -->|No| P["PostFilter, possible preemption"]
+    P --> R["Wait for another attempt"]
+    D -->|Yes| S["Rank candidates and select one"]
+    S --> A["Reserve and Permit"]
+    A -->|Approved| B["PreBind, Bind and PostBind"]
+    A -->|Denied or timed out| U["Unreserve"]
+    U --> R
+    B --> K["Kubelet observes assignment"]
 ```
+
+The diagram shows the main decision and selected failure paths. A Permit plugin can also ask the binding cycle to wait. A failure during reservation or a later step before successful binding can trigger cleanup through Unreserve.
 
 The default scheduler is typically `kube-scheduler`, a control-plane component. It watches Pods without a node assignment and makes a binding decision based on the cluster's observed state. **The scheduler does not start containers**; the kubelet and runtime do that after binding.
 
@@ -55,13 +44,15 @@ Scheduling is not the same as autoscaling. If no node fits, a cluster autoscaler
 
 | Stage | Purpose | Operational relevance |
 |---|---|---|
+| PreEnqueue | Decide whether the Pod can enter the active queue | An intentional gate can hold a Pod before filtering |
 | QueueSort | Determine Pod ordering | Priority influences order |
 | PreFilter | Precompute Pod scheduling state | Constraints and resource analysis |
 | Filter | Eliminate nodes that do not satisfy hard requirements | `0/N nodes available` evidence |
 | PostFilter | Attempt recovery when no node is feasible | Preemption may be considered |
 | PreScore / Score | Rank feasible nodes | Soft preferences and balancing |
-| Reserve | Reserve internal scheduling state | Prevent competing scheduling assumptions |
-| Permit | Allow or delay binding | Plugin-controlled admission |
+| NormalizeScore | A scoring plugin may rescale its scores | The scheduler combines weighted plugin results |
+| Reserve | Track plugin state for the selected node | Unreserve cleans up in reverse plugin order on failure |
+| Permit | Approve, deny or delay binding | Plugin-controlled admission |
 | PreBind | Final preparations before binding | Storage or custom plugins |
 | Bind | Assign the Pod to a node | Pod gets `spec.nodeName` |
 | PostBind | Notifications and bookkeeping | Scheduler extension behavior |
@@ -74,10 +65,10 @@ A node must pass **all required Filter checks** to be feasible. Examples:
 
 - Node has sufficient **unallocated requested CPU/memory**, relative to allocatable capacity.
 - Pod's `nodeSelector` and required node affinity match labels.
-- Untolerated `NoSchedule` taints do not exclude the node.
+- The Pod tolerates all applicable `NoSchedule` and `NoExecute` taints. `PreferNoSchedule` is a soft constraint.
 - Required Pod affinity/anti-affinity and topology rules are satisfied.
 - Volume topology and access constraints permit placement.
-- Node conditions and other plugin constraints permit scheduling.
+- Node schedulability and other enabled plugin checks permit placement. Inspect condition-related taints such as memory pressure.
 
 After filtering, scoring ranks feasible nodes. Preferred affinity and soft topology preferences can influence placement but do not guarantee it.
 
@@ -85,14 +76,19 @@ After filtering, scoring ranks feasible nodes. Preferred affinity and soft topol
 
 ### Node capacity, allocatable and requests
 
-```text
-Node capacity
-   - kube/system reservations
-   - eviction reservations
-   = node allocatable
+Read `status.allocatable` from the Node object. It reflects the resources exposed for workloads after applicable reservations. Do not subtract system reservations from it a second time.
 
-Sum of Pod requests must fit allocatable for scheduling
-```
+| CPU accounting example | Amount |
+|---|---:|
+| Node allocatable | 4000m |
+| Existing effective Pod requests | 3500m |
+| Remaining request capacity | 500m |
+| New Pod request | 750m |
+| Shortfall on this node | 250m |
+
+Even if current consumption is only 800m, the scheduler cannot fit this request here without a change. Two nodes with 500m each cannot split a single 750m Pod between them. Evaluate each resource on each candidate node.
+
+Use the admitted Pod spec. A limit can become the default request when no request or other default is supplied. Include relevant init peaks, concurrently running sidecars and Pod overhead. See [Chapter 017](017-init-containers-sidecars-and-probes.md) for a worked example.
 
 This simplified model omits additional policy and plugin behavior. Requests influence placement; limits influence runtime enforcement. Memory pressure, ephemeral-storage exhaustion, PID pressure and runtime failures can still affect a Pod after it has been scheduled.
 
@@ -101,7 +97,7 @@ This simplified model omits additional policy and plugin behavior. Requests infl
 | Observation | Likely stage | Next action |
 |---|---|---|
 | Pod Pending, `nodeName` empty, FailedScheduling event | Scheduler cannot place | Inspect events, requests, selectors, taints, volumes |
-| Pod Pending, nodeName assigned | Scheduler already bound | Inspect kubelet, volume mount, sandbox, image pull |
+| Pod Pending, nodeName assigned | Node assigned, possibly directly | Inspect kubelet, volume mount, sandbox, image pull |
 | Pod `ContainerCreating` | Kubelet/runtime setup | Inspect events and node |
 | Pod `ImagePullBackOff` | Image retrieval | Registry, image, credentials |
 | Pod `CrashLoopBackOff` | Container repeatedly exits | Logs, exit codes, probes |
@@ -119,6 +115,8 @@ The scheduler manages Pods awaiting scheduling in active, backoff and unschedula
 
 PriorityClasses assign integer priorities to Pods. Higher-priority Pods can be considered earlier and, under suitable conditions, may trigger preemption of lower-priority Pods to make room. Preemption is not guaranteed to resolve every scheduling constraint, especially affinity, storage, or topology conflicts.
 
+Read this example only. It is cluster-scoped and is unnecessary for the labs. Set `preemptionPolicy: Never` when a workload should receive queue priority without evicting lower-priority Pods.
+
 ```yaml
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
@@ -126,32 +124,49 @@ metadata:
   name: application-important
 value: 100000
 globalDefault: false
+preemptionPolicy: Never
 description: "Example only; requires cluster governance approval"
 ```
 
 Do **not** create production PriorityClasses without governance. Cluster-scoped priorities can displace unrelated workloads. Preemption interacts with disruption and grace periods; `nominatedNodeName` is a scheduling hint, not proof of final placement.
 
+When preemption is allowed, the scheduler tries to respect PodDisruptionBudgets when selecting victims, but that protection is best effort. Removing lower-priority Pods cannot add a missing node label or change a volume’s zone. Victims may also need time to terminate.
+
 ## 7. Scheduler profiles and multiple schedulers
 
 A Pod normally uses `spec.schedulerName: default-scheduler` unless a different scheduler is configured. Clusters can define scheduler profiles and custom schedulers, but misconfiguration can leave Pods unscheduled. Confirm which scheduler is responsible before debugging custom plugin behavior.
 
+One scheduler process can serve several named profiles with different plugins or weights. They share a queue and must agree on queue sorting. A separate scheduler process can serve a different name. If no active scheduler handles the requested name, a Pod can wait with no useful scheduling events. Lab A inspects the actual scheduler name.
+
+### Availability and performance
+
+In a highly available control plane, replicas of the same scheduler normally use leader election. A standby can take over after leadership is lost. Existing running Pods can continue while new assignments wait. Check leader health, API connectivity and pending work before blaming capacity. This lab uses one control-plane node and does not test failover.
+
+On large clusters the scheduler can stop searching once it finds enough feasible nodes. Scoring therefore need not include every feasible node in the cluster. Faster searches can trade off placement quality. Compare queue delay, attempt duration and placement outcomes before tuning `percentageOfNodesToScore`.
+
+Scheduling gates (`spec.schedulingGates`) deliberately prevent scheduling until the gates are removed by an authorized controller or operator. Set gates at creation. Later edits can remove gates but cannot add new ones. Clearing the last gate makes the Pod eligible for scheduling. It still has to pass placement checks.
+
+## 8. Lab prerequisites and safety
+
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to busybox:1.36.1. Use PowerShell 7.3+ for native argument passing.
+
 ```powershell
-kubectl get pod example -o jsonpath='{.spec.schedulerName}'
-kubectl get pod example -o jsonpath='{.spec.nodeName}'
-```
-
-Scheduling gates (`spec.schedulingGates`) deliberately prevent scheduling until the gates are removed by an authorized controller or operator. A Pod gated this way is not necessarily suffering a capacity failure.
-
-## 8. Lab setup and isolation
-
-**Required:** Windows PowerShell, Docker Desktop, kind, kubectl. The lab uses a **two-worker kind cluster** to compare placement. All writes target `kind-k8s-admin-ch021`.
-
-```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch021 | Out-Null
-Set-Location .\k8s-ch021
+```
+
+Run one block at a time and stop on unexpected errors.
+
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch021') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch021 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
 @'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -160,24 +175,76 @@ nodes:
   - role: worker
   - role: worker
 '@ | Set-Content -Encoding ascii .\kind-config.yaml
-kind create cluster --name k8s-admin-ch021 --config .\kind-config.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch021 get nodes -o wide
-kubectl --context kind-k8s-admin-ch021 get nodes -o json
+kind create cluster --name k8s-admin-ch021 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch021Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch021 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch021Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch021Kubectl get nodes -o wide
+Invoke-Ch021Kubectl version
+$clusterUid = Invoke-Ch021Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-**Expected:** context `kind-k8s-admin-ch021`, three Ready nodes. If Docker capacity cannot support this cluster, stop and record Blocked; do not change the exercises to a shared cluster.
-
-Create a namespace and record the worker names:
+Verify `kind-k8s-admin-ch021`, one control plane and two workers. Use Kubernetes v1.30 or newer for stable scheduling gates. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 create namespace ch021
-$workers = @(kubectl --context kind-k8s-admin-ch021 get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | Where-Object { $_ })
+$expected = @('k8s-admin-ch021-control-plane','k8s-admin-ch021-worker','k8s-admin-ch021-worker2')
+$inventory = Invoke-Ch021Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+$workerNodes = @($inventory.items | Where-Object {
+    !$_.metadata.labels.PSObject.Properties['node-role.kubernetes.io/control-plane']
+} | Sort-Object { $_.metadata.name })
+$workers = @($workerNodes | ForEach-Object { $_.metadata.name })
+if ($workers.Count -ne 2) { throw 'Expected two workers' }
+$hostLabel = $workerNodes[1].metadata.labels.'kubernetes.io/hostname'
+foreach ($node in $inventory.items) {
+    if ($node.metadata.labels.PSObject.Properties['training.example.com/pool'] -or
+        $node.metadata.labels.PSObject.Properties['training.example.com/nonexistent'] -or
+        ($node.spec.taints | Where-Object key -eq 'training.example.com/dedicated')) { throw 'Existing training constraint' }
+}
+if (!$hostLabel -or @($inventory.items | Where-Object { $_.metadata.labels.'kubernetes.io/hostname' -eq $hostLabel }).Count -ne 1) {
+    throw 'Expected unique hostname label'
+}
+Invoke-Ch021Kubectl create namespace ch021
+$nsUid = Invoke-Ch021Kubectl get namespace ch021 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace UID' }
 $workers
-if ($workers.Count -ne 2) { throw "Expected exactly two worker nodes" }
 ```
 
-**Note:** The command filters the control-plane role label; inspect returned node labels if the topology differs. The variable `$workers` is reused in later labs within the same PowerShell session.
+### How to collect evidence
+
+Keep the UTC time, Pod UID, scheduler, node name, PodScheduled condition and matching event for each exercise. These helpers wait for the expected reason so an unrelated Pending state cannot pass. Event wording and retention vary. If a check times out, inspect the full event and mark the result unverified until the cause is established.
+
+```powershell
+function Get-Ch021Pod {
+    param([string]$Name)
+    Invoke-Ch021Kubectl -n ch021 get pod $Name -o json | ConvertFrom-Json
+}
+function Wait-Ch021Blocked {
+    param([string]$Name,[string]$Pattern)
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        $p = Get-Ch021Pod $Name
+        if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
+        $uid = $p.metadata.uid
+        $condition = $p.status.conditions | Where-Object type -eq PodScheduled
+        $events = Invoke-Ch021Kubectl -n ch021 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
+        if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
+            $condition.reason -eq 'Unschedulable' -and $reason) {
+            $reason | Format-Table reason,message -Wrap | Out-Host
+            return $uid
+        }
+        Start-Sleep 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Inspect conditions and events for $Name"
+}
+```
 
 ## 9. Lab A — Observe normal scheduling and binding
 
@@ -199,19 +266,24 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\baseline.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply --dry-run=server -f .\baseline.yaml
-kubectl --context kind-k8s-admin-ch021 apply -f .\baseline.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 wait --for=condition=Ready pod/baseline --timeout=180s
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod baseline -o wide
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod baseline -o jsonpath='{.spec.nodeName}'
-kubectl --context kind-k8s-admin-ch021 -n ch021 get events --sort-by=.lastTimestamp
+Invoke-Ch021Kubectl apply --dry-run=server -f .\baseline.yaml
+Invoke-Ch021Kubectl apply -f .\baseline.yaml
+Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/baseline --timeout=180s
+Invoke-Ch021Kubectl -n ch021 get pod baseline -o wide
+$base = Get-Ch021Pod baseline
+$base.metadata.uid, $base.spec.schedulerName, $base.spec.nodeName
+$base.status.conditions | Format-Table type,status,reason
+if (!$base.spec.nodeName -or $base.spec.schedulerName -ne 'default-scheduler') { throw 'Review scheduler profile and placement' }
+Invoke-Ch021Kubectl -n ch021 get events --sort-by=.metadata.creationTimestamp
 ```
 
 **Expected:** Pod has a nodeName and reaches Ready. The selected node can vary. Capture the `Scheduled` event and Pod UID.
 
 ## 10. Lab B — Required node selector prevents scheduling
 
-### B1. Create an impossible placement constraint
+### B1. Require a label absent from every node
+
+Predict the result. Both workers can have plenty of CPU and still fail the selector. The node label added in B2 must match the key and value below exactly.
 
 ```powershell
 @'
@@ -222,7 +294,7 @@ metadata:
   namespace: ch021
 spec:
   nodeSelector:
-    training.example.com/pool: nonexistent
+    training.example.com/pool: lab
   containers:
     - name: app
       image: busybox:1.36.1
@@ -233,9 +305,10 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\selector-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply -f .\selector-blocked.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod selector-blocked -o wide
-kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod selector-blocked
+Invoke-Ch021Kubectl apply -f .\selector-blocked.yaml
+$selectorUid = Wait-Ch021Blocked selector-blocked 'affinity|selector'
+Invoke-Ch021Kubectl -n ch021 get pod selector-blocked -o wide
+Invoke-Ch021Kubectl -n ch021 describe pod selector-blocked
 ```
 
 **Expected:** Pod Pending with no assigned node; FailedScheduling event refers to node affinity/selector mismatch.
@@ -243,9 +316,11 @@ kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod selector-blocked
 ### B2. Resolve by labeling a disposable worker
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 label node $workers[0] training.example.com/pool=lab
-kubectl --context kind-k8s-admin-ch021 -n ch021 wait --for=condition=Ready pod/selector-blocked --timeout=180s
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod selector-blocked -o wide
+Invoke-Ch021Kubectl label node $workers[0] training.example.com/pool=lab
+Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/selector-blocked --timeout=180s
+$placed = Get-Ch021Pod selector-blocked
+if ($placed.metadata.uid -ne $selectorUid -or $placed.spec.nodeName -ne $workers[0]) { throw 'Check label and Pod identity' }
+Invoke-Ch021Kubectl -n ch021 get pod selector-blocked -o wide
 ```
 
 **Expected:** Pod schedules onto the labeled worker. **Do not label production nodes merely to satisfy an unreviewed application request.** Review workload policy and placement requirements first.
@@ -255,8 +330,8 @@ kubectl --context kind-k8s-admin-ch021 -n ch021 get pod selector-blocked -o wide
 ### C1. Add a NoSchedule taint to the other worker
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule
-kubectl --context kind-k8s-admin-ch021 describe node $workers[1]
+Invoke-Ch021Kubectl taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule
+Invoke-Ch021Kubectl describe node $workers[1]
 ```
 
 Create a Pod requiring the tainted worker, but without a toleration:
@@ -270,7 +345,7 @@ metadata:
   namespace: ch021
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   containers:
     - name: app
       image: busybox:1.36.1
@@ -279,20 +354,20 @@ spec:
         requests:
           cpu: 25m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[1]) | Set-Content -Encoding ascii .\taint-blocked.yaml
+'@.Replace('PLACEHOLDER', $hostLabel) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply -f .\taint-blocked.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod taint-blocked
+Invoke-Ch021Kubectl apply -f .\taint-blocked.yaml
+$taintUid = Wait-Ch021Blocked taint-blocked 'training\.example\.com/dedicated'
+Invoke-Ch021Kubectl -n ch021 describe pod taint-blocked
 ```
 
 **Expected:** Pending because it targets the tainted node and lacks a matching toleration. Confirm the event rather than inferring from the Pod phase.
 
 ### C2. Recreate with explicit toleration
 
-Pod scheduling constraints are not freely mutable. Replace this **disposable** Pod with a corrected manifest:
+Kubernetes allows adding tolerations to an existing Pod. Here we deliberately recreate the disposable Pod to compare two manifests and observe a new UID. The hostname selector stays unchanged.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 -n ch021 delete pod taint-blocked
 @'
 apiVersion: v1
 kind: Pod
@@ -301,7 +376,7 @@ metadata:
   namespace: ch021
 spec:
   nodeSelector:
-    kubernetes.io/hostname: PLACEHOLDER
+    kubernetes.io/hostname: "PLACEHOLDER"
   tolerations:
     - key: training.example.com/dedicated
       operator: Equal
@@ -315,18 +390,35 @@ spec:
         requests:
           cpu: 25m
           memory: 16Mi
-'@.Replace('PLACEHOLDER', $workers[1]) | Set-Content -Encoding ascii .\taint-tolerated.yaml
+'@.Replace('PLACEHOLDER', $hostLabel) | Set-Content -Encoding ascii .\taint-tolerated.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply -f .\taint-tolerated.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 wait --for=condition=Ready pod/taint-blocked --timeout=180s
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod taint-blocked -o wide
+Invoke-Ch021Kubectl create --dry-run=client -f .\taint-tolerated.yaml -o yaml
+Invoke-Ch021Kubectl -n ch021 delete pod taint-blocked --timeout=120s
+Invoke-Ch021Kubectl apply -f .\taint-tolerated.yaml
+Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/taint-blocked --timeout=180s
+$tolerated = Get-Ch021Pod taint-blocked
+if ($tolerated.metadata.uid -eq $taintUid -or $tolerated.spec.nodeName -ne $workers[1]) { throw 'Unexpected replacement or node' }
+Invoke-Ch021Kubectl -n ch021 get pod taint-blocked -o wide
+Invoke-Ch021Kubectl taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule-
 ```
 
-**Expected:** Pod schedules on the tainted worker. Tolerations **permit** scheduling but do not by themselves **attract** Pods; the nodeSelector supplies the required placement.
+**Expected:** Pod schedules on the tainted worker. Tolerations **permit** scheduling but do not by themselves **attract** Pods; the nodeSelector supplies the required placement. The last command removes only the training taint so later exercises can use both workers. NoSchedule does not evict existing Pods.
 
 ## 12. Lab D — Resource requests exceed node allocatable
 
-Use an intentionally impossible request without creating real memory pressure:
+The value `"1000"` requests **1,000 CPU cores**. By contrast, `1000m` requests one core. Check allocatable CPU first. This exercise assumes ordinary kind nodes and a namespace that admits the oversized request.
+
+```powershell
+foreach ($node in $inventory.items) {
+    $cpu = $node.status.allocatable.cpu
+    $node.metadata.name, $cpu
+    if ($cpu -notmatch '^[0-9]+m?$') { throw 'Inspect CPU quantity manually' }
+    $cores = if ($cpu.EndsWith('m')) { [double]$cpu.TrimEnd('m') / 1000 } else { [double]$cpu }
+    if ($cores -ge 1000) { throw 'Oversized request is not guaranteed to fail' }
+}
+```
+
+Submit the deliberately oversized request.
 
 ```powershell
 @'
@@ -346,9 +438,10 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\resource-blocked.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply -f .\resource-blocked.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod resource-blocked
-kubectl --context kind-k8s-admin-ch021 describe node $workers[0]
+Invoke-Ch021Kubectl apply -f .\resource-blocked.yaml
+$resourceUid = Wait-Ch021Blocked resource-blocked 'Insufficient cpu'
+Invoke-Ch021Kubectl -n ch021 describe pod resource-blocked
+Invoke-Ch021Kubectl describe node $workers[0]
 ```
 
 **Expected:** Pending with `Insufficient cpu` (assuming kind nodes have fewer than 1000 allocatable CPU cores). This request reserves no actual CPU because the Pod never schedules.
@@ -356,14 +449,20 @@ kubectl --context kind-k8s-admin-ch021 describe node $workers[0]
 **Recovery:** Delete the disposable Pod and recreate with a realistic request:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 -n ch021 delete pod resource-blocked
 (Get-Content .\resource-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\resource-fixed.yaml
-kubectl --context kind-k8s-admin-ch021 apply -f .\resource-fixed.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 wait --for=condition=Ready pod/resource-blocked --timeout=180s
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod resource-blocked -o wide
+$corrected = Invoke-Ch021Kubectl create --dry-run=client -f .\resource-fixed.yaml -o json | ConvertFrom-Json
+if ($corrected.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Request was not corrected' }
+Invoke-Ch021Kubectl -n ch021 delete pod resource-blocked --timeout=120s
+Invoke-Ch021Kubectl apply --dry-run=server -f .\resource-fixed.yaml
+Invoke-Ch021Kubectl apply -f .\resource-fixed.yaml
+Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/resource-blocked --timeout=180s
+$small = Get-Ch021Pod resource-blocked
+if ($small.metadata.uid -eq $resourceUid -or !$small.spec.nodeName -or
+    $small.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Check admitted request and placement' }
+Invoke-Ch021Kubectl -n ch021 get pod resource-blocked -o wide
 ```
 
-**Expected:** Pod schedules and becomes Ready. This tests scheduling admission, **not** a CPU stress benchmark.
+**Expected:** Pod schedules and becomes Ready. The change demonstrates resource fit. Size production requests from measured demand and service objectives.
 
 ## 13. Lab E — Preferred node affinity versus required affinity
 
@@ -419,10 +518,11 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\affinity.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply -f .\affinity.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 wait --for=condition=Ready pod/preferred-affinity --timeout=180s
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pods preferred-affinity required-affinity -o wide
-kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod required-affinity
+Invoke-Ch021Kubectl apply -f .\affinity.yaml
+Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/preferred-affinity --timeout=180s
+$requiredUid = Wait-Ch021Blocked required-affinity 'affinity|selector'
+Invoke-Ch021Kubectl -n ch021 get pods preferred-affinity required-affinity -o wide
+Invoke-Ch021Kubectl -n ch021 describe pod required-affinity
 ```
 
 **Expected:** preferred-affinity schedules despite no matching preference; required-affinity remains Pending. This demonstrates soft versus hard placement, not a deterministic node ranking.
@@ -451,33 +551,46 @@ spec:
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\gated.yaml
 
-kubectl --context kind-k8s-admin-ch021 apply --dry-run=server -f .\gated.yaml
-kubectl --context kind-k8s-admin-ch021 apply -f .\gated.yaml
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod gated -o wide
-kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod gated
+Invoke-Ch021Kubectl apply --dry-run=server -f .\gated.yaml
+Invoke-Ch021Kubectl apply -f .\gated.yaml
+$gatePod = Get-Ch021Pod gated
+$gates = @($gatePod.spec.schedulingGates)
+if ($gatePod.spec.nodeName -or !$gatePod.metadata.uid -or $gates.Count -ne 1 -or
+    $gates[0].name -ne 'training.example.com/approval') { throw 'Inspect unexpected gate state' }
+Invoke-Ch021Kubectl -n ch021 get pod gated -o wide
+Invoke-Ch021Kubectl -n ch021 describe pod gated
 ```
 
 **Expected:** Pod remains unscheduled with a scheduling-gated condition/message, not necessarily a FailedScheduling event. To approve scheduling in this **disposable** lab:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 -n ch021 patch pod gated --type=json -p '[{"op":"remove","path":"/spec/schedulingGates"}]'
-kubectl --context kind-k8s-admin-ch021 -n ch021 wait --for=condition=Ready pod/gated --timeout=180s
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pod gated -o wide
+$patch = @(
+    @{op='test'; path='/metadata/uid'; value=$gatePod.metadata.uid}
+    @{op='test'; path='/spec/schedulingGates'; value=$gates}
+    @{op='remove'; path='/spec/schedulingGates/0'}
+)
+ConvertTo-Json -InputObject $patch -Depth 6 | Set-Content -Encoding ascii .\approve.json
+Invoke-Ch021Kubectl -n ch021 patch pod gated --type=json --patch-file .\approve.json
+Invoke-Ch021Kubectl -n ch021 wait --for=condition=Ready pod/gated --timeout=180s
+$approved = Get-Ch021Pod gated
+if ($approved.metadata.uid -ne $gatePod.metadata.uid -or $approved.spec.schedulingGates -or
+    !$approved.spec.nodeName) { throw 'Check gate removal and binding' }
+Invoke-Ch021Kubectl -n ch021 get pod gated -o wide
 ```
 
-**Expected:** after removing the gate, the Pod can be scheduled. This feature requires a compatible Kubernetes server; if the API rejects the field, mark this exercise **Blocked — unsupported version** rather than claiming a scheduler defect.
+**Expected:** after removing the gate, the Pod can be scheduled. If validation fails, check the API version, permissions and admission policy. A failed JSON Patch test means the object changed. Inspect it again before continuing.
 
 ## 15. Scheduler observability and diagnostics
 
 ### Essential read-only commands
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 -n ch021 get pods -o wide
-kubectl --context kind-k8s-admin-ch021 -n ch021 get events --sort-by=.lastTimestamp
-kubectl --context kind-k8s-admin-ch021 -n ch021 describe pod required-affinity
-kubectl --context kind-k8s-admin-ch021 get nodes -o wide
-kubectl --context kind-k8s-admin-ch021 describe nodes
-kubectl --context kind-k8s-admin-ch021 get priorityclasses
+Invoke-Ch021Kubectl -n ch021 get pods -o wide
+Invoke-Ch021Kubectl -n ch021 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch021Kubectl -n ch021 describe pod required-affinity
+Invoke-Ch021Kubectl get nodes -o wide
+Invoke-Ch021Kubectl describe nodes
+Invoke-Ch021Kubectl get priorityclasses
 ```
 
 For self-managed control planes, scheduler logs and metrics may be available from `kube-scheduler` static Pods or component endpoints, subject to access controls. Managed Kubernetes platforms may not expose control-plane logs directly; use provider-specific logging, audit trails and metrics.
@@ -495,32 +608,18 @@ Do not assume metric names remain identical across Kubernetes versions. Confirm 
 
 ## 16. Incident investigation decision tree
 
-```text
-Pod Pending?
-   |
-   +-- spec.nodeName set?
-   |      |
-   |      +-- YES -> kubelet/runtime/volume/image path, not initial scheduling
-   |      +-- NO
-   |            |
-   |            +-- schedulingGates present? -> intended hold
-   |            +-- FailedScheduling event?
-   |                    |
-   |                    +-- Insufficient cpu/memory -> requests, allocatable, quota, autoscaler
-   |                    +-- selector/affinity mismatch -> labels and hard rules
-   |                    +-- untolerated taint -> taints/tolerations policy
-   |                    +-- volume conflict -> PVC, CSI, topology, access modes
-   |                    +-- other -> inspect scheduler/profile/plugin events
-   |
-   +-- After correction -> confirm node assignment, Pod Ready, Service endpoints
-```
+1. **Is there a Pod object?** If a controller cannot create one, inspect its events for admission or ResourceQuota rejection. A rejected create request never reaches scheduler filtering.
+2. **Is a node assigned?** With `spec.nodeName` set, inspect kubelet admission, image, sandbox and volume events. Direct assignment can bypass the scheduler.
+3. **Is scheduling intentionally delayed?** Inspect gates and scheduler name. Check scheduler health if several unrelated workloads are waiting.
+4. **Which checks failed?** Group reasons by node. Compare resource requests to allocatable, selectors to labels, tolerations to taints and volume topology to eligible zones. Resolving one constraint can expose another.
+5. **Did recovery reach the user?** Check assignment and readiness first. For a service, verify eligible endpoints and a real request. For a batch task, verify completion and output.
 
 ### Evidence table
 
 | Evidence | What it tells you | Pitfall |
 |---|---|---|
 | Pod events | Scheduler rejection reasons | Events expire; capture promptly |
-| `spec.nodeName` | Whether binding occurred | Node assignment does not mean container started |
+| `spec.nodeName` | Whether a node was assigned | Node assignment does not mean container started |
 | Node allocatable | Scheduling resource budget | Not the same as capacity or live utilization |
 | Pod requests | Resources reserved for scheduling | Limits and real usage differ |
 | Node labels/taints | Placement eligibility | Changing labels can affect many workloads |
@@ -545,25 +644,45 @@ Stateful workloads can be blocked by PVC zone affinity, `ReadWriteOnce` attachme
 
 ## 18. Cleanup and rollback
 
-Verify the disposable cluster:
+Save the evidence before cleanup. Verify the local engine, three nodes and original kube-system namespace UID.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch021 get nodes
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch021)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch021Kubectl get nodes
+$currentUid = Invoke-Ch021Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch021Kubectl get namespace ch021 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch021Kubectl get pods -A
 ```
 
-Remove the temporary node changes and namespace:
+Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch021 label node $workers[0] training.example.com/pool-
-kubectl --context kind-k8s-admin-ch021 taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule-
-kubectl --context kind-k8s-admin-ch021 delete namespace ch021
-kind delete cluster --name k8s-admin-ch021
-kind get clusters
-Remove-Item .\kind-config.yaml, .\baseline.yaml, .\selector-blocked.yaml, .\taint-blocked.yaml, .\taint-tolerated.yaml, .\resource-blocked.yaml, .\resource-fixed.yaml, .\affinity.yaml, .\gated.yaml -ErrorAction SilentlyContinue
+Invoke-Ch021Kubectl delete namespace ch021 --timeout=180s
+$first = Invoke-Ch021Kubectl get node $workers[0] -o json | ConvertFrom-Json
+$second = Invoke-Ch021Kubectl get node $workers[1] -o json | ConvertFrom-Json
+if ($first.metadata.labels.'training.example.com/pool' -eq 'lab') {
+    Invoke-Ch021Kubectl label node $workers[0] training.example.com/pool-
+}
+if ($second.spec.taints | Where-Object {
+    $_.key -eq 'training.example.com/dedicated' -and $_.value -eq 'restricted' -and $_.effect -eq 'NoSchedule'
+}) {
+    Invoke-Ch021Kubectl taint nodes $workers[1] training.example.com/dedicated=restricted:NoSchedule-
+}
+kind delete cluster --name k8s-admin-ch021 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch021') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
 ```
 
-If the PowerShell session was restarted and `$workers` is missing, **do not guess node names**. Re-run the worker discovery step before cleanup. The namespace and cluster deletion permanently remove lab resources.
+Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 19. Acceptance checklist
 
@@ -573,7 +692,7 @@ If the PowerShell session was restarted and `$workers` is missing, **do not gues
 - [ ] Reproduced untolerated NoSchedule taint and recovered with explicit toleration.
 - [ ] Demonstrated impossible CPU request and corrected the Pod specification.
 - [ ] Compared preferred and required node affinity outcomes.
-- [ ] Demonstrated scheduling gate and removal, or recorded compatibility block.
+- [ ] Confirmed gate removal and binding on the same Pod UID. Leave open if blocked.
 - [ ] Distinguished scheduler rejection from kubelet/container startup failure.
 - [ ] Collected sanitized events, node allocatable and Pod placement evidence.
 - [ ] Removed disposable node mutations, namespace and cluster.
@@ -591,8 +710,40 @@ If the PowerShell session was restarted and `$workers` is missing, **do not gues
 9. How can PVC topology make a Pod Pending?
 10. What should be validated beyond a successful scheduling event?
 
+### Answer key
+
+1. The scheduler normally submits the binding. The kubelet directs the container runtime on the assigned node.
+2. Filter excludes incompatible nodes. Score ranks feasible candidates when a choice remains.
+3. Resource fit compares effective requests with allocatable capacity. Idle workloads can already account for most of that capacity.
+4. Required affinity restricts eligibility. Preferred affinity contributes to ranking without requiring a match.
+5. Tolerating a taint removes that exclusion. Other filters and scores still apply.
+6. A gate defers scheduling until all gates have been removed. It reserves no node.
+7. Preemption cannot fix a missing label, incompatible storage zone or a request larger than every node.
+8. A populated node name points triage toward node-side startup. It does not establish readiness or identify who assigned the node.
+9. A bound volume can restrict the Pod to a zone where no node satisfies the other filters. Inspect the claim, PV node affinity and StorageClass binding mode.
+10. Verify the intended placement, working containers, readiness, applicable endpoints and user-visible results.
+
 ## 21. Status and next chapter
 
-**Draft published.** Labs and production claims have not been runtime-verified. Mark **Lab Validated** only after observed acceptance evidence and **Complete** after technical review.
+### Primary references
 
-**Next:** Chapter 022 — Node Selectors and Affinity Rules.
+- [Scheduling framework](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/)
+- [Kubernetes scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/)
+- [Assigning Pods to nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+- [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
+- [Pod scheduling readiness](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-scheduling-readiness/)
+- [Priority and preemption](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/)
+- [Requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [Scheduler profiles](https://kubernetes.io/docs/reference/scheduling/config/)
+- [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Scheduler leader election](https://kubernetes.io/docs/reference/command-line-tools-reference/kube-scheduler/)
+- [Pod updates](https://kubernetes.io/docs/concepts/workloads/pods/)
+- [Scheduler performance tuning](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduler-perf-tuning/)
+
+### Validation status
+
+**Draft.** Record actual observations for Labs A–F and cleanup. Runtime acceptance remains pending. Leader failover and large-cluster performance are conceptual topics only.
+
+---
+
+[← Previous · 020](020-workload-administration-and-recovery-lab.md) · [Chapter index](../README.md) · [Next · Chapter 022 — Node Selectors and Affinity Rules →](022-node-selectors-and-affinity-rules.md)

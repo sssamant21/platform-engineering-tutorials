@@ -26,14 +26,18 @@ An EKS or AKS cluster runs customer-facing APIs, PostgreSQL, MongoDB, Redis and 
 
 **Recovery Point Objective (RPO)** is the maximum acceptable data loss measured in time. **Recovery Time Objective (RTO)** is the maximum acceptable time to restore service after a disruption.
 
-```text
-Last recoverable point         Incident             Service restored
-         |                        |                         |
-         +------ data gap --------+--------- outage --------+
-                 actual RPO                  actual RTO
-```
+Keep the approved targets separate from drill results. Agree on clock boundaries and the minimum usable service before testing. For this chapter the clock starts when service is disrupted. It includes detection, declaration, approvals, restoration, validation and traffic recovery.
 
-Example: last recoverable database state is 10:55 UTC, incident occurs at 11:00 UTC, and service is restored at 11:45 UTC. Actual data gap is 5 minutes and service restoration takes 45 minutes. These are illustrative values; actual recovery time may be measured from a defined incident declaration/detection point according to policy.
+| UTC event | Time | What it establishes |
+|---|---|---|
+| Latest consistent state verified in the restored service | 10:55 | End of verified data coverage |
+| Service interruption | 11:00 | End of the exposure window and start of downtime |
+| Incident declared | 11:10 | Ten minutes have already elapsed |
+| Required operations and customer traffic validated | 11:45 | End of service downtime |
+
+The recovery point gap is 11:00 − 10:55 = **5 minutes**. The elapsed recovery time is 11:45 − 11:00 = **45 minutes**. Both meet the first tier below. Measuring from declaration would hide ten minutes. Five minutes of exposure does not tell you how many acknowledged writes were lost. Compare transaction identifiers against an independently retained record.
+
+For delayed discovery of corruption, also record the first known bad change, detection time and last clean state. A recent replica may already contain the corruption. Account for legitimate later writes that must be reconciled before reopening service.
 
 ### Service tier examples
 
@@ -47,38 +51,44 @@ These are example objectives, not universal recommendations. Business owners mus
 
 ## 3. What must be recoverable?
 
-```text
-Kubernetes service recovery
-  |
-  +-- Cloud foundation: VPC/VNet, subnets, IAM, DNS, KMS, quotas
-  +-- Cluster: API access, node pools, CNI, CSI, ingress
-  +-- Declarative configuration: GitOps, Helm, manifests, CRDs
-  +-- Runtime metadata: namespaces, RBAC, policies, service accounts
-  +-- Secrets and certificates: secret manager, encryption keys, rotation
-  +-- Persistent volumes: CSI snapshots / storage backups
-  +-- Databases: PITR, transaction logs, replication and consistency
-  +-- External systems: Kafka, object storage, managed databases, APIs
-  +-- Observability: metrics/logs/traces and recovery evidence
-```
+| Protection layer | What to retain | Evidence after recovery |
+|---|---|---|
+| Cloud foundation | Infrastructure definitions, DNS, networks, identity, keys and quotas | Recovery identity can provision and decrypt without the primary cluster |
+| Kubernetes platform | Supported versions, node pools, CNI, CSI, ingress, CRDs and admission dependencies | A test workload schedules and mounts storage |
+| Application configuration | Git revisions, chart versions, image digests, runtime objects and RBAC | Desired build starts with least-privilege access |
+| Secrets and certificates | Protected source, versions, trust roots and rotation procedure | Authentication and TLS work with recovery credentials |
+| Persistent data | Volume copies, database-native backups, log chains and external objects | Known records and business invariants reconcile |
+| Messaging and integrations | Schemas, offsets, durable events and replay rules | No missing or duplicated business effects |
+| Observability | Independent incident timeline, alerts and recovery evidence | Recovery team can measure the service even during a primary outage |
 
-**Critical distinction:** a backup of Kubernetes API objects does not automatically contain persistent volume data, cloud IAM policies, container images or consistent database state.
+High availability keeps service running through selected failures. Replication maintains additional copies and can propagate mistakes. A snapshot captures state at a storage boundary. A backup preserves a recoverable version under a retention policy. Disaster recovery combines these controls with people, infrastructure and tested procedures to resume service.
 
 ## 4. Lab 1 — Build the recovery inventory
 
+Use an approved read-only context. Confirm the endpoint and namespace before collecting data. Keep inventory in a protected location. Never export credentials or Secret values into the worksheet.
+
 ```powershell
-Get-Date -Format o
-kubectl config current-context
-kubectl get namespaces
-kubectl get deployments,statefulsets,daemonsets -A
-kubectl get pvc -A
-kubectl get pv
-kubectl get storageclasses
-kubectl get volumesnapshotclasses
-kubectl get crds
-kubectl get ingress -A
+kubectl config get-contexts
+$lab = Read-Host 'Approved read-only cluster context'
+$ns = Read-Host 'Application namespace'
+if ([string]::IsNullOrWhiteSpace($lab) -or [string]::IsNullOrWhiteSpace($ns)) { throw 'Context and namespace required' }
+kubectl --context $lab cluster-info
+if ($LASTEXITCODE -ne 0) { throw 'Check cluster access' }
+[DateTime]::UtcNow.ToString('o')
+kubectl --context $lab -n $ns get 'deployments,statefulsets,daemonsets,cronjobs'
+kubectl --context $lab -n $ns get 'pvc,services,ingress,serviceaccounts'
+kubectl --context $lab api-resources | Select-String -Pattern 'snapshot.storage.k8s.io|velero.io'
 ```
 
-Snapshot CRDs may be absent; record that fact rather than treating it as a cluster failure.
+Where authorized, check cluster-scoped dependencies separately.
+
+```powershell
+kubectl --context $lab get pv
+kubectl --context $lab get storageclasses
+kubectl --context $lab get crds
+```
+
+Map each claim to its volume, driver, backup mechanism and recovery location. Add operator custom resources and external services from the application owner’s inventory. A discovery failure or RBAC denial leaves coverage unknown. A missing snapshot API rules out that Kubernetes path but says little about external backups.
 
 ### Recovery inventory worksheet
 
@@ -109,17 +119,15 @@ Recovery order matters. Restoring application Pods before storage, identities or
 
 ### Illustrative dependency sequence
 
-1. Recover cloud account/subscription access, KMS and backup repository access.
-2. Recreate network, cluster, node pools and core add-ons.
-3. Restore CRDs/operators and required admission components.
-4. Restore namespaces, service accounts, RBAC and policies.
-5. Restore secret-manager references and encryption dependencies.
-6. Restore storage classes, snapshots/PVCs and database state.
-7. Restore application workloads, ingress and DNS routing.
-8. Verify dependencies, data integrity and customer SLIs.
-9. Resume ingestion, scheduled jobs and external traffic after approval.
+1. Establish independent recovery access to identities, keys, source artifacts, backups and audit logs. Verify that the selected copy predates any corruption.
+2. Prepare an isolated network and recovery cluster. Block production writes, live queue consumption, email, payment calls and public DNS changes. Check isolation outside the cluster too.
+3. Install networking and storage drivers. Prepare namespaces, RBAC, policies, secrets and trust roots. Install compatible CRDs before custom resources. Verify controller and webhook dependencies before admission requests need them.
+4. Pause automatic reconciliation, schedules and writers that could initialize empty storage or overwrite recovered state. Follow the operator's restore procedure if its controller must run.
+5. Restore data into new destinations. Validate the database, volumes and message replay boundaries together. Rehearse GitOps reconciliation against the recovery configuration.
+6. Start applications behind a private endpoint. Exercise synthetic reads and writes and check downstream effects. For drills, use test routing only.
+7. For real cutover, fence the old writer and verify it cannot resume. Authorize one writer, shift traffic gradually, observe the agreed service indicators and then resume scheduled work.
 
-**Expected:** dependency order is documented, with parallelizable tasks and critical path identified.
+Draw a dependency map for your service. Identify which tasks can overlap and which must wait. Section 10 shows how those choices affect elapsed time.
 
 ## 6. Lab 3 — Evaluate Kubernetes resource backups
 
@@ -131,39 +139,42 @@ Git repositories and IaC can recreate many desired-state resources, but may omit
 
 Velero can back up Kubernetes resources and, depending on configured plugins and data movers, persistent volume data. Its capabilities depend on installation, cloud provider and version.
 
-```powershell
-kubectl get namespaces | Select-String -Pattern 'velero'
-kubectl -n velero get deployments,pods
-kubectl -n velero get backupstoragelocations
-kubectl -n velero get backups
-kubectl -n velero get schedules
-```
-
-Run these only if Velero is installed and access is approved.
-
-### Velero CLI examples (only when installed)
+Run these read-only queries only if the APIs were discovered. Confirm the installation namespace with the operator. Select a backup covering the application from section 4.
 
 ```powershell
-velero version
-velero backup get
-velero schedule get
-velero backup describe REPLACE_WITH_BACKUP --details
-velero backup logs REPLACE_WITH_BACKUP
+$veleroNs = Read-Host 'Velero installation namespace'
+if (!$veleroNs) { throw 'Velero namespace required' }
+kubectl --context $lab -n $veleroNs get backupstoragelocations.velero.io
+kubectl --context $lab -n $veleroNs get schedules.velero.io
+kubectl --context $lab -n $veleroNs get backups.velero.io
+$backup = Read-Host 'Backup name from the inventory'
+if (!$backup) { throw 'Backup name required' }
+kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o 'custom-columns=PHASE:.status.phase,START:.status.startTimestamp,END:.status.completionTimestamp,ERRORS:.status.errors,WARNINGS:.status.warnings,EXPIRES:.status.expiration'
 ```
 
-**Expected:** determine what resource types and data paths are included, where backups reside and whether the latest backups completed successfully.
+Compare schedule scope, included namespaces, exclusions, selectors and cluster-scoped resources with the inventory. Inspect warnings and partial failures. A healthy backup location proves neither complete volume coverage nor access from a different region.
+
+For CSI snapshot data movement, check the related uploads if the installation exposes this API.
+
+```powershell
+kubectl --context $lab -n $veleroNs get datauploads.velero.io -l "velero.io/backup-name=$backup"
+```
+
+Match each expected volume to its backup method and evidence. For data movement, verify completed transfers and repository access. For provider snapshots, verify the provider snapshot identifiers and failure domain. For file-system backup, check the corresponding PodVolumeBackup records. Missing upload rows alone cannot establish success or failure across all methods. Record a restore result for every required path.
 
 ## 7. Lab 4 — CSI snapshots and persistent volume protection
 
 CSI VolumeSnapshot resources provide storage snapshots when supported by the CSI driver, snapshot controller and VolumeSnapshotClass.
 
+A namespaced `VolumeSnapshot` references a claim for dynamic creation. Its cluster-scoped `VolumeSnapshotContent` represents the backing snapshot. The class supplies the driver and creation policy. Check these resources only when available and authorized.
+
 ```powershell
-kubectl get volumesnapshotclasses
-kubectl get volumesnapshots -A
-kubectl get volumesnapshotcontents
-kubectl get pvc -A
-kubectl get storageclasses
+kubectl --context $lab get volumesnapshotclasses.snapshot.storage.k8s.io
+kubectl --context $lab -n $ns get volumesnapshots.snapshot.storage.k8s.io -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec.source.persistentVolumeClaimName,READY:.status.readyToUse,CONTENT:.status.boundVolumeSnapshotContentName,SIZE:.status.restoreSize'
+kubectl --context $lab get volumesnapshotcontents.snapshot.storage.k8s.io -o 'custom-columns=NAME:.metadata.name,DRIVER:.spec.driver,POLICY:.spec.deletionPolicy'
 ```
+
+Match the bound content name to its driver and deletion policy. With `Delete`, deleting the snapshot can remove both content and backing storage snapshot. With `Retain`, the content and backing snapshot remain for separate management. Neither policy guarantees immutability.
 
 ### Important limitations
 
@@ -183,12 +194,37 @@ metadata:
   name: app-data-snapshot
   namespace: staging-recovery
 spec:
-  volumeSnapshotClassName: REPLACE_WITH_SNAPSHOT_CLASS
+  volumeSnapshotClassName: example-csi-snapshots
   source:
     persistentVolumeClaimName: app-data
 ```
 
-**Do not apply** until the class, source PVC, permissions, backup policy and staging environment are verified.
+### Design-only restore into a new claim
+
+Read both manifests as a pair. The example names are fictional. Do not apply them in this read-only exercise.
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: app-data-recovered
+  namespace: staging-recovery
+spec:
+  storageClassName: example-csi-storage
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 20Gi
+  dataSource:
+    name: app-data-snapshot
+    kind: VolumeSnapshot
+    apiGroup: snapshot.storage.k8s.io
+```
+
+Assume an original 20 GiB filesystem claim and a ready snapshot already available in the isolated namespace. Verify the actual restore size, compatible driver, volume mode, access mode, topology, key permissions and storage class. Request at least the required restore size. A snapshot name alone cannot move data between clusters. For a separate recovery cluster, first use the supported copy or import process.
+
+In an authorized drill, bind and mount the new claim with an isolated consumer. A class using `WaitForFirstConsumer` may defer binding until that consumer is scheduled. Compare a known file checksum and then run application checks. Snapshot readiness alone says nothing about transaction consistency across multiple volumes.
 
 ## 8. Lab 5 — Application-consistent database backups
 
@@ -207,7 +243,8 @@ spec:
 
 ### Elasticsearch / OpenSearch
 
-- Use repository snapshots for supported consistent index/cluster recovery.
+- Use the product's supported repository snapshot and restore APIs. Check version compatibility, index selection, cluster state and security dependencies.
+- An Elasticsearch snapshot captures individual shards at times between its start and end. Reconcile cross-index business state or rebuild derived indexes from the authoritative source.
 - Do not treat raw filesystem copies of live data directories as reliable backups.
 - Validate snapshot repository access, index restore and shard recovery.
 
@@ -215,7 +252,7 @@ spec:
 
 - Determine whether RDB, AOF, managed backups or a combination meets RPO.
 - Validate persistence settings, replication and restore compatibility.
-- Cache-only data may have a different recovery requirement from authoritative data.
+- A disposable cache can be rebuilt from an authoritative store. Test cold-cache load before routing traffic. Where Redis holds authoritative data, protect independent copies and measure the persistence loss window.
 
 ### Kafka
 
@@ -223,21 +260,47 @@ spec:
 - Protect topic configurations, ACLs, schemas, offsets and required retained messages using an approved recovery design.
 - Validate consumer replay, duplicate handling and offset restoration.
 
-**Expected:** each datastore has its own recovery procedure and data-consistency test; a Kubernetes snapshot alone is not accepted as proof of recoverability.
+### Cross-system consistency exercise
+
+Suppose the restored orders database contains order 420, but the recovered consumer checkpoint would skip its shipping event. Compare the order ID with the durable event or outbox and the shipment ledger. In an isolated environment, replay only from a verified position using an idempotency key. Verify one shipment effect per order. If evidence is missing, keep fulfillment paused and escalate reconciliation. Restoring each system successfully does not establish a consistent business state.
 
 ## 9. Lab 6 — RPO and backup frequency modeling
 
-Assume daily full backup plus continuous WAL archiving every minute.
+A PostgreSQL base backup completed at 00:00 UTC. The service stops at 15:00 UTC. The archive reports a successful WAL upload at 14:58 UTC. **The recoverable timestamp is still unknown.** Upload time records transport. A completed segment can contain much older commits. A one-minute `archive_timeout` encourages segment switches during activity but cannot guarantee successful transfer or replay within a minute.
 
-```text
-Full backup: 00:00 UTC
-Incident: 15:00 UTC
-Latest successfully archived WAL: 14:58 UTC
-Potential recoverable point: 14:58 UTC
-Actual data gap: 2 minutes
+For point-in-time recovery (PITR), verify the base backup, the uninterrupted write-ahead log (WAL) sequence from the required starting location, the correct timeline and any required timeline history. A missing segment blocks replay past that gap from this base. Check for another independently complete recovery chain.
+
+### Worked restore evidence
+
+Use a controlled stream of synthetic transactions with independently recorded commit times and IDs. Assume synchronized UTC clocks, ordered commits and no concurrent writers in this fixture.
+
+| ID | Acknowledged commit | Found after restore |
+|---|---|---|
+| 901 | 14:56 | Yes |
+| 902 | 14:57 | Yes |
+| 903 | 14:58 | Yes |
+| 904 | 14:59 | No |
+
+The latest verified marker precedes disruption by two minutes. This bounds exposure in the fixture and meets a five-minute target if earlier required transactions are intact. One acknowledged marker is missing. The exact replay endpoint between markers remains unresolved. If 902 is missing while 903 exists, stop and investigate integrity before claiming a pass. Sparse markers can leave an objective unproven.
+
+Use this offline calculation after checking continuity. Enter full timestamps with offsets, including the correct date when crossing midnight. Compare unrounded durations with targets.
+
+```powershell
+$point = [DateTimeOffset]::Parse('2026-12-20T14:58:00Z')
+$impact = [DateTimeOffset]::Parse('2026-12-20T15:00:00Z')
+$restored = [DateTimeOffset]::Parse('2026-12-20T17:00:00Z')
+if ($point -gt $impact -or $restored -lt $impact) { throw 'Check timeline order' }
+$gap = ($impact - $point).TotalMinutes
+$elapsed = ($restored - $impact).TotalMinutes
+[pscustomobject]@{
+    GapMinutes = $gap
+    WithinRpo = ($gap -le 5)
+    RecoveryMinutes = $elapsed
+    WithinRto = ($elapsed -le 60)
+}
 ```
 
-This only holds if the base backup, WAL chain, encryption keys and restore procedure are valid.
+Expected for this fixture: 2 minutes of exposure and 120 minutes to recover. The time objective fails even though the recovery point meets its target. Do not substitute a guessed timestamp for missing evidence.
 
 ### RPO verification
 
@@ -248,7 +311,7 @@ This only holds if the base backup, WAL chain, encryption keys and restore proce
 5. Restore to a controlled timestamp and validate records.
 6. Compare observed gap with approved RPO.
 
-**Expected:** measured RPO based on an actual restore or defensible recovery-point evidence.
+Record the target, verified gap, marker resolution, missing transaction IDs and supporting backup identifiers. If a copy is inaccessible, report its recoverability as unknown.
 
 ## 10. Lab 7 — RTO and recovery critical path
 
@@ -260,10 +323,14 @@ This only holds if the base backup, WAL chain, encryption keys and restore proce
 | Cloud/cluster foundation | 25 min |
 | Identity, CNI, CSI and operators | 15 min |
 | Database/PVC restore | 40 min |
-| Application rollout and DNS | 15 min |
-| Integrity and SLO verification | 15 min |
+| Private application rollout and route preparation | 15 min |
+| Integrity checks, approved traffic shift and service verification | 15 min |
 
-If strictly sequential, total is 120 minutes. Parallel work can shorten the critical path, but dependencies, cloud quotas and data restore throughput may dominate.
+The sequential plan takes 120 minutes. With impact at 15:00 UTC, service returns at 17:00 UTC, missing a 60-minute target by an hour.
+
+Suppose a managed database restore can start immediately after authorization using an existing, isolated network and accessible keys. Its 40 minutes can overlap the 25 + 15 minutes of cluster preparation. The critical path becomes 10 + max(40, 40) + 15 + 15 = **80 minutes**. This still misses the objective by 20 minutes. A database on a PVC needing the new cluster and CSI driver cannot assume that overlap.
+
+Check the duration estimate against physical throughput. Copying 600 GiB at a sustained 200 MiB/s takes 600 × 1024 / 200 = 3072 seconds, or 51 minutes 12 seconds, before replay and validation. A full copy in 40 minutes would need at least 256 MiB/s. Test a warm standby or pre-positioned copy and measure the entire path again.
 
 ### RTO test requirements
 
@@ -272,7 +339,7 @@ If strictly sequential, total is 120 minutes. Parallel work can shorten the crit
 - Measure data volume and transfer throughput.
 - Include validation and traffic restoration.
 - Record human approvals and credential retrieval delays.
-- Compare actual RTO with business objective.
+- Compare elapsed restoration time with the approved RTO.
 
 **Expected:** recovery time is measured end-to-end, not merely until Pods become Running.
 
@@ -280,19 +347,19 @@ If strictly sequential, total is 120 minutes. Parallel work can shorten the crit
 
 ### EKS
 
-- AWS manages the EKS control plane; users generally cannot directly snapshot managed etcd.
+- AWS operates the managed control plane. Use supported recovery interfaces. AWS Backup for EKS can create a composite recovery point for cluster state and supported persistent volumes. Check the child recovery points and investigate any completed-with-issues result.
 - Protect workload state, manifests, GitOps, EBS/EFS data, external databases and AWS configuration separately.
 - Review EBS snapshot, S3 backup storage, IAM/KMS and cross-region protection.
 - Verify VPC, subnet, security group, node role and CNI recovery prerequisites.
 
 ### AKS
 
-- Azure manages the AKS control plane; users generally cannot directly operate etcd backups.
+- Azure operates the managed control plane. Check the AKS backup support matrix for storage driver, protocol, region and backup tier. For example, supported Azure Files SMB volumes use the Operational Tier. The Vault Tier supports Azure Disk volumes. Verify an independent recovery path for each required share.
 - Protect workload resources, managed disks/files, identities, Key Vault and Azure networking.
 - Review Azure Backup/CSI capabilities appropriate to the deployment.
 - Verify managed identities, Azure CNI, node pools and storage recovery prerequisites.
 
-**Do not assume** that cloud control-plane availability guarantees customer data recovery or that a managed cluster exposes the same etcd restore procedure as self-managed Kubernetes.
+For self-managed Kubernetes, recovering etcd restores stored API state and can expose sensitive resources. Protect the snapshot and any external encryption configuration and keys. Volume bytes and external databases require their own recovery paths. Chapter 072 covers the self-managed procedure.
 
 ## 12. Lab 9 — Backup security, retention and immutability
 
@@ -306,6 +373,10 @@ If strictly sequential, total is 120 minutes. Parallel work can shorten the crit
 - Keep a protected offsite or cross-region copy for disaster recovery.
 - Monitor backup deletion, policy changes and unusual access.
 - Avoid embedding secrets in runbooks, logs or exported manifests.
+
+### Test a retention policy
+
+For a hypothetical 14-day PITR window, a target at the oldest boundary may require a base backup older than 14 days plus all required logs through the target. Keep that dependency chain until a newer verified base can cover the boundary. Test the oldest promised point as well as the latest. Align key retention, repository lifecycle, snapshot policy and backup expiry. A locked backup with an irrecoverable key is unusable.
 
 ### Retention worksheet
 
@@ -340,7 +411,7 @@ Periodic access review:
 | Restore drill age | Older than test cadence |
 | Key access | Recovery key unavailable or expired |
 
-**Expected:** backup health is measured by recoverability and restore tests, not merely by successful CronJobs.
+For a five-minute target, a warning at three minutes of estimated recovery-point age leaves two minutes for detection and response. Include scrape and notification delays. Alert separately on missing telemetry and archive gaps. Keep monitoring outside the failure domain. Label continuously estimated coverage and the last demonstrated restore separately.
 
 ## 14. Lab 11 — Isolated staging recovery tabletop
 
@@ -359,9 +430,22 @@ Periodic access review:
 9. Record actual recoverable timestamp and recovery duration.
 10. Escalate the key and backup gaps without inventing success.
 
-**Expected:** a documented decision tree for incomplete backups, unavailable keys and safe partial-service recovery.
+### Worked decision
+
+| Finding | Response | Release condition |
+|---|---|---|
+| Latest copy incomplete | Inspect missing components and find an earlier complete chain | Required state is present and independently validated |
+| Key unavailable | Escalate to the recovery identity and key owner. Check independently decryptable copies | Authorized restore identity reads and decrypts the selected copy |
+| Earlier verified point is 14:40 for a 15:00 disruption | Report 20 minutes exposed, 15 beyond a five-minute target | Document the breach, reconciliation and authorized business decision |
+| Critical state cannot be recovered | Keep dependent writes fenced. Consider a separately verified read-only service | Publish its freshness and limitations. Keep full recovery open |
+
+If every usable chain depends on the unavailable key, record recovery as blocked. Do not stop the recovery clock at infrastructure readiness. Capture the next decision time and escalation owner.
 
 ## 15. Lab 12 — Disaster recovery readiness assessment
+
+### Evidence record for an isolated drill
+
+Capture the service owner, scenario, approved objectives, source and recovery regions, backup IDs, versions, UTC event times, marker IDs, restore logs, reconciliation queries, traffic checks and reviewer. For each observation record its source and whether it was measured, simulated or estimated. Redact sensitive details.
 
 ### Assessment matrix
 
@@ -400,7 +484,8 @@ Mark each control Pass, Fail, Not run or Not applicable. A tabletop is not equiv
 4. Select recovery target and obtain change authorization.
 5. Restore foundation, stateful dependencies and applications in dependency order.
 6. Verify customer SLIs and data consistency before traffic cutover.
-7. Record actual RPO/RTO and communicate residual risk.
+7. Confirm the previous writer is fenced. Shift traffic in stages and verify real service indicators. Record the verified gap and elapsed recovery time against each objective.
+8. If validation fails before writes resume, keep traffic isolated. After new writes are accepted, reconcile divergent state before any failback. Reversing DNS alone can lose transactions.
 
 ### After recovery
 
@@ -448,13 +533,21 @@ This chapter's diagnostics are read-only and do not create resources. If a separ
 
 ## 20. References
 
-- [Kubernetes Backup and Restore Considerations](https://kubernetes.io/docs/concepts/cluster-administration/cluster-administration-overview/)
-- [Volume Snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
-- [Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
-- [Velero Documentation](https://velero.io/docs/)
-- [etcd Disaster Recovery](https://etcd.io/docs/)
-- [Kubernetes Disaster Recovery](https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/)
-- [AWS EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
-- [AKS Business Continuity and Disaster Recovery](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
+Use the documentation matching the deployed versions and verify cloud support at drill time.
 
-**Next:** Chapter 072 — etcd Backup and Restore.
+- [AWS Well-Architected recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html)
+- [Kubernetes volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/) and [PVC data sources](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
+- [StorageClass binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [Operating etcd clusters for Kubernetes](https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/)
+- [Velero CSI snapshot support](https://velero.io/docs/main/csi/) and [snapshot data movement](https://velero.io/docs/main/csi-snapshot-data-movement/)
+- [AWS Backup for EKS](https://docs.aws.amazon.com/aws-backup/latest/devguide/eks-backups.html)
+- [Azure Backup for AKS support matrix](https://learn.microsoft.com/en-us/azure/backup/azure-kubernetes-service-cluster-backup-support-matrix)
+- [PostgreSQL continuous archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html) and [WAL configuration](https://www.postgresql.org/docs/current/runtime-config-wal.html)
+- [MongoDB backup methods](https://www.mongodb.com/docs/manual/core/backups/)
+- [Elasticsearch snapshot consistency](https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore) and [OpenSearch snapshots](https://docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore/)
+- [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+- [Kafka cross-cluster replication](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/)
+
+---
+
+[← Previous · 070](070-kubernetes-performance-and-scaling-project.md) · [Chapter index](../README.md) · [Next · Chapter 072 — etcd Backup and Restore →](072-etcd-backup-and-restore.md)

@@ -16,19 +16,15 @@ After completing this chapter, you should be able to:
 
 ## 2. Concepts and architecture
 
-```text
-Kubernetes cluster
-  |
-  +-- Cluster-scoped resources
-  |     Nodes, Namespaces, PersistentVolumes, ClusterRoles
-  |
-  +-- Namespace: ch012-dev
-  |     Deployment, ReplicaSet, Pods, Services, ConfigMaps
-  |     ResourceQuota, LimitRange, Role, RoleBinding
-  |
-  +-- Namespace: ch012-test
-        Deployment, Pods, Services
-```
+Two teams deploy an application called `web`. Development runs two replicas and test runs one. What happens if the development Service starts selecting `environment=test`? Predict the answer before Lab C.
+
+| Object | Namespace | What determines its behavior? |
+|---|---|---|
+| Deployment `web` | `ch012-dev` | Its template creates two Pods labeled `environment=dev`. |
+| Deployment `web` | `ch012-test` | Its template creates one Pod labeled `environment=test`. |
+| Service `web` | `ch012-dev` | Its selector matches Pod labels within the Service’s own namespace. |
+
+Namespace labels describe the Namespace object. Kubernetes does not automatically copy them onto Deployments, Pods or Services. A cost report that queries Pod labels can therefore miss a cost center recorded only on a namespace.
 
 Namespaces group namespaced API objects and provide an important **administrative scope**, but they do not automatically create hard security, network, compute, or storage isolation. Effective multi-tenancy also requires appropriate RBAC, admission controls, quotas, and network policies.
 
@@ -63,7 +59,7 @@ Pods in different namespaces can generally communicate unless the networking imp
 
 ## 4. Labels and selectors
 
-Labels are indexed, selector-friendly key/value metadata used for grouping, routing, scheduling, policy, and automation.
+Labels are string key/value metadata used for grouping, routing, scheduling, policy, and automation.
 
 Example:
 
@@ -91,24 +87,24 @@ metadata:
 | `team` | Operational ownership | `platform` |
 | `cost-center` | Allocation/reporting | `sandbox` |
 
-Define allowed values and ownership centrally. Avoid using labels for unbounded, high-cardinality values such as unique request IDs; those are usually better suited to logs/traces, and sometimes annotations.
+The `app.kubernetes.io` keys follow Kubernetes recommendations. The other keys illustrate local conventions. Use an organization-owned DNS prefix for keys written by automation. Define allowed values and ownership centrally. Avoid using labels for unbounded, high-cardinality values such as unique request IDs; those are usually better suited to logs/traces, and sometimes annotations.
 
 ### 4.2 Equality and set-based selectors
 
-```powershell
-kubectl get pods -l environment=dev
-kubectl get pods -l 'environment!=prod'
-kubectl get pods -l 'environment in (dev,test)'
-kubectl get pods -l 'team=platform,environment=dev'
-kubectl get pods -l 'app.kubernetes.io/name'
-kubectl get pods -l '!deprecated'
-```
+| Selector | Matches |
+|---|---|
+| `environment=dev` | Objects with that exact value |
+| `environment in (dev,test)` | Either value for the same key |
+| `team=platform,environment=dev` | Both conditions together |
+| `environment!=prod` | Other values **and objects missing the key** |
+| `environment,environment!=prod` | An existing environment key whose value differs from prod |
+| `!deprecated` | Objects without that key |
 
-Selectors are ANDed when combined with commas. There is no general OR operator across unrelated keys in a single Kubernetes label selector. PowerShell quoting is important for parentheses, spaces, and exclamation marks.
+A comma combines conditions with AND. There is no general OR across unrelated keys. Quote selectors in PowerShell to preserve punctuation. A Service selector accepts a map of exact matches. Deployment selectors can also use `matchExpressions` for set-based requirements.
 
 ### 4.3 Selectors are operational contracts
 
-A Service routes traffic to Pods matching its selector. A Deployment's `spec.selector` identifies the Pods it manages and is immutable for `apps/v1` Deployments after creation. A label mismatch can produce zero Service endpoints even when Pods are Ready.
+For a selector-based Service, the EndpointSlice controller tracks matching Pods. Normal forwarding uses eligible endpoints. A Deployment's `spec.selector` identifies the Pods it manages and is immutable for `apps/v1` Deployments after creation. A label mismatch can produce zero Service endpoints even when Pods are Ready.
 
 Do not casually relabel Pods managed by a Deployment; the controller can replace them, and Service routing can change immediately.
 
@@ -140,30 +136,44 @@ Defines defaults and per-object minimum/maximum resource constraints for support
 
 ### RBAC
 
-Roles and RoleBindings constrain actions within a namespace. A ClusterRole can also be referenced by a namespaced RoleBinding to grant permissions only in that namespace.
+A Role defines permissions. A RoleBinding grants them to subjects in a namespace. RBAC grants are additive. A narrower binding cannot cancel a broader grant. A ClusterRole can also be referenced by a namespaced RoleBinding to grant permissions only in that namespace.
 
 ### NetworkPolicy
 
-NetworkPolicies select Pods within a namespace and express ingress/egress restrictions. Enforcement depends on the installed network plugin. A kind cluster using a default CNI may not enforce NetworkPolicy; do not treat creating one as proof of traffic isolation.
+NetworkPolicies select Pods within a namespace. Ingress and egress isolation are independent. Allowed traffic combines across applicable policies. An empty `podSelector` selects every Pod in the policy namespace. Enforcement depends on the installed network plugin. A kind cluster using a default CNI may not enforce NetworkPolicy; do not treat creating one as proof of traffic isolation.
 
 ## 7. Lab prerequisites and safety
 
-Run all labs in **Windows PowerShell** with Docker Desktop, kind, and kubectl:
+Use one Windows PowerShell session, Docker Desktop in Linux container mode, kind and kubectl. Confirm the Docker context is local. Work in a private directory outside Git. Stop on unexpected errors. The helper selects a dedicated kubeconfig and context for every normal request. The quota rejection exercise uses the same targets directly to capture its exit code.
 
 ```powershell
+docker context show
 docker version
 kind version
 kubectl version --client
-New-Item -ItemType Directory -Force .\k8s-ch012 | Out-Null
-Set-Location .\k8s-ch012
-kind create cluster --name k8s-admin-ch012 --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch012 get nodes
 ```
 
-**Expected:** context `kind-k8s-admin-ch012` and a Ready kind node.
+```powershell
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch012') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch012 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+kind create cluster --name k8s-admin-ch012 --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect cluster creation errors' }
+function Invoke-Ch012Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab file' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch012 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch012Kubectl wait --for=condition=Ready node/k8s-admin-ch012-control-plane --timeout=180s
+Invoke-Ch012Kubectl get nodes
+```
 
-**Safety gate:** Stop if the context is not the disposable kind cluster. Every mutating command below uses `--context kind-k8s-admin-ch012`. Never execute these exercises against production or shared namespaces.
+Confirm context `kind-k8s-admin-ch012` and exactly one Ready node. Never substitute a shared cluster.
 
 ## 8. Lab A — Create and inspect namespaces
 
@@ -190,12 +200,13 @@ metadata:
     environment: test
     team: platform
     cost-center: sandbox
-'@ | Set-Content -Encoding ascii .\namespaces.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespaces.yaml
 
-kubectl --context kind-k8s-admin-ch012 apply --dry-run=server -f .\namespaces.yaml
-kubectl --context kind-k8s-admin-ch012 apply -f .\namespaces.yaml
-kubectl --context kind-k8s-admin-ch012 get namespaces --show-labels
-kubectl --context kind-k8s-admin-ch012 get namespace ch012-dev -o yaml
+Invoke-Ch012Kubectl apply --dry-run=server -f .\namespaces.yaml
+Invoke-Ch012Kubectl apply -f .\namespaces.yaml
+Invoke-Ch012Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch012-dev namespace/ch012-test --timeout=60s
+Invoke-Ch012Kubectl get namespaces --show-labels
+Invoke-Ch012Kubectl get namespace ch012-dev -o yaml
 ```
 
 **Expected:** both namespaces Active, with the expected labels and annotation.
@@ -203,9 +214,9 @@ kubectl --context kind-k8s-admin-ch012 get namespace ch012-dev -o yaml
 ### Step A2 — Inspect scope
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 api-resources --namespaced=true
-kubectl --context kind-k8s-admin-ch012 api-resources --namespaced=false
-kubectl --context kind-k8s-admin-ch012 get pods -n ch012-dev
+Invoke-Ch012Kubectl api-resources --namespaced=true
+Invoke-Ch012Kubectl api-resources --namespaced=false
+Invoke-Ch012Kubectl get pods -n ch012-dev
 ```
 
 **Expected:** namespaced and cluster-scoped resource listings. Initially, `ch012-dev` has no Pods.
@@ -243,6 +254,11 @@ spec:
           image: nginx:stable
           ports:
             - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
           resources:
             requests:
               cpu: 25m
@@ -292,12 +308,13 @@ spec:
             requests:
               cpu: 25m
               memory: 32Mi
-'@ | Set-Content -Encoding ascii .\workloads.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\workloads.yaml
 
-kubectl --context kind-k8s-admin-ch012 apply -f .\workloads.yaml
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev rollout status deployment/web --timeout=180s
-kubectl --context kind-k8s-admin-ch012 -n ch012-test rollout status deployment/web --timeout=180s
-kubectl --context kind-k8s-admin-ch012 get pods -A -l app.kubernetes.io/name=web --show-labels
+Invoke-Ch012Kubectl apply --dry-run=server -f .\workloads.yaml
+Invoke-Ch012Kubectl apply -f .\workloads.yaml
+Invoke-Ch012Kubectl -n ch012-dev rollout status deployment/web --timeout=180s
+Invoke-Ch012Kubectl -n ch012-test rollout status deployment/web --timeout=180s
+Invoke-Ch012Kubectl get pods -A -l app.kubernetes.io/name=web --show-labels
 ```
 
 **Expected:** two Ready dev Pods and one Ready test Pod; identical Deployment names are valid because they belong to different namespaces.
@@ -305,53 +322,80 @@ kubectl --context kind-k8s-admin-ch012 get pods -A -l app.kubernetes.io/name=web
 ### Step B2 — Exercise selectors
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 get pods -A -l 'environment in (dev,test)'
-kubectl --context kind-k8s-admin-ch012 get pods -A -l 'team=platform,environment=dev'
-kubectl --context kind-k8s-admin-ch012 get namespaces -l 'cost-center=sandbox'
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get pods -l 'environment!=prod'
+Invoke-Ch012Kubectl get pods -A -l 'environment in (dev,test)'
+Invoke-Ch012Kubectl get pods -A -l 'team=platform,environment=dev'
+Invoke-Ch012Kubectl get namespaces -l 'cost-center=sandbox'
+Invoke-Ch012Kubectl -n ch012-dev get pods -l 'environment!=prod'
 ```
 
-**Expected:** queries return resources matching the requested labels.
+On this fresh cluster expect three Pods, two Pods, two namespaces and two Pods respectively. The last selector also matches unlabeled Pods if any exist. Try `Invoke-Ch012Kubectl -n ch012-dev get pods -l 'cost-center!=sandbox'`. Both Pods match because neither inherited the namespace’s cost-center label. Adding an existence requirement with `'cost-center,cost-center!=sandbox'` should return none.
 
 ## 10. Lab C — Service selectors and endpoint troubleshooting
 
 ### Step C1 — Verify healthy endpoints
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe service web
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get endpointslices -l kubernetes.io/service-name=web
+function Wait-Ch012Endpoints([int]$expected) {
+    for ($i = 0; $i -lt 30; $i++) {
+        $slices = Invoke-Ch012Kubectl --request-timeout=10s -n ch012-dev get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
+        $addresses = @(foreach ($slice in $slices.items) {
+            foreach ($endpoint in $slice.endpoints) {
+                if ($endpoint.conditions.ready -eq $true) { $endpoint.addresses }
+            }
+        })
+        $unique = @($addresses | Sort-Object -Unique)
+        if ($unique.Count -eq $expected) {
+            Write-Output "Ready addresses: $expected"
+            $unique
+            return
+        }
+        Start-Sleep -Seconds 2
+    }
+    throw 'Inspect Service selector, Pod labels and EndpointSlice conditions'
+}
+Invoke-Ch012Kubectl -n ch012-dev get pods -o wide --show-labels
+Invoke-Ch012Kubectl -n ch012-dev describe service web
+Wait-Ch012Endpoints 2
 ```
 
-**Expected:** the Service has two ready Pod endpoints.
+Match the two unique ready addresses to the two development Pod IPs. This check assumes the default single-stack IPv4 kind network. Count addresses across slices because the number of slice objects can vary. Endpoint membership alone cannot prove a client request succeeded.
 
-### Step C2 — Intentionally break the Service selector
+### Step C2 — Change only the Service selector
+
+Use a JSON file to preserve quoting across PowerShell versions. This deliberately interrupts routing for the disposable development Service. Keep C3 ready before applying the patch.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev patch service web --type merge -p '{"spec":{"selector":{"app.kubernetes.io/name":"web","environment":"prod"}}}'
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get service web -o yaml
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get endpointslices -l kubernetes.io/service-name=web
+'{"spec":{"selector":{"environment":"test"}}}' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\selector-patch.json
+Invoke-Ch012Kubectl -n ch012-dev patch service web --type=merge --patch-file .\selector-patch.json
+Invoke-Ch012Kubectl -n ch012-dev get service web -o yaml
+Invoke-Ch012Kubectl -n ch012-dev get pods -o wide
+Invoke-Ch012Kubectl -n ch012-test get pods -o wide
+Wait-Ch012Endpoints 0
 ```
 
-**Expected:** the Service has no ready application endpoints after reconciliation. EndpointSlice objects may disappear or contain no ready addresses; do not assume a fixed object count.
+The patch preserves the application label. Both dev Pods should remain Ready. The test Pod has matching labels but lives outside the Service namespace. Expect zero ready addresses. If the observation times out, record it as inconclusive and restore the manifest.
 
 ### Step C3 — Recover declaratively
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 apply -f .\workloads.yaml
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe service web
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get endpointslices -l kubernetes.io/service-name=web
+Invoke-Ch012Kubectl apply -f .\workloads.yaml
+Invoke-Ch012Kubectl -n ch012-dev get service web -o jsonpath='{.spec.selector.environment}'
+Invoke-Ch012Kubectl -n ch012-dev get pods -o wide
+Wait-Ch012Endpoints 2
 ```
 
-**Expected:** Service selector returns to `environment=dev` and two ready endpoints reappear. If the selector does not revert because of field ownership or apply conflicts, inspect the field managers and patch the selector back explicitly rather than deleting production resources.
+Confirm the selector is `dev` again and the ready addresses match the current dev Pod IPs. Compare this sequence with the original prediction. A Pod in a different namespace never became a backend for this selector-based Service.
 
 ## 11. Lab D — Annotations and metadata updates
 
 ### Step D1 — Annotate the Deployment
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev annotate deployment web example.com/change-ticket=CHG-CH012
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get deployment web -o jsonpath='{.metadata.annotations.example\.com/change-ticket}'
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe deployment web
+Invoke-Ch012Kubectl -n ch012-dev rollout history deployment/web
+Invoke-Ch012Kubectl -n ch012-dev annotate deployment web example.com/change-ticket=CHG-CH012
+Invoke-Ch012Kubectl -n ch012-dev get deployment web -o jsonpath='{.metadata.annotations.example\.com/change-ticket}'
+Invoke-Ch012Kubectl -n ch012-dev describe deployment web
 ```
 
 **Expected:** the annotation is present. This changes Deployment object metadata but not the Pod template, so it does not itself trigger a rollout.
@@ -359,11 +403,13 @@ kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe deployment web
 ### Step D2 — Update a non-selector label
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev label deployment web cost-center=sandbox
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get deployment web --show-labels
+Invoke-Ch012Kubectl -n ch012-dev label deployment web cost-center=sandbox
+Invoke-Ch012Kubectl -n ch012-dev get deployment web --show-labels
+Invoke-Ch012Kubectl -n ch012-dev get pods --show-labels
+Invoke-Ch012Kubectl -n ch012-dev rollout history deployment/web
 ```
 
-**Expected:** Deployment metadata has the new label. Existing Pod labels are unchanged because the label was applied to the Deployment object, not `spec.template.metadata.labels`.
+Compare the history with D1. Expect no new revision. Deployment metadata has the new label. Existing Pod labels are unchanged because the label was applied to the Deployment object, not `spec.template.metadata.labels`.
 
 ## 12. Lab E — ResourceQuota and LimitRange
 
@@ -399,16 +445,26 @@ spec:
         memory: 128Mi
       max:
         memory: 256Mi
-'@ | Set-Content -Encoding ascii .\governance.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\governance.yaml
 
-kubectl --context kind-k8s-admin-ch012 apply -f .\governance.yaml
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe resourcequota training-quota
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe limitrange container-defaults
+Invoke-Ch012Kubectl apply -f .\governance.yaml
+Invoke-Ch012Kubectl -n ch012-dev describe resourcequota training-quota
+Invoke-Ch012Kubectl -n ch012-dev describe limitrange container-defaults
 ```
 
-**Expected:** quota usage includes the existing dev Pods. Default limits may be injected into **new** Pods, not retroactively applied to existing Pods.
+Wait for the quota status to populate before proceeding. On this clean lab, two existing dev Pods consume two of five Pod slots, 50m of 1000m requested CPU, 64Mi of 512Mi requested memory and 256Mi of 1Gi memory limits. The test Pod belongs to a different quota scope. LimitRange defaults apply at admission and leave existing Pods unchanged.
 
-### Step E2 — Simulate quota rejection
+Inspect defaulting on a new Pod without persisting it.
+
+```powershell
+Invoke-Ch012Kubectl -n ch012-dev run defaults-preview --image=nginx:stable --restart=Never --dry-run=server -o yaml
+```
+
+Expect requests of 25m CPU and 32Mi memory, with limits of 250m CPU and 128Mi memory. If these are missing, recheck the namespace and LimitRange before testing quota.
+
+### Step E2 — Isolate the quota rejection
+
+The dev namespace has 950m of requested CPU remaining. Use the same 2 CPU limit for both requests. An omitted limit could default to 250m, making a 2 CPU request invalid before quota evaluation. This quota caps CPU requests and memory limits, but has no CPU limit budget.
 
 ```powershell
 @'
@@ -426,19 +482,32 @@ spec:
           cpu: "2"
           memory: 32Mi
         limits:
+          cpu: "2"
           memory: 128Mi
-'@ | Set-Content -Encoding ascii .\oversized.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\oversized.yaml
 
-kubectl --context kind-k8s-admin-ch012 apply -f .\oversized.yaml
+$source = Get-Content -Raw .\oversized.yaml -ErrorAction Stop
+$control = $source -replace '(?m)(requests:\s*cpu:) "2"', '$1 100m'
+if ($control -eq $source) { throw 'Check the CPU request in oversized.yaml' }
+$control | Set-Content -ErrorAction Stop -Encoding ascii .\control.yaml
+Invoke-Ch012Kubectl create --dry-run=server -f .\control.yaml -o yaml
 ```
 
-**Expected:** admission rejects the Pod because its CPU request exceeds the namespace's remaining and total request quota. Record the error and verify that no `oversized` Pod exists:
+The control should be admitted with a 100m request and a 2 CPU limit. Inspect the returned resources. Next, submit the original 2 CPU request as a dry run.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get pod oversized
+& kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch012 create --dry-run=server -f .\oversized.yaml
+if ($LASTEXITCODE -eq 0) { throw 'Expected a quota rejection. Check quota status.' }
 ```
 
-A `NotFound` result is expected. Quota and LimitRange checks are admission-time controls; they do not guarantee sufficient physical node capacity.
+Require an error naming `training-quota` and `requests.cpu`. The proposed total is 2050m against a 1000m ceiling. A validation error, missing permission or connection failure is inconclusive. Both requests use dry run, so absence alone does not prove rejection.
+
+```powershell
+Invoke-Ch012Kubectl -n ch012-dev get pod oversized --ignore-not-found -o name
+Invoke-Ch012Kubectl -n ch012-dev describe resourcequota training-quota
+```
+
+Expect no Pod name and unchanged quota usage. Admission cannot guarantee the scheduler will find capacity.
 
 ## 13. Troubleshooting runbook
 
@@ -449,19 +518,19 @@ A `NotFound` result is expected. Quota and LimitRange checks are admission-time 
 | Deployment does not manage expected Pods | Deployment selector, Pod template labels | Selector mismatch or ownership |
 | Pod creation `Forbidden` due to quota | ResourceQuota status, API error | Requested resources exceed quota |
 | Unexpected Pod limits | LimitRange and Pod spec | Admission defaulting |
-| Cross-namespace access fails | RBAC, NetworkPolicy, Service DNS | Authorization or network control |
+| Cross-namespace access fails | Identify API request versus workload traffic | For API access check RBAC. For Pod traffic check DNS, routing and network policy. |
 | Namespace stuck Terminating | Namespace conditions, finalizers, APIService health | Cleanup dependency |
 | Relabeling has no expected effect | Object vs Pod template labels | Wrong metadata level changed |
 
 ### Production-safe diagnostic commands
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 get namespaces --show-labels
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get pods --show-labels
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get service web -o yaml
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get endpointslices -l kubernetes.io/service-name=web
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev describe resourcequota
-kubectl --context kind-k8s-admin-ch012 -n ch012-dev get events --sort-by=.lastTimestamp
+Invoke-Ch012Kubectl get namespaces --show-labels
+Invoke-Ch012Kubectl -n ch012-dev get pods --show-labels
+Invoke-Ch012Kubectl -n ch012-dev get service web -o yaml
+Invoke-Ch012Kubectl -n ch012-dev get endpointslices -l kubernetes.io/service-name=web
+Invoke-Ch012Kubectl -n ch012-dev describe resourcequota
+Invoke-Ch012Kubectl -n ch012-dev get events --sort-by=.metadata.creationTimestamp
 ```
 
 **Do not force-delete terminating namespaces or remove finalizers without understanding what is blocked.**
@@ -479,23 +548,33 @@ kubectl --context kind-k8s-admin-ch012 -n ch012-dev get events --sort-by=.lastTi
 
 ## 15. Cleanup and rollback
 
-Verify the disposable context:
+If Lab C stopped after the patch, run C3 and record the recovery result before cleanup. Confirm the original engine, one lab node and the contents of both namespaces.
 
 ```powershell
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch012 get nodes
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch012)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne 'k8s-admin-ch012-control-plane') {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch012Kubectl get nodes
+Invoke-Ch012Kubectl get namespace ch012-dev ch012-test --show-labels
+Invoke-Ch012Kubectl -n ch012-dev get 'deployments,pods,services,resourcequotas,limitranges'
+Invoke-Ch012Kubectl -n ch012-test get 'deployments,pods,services'
 ```
 
-Delete only the lab namespaces and cluster:
+Proceed only when the entire cluster belongs to this exercise. Namespace deletion removes its contents, and deleting the cluster removes every remaining workload.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch012 delete namespace ch012-dev ch012-test
-kind delete cluster --name k8s-admin-ch012
-kind get clusters
-Remove-Item .\namespaces.yaml, .\workloads.yaml, .\governance.yaml, .\oversized.yaml
+Invoke-Ch012Kubectl delete namespace ch012-dev ch012-test --timeout=180s
+kind delete cluster --name k8s-admin-ch012 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect cluster cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch012') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
 ```
 
-**Warning:** Namespace deletion removes namespaced resources, potentially including persistent data references. This procedure is only for disposable lab resources.
+If namespace deletion times out, inspect `status.conditions` on the terminating namespace, remaining objects and APIService availability before retrying. Keep the manifests. If the dedicated kubeconfig remains after cluster removal, verify its path and remove only that file with `Remove-Item -LiteralPath $labConfig`.
 
 ## 16. Acceptance checklist
 
@@ -505,9 +584,9 @@ Remove-Item .\namespaces.yaml, .\workloads.yaml, .\governance.yaml, .\oversized.
 - [ ] Deployed identically named applications into different namespaces.
 - [ ] Queried resources using equality and set-based selectors.
 - [ ] Verified Service endpoints before and after a selector mismatch.
-- [ ] Restored Service routing through the declared manifest.
+- [ ] Restored the selector and matched two ready addresses to dev Pod IPs.
 - [ ] Added annotations and distinguished object labels from Pod-template labels.
-- [ ] Configured ResourceQuota and LimitRange.
+- [ ] Verified quota usage, LimitRange defaults and control request admission.
 - [ ] Observed a quota admission rejection without creating the Pod.
 - [ ] Documented security and namespace lifecycle caveats.
 - [ ] Cleaned up all disposable resources.
@@ -525,8 +604,41 @@ Remove-Item .\namespaces.yaml, .\workloads.yaml, .\governance.yaml, .\oversized.
 9. Which metadata fields should be standardized for FinOps and ownership?
 10. What additional controls are required for secure multi-tenancy?
 
+### Answer guide
+
+1. A namespace scopes object names and administrative controls. Pod traffic requires separate network enforcement.
+2. Labels support selectors. Annotations hold additional data and can influence controllers that consume them.
+3. The Deployment selector must match its Pod template and is immutable in apps/v1. Changing selected labels can disrupt ownership.
+4. A Service can exist while no eligible Pod matches in its namespace or all matching Pods are unready.
+5. Deployment labels describe the controller object. The Pod template supplies labels to new Pods. Editing that template triggers a rollout.
+6. ResourceQuota controls aggregate consumption. LimitRange can supply defaults and enforce constraints on individual resources at admission.
+7. Discovery failures, remaining content or incomplete controller cleanup can block namespace deletion.
+8. Removing a finalizer can skip cleanup and leave orphaned resources or external infrastructure.
+9. Standardize team, application, instance, environment and cost center. Confirm where reporting tools actually read those labels.
+10. Combine least-privilege access, workload security admission, enforced network policies, quotas and storage controls. Choose stronger isolation where the threat model requires it.
+
+### Official references
+
+- [Namespace scope](https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/)
+- [Labels and selector operators](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/)
+- [Annotations](https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/)
+- [Recommended labels](https://kubernetes.io/docs/concepts/overview/working-with-objects/common-labels/)
+- [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+- [Limit ranges](https://kubernetes.io/docs/concepts/policy/limit-range/)
+- [EndpointSlice readiness](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Service selectors](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [Network policy enforcement](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Role bindings and additive permissions](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [Deployment selectors and updates](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [API dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [Patch files](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/)
+- [CPU defaults at admission](https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-default-namespace/)
+- [kind kubeconfig isolation](https://kind.sigs.k8s.io/docs/user/quick-start/)
+
 ## 18. Chapter status and next chapter
 
 **Draft written; labs have not been independently executed or validated.** Mark **Lab Validated** after running acceptance checks and **Complete** after technical review.
 
-**Next:** Chapter 013 — kubectl Advanced Administration.
+---
+
+[← Previous · 011](011-kubernetes-api-and-api-resources.md) · [Chapter index](../README.md) · [Next · Chapter 013 — kubectl Advanced Administration →](013-kubectl-advanced-administration.md)

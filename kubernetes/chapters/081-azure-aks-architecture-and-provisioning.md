@@ -3,7 +3,7 @@
 **Track:** Kubernetes Administration · **Part 17 — Azure Kubernetes Service**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes platform, Azure cloud and security engineers  
-**Prerequisites:** Chapters 001–015, 021–030, 036–040, 061–070, 076–080; Azure CLI, kubectl, Windows PowerShell, optional kubelogin and Terraform; approved Azure staging subscription
+**Prerequisites:** Chapters 001–015, 021–030, 036–040, 061–070, 076–080; Azure CLI, kubectl, Windows PowerShell, kubelogin, optional Terraform; approved Azure staging subscription
 
 ## 1. Production scenario and mission
 
@@ -20,36 +20,21 @@ A platform team is migrating a regulated application from self-managed Kubernete
 3. Compare Azure CNI Overlay and VNet-based Pod addressing.
 4. Understand managed identities, Microsoft Entra and Kubernetes/Azure RBAC.
 5. Plan system and user node pools and zone distribution.
-6. Provision an approved staging cluster with Azure CLI or Terraform.
+6. Prepare an Azure CLI deployment and review an optional Terraform plan.
 7. Configure kubeconfig and kubelogin safely.
-8. Validate CoreDNS, networking, ingress and CSI storage.
+8. Test internal Service routing and assess ingress, DNS and CSI readiness.
 9. Design Azure Monitor, logging, alerting and upgrade ownership.
 10. Produce an operational readiness checklist and cost-aware cleanup plan.
 
 ## 2. AKS architecture and shared responsibility
 
-```text
-Azure-managed AKS control plane
-+------------------------------------------------+
-| Kubernetes API server / scheduler / controllers |
-| Managed etcd and control-plane infrastructure  |
-+-----------------------+------------------------+
-                        |
-            Private/public API endpoint
-                        |
-Customer Azure subscription / resource group
-+------------------------------------------------+
-| Azure VNet / subnets / NSGs / routes / DNS      |
-| VM Scale Sets / system and user node pools     |
-| Azure CNI / CoreDNS / kube-proxy or dataplane  |
-| Azure Disk CSI / Azure Files CSI               |
-| Ingress / app workloads / stateful services    |
-+------------------------------------------------+
-                        |
-         Entra ID / managed identity / Key Vault
-                        |
-          Azure Monitor / Log Analytics / Backup
-```
+| Path | Components | Evidence |
+|---|---|---|
+| Azure management | Operator, Azure Resource Manager and AKS resource | Tenant, subscription, role scope and provisioning state |
+| Kubernetes management | Private DNS, network route, API server, Entra token and authorization | Resolved address, TLS connection, authenticated subject and access review |
+| Application traffic | Client, internal or external listener, Service and ready backends | Listener health, EndpointSlices and HTTP response |
+| Storage | PVC, StorageClass, CSI controller and node plugin | Binding mode, topology, mount and restore results |
+| Operations | Node pools, monitoring, diagnostic settings and backup repository | Zone spread, alert delivery, audit events and tested recovery |
 
 Microsoft operates the AKS managed control plane; customers own workload security, node pool configuration, networking, identity assignments, application lifecycle, data protection, monitoring, capacity and upgrade coordination. Managed AKS does not automatically guarantee application high availability or database recovery.
 
@@ -59,33 +44,59 @@ An AKS cluster has a user-managed resource group containing the cluster resource
 
 ## 3. Lab 1 — Verify Azure identity, subscription and tools
 
+Use a fresh PowerShell session in the approved Azure cloud. Authenticate through your organization’s interactive login flow first. This exercise uses a human account with a verified sign-in name. Select the approved subscription in this dedicated CLI session because kubelogin will use it too. Keep account identifiers, logs and configuration files private.
+
 ```powershell
+$ErrorActionPreference = 'Stop'
 az version
+if ($LASTEXITCODE -ne 0) { throw 'Azure CLI missing' }
 kubectl version --client
-az login
-az account list --output table
-$subscription = 'REPLACE_WITH_APPROVED_SUBSCRIPTION_ID'
+if ($LASTEXITCODE -ne 0) { throw 'Check kubectl' }
+kubelogin --version
+if ($LASTEXITCODE -ne 0) { throw 'Check AKS kubelogin' }
+$subscription = Read-Host 'Approved subscription GUID'
+$tenant = Read-Host 'Approved tenant GUID'
+$principal = Read-Host 'Approved Azure CLI sign-in name'
+$cloud = Read-Host 'Approved cloud name such as AzureCloud'
+if (!$subscription -or !$tenant -or !$principal -or !$cloud) { throw 'Missing approval details' }
 az account set --subscription $subscription
-az account show --query '{Name:name,Id:id,Tenant:tenantId}' --output json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot select subscription' }
+function Confirm-Ch081Account {
+    $raw = az account show --output json
+    if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Check Azure login' }
+    $acct = $raw | ConvertFrom-Json
+    if ($acct.id -ne $subscription -or $acct.tenantId -ne $tenant -or $acct.environmentName -ne $cloud -or $acct.user.type -ne 'user' -or $acct.user.name -ne $principal -or $acct.state -ne 'Enabled') { throw 'Account mismatch' }
+}
+function Invoke-Ch081Azure {
+    Confirm-Ch081Account
+    az @args --subscription $subscription --output json
+    if ($LASTEXITCODE -ne 0) { throw 'Azure request failed' }
+}
+Confirm-Ch081Account
 ```
 
-For organizations using SSO or device login, follow approved authentication policies. Avoid exporting long-lived credentials into scripts.
-
-**Stop if** the subscription or tenant is not approved. Document the signed-in principal, subscription, tenant and environment before any deployment.
+Stop on any error or mismatch. Record the approved tenant, subscription and identity in the restricted exercise log. Do not export credentials.
 
 ## 4. Lab 2 — Inventory existing AKS clusters and networking
 
+Choose an existing staging resource group and an existing approved subnet in the same subscription. The network resource group can differ from the cluster resource group.
+
 ```powershell
-$location = 'eastus'
-$resourceGroup = 'REPLACE_WITH_STAGING_RESOURCE_GROUP'
-$cluster = 'REPLACE_WITH_STAGING_AKS_CLUSTER'
-az aks list --subscription $subscription --output table
-az network vnet list --subscription $subscription --output table
-az network nsg list --subscription $subscription --output table
-az group show --name $resourceGroup --subscription $subscription --query '{Name:name,Location:location,Id:id}' --output json
+$location = Read-Host 'Approved region code'
+$resourceGroup = Read-Host 'Existing staging resource group'
+$cluster = Read-Host 'Approved AKS name'
+$networkGroup = Read-Host 'Network resource group'
+$vnet = Read-Host 'Virtual network name'
+$subnet = Read-Host 'Node subnet name'
+if (!$location -or !$resourceGroup -or !$cluster -or !$networkGroup -or !$vnet -or !$subnet) { throw 'Missing target' }
+$expectedId = "/subscriptions/$subscription/resourceGroups/$resourceGroup/providers/Microsoft.ContainerService/managedClusters/$cluster"
+Invoke-Ch081Azure group show --name $resourceGroup
+$inventory = @(Invoke-Ch081Azure aks list --resource-group $resourceGroup | ConvertFrom-Json)
+$existing = @($inventory | Where-Object { $_.id -eq $expectedId })
+Invoke-Ch081Azure aks get-versions --location $location
 ```
 
-If the staging resource group does not yet exist, record it as Planned and do not execute `az group show` as evidence of deployment.
+With an existing target, skip the creation blocks in section 9. For a new deployment, complete design reviews in sections 5–10 before executing any creation step. Return to the existing-cluster checks after creation. A missing list result is not proof of permission to deploy.
 
 ### Architecture worksheet
 
@@ -119,7 +130,7 @@ AKS networking choices materially affect IP consumption, security and routing.
 | Design | Pod addressing | Operational consideration |
 |---|---|---|
 | Azure CNI Overlay | Pods use overlay CIDR distinct from VNet | Conserves VNet subnet IPs; requires correct routing/egress design |
-| Azure CNI Pod Subnet | Pods receive addresses from delegated Pod subnet | Direct VNet IP consumption; subnet sizing matters |
+| Azure CNI Pod Subnet | Pods receive addresses from a dedicated Pod subnet | Direct VNet IP consumption; subnet sizing matters |
 | Other supported Azure CNI/dataplane configurations | Varies by cluster mode | Validate current support and limitations |
 
 Azure CNI Overlay and Azure CNI Pod Subnet are not interchangeable after deployment without migration planning. Confirm compatibility with network policies, ingress, service mesh, private endpoints and on-premises routing.
@@ -141,9 +152,17 @@ CIDR overlap with VPN/ExpressRoute:
 ```
 
 ```powershell
-az network vnet list --resource-group $resourceGroup --output table
-az network vnet subnet list --resource-group $resourceGroup --vnet-name REPLACE_WITH_VNET --output table
+$net = Invoke-Ch081Azure network vnet show -g $networkGroup -n $vnet | ConvertFrom-Json
+$nodeNet = Invoke-Ch081Azure network vnet subnet show -g $networkGroup --vnet-name $vnet -n $subnet | ConvertFrom-Json
+$nodeSubnetId = $nodeNet.id
+if (!$nodeSubnetId -or $net.location -ne $location) { throw 'Review subnet and region' }
+$net.addressSpace
+$nodeNet | Select-Object -Property @('id','addressPrefix','addressPrefixes','networkSecurityGroup','routeTable','natGateway')
 ```
+
+**Worked IPv4 example.** A /26 node subnet has 64 addresses. Azure reserves five, leaving 59 before other allocations. Three system nodes, twelve user nodes at maximum scale and three simultaneous surge nodes consume 18 node addresses. Reserving another six for other uses leaves 35. Reconcile the estimate with actual interfaces, private endpoints and internal frontends in that subnet.
+
+Overlay allocates one /24 Pod block per node regardless of the configured Pod limit. A /20 has only 16 blocks and falls short by two. A /19 supplies 32 blocks, leaving 14. Overlay traffic leaving the cluster normally uses the node IP as its source before any further egress translation. For flat Pod subnet networking, size the separate Pod allocation using its actual allocation mode.
 
 **Expected:** VNet/subnet and Pod CIDRs are approved and do not overlap with connected networks.
 
@@ -160,11 +179,22 @@ AKS supports private cluster configurations and controlled public API exposure. 
 5. Recovery path if corporate network access is unavailable.
 6. Documented DNS and identity ownership.
 
+For the private-cluster path below use AKS-managed private DNS. A public DNS name and public API reachability are separate settings. Confirm DNS forwarding from the actual operator and CI networks. Management API access alone cannot demonstrate Kubernetes API connectivity.
+
 ```powershell
-az aks show --resource-group $resourceGroup --name $cluster --query '{Name:name,PrivateFqdn:privateFqdn,ApiServerAccessProfile:apiServerAccessProfile,NetworkProfile:networkProfile}' --output json
+function Get-Ch081Cluster {
+    $item = Invoke-Ch081Azure aks show -g $resourceGroup -n $cluster | ConvertFrom-Json
+    if ($item.id -ne $expectedId -or $item.location -ne $location -or $item.provisioningState -ne 'Succeeded' -or !$item.apiServerAccessProfile.enablePrivateCluster -or !$item.privateFqdn) { throw 'Check private AKS target' }
+    return $item
+}
+if ($existing.Count -gt 0) {
+    $aks = Get-Ch081Cluster
+    Resolve-DnsName -Name $aks.privateFqdn
+    if (!(Test-NetConnection -ComputerName $aks.privateFqdn -Port 443 -InformationLevel Quiet)) { throw 'Private API unreachable' }
+}
 ```
 
-This command applies to an existing cluster. Do not assume private endpoint connectivity from an arbitrary public workstation.
+Define the function even for a planned cluster. Compare the resolved address to the approved private endpoint. TCP success does not establish TLS trust or API permissions.
 
 ## 7. Lab 5 — Understand Microsoft Entra, Azure RBAC and managed identities
 
@@ -177,10 +207,16 @@ This command applies to an existing cluster. Do not assume private endpoint conn
 
 An Azure subscription Owner role does not necessarily grant all Kubernetes API permissions under every AKS authorization configuration.
 
+For an existing target, distinguish the Azure Kubernetes Service Cluster User Role, which can retrieve user credentials, from data-plane roles such as Azure Kubernetes Service RBAC Reader. A kubeconfig alone does not grant Pod access. With Azure RBAC for Kubernetes enabled, Entra subjects use Azure authorization and Kubernetes service accounts still use Kubernetes RBAC.
+
 ```powershell
-az aks show --resource-group $resourceGroup --name $cluster --query '{Identity:identity,AadProfile:aadProfile,EnableRbac:enableRbac,OidcIssuer:oidcIssuerProfile,WorkloadIdentity:securityProfile.workloadIdentity}' --output json
-az role assignment list --scope REPLACE_WITH_AKS_RESOURCE_ID --output table
+if ($existing.Count -gt 0) {
+    $aks | Select-Object -Property @('identity','identityProfile','aadProfile','disableLocalAccounts','oidcIssuerProfile','securityProfile')
+    Invoke-Ch081Azure role assignment list --scope $expectedId --include-inherited
+}
 ```
+
+Review group membership, activation status and effective permissions separately. The control-plane identity manages Azure dependencies such as subnet operations. The kubelet identity can pull images from a registry. An application uses its own federated identity with an exact service account subject, issuer and audience. Enabling the issuer alone grants no application permissions.
 
 ### Identity design
 
@@ -197,65 +233,77 @@ AKS distinguishes **system node pools** intended for critical system Pods and **
 
 | Node pool | Primary responsibility | Design considerations |
 |---|---|---|
-| System | CoreDNS and critical system services | Reliable On-Demand capacity, size and availability |
+| System | CoreDNS and critical system services | Regular priority capacity, size and availability |
 | User/general | Stateless applications | Autoscaling, AZ spread, requests |
 | User/stateful | Databases and stateful workloads | Storage topology, graceful disruption |
 | User/Spot | Interruption-tolerant batch | Eviction, retry and cost |
 | User/GPU | ML and GPU inference | GPU drivers, quotas and taints |
 
+Plan at least two Linux system nodes and use three for the example. Check the system SKU minimum of four vCPUs and 4 GB of memory, the supported zones and regional quota. System mode alone does not exclude applications. To dedicate the pool, plan a CriticalAddonsOnly=true:NoSchedule taint after providing suitable user capacity. Verify placement and disruption budgets after section 11.
+
 ```powershell
-az aks nodepool list --resource-group $resourceGroup --cluster-name $cluster --output table
-kubectl get nodes -L agentpool,topology.kubernetes.io/zone -o wide
-kubectl get pdb -A
+if ($existing.Count -gt 0) {
+    Invoke-Ch081Azure aks nodepool list -g $resourceGroup --cluster-name $cluster
+}
 ```
 
 **Expected:** node pool ownership, min/max bounds, VM size, zone coverage, OS image and upgrade settings are recorded.
 
 ## 9. Lab 7 — Prepare Azure CLI provisioning configuration
 
-**Staging-only template.** The following illustrates a cluster using Azure CNI Overlay and a system node pool. Do not run without approved networking, quotas, role assignments, budget and Azure CLI version checks.
-
-```powershell
-$resourceGroup = 'rg-ch081-aks-staging'
-$cluster = 'aks-ch081-staging'
-$location = 'eastus'
-$nodeSubnetId = 'REPLACE_WITH_APPROVED_NODE_SUBNET_RESOURCE_ID'
-$kubernetesVersion = 'REPLACE_WITH_SUPPORTED_AKS_VERSION'
-$sshKey = 'REPLACE_WITH_APPROVED_SSH_PUBLIC_KEY_PATH'
-```
-
-### Provisioning command template
-
-```powershell
-az aks create `
-  --resource-group $resourceGroup `
-  --name $cluster `
-  --location $location `
-  --kubernetes-version $kubernetesVersion `
-  --node-count 2 `
-  --node-vm-size Standard_D4s_v5 `
-  --network-plugin azure `
-  --network-plugin-mode overlay `
-  --vnet-subnet-id $nodeSubnetId `
-  --enable-managed-identity `
-  --enable-aad `
-  --enable-azure-rbac `
-  --ssh-key-value $sshKey `
-  --generate-ssh-keys
-```
-
-This is a **review template**, not a universal production command. Verify current CLI flags, supported Kubernetes versions, SSH policy, identity role assignments, private endpoint requirements, monitoring, zones, node OS, egress, service CIDR and cost before execution. The supplied SSH key path and `--generate-ssh-keys` are alternative key-management approaches; choose one approved method rather than relying on both.
+**New private AKS Standard cluster only.** Review this example before execution. It assumes a region and VM SKU supporting zones 1, 2 and 3, a preauthorized user-assigned control-plane identity, AKS-managed private DNS and approved Standard Load Balancer egress. Private API access does not prevent public outbound IP creation. If policy requires a firewall or NAT gateway, redesign the outbound path before provisioning. This is not a complete regulated workload baseline.
 
 ### Mandatory preflight
 
-- Resource group exists and is approved.
-- VNet/subnet ID is correct.
-- Cluster identity can join/manage the subnet.
-- Azure provider registration and quotas are satisfied.
-- Network and Service CIDRs do not overlap.
-- AKS version and VM SKU are available in the region.
-- Cost estimate and teardown plan are approved.
-- Security and network teams sign off.
+- Match the subnet ID, region, availability zones, version from section 4, VM family quota and six initial worker VMs plus surge to the approved change.
+- Confirm provider registration, permissions to assign the identity, subnet join and management permissions for that identity, private DNS resolution and necessary outbound destinations. Wait for role propagation.
+- Verify that the operator can retrieve user credentials and that a separate authorized administrator can assign scoped Kubernetes access through Azure after creation. Local accounts will be disabled.
+- Check the sample ranges against all connected networks. The DNS IP must lie within the Service range and cannot be its first address. Replace the example addresses as a set.
+- Confirm support for every flag with the installed CLI help. Record cost ceiling, teardown owner, recovery path and expected network policy, diagnostics and backup follow-up work.
+
+### Prepare arguments without provisioning
+
+```powershell
+$identityId = Read-Host 'Approved user-assigned identity resource ID'
+$kubernetesVersion = Read-Host 'Approved supported Kubernetes version'
+$sshKey = Read-Host 'Approved SSH public key file ending in .pub'
+if (!$identityId -or !$kubernetesVersion -or $sshKey -notlike '*.pub' -or !(Test-Path -LiteralPath $sshKey -PathType Leaf)) { throw 'Check provisioning inputs' }
+$createArgs = @(
+    'aks','create','-g',$resourceGroup,'-n',$cluster,'--location',$location
+    '--tier','standard','--kubernetes-version',$kubernetesVersion
+    '--nodepool-name','sys','--node-count','3','--node-vm-size','Standard_D4s_v5'
+    '--zones','1','2','3','--network-plugin','azure','--network-plugin-mode','overlay'
+    '--vnet-subnet-id',$nodeSubnetId,'--pod-cidr','10.240.0.0/19'
+    '--service-cidr','10.241.0.0/20','--dns-service-ip','10.241.0.10'
+    '--load-balancer-sku','standard','--outbound-type','loadBalancer'
+    '--enable-private-cluster','--disable-public-fqdn','--private-dns-zone','system'
+    '--enable-managed-identity','--assign-identity',$identityId
+    '--enable-aad','--enable-azure-rbac','--disable-local-accounts'
+    '--enable-oidc-issuer','--enable-workload-identity','--ssh-key-value',$sshKey
+)
+$poolArgs = @(
+    'aks','nodepool','add','-g',$resourceGroup,'--cluster-name',$cluster
+    '--name','apps','--mode','User','--node-count','3','--node-vm-size','Standard_D4s_v5'
+    '--zones','1','2','3','--vnet-subnet-id',$nodeSubnetId,'--labels','workload=ch081'
+)
+```
+
+### Optional billable creation
+
+Skip if using an existing cluster or IaC. Review the prepared arrays and verify exclusive control of this resource name. Execute only after the preflight and change approval.
+
+```powershell
+$clusterNames = Invoke-Ch081Azure aks list -g $resourceGroup --query '[].name' | ConvertFrom-Json
+if ($clusterNames -contains $cluster -or $existing.Count -gt 0) { throw 'Cluster already exists' }
+if ((Read-Host 'Enter approved new AKS resource ID') -ine $expectedId) { throw 'Creation cancelled' }
+Invoke-Ch081Azure @createArgs | Out-Null
+$aks = Get-Ch081Cluster
+if ($aks.networkProfile.networkPluginMode -ne 'overlay' -or !$aks.aadProfile.enableAzureRbac -or !$aks.disableLocalAccounts) { throw 'Review created cluster' }
+Invoke-Ch081Azure @poolArgs | Out-Null
+$existing = @(Get-Ch081Cluster)
+```
+
+If either request fails, inspect Activity Log and actual resources before retrying. Partial deployment may still incur charges. Verify the intended role assignments through the approved access process, then repeat sections 6–8. Check pool provisioning state and subnet IDs before continuing.
 
 ## 10. Lab 8 — Infrastructure as Code governance
 
@@ -282,51 +330,67 @@ State encryption and locking:
 Plan approval and rollback:
 ```
 
+Skip the following commands unless you have an initialized and reviewed Terraform project with the intended provider identity, backend and workspace.
+
 ```powershell
 terraform fmt -check
+if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
 terraform validate
-terraform plan -out=ch081.plan
+if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
+if (Test-Path -LiteralPath '.\ch081.plan') { throw 'Plan already exists' }
+terraform plan '-out=ch081.plan'
+if ($LASTEXITCODE -ne 0) { throw 'Plan failed' }
 terraform show ch081.plan
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect plan' }
 ```
 
-These commands require a real initialized Terraform project. Do not commit state files, secrets or sensitive plan output.
+The saved plan can contain cleartext secrets. Restrict its directory and retire it after review. Do not commit state files, secrets or sensitive plan output.
 
 ## 11. Lab 9 — Configure kubectl and kubelogin
 
-For an existing approved cluster:
+Use a private directory and the same Azure CLI session. This path assumes managed Entra authentication and a private cluster with the private FQDN in its user credentials. Never print the kubeconfig. Verify the private DNS path first.
 
 ```powershell
-az account show --query '{Name:name,Id:id}'
-az aks get-credentials --resource-group $resourceGroup --name $cluster --overwrite-existing
-kubectl config current-context
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl get pods -A
+$aks = Get-Ch081Cluster
+if (!$aks.aadProfile.managed) { throw 'Expected managed Entra integration' }
+$kube = Join-Path $HOME ("ch081-" + [guid]::NewGuid().ToString() + ".yaml")
+$ctx = 'ch081-private'
+if (Test-Path -LiteralPath $kube) { throw 'Choose an unused file' }
+Invoke-Ch081Azure aks get-credentials -g $resourceGroup -n $cluster --file $kube --context $ctx --format exec
+kubelogin convert-kubeconfig -l azurecli --kubeconfig $kube
+if ($LASTEXITCODE -ne 0) { throw 'Credential conversion failed' }
+function Invoke-Ch081Kube {
+    Confirm-Ch081Account
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'Kubernetes command failed' }
+}
+function Confirm-Ch081Target {
+    $live = Get-Ch081Cluster
+    $url = Invoke-Ch081Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if (!$url -or $url -notin @("https://$($live.privateFqdn)","https://$($live.privateFqdn):443")) { throw 'Unexpected API server' }
+}
+Confirm-Ch081Target
+Invoke-Ch081Kube auth whoami
+Invoke-Ch081Kube auth can-i list pods --all-namespaces
+Invoke-Ch081Kube get nodes -L 'kubernetes.azure.com/agentpool,kubernetes.azure.com/mode,topology.kubernetes.io/zone' -o wide
+Invoke-Ch081Kube get pdb -A
 ```
 
-For Entra-integrated clusters, the kubeconfig may require `kubelogin` and the appropriate Azure CLI login method:
-
-```powershell
-kubelogin --version
-kubelogin convert-kubeconfig -l azurecli
-kubectl auth can-i get pods --all-namespaces
-```
-
-`--overwrite-existing` can replace a kubeconfig entry. Back up kubeconfig and verify context before running. AKS local accounts may be disabled, so do not depend on `--admin` credentials as a workaround.
-
-**Expected:** authentication and Kubernetes authorization work through approved identity, and the current context is the intended staging cluster.
+Verify the Kubernetes identity against the approved mapping. The inventory requires cluster-wide read access. If denied, record that gap and stop the affected steps. Do not switch to administrator credentials. A valid control-plane resource does not establish that any worker has joined.
 
 ## 12. Lab 10 — Validate cluster networking and add-ons
 
 ```powershell
-az aks show --resource-group $resourceGroup --name $cluster --query '{Network:networkProfile,Addons:addonProfiles}' --output json
-kubectl -n kube-system get deployments,daemonsets
-kubectl -n kube-system get service kube-dns
-kubectl get services -A
-kubectl get endpointslices -A
-kubectl get csidrivers
-kubectl get storageclasses
+Invoke-Ch081Azure aks show --resource-group $resourceGroup --name $cluster --query '{Network:networkProfile,Addons:addonProfiles}'
+Invoke-Ch081Kube -n kube-system get 'deployments,daemonsets'
+Invoke-Ch081Kube -n kube-system get service kube-dns
+Invoke-Ch081Kube get services -A
+Invoke-Ch081Kube get endpointslices -A
+Invoke-Ch081Kube get csidrivers
+Invoke-Ch081Kube get storageclasses
 ```
+
+For a configured ingress, record the controller, listener scope, TLS hostname, backend health and an approved synthetic request. Mark absent ingress as Not run. Compare an allowed and denied network flow using approved test clients before claiming policy enforcement.
 
 ### Validation gates
 
@@ -340,14 +404,9 @@ kubectl get storageclasses
 
 ## 13. Lab 11 — Deploy an isolated application smoke test
 
-Save `ch081-smoke.yaml`:
+Optional staging write test. Use a new exclusive namespace with no concurrent editors. Verify an approved Linux user pool has the label `workload=ch081` and sufficient capacity. Skip if missing. Confirm permissions to create the namespace, manage the two test objects and execute the HTTP check. Use an approved immutable BusyBox digest after verifying applet support. Save `ch081-smoke.yaml`.
 
 ```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ch081
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -363,15 +422,28 @@ spec:
       labels:
         app: web
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+        workload: ch081
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: nginx:stable
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site && echo ch081-ok > /tmp/site/index.html && exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           readinessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
+            initialDelaySeconds: 3
             periodSeconds: 5
           resources:
             requests:
@@ -391,31 +463,49 @@ spec:
     app: web
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080
   type: ClusterIP
 ```
 
 ```powershell
-kubectl apply -f .\ch081-smoke.yaml
-kubectl -n ch081 rollout status deployment/web --timeout=180s
-kubectl -n ch081 get pods,services,endpointslices -o wide
-kubectl -n ch081 get events --sort-by=.lastTimestamp
+Confirm-Ch081Target
+$labUid = Invoke-Ch081Kube create namespace ch081 -o 'jsonpath={.metadata.uid}'
+function Confirm-Ch081Lab {
+    Confirm-Ch081Target
+    $actual = Invoke-Ch081Kube get namespace ch081 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $actual -cne $labUid) { throw 'Namespace changed' }
+}
+Confirm-Ch081Lab
+Invoke-Ch081Kube -n ch081 create '--dry-run=server' -f .\ch081-smoke.yaml
+Invoke-Ch081Kube -n ch081 create -f .\ch081-smoke.yaml
+$ids = @{}
+foreach ($obj in @('deployment/web','service/web')) {
+    $ids[$obj] = Invoke-Ch081Kube -n ch081 get $obj -o 'jsonpath={.metadata.uid}'
+}
+Invoke-Ch081Kube -n ch081 rollout status deployment/web '--timeout=180s'
+Invoke-Ch081Kube -n ch081 get pods -o wide
+Invoke-Ch081Kube -n ch081 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+$reply = Invoke-Ch081Kube -n ch081 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
+if ($reply -cne 'ch081-ok') { throw 'Unexpected Service response' }
 ```
 
-**Expected:** two Ready Pods and an internal Service. No public Azure load balancer is created by this ClusterIP test.
+Expect two Ready Pods on approved nodes, two distinct ready endpoints on port 8080 and the expected body through Service port 80. Record actual zone placement. One HTTP request does not establish balanced traffic, zone resilience, ingress health or storage durability. No public listener is created. Stop on partial creation and reconcile with the owner instead of adopting an existing namespace.
 
 ## 14. Lab 12 — Validate storage, monitoring and security baseline
 
 ```powershell
-kubectl get csidrivers
-kubectl get storageclasses -o yaml
-kubectl get pvc -A
-kubectl get pv
-kubectl get networkpolicies -A
-kubectl get rolebindings -A
-kubectl get clusterrolebindings
-az aks show --resource-group $resourceGroup --name $cluster --query '{Monitoring:addonProfiles.omsagent,Identity:identity,Security:securityProfile}' --output json
+Invoke-Ch081Kube get csidrivers
+Invoke-Ch081Kube get storageclasses -o yaml
+Invoke-Ch081Kube get pvc -A
+Invoke-Ch081Kube get pv
+Invoke-Ch081Kube get networkpolicies -A
+Invoke-Ch081Kube get rolebindings -A
+Invoke-Ch081Kube get clusterrolebindings
+Invoke-Ch081Azure aks show --resource-group $resourceGroup --name $cluster --query '{ContainerInsights:addonProfiles.omsagent,Metrics:azureMonitorProfile.metrics,Identity:identity,Security:securityProfile}'
+Invoke-Ch081Azure monitor diagnostic-settings list --resource $expectedId
 ```
+
+A driver or StorageClass listing establishes inventory only. Record a separate approved PVC mount and restore test or mark it Not run. For delayed binding, check for a schedulable consumer before diagnosing a CSI failure.
 
 ### Storage design
 
@@ -436,11 +526,13 @@ az aks show --resource-group $resourceGroup --name $cluster --query '{Monitoring
 - Azure Activity Logs and Kubernetes audit logs.
 - Azure Cost Management and budget alerts.
 
+Check the destination for a recent control-plane audit event and an actual metric sample. Correlate Azure Activity Log management operations separately. Test alert delivery and record the receiving team, timestamp and escalation route.
+
 **Expected:** storage, identity, monitoring and audit dependencies have named owners.
 
 ## 15. Lab 13 — Provisioning failure tabletop
 
-**Scenario:** a newly created AKS cluster has a healthy control plane, but nodes cannot join, kubectl cannot reach the private API endpoint, and an application PVC remains Pending.
+**Scenario:** an AKS resource reports Succeeded. Replacement nodes fail to join, the operator cannot reach the private endpoint and a previously deployed application has a Pending claim. Use the last known telemetry or an independently approved management path until access is restored.
 
 ### Investigation sequence
 
@@ -450,7 +542,7 @@ az aks show --resource-group $resourceGroup --name $cluster --query '{Monitoring
 4. Validate NSGs, UDRs, NAT/firewall and outbound access.
 5. Confirm private DNS zone linkage and operator network path.
 6. Review node subnet free IPs and Pod IP model.
-7. Inspect Kubernetes Events, CSI driver and StorageClass.
+7. Check consumer scheduling events, StorageClass binding mode and CSI errors. If no eligible node exists, WaitForFirstConsumer may explain the Pending claim.
 8. Verify Azure Disk topology and managed identity permissions.
 9. Confirm quota, VM SKU availability and AZ restrictions.
 10. Document safe remediation, rollback and cost impact.
@@ -464,7 +556,7 @@ az aks show --resource-group $resourceGroup --name $cluster --query '{Monitoring
 1. Approve architecture, subscription, region and cost.
 2. Review VNet, subnet, CIDR and private API design.
 3. Confirm Entra, Azure RBAC and managed identity ownership.
-4. Pin Kubernetes version, node images and add-on versions.
+4. Select a supported Kubernetes version and record managed image, add-on and upgrade channel behavior.
 5. Confirm system/user node pools and autoscaling bounds.
 6. Validate backup, observability and DR requirements.
 7. Review IaC plan and change rollback constraints.
@@ -474,8 +566,8 @@ az aks show --resource-group $resourceGroup --name $cluster --query '{Monitoring
 1. Confirm Azure subscription and authenticated principal.
 2. Apply approved IaC or Azure CLI configuration.
 3. Verify cluster provisioning state and API endpoint.
-4. Validate system node pool and Kubernetes add-ons.
-5. Configure approved kubeconfig and kubelogin.
+4. Configure the dedicated kubeconfig and verify the authenticated subject.
+5. Validate system and user pools, zone placement and Kubernetes add-ons.
 6. Verify workload identity, storage and network controls.
 7. Run staging smoke tests and collect evidence.
 
@@ -497,21 +589,34 @@ az aks show --resource-group $resourceGroup --name $cluster --query '{Monitoring
 | kubectl Unauthorized | Entra token/kubelogin | az account, kubeconfig |
 | kubectl Forbidden | Azure RBAC/Kubernetes RBAC | Role assignments and auth checks |
 | Nodes NotReady | VMSS, subnet, outbound network | Node conditions, VMSS health |
-| Pods Pending | Resources, taints, Pod IP capacity | Scheduler Events |
+| Pods Pending | Placement or sandbox failure | Check node assignment, scheduler and CNI events |
 | DNS failure | CoreDNS, CNI, VNet DNS | CoreDNS logs and routes |
-| PVC Pending | CSI, StorageClass, identity | PVC Events, CSI logs |
+| PVC Pending | Delayed binding, CSI or identity | Consumer placement, PVC events and CSI logs |
 | LoadBalancer Pending | Azure identity, subnet, quota | Service Events, Azure LB |
 | Unexpected charges | VMSS, disks, NAT, logs | Cost Management and tags |
 
 ## 18. Cleanup and cost safeguards
 
-For the approved smoke-test namespace:
+Only after a successful section 13 run, review the two objects in the same exclusive session and save evidence. Stop if ownership changed or another operator is editing the resources. UID checks cannot prevent simultaneous replacement.
 
 ```powershell
-kubectl config current-context
-kubectl -n ch081 get deployments,pods,services
-kubectl delete namespace ch081
+Confirm-Ch081Lab
+Invoke-Ch081Kube -n ch081 get 'deployments,pods,services,pvc,ingresses'
 ```
+
+After confirming the inventory, remove only the recorded Service and Deployment.
+
+```powershell
+foreach ($obj in @('service/web','deployment/web')) {
+    Confirm-Ch081Lab
+    $uid = Invoke-Ch081Kube -n ch081 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$obj]) { throw 'Object changed' }
+    Invoke-Ch081Kube -n ch081 delete $obj '--cascade=foreground' '--timeout=120s'
+}
+Invoke-Ch081Kube -n ch081 get 'deployments,pods,services'
+```
+
+Leave namespace retirement to the owner after a full inventory. Retire the isolated kubeconfig under workstation policy. The cluster and both pools remain billable until separately retired. Record a deadline and verify residual charges.
 
 **Do not automatically delete an AKS cluster, node resource group, VNet, managed identity, disks, private DNS zones or shared resources.** A lab-owned cluster may be decommissioned only under an approved teardown plan that accounts for PV reclaim policies, retained disks, load balancers, Log Analytics, snapshots and residual charges.
 
@@ -525,7 +630,7 @@ kubectl delete namespace ch081
 - [ ] Microsoft Entra, Azure RBAC and workload identity mapped.
 - [ ] System/user node pool design and availability documented.
 - [ ] Azure CLI provisioning plan reviewed or marked Not run.
-- [ ] IaC plan and drift governance reviewed.
+- [ ] IaC plan and drift governance reviewed or marked Not run.
 - [ ] kubelogin and kubeconfig access validated or marked Not run.
 - [ ] CNI, CoreDNS, Services and CSI checked.
 - [ ] Application smoke test completed or marked Not run.
@@ -549,5 +654,16 @@ kubectl delete namespace ch081
 - [AKS Storage Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-storage)
 - [Azure CLI AKS Reference](https://learn.microsoft.com/en-us/cli/azure/aks)
 - [kubelogin](https://azure.github.io/kubelogin/)
+- [AKS address planning](https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning)
+- [Azure subnet reservations](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq)
+- [System pool requirements](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)
+- [AKS node pool CLI](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool)
+- [Kubeconfig access](https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access)
+- [Azure RBAC for Kubernetes](https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac)
+- [kubelogin conversion options](https://azure.github.io/kubelogin/cli/convert-kubeconfig.html)
+- [AKS monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
+- [Terraform plan handling](https://developer.hashicorp.com/terraform/cli/commands/plan)
 
-**Next:** Chapter 082 — AKS Node Pools and Autoscaling.
+---
+
+[← Previous · 080](080-eks-production-operations-project.md) · [Chapter index](../README.md) · [Next · Chapter 082 — AKS Node Pools and Autoscaling →](082-aks-node-pools-and-autoscaling.md)

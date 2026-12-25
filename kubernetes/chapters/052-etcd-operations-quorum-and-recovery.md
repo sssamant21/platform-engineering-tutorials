@@ -3,7 +3,7 @@
 **Track:** Kubernetes Administration · **Part 11 — High Availability and Disaster Recovery**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisites:** Chapter 051; kubectl, Windows PowerShell; approved self-managed etcd lab or provider documentation
+**Prerequisites:** Chapter 051, kubectl and PowerShell for discovery, an isolated Linux VM with Bash and etcd 3.6.x for the rehearsal
 
 ## 1. Production incident scenario
 
@@ -23,23 +23,11 @@ A three-voter etcd cluster backs a highly available Kubernetes control plane. On
 
 ## 2. etcd architecture and Kubernetes integration
 
-```text
-kubectl / controllers / kubelets
-              |
-       kube-apiserver
-              |
-       etcd client API
-              |
-  +-----------+-----------+
-  |           |           |
-etcd-1      etcd-2      etcd-3
- AZ-a        AZ-b        AZ-c
-  +----- Raft quorum -----+
-              |
-     Kubernetes cluster state
-```
+When you create a Deployment, the API server validates and admits the request and persists the object in etcd. Controllers watch the API and create related objects through it. During an etcd outage existing containers may keep serving traffic while scheduling and reconciliation stall. A running application alone cannot establish control-plane health.
 
-Only the API server should normally access the Kubernetes etcd backend. etcd stores sensitive Kubernetes data, including Secret objects unless application-level encryption at rest is configured. Protect member certificates, endpoints, data directories and snapshots as sensitive infrastructure.
+In a stacked topology, losing one host can cost both an API endpoint and an etcd voter. External etcd separates those roles. Count voting identities and map shared failure domains before scheduling maintenance.
+
+The API server normally mediates access. Direct etcd access can bypass Kubernetes RBAC. Secret objects are stored in etcd even when encryption at rest protects their values. Protect snapshots, TLS keys and data directories. Preserve the encryption configuration and historical decryption keys or KMS access separately. Persistent volume contents and external databases require their own recovery plans.
 
 ### Raft fundamentals
 
@@ -83,18 +71,20 @@ kubectl get --raw /readyz
 
 ## 5. Lab 2 — Inspect etcd endpoint and member health
 
-On an **authorized self-managed control-plane host**, use the installed etcd client and approved TLS files. The paths below are common kubeadm defaults and must be verified against the actual manifest. Never paste the certificate key contents.
+Use Bash and matching etcd 3.6 tools on an authorized self-managed host. Check the actual manifest, certificate permissions and endpoint identity first. Start with a clean shell without inherited etcd settings. These example kubeadm paths may differ. Run each check independently and record failures.
 
 ```bash
-export ETCDCTL_API=3
-ETCDCTL='etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/healthcheck-client.crt --key=/etc/kubernetes/pki/etcd/healthcheck-client.key'
-$ETCDCTL endpoint health
-$ETCDCTL endpoint status --write-out=table
-$ETCDCTL member list --write-out=table
-$ETCDCTL alarm list
+tls=(--cacert=/etc/kubernetes/pki/etcd/ca.crt
+     --cert=/etc/kubernetes/pki/etcd/healthcheck-client.crt
+     --key=/etc/kubernetes/pki/etcd/healthcheck-client.key)
+local_client=(etcdctl --endpoints=https://127.0.0.1:2379 "${tls[@]}" --dial-timeout=3s --command-timeout=8s)
+"${local_client[@]}" member list --write-out=table
+"${local_client[@]}" endpoint status --write-out=table
+"${local_client[@]}" endpoint health
+"${local_client[@]}" alarm list
 ```
 
-**Expected:** endpoint health, leader/member IDs, Raft term/index, database size and active alarms. **Caution:** a local endpoint check tests only that endpoint; a full cluster assessment should query every approved member endpoint. The example assumes shell expansion of a command string; for scripts prefer an array or direct etcdctl invocation to avoid quoting ambiguity.
+Match member IDs to the inventory and exclude learners. Repeat status and health for each approved voter using its certificate-valid URL. Compare the leader, term and applied index over time. A member list describes configuration. A successful health probe indicates a working consensus path at that instant. Neither proves all voters can communicate or normal writes can proceed under quota. A TLS error may affect only this client.
 
 ### Interpret evidence
 
@@ -133,82 +123,90 @@ Do not assume a low average disk latency rules out damaging p99 fsync spikes. et
 
 ## 7. Lab 4 — Verify snapshot backup design
 
-On a **self-managed etcd cluster with approved backup access**, an authorized administrator can create a snapshot using etcdctl and appropriate TLS credentials. The example below is a *template*, not an instruction to run against production:
+Use the backup owner’s approved process. For etcd 3.6, use `etcdctl snapshot save` against **one** healthy, current endpoint. A file copied from a running data directory can omit writes still in the write-ahead log. The lab below demonstrates the client workflow with synthetic data.
+
+| Evidence | What it establishes |
+|---|---|
+| Source cluster ID, member, UTC recovery point, version and revision | Which state you intend to recover |
+| Encrypted off-site copy and digest compared with a separately protected manifest | Whether the retrieved bytes match the trusted backup |
+| `etcdutl snapshot status` | Readable metadata including database hash, revision and key count |
+| `etcdutl snapshot restore` with default hash verification | Integrity check for a snapshot saved by the client. Reject mismatches and investigate provenance |
+| Isolated recovery with application checks | Whether the required data can be decrypted and services can recover |
+
+### Recovery objectives
+
+The recovery point objective (RPO) limits acceptable data loss in time. The recovery time objective (RTO) limits acceptable service interruption. If the latest usable snapshot represents 09:48 UTC and service fails at 10:00, the potential loss window is 12 minutes. Service accepted at 10:37 means 37 minutes of downtime. Against a 15-minute RPO and 30-minute RTO, the recovery point passes and recovery time misses by seven minutes. Include retrieval, key access and reconciliation in the clock. Alert on the age of the latest usable copy and rehearse regularly.
+
+## 8. Lab 5 — Prove the recovery point
+
+Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Plain HTTP is limited to this isolated loopback exercise. Save the block as `rehearse.sh` and run `env -i PATH="$PATH" bash rehearse.sh` with a trusted PATH.
+
+Predict which value will survive. The script writes a second value after the snapshot and verifies that the live store changed before stopping it.
 
 ```bash
-ETCDCTL_API=3 etcdctl \
-  --endpoints=https://127.0.0.1:2379 \
-  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
-  --cert=/etc/kubernetes/pki/etcd/healthcheck-client.crt \
-  --key=/etc/kubernetes/pki/etcd/healthcheck-client.key \
-  snapshot save /secure-backups/etcd-snapshot.db
-```
+set -euo pipefail
+umask 077
+lab=$(mktemp -d /tmp/ch052.XXXXXXXX)
+echo "Lab directory $lab"
+pid=
+stop_member() {
+  if [[ -n $pid ]]; then
+    kill -TERM "$pid" || return 1
+    local rc=0
+    wait "$pid" || rc=$?
+    pid=
+    [[ $rc == 0 || $rc == 143 ]] || return 1
+  fi
+}
+trap stop_member EXIT
 
-Inspect the snapshot with the supported `etcdutl snapshot status` command (etcd version dependent):
+start_member() {
+  local name=$1 peer=http://127.0.0.1:$3
+  local url=http://127.0.0.1:$2
+  client=(etcdctl --endpoints="$url" --dial-timeout=1s --command-timeout=3s)
+  etcd --name "$name" --data-dir "$lab/$name" \
+    --listen-client-urls "$url" --advertise-client-urls "$url" \
+    --listen-peer-urls "$peer" --initial-advertise-peer-urls "$peer" \
+    --initial-cluster "$name=$peer" >"$lab/$name.log" 2>&1 &
+  pid=$!
+  for ((i=0; i<15; i++)); do
+    kill -0 "$pid" || return 1
+    if "${client[@]}" endpoint health >/dev/null 2>&1; then
+      kill -0 "$pid" && return 0
+      return 1
+    fi
+    sleep 1
+  done
+  echo "Readiness failed. Inspect $lab/$name.log" >&2
+  return 1
+}
+key=/training/ch052
+expect_value() {
+  local observed
+  observed=$("${client[@]}" get "$key" --print-value-only)
+  [[ $observed == "$1" ]] || { echo "Expected $1, got $observed" >&2; return 1; }
+}
 
-```bash
-etcdutl snapshot status /secure-backups/etcd-snapshot.db --write-out=table
-```
+start_member live 12379 12380
+"${client[@]}" put "$key" before
+expect_value before
+"${client[@]}" snapshot save "$lab/snapshot.db"
+etcdutl snapshot status "$lab/snapshot.db" --write-out=table
+"${client[@]}" put "$key" after
+expect_value after
+stop_member
 
-**Expected:** snapshot metadata is available, but a successful status command alone is **not a restore test**. Encrypt snapshots at rest and in transit, restrict access, and store copies outside the cluster's failure domain. Define backup cadence from RPO and prove restoration against an isolated environment.
-
-### Backup acceptance
-
-1. Record snapshot timestamp, source cluster, etcd version and revision.
-2. Protect snapshot confidentiality; it can contain Kubernetes Secrets.
-3. Validate snapshot file integrity and retention.
-4. Test restore into a separate environment.
-5. Verify API resources, controllers, admission, encryption configuration and dependent applications after recovery.
-
-## 8. Lab 5 — Isolated snapshot-and-restore rehearsal
-
-**Never restore an etcd snapshot into a running production cluster as a tutorial exercise.** Use a disposable VM/container and the same compatible etcd/etcdutl release. A minimal standalone example:
-
-```bash
-# On an isolated training machine with etcd, etcdctl and etcdutl installed
-mkdir -p /tmp/ch052
-etcd --name ch052 --data-dir /tmp/ch052/live \
-  --listen-client-urls http://127.0.0.1:12379 \
-  --advertise-client-urls http://127.0.0.1:12379 \
-  --listen-peer-urls http://127.0.0.1:12380 \
-  --initial-advertise-peer-urls http://127.0.0.1:12380 \
-  --initial-cluster ch052=http://127.0.0.1:12380 \
-  --initial-cluster-state new
-```
-
-Run that process in a dedicated terminal, then in another terminal:
-
-```bash
-ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:12379 put /training/ch052 'snapshot-test'
-ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:12379 get /training/ch052
-ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:12379 snapshot save /tmp/ch052/snapshot.db
-etcdutl snapshot status /tmp/ch052/snapshot.db --write-out=table
-```
-
-Stop the disposable etcd process **before** restoring. Restore to a **different** data directory:
-
-```bash
-etcdutl snapshot restore /tmp/ch052/snapshot.db \
-  --name ch052-restored \
-  --data-dir /tmp/ch052/restored \
-  --initial-cluster ch052-restored=http://127.0.0.1:22380 \
+etcdutl snapshot restore "$lab/snapshot.db" --name restored \
+  --data-dir "$lab/restored" \
+  --initial-cluster restored=http://127.0.0.1:22380 \
   --initial-advertise-peer-urls http://127.0.0.1:22380
-etcd --name ch052-restored --data-dir /tmp/ch052/restored \
-  --listen-client-urls http://127.0.0.1:22379 \
-  --advertise-client-urls http://127.0.0.1:22379 \
-  --listen-peer-urls http://127.0.0.1:22380 \
-  --initial-advertise-peer-urls http://127.0.0.1:22380 \
-  --initial-cluster ch052-restored=http://127.0.0.1:22380 \
-  --initial-cluster-state new
+start_member restored 22379 22380
+expect_value before
+stop_member
+echo "PASS restored before and excluded after"
 ```
 
-From another terminal:
-
-```bash
-ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:22379 get /training/ch052
-```
-
-**Expected:** the value `snapshot-test` is recovered. These loopback-only HTTP endpoints are for disposable local training **only**; production etcd must use authenticated TLS and tightly restricted network access. Snapshot restore semantics, revision bump and compaction marks matter for Kubernetes informer caches; follow current official Kubernetes/etcd disaster recovery guidance for a real cluster.
+A pass demonstrates point-in-time rollback for one synthetic key. A failed check stops the script. Inspect the logs and process state before retrying in a fresh VM. This exercise has no Kubernetes watchers, TLS, multiple voters or application data. Section 13 covers the additional controls for Kubernetes.
 
 ## 9. Lab 6 — Compaction, defragmentation and quota tabletop
 
@@ -220,6 +218,8 @@ ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:22379 get /training/ch052
 - **Defragmentation:** reclaims physical backend space after compaction; can temporarily block member operations and requires careful sequencing.
 - **NOSPACE alarm:** prevents normal writes; remediation requires identifying backend size, compaction/defrag needs and safe alarm disarm procedure.
 - **Snapshot:** captures etcd data at a point in time; does not replace ongoing quorum health.
+
+Compare total backend bytes with bytes in use. A large difference suggests reusable space. If live data dominates, defragmentation alone offers little relief. Compaction affects history across the cluster. Defragmentation blocks reads and writes on the member being serviced. A quota error can accompany a committed operation, so verify the outcome before retrying.
 
 ### Decision exercise
 
@@ -237,7 +237,7 @@ A three-member etcd cluster has quorum but one member is slow and the backend is
 4. Preserve logs, member IDs, cluster IDs, leader/term and backup metadata.
 5. Recover the failed member using the **quorum-preserving** member replacement procedure if required.
 6. Do not use snapshot restore when quorum is healthy and normal member recovery is possible.
-7. If quorum is genuinely lost, invoke the reviewed disaster-recovery procedure with RPO/RTO approval and verified snapshots.
+7. If the original majority cannot be recovered safely, invoke the reviewed disaster-recovery procedure with RPO/RTO approval and verified snapshots.
 8. Validate API server state, workloads, certificates, controllers and reconciliation after recovery.
 
 **Expected:** a decision record that differentiates a degraded but quorate cluster from a lost-quorum disaster. Never force new cluster formation from stale data without explicit recovery authorization.
@@ -249,9 +249,12 @@ A three-member etcd cluster has quorum but one member is slow and the backend is
 | One voter down, quorum healthy | Repair or replace member | Keep majority online |
 | Slow voter, quorum healthy | Diagnose I/O/network | Do not restart another voter |
 | Leader changes but majority available | Stabilize infrastructure | Avoid disruptive member churn |
-| Quorum lost | Approved disaster recovery | Restore from verified source; assess data loss |
+| Temporary loss of quorum | Restore network or original voters | Membership changes also require quorum |
+| Permanent majority loss | Approved disaster recovery | Fence old members and assess data loss |
 | Corrupt member data, quorum healthy | Replace damaged member | Never copy arbitrary peer data directories |
 | All data lost | Rebuild from trusted backup | RPO/RTO and external reconciliation |
+
+With two responsive voters out of three, adding a fourth voter immediately raises quorum to three. The change may be rejected by strict reconfiguration checks. Keep those checks enabled. If a failed voter is permanently gone, confirm its ID and fence it. Under the approved replacement procedure remove that failed voter while quorum exists. Both remaining voters are now essential. Add the replacement as a learner where supported, start it against the existing cluster, verify catch-up, then promote it. Verify membership and health after each change. Stop if the surviving majority becomes unstable.
 
 **Do not equate an etcd member replacement with a snapshot restore.** Member replacement uses surviving cluster state when quorum remains; disaster recovery may reset membership and restore historical state.
 
@@ -293,11 +296,14 @@ Metric names and availability vary by etcd/Kubernetes/provider version. Use docu
 
 ### Recover after quorum loss
 
-1. Declare disaster recovery and obtain RPO/RTO/data-loss approval.
-2. Select verified backup and determine revision/watch-cache implications.
-3. Restore using the official etcd/Kubernetes workflow appropriate to topology.
-4. Validate control-plane certificates, encryption config, API objects, controllers and workloads.
-5. Reconcile external cloud resources, persistent volumes and applications against restored cluster state.
+First distinguish a client failure or temporary partition from permanent loss. Restore connectivity or restart recoverable original members with intact state under the incident procedure. If a majority returns, verify election and progress and resume the quorum-preserving path. If a majority cannot be recovered safely, follow these steps.
+
+1. Obtain incident approval for the recovery point and expected data loss. Validate backup identity, integrity, version compatibility, certificates and decryption material.
+2. Stop all API server instances and prevent automatic restart. Fence the old cluster from clients and peers. Preserve original data for investigation.
+3. Plan the restore and revision settings in step 4 together. Restore each intended member into a fresh directory from the same snapshot. Use a consistent new cluster token and peer map with distinct names and matching peer URLs. Restore creates a new logical cluster with new identities.
+4. During restore, plan for Kubernetes watches. A controller may have cached state newer than the snapshot. Use the etcd 3.6 restore options `--bump-revision` and `--mark-compacted` consistently across members. Choose a bump that takes the restored revision beyond any previously observed revision, allowing for peak revision growth, snapshot age and uncertainty. Marking the range compacted forces stale watchers to relist. A bump cannot recover missing writes.
+5. Verify new membership, consensus, alarms and TLS before restarting API servers with the correct endpoints. Check readiness, decryption and an approved canary write. Follow the platform restart plan for controllers, schedulers and kubelets.
+6. Compare desired state with actual cloud resources and volume contents. Check controller convergence, application consistency and service objectives before reopening traffic. Escalate unexpected drift or decryption failures.
 
 ### Close
 
@@ -318,12 +324,7 @@ Document incident timeline, member IDs, quorum state, backup timestamp, possible
 
 ## 15. Cleanup
 
-Stop the isolated etcd training processes before removing disposable data. Never delete real etcd data directories or Kubernetes control-plane PKI as cleanup.
-
-```bash
-# Only after stopping both disposable etcd processes
-rm -rf /tmp/ch052
-```
+Confirm both lab processes have exited and retain only sanitized evidence. Destroy the disposable VM through its training environment. Never remove production data directories or PKI as part of this exercise.
 
 ## 16. Acceptance checklist
 
@@ -344,9 +345,12 @@ rm -rf /tmp/ch052
 
 - [Operating etcd Clusters for Kubernetes](https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/)
 - [Kubernetes HA Topology](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/)
-- [etcd Operations Guide](https://etcd.io/docs/v3.5/op-guide/)
-- [etcd Disaster Recovery](https://etcd.io/docs/v3.5/op-guide/recovery/)
-- [etcd Maintenance](https://etcd.io/docs/v3.5/op-guide/maintenance/)
-- [etcd Metrics](https://etcd.io/docs/v3.5/metrics/)
+- [etcd 3.6 — Disaster recovery](https://etcd.io/docs/v3.6/op-guide/recovery/)
+- [etcd 3.6 — Maintenance and quotas](https://etcd.io/docs/v3.6/op-guide/maintenance/)
+- [etcd 3.6 — Runtime reconfiguration](https://etcd.io/docs/v3.6/op-guide/runtime-configuration/)
+- [etcd 3.6 — Failure modes](https://etcd.io/docs/v3.6/op-guide/failures/)
+- [etcd 3.6 — Metrics](https://etcd.io/docs/v3.6/metrics/)
 
-**Next:** Chapter 053 — PodDisruptionBudgets and Graceful Shutdown.
+---
+
+[← Previous · 051](051-high-availability-control-plane-design.md) · [Chapter index](../README.md) · [Next · Chapter 053 — PodDisruptionBudgets and Graceful Shutdown →](053-poddisruptionbudgets-and-graceful-shutdown.md)

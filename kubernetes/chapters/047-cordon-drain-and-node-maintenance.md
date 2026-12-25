@@ -3,11 +3,11 @@
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
 **Status:** Draft — runtime validation and independent technical review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
-**Prerequisites:** Chapters 019, 023–025, 031–035 and 046; kubectl and Windows PowerShell; isolated multi-worker test cluster for disruptive labs
+**Prerequisites:** Chapters 019, 023–025, 031–035 and 046; PowerShell 7.3+, Docker Desktop, kind and kubectl
 
 ## 1. Production scenario
 
-A worker node must be patched during an approved maintenance window. It hosts a replicated application, a database StatefulSet, and node-local monitoring agents. A direct reboot could interrupt customer traffic, violate PodDisruptionBudgets (PDBs), or strand a volume attachment. The SRE must inspect capacity and availability, cordon the node, drain it safely, validate service health, perform infrastructure maintenance, then return the node to service.
+A worker node must be patched during an approved maintenance window. It hosts a replicated application, a database StatefulSet, and node-local monitoring agents. A direct reboot could interrupt customer traffic, bypass voluntary eviction checks, or strand a volume attachment. The SRE must inspect capacity and availability, cordon the node, drain it safely, validate service health, perform infrastructure maintenance, then return the node to service.
 
 **Goal:** execute a controlled node-maintenance workflow without treating `--force`, `--disable-eviction`, or `--delete-emptydir-data` as routine shortcuts.
 
@@ -21,103 +21,129 @@ A worker node must be patched during an approved maintenance window. It hosts a 
 6. Diagnose blocked drains, Pending replacements and volume-attachment problems.
 7. Validate application SLIs and document maintenance rollback.
 
-## 2. Architecture and maintenance lifecycle
+## 2. Maintenance decisions
 
-```text
-Preflight: capacity + PDB + workload/storage inventory + change approval
-    |
-    v
-kubectl cordon NODE
-    |  prevents ordinary new Pod scheduling
-    v
-kubectl drain NODE --ignore-daemonsets
-    |  Eviction API (default) + PDB evaluation
-    |  controller creates replacement Pods elsewhere
-    v
-Verify replicas, endpoints, storage and application SLIs
-    |
-    v
-Approved OS / kubelet / VM / node-pool maintenance
-    |
-    v
-Verify Node Ready, runtime, CNI/CSI, kubelet and workloads
-    |
-    v
-kubectl uncordon NODE
-    |
-    v
-Post-change observation and evidence
-```
+| Operation | Effect | What still needs verification |
+|---|---|---|
+| Cordon | Sets spec.unschedulable on the Node. Existing Pods remain. | DaemonSets and direct bindings can still place Pods there. |
+| Drain | Cordons the node and tries to remove eligible Pods. | Check what was selected, which Pods remain and whether the application recovered. |
+| Uncordon | Reopens ordinary scheduling. | Existing replacements do not automatically move back. |
+| Delete Node | Removes the Kubernetes object. | Does not establish shutdown, isolation of a database writer or safe storage detachment. |
 
-**Cordon** sets `spec.unschedulable=true`; existing Pods remain. **Drain** marks the node unschedulable and attempts to evict eligible Pods. **Uncordon** allows ordinary scheduling again; it does not automatically move Pods back. **Deleting a Node object** is not a safe substitute for draining or powering down its underlying machine.
+In production, establish workload and storage safety before cordoning. Validate replacement health before infrastructure work. Verify the repaired node before returning it to service. This lab rehearses a **selector-limited drain** on a fresh kind cluster. It never authorizes rebooting the worker.
 
 ## 3. Eviction semantics and disruption budgets
 
-By default, `kubectl drain` uses the Eviction API when available, so PDBs can restrict voluntary disruption. PDBs govern disruptions, not the availability of every application dependency; they cannot protect against every involuntary node failure. Deployment strategy, readiness, replica placement, topology spread and spare capacity still matter.
+A PodDisruptionBudget (PDB) limits voluntary disruption through the Eviction API. By default kubectl drain uses eviction when supported and can fall back to deletion when unavailable. Verify the API first. Workload controllers create replacement Pods with new UIDs. Kubernetes does not move a running container between nodes.
 
-| Situation | Drain behavior / risk |
+| Situation | Maintenance implication |
 |---|---|
-| Deployment/ReplicaSet Pod | Usually evicted; controller creates replacement |
-| StatefulSet Pod | Evicted when permitted; storage and identity need special care |
-| DaemonSet Pod | Drain refuses without `--ignore-daemonsets`; DaemonSet Pod stays on node |
-| Static/mirror Pod | Cannot be deleted through normal API drain |
-| Unmanaged Pod | Drain refuses unless `--force`; may not be recreated |
-| Pod using `emptyDir` | Drain may refuse unless `--delete-emptydir-data`; data is lost on eviction |
-| PDB with zero allowed disruptions | Eviction waits/retries; investigate before proceeding |
-| Pod with long termination grace | Drain waits; review graceful shutdown and timeout |
+| ReplicaSet or StatefulSet | A controller can replace an evicted Pod subject to scheduling, identity and storage constraints. |
+| DaemonSet | Normally blocks drain unless ignored. The ignore flag leaves these Pods in place. |
+| Static Pod | Its mirror object cannot be removed by ordinary drain. The kubelet manages the static Pod. |
+| Unmanaged Pod or missing controller | Drain normally refuses. The force flag permits proceeding but cannot supply a replacement owner. |
+| emptyDir | Removing the Pod destroys its scratch data. The delete-emptydir-data flag explicitly accepts that risk. |
+| Healthy Pod with zero disruptions allowed | Expect eviction rejection and retry. Check current health and matching budgets. |
+| Unhealthy running Pod | Check unhealthyPodEvictionPolicy. IfHealthyBudget and AlwaysAllow can produce different results. |
 
-`--disable-eviction` bypasses PDB protections by using deletion; it is not a normal production maintenance option. `--force` only changes how unmanaged Pods are handled; it does not make data loss safe. Never use `--grace-period=0` casually.
+The force flag does not bypass a PDB. The disable-eviction flag uses deletion and bypasses the Eviction API. Neither belongs in this exercise. Respect termination grace periods. A PDB cannot prevent a machine failure or kubelet pressure eviction. A Deployment rollout follows its own strategy, though unavailable replicas count against the budget.
 
 ## 4. Lab setup and safety gates
 
-**Labs 1–3 and 7 can be performed as read-only checks. Labs 4–6 require an isolated cluster with at least two schedulable worker nodes, sufficient spare capacity, and authorization to disrupt a test workload.** Do not drain a production node simply to complete a tutorial.
+Setup creates a cluster and namespace. Labs 2, 4, 5 and 6 change cluster state. Use only this disposable environment. The exercise does not patch a machine, disrupt a database or delete local data to overcome a drain block.
+
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to `nginx:stable-alpine` and `busybox:1.36.1`. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.
 
 ```powershell
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl auth can-i patch nodes
-kubectl auth can-i create pods/eviction -n default
-kubectl create namespace ch047
+docker context show
+docker version
+kind version
+kubectl version --client
 ```
 
-Choose an approved test worker explicitly; never assume the first Node is safe:
+Run one block at a time and stop on unexpected errors.
 
 ```powershell
-$node = "REPLACE_WITH_APPROVED_TEST_WORKER"
-kubectl get node $node -o wide
-kubectl get node $node -o jsonpath='{.spec.unschedulable}'
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch047') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch047 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+    labels:
+      ch047-pool: demo
+  - role: worker
+    labels:
+      ch047-pool: demo
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch047 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch047Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch047 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch047Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch047Kubectl get nodes -o wide
+Invoke-Ch047Kubectl version
+$clusterUid = Invoke-Ch047Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
 ```
 
-Record the original `unschedulable` state. Do **not** uncordon a node that was already cordoned for another reason. Confirm the chosen node is not a control-plane node and is not hosting an irreplaceable singleton or local-storage database.
-
-## 5. Lab 1 — Node and workload maintenance inventory
+Verify `kind-k8s-admin-ch047`, one control plane and two workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.
 
 ```powershell
-kubectl describe node $node
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
-kubectl get pdb -A
-kubectl get pv
-kubectl get storageclass
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl top nodes
+$workers = @('k8s-admin-ch047-worker','k8s-admin-ch047-worker2')
+$allNames = @('k8s-admin-ch047-control-plane') + $workers
+$inventory = Invoke-Ch047Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 3 -or (Compare-Object $allNames $inventory.items.metadata.name)) {
+    throw 'Unexpected cluster membership'
+}
+$workerIds = @{}
+foreach ($worker in $workers) {
+    $item = $inventory.items | Where-Object { $_.metadata.name -eq $worker }
+    if ($item.spec.unschedulable -or $item.metadata.labels.'ch047-pool' -ne 'demo' -or
+        $item.metadata.labels.PSObject.Properties.Name -contains 'node-role.kubernetes.io/control-plane') {
+        throw 'Expected two schedulable demo workers'
+    }
+    $workerIds[$worker] = $item.metadata.uid
+}
+Invoke-Ch047Kubectl create namespace ch047
+$nsUid = Invoke-Ch047Kubectl get namespace ch047 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing lab namespace identity' }
+$selector = 'app=maintenance-demo'
+$cordonedHere = $false
 ```
 
-**Expected:** a record of workloads, controllers, resource pressure, PDBs, PVs and topology. `kubectl top` requires Metrics Server; use approved monitoring if unavailable.
+## 5. Lab 1 — Inventory the workers and check eviction support
 
-For each Pod on the node, identify its owner reference, namespace, replicas, termination grace, PDB coverage, volume types, readiness and criticality. Review EBS/Azure Disk/GCE PD attachment and zone constraints for stateful workloads.
+```powershell
+Invoke-Ch047Kubectl auth can-i patch nodes
+Invoke-Ch047Kubectl auth can-i create pods --subresource=eviction -n ch047
+$api = Invoke-Ch047Kubectl get --raw /api/v1 | ConvertFrom-Json
+if (!($api.resources | Where-Object { $_.name -eq 'pods/eviction' -and $_.verbs -contains 'create' })) {
+    throw 'Eviction subresource unavailable'
+}
+Invoke-Ch047Kubectl get pods -A -o wide
+Invoke-Ch047Kubectl get pdb -A
+Invoke-Ch047Kubectl get pv
+Invoke-Ch047Kubectl get storageclass
+foreach ($worker in $workers) { Invoke-Ch047Kubectl describe node $worker }
+```
 
-### Preflight gate
+For each worker record Ready, pressure, taints, zone, allocatable resources and existing requests. Inspect every resident Pod's owner, termination behavior and volume sources. Review storage topology and node affinity. Use monitoring for actual usage if available. The scheduler also needs room for requests. Either worker must be able to host the entire demo after the other is cordoned.
 
-Proceed only if:
-- spare capacity can host replacements;
-- disruption budgets allow the intended migration;
-- replica placement and topology permit scheduling;
-- storage attachments and local data risks are understood;
-- rollback owner and application SLI checks are identified.
+## 6. Lab 2 — Deploy a replicated Service
 
-## 6. Lab 2 — Build a replicated, disruption-protected test application
-
-Save `ch047-workload.yaml`:
+Save `ch047-workload.yaml`. The label selector identifies the workload and the node selector limits placement to the two workers. The initial replica count deliberately equals the minimum healthy count.
 
 ```yaml
 apiVersion: apps/v1
@@ -126,7 +152,7 @@ metadata:
   name: maintenance-demo
   namespace: ch047
 spec:
-  replicas: 3
+  replicas: 2
   selector:
     matchLabels:
       app: maintenance-demo
@@ -135,10 +161,13 @@ spec:
       labels:
         app: maintenance-demo
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        ch047-pool: demo
       terminationGracePeriodSeconds: 20
       containers:
         - name: web
-          image: nginx:1.27
+          image: nginx:stable-alpine
           ports:
             - containerPort: 80
           resources:
@@ -178,129 +207,230 @@ spec:
 ```
 
 ```powershell
-kubectl apply -f .\ch047-workload.yaml
-kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
-kubectl -n ch047 get pods -o wide
-kubectl -n ch047 get pdb maintenance-demo -o wide
-kubectl -n ch047 get endpointslices -l kubernetes.io/service-name=maintenance-demo
+Invoke-Ch047Kubectl create --dry-run=server --validate=strict -f .\ch047-workload.yaml
+Invoke-Ch047Kubectl create -f .\ch047-workload.yaml
+Invoke-Ch047Kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
+Invoke-Ch047Kubectl -n ch047 get pods -o wide
+$demo = Invoke-Ch047Kubectl -n ch047 get pods -l $selector -o json | ConvertFrom-Json
+$node = ($demo.items | Where-Object { $_.spec.nodeName -in $workers -and !$_.metadata.deletionTimestamp } |
+    Select-Object -First 1).spec.nodeName
+if (!$node -or $node -notin $workers) { throw 'No demo placement on a lab worker' }
+$other = $workers | Where-Object { $_ -ne $node }
+"Target $node. Destination $other."
 ```
 
-**Expected:** three Ready replicas and `disruptionsAllowed` typically 1 when all three are healthy. PDB calculations depend on actual health and controller state. A three-replica Deployment does **not** guarantee one replica is scheduled on the chosen node; inspect placement first. For this lab, a drain is meaningful only if the selected test node hosts an eligible demo Pod. Do not force placement by changing shared scheduling policies.
+Either placement is valid. Both initial replicas might share one worker. The rehearsal can cover one or two sequential evictions. Record the target and confirm the other worker can accommodate **150m CPU and 192Mi memory for the three demo replicas in total**, plus client and system overhead. Count any demo requests already on the destination toward that total. This rehearsal accepts single-worker placement temporarily and does not demonstrate high availability.
 
-## 7. Lab 3 — Examine disruption allowance and failure conditions
+Create a separate in-cluster HTTP client on the destination. Its labels exclude it from the Service, PDB and drain selector.
 
 ```powershell
-kubectl -n ch047 describe pdb maintenance-demo
-kubectl -n ch047 get pdb maintenance-demo -o jsonpath='{.status.disruptionsAllowed}'
-kubectl -n ch047 get deployment maintenance-demo -o jsonpath='{.status.readyReplicas}'
-kubectl -n ch047 get pods -o wide
+$client = @{
+    apiVersion = 'v1'
+    kind = 'Pod'
+    metadata = @{ name = 'observer'; namespace = 'ch047' }
+    spec = @{
+        nodeSelector = @{ 'kubernetes.io/hostname' = $other }
+        automountServiceAccountToken = $false
+        restartPolicy = 'Never'
+        containers = @(@{ name = 'client'; image = 'busybox:1.36.1'; command = @('sleep','10800') })
+    }
+}
+$client | ConvertTo-Json -Depth 12 | Set-Content .\observer.json -Encoding utf8 -ErrorAction Stop
+Invoke-Ch047Kubectl create -f .\observer.json
+Invoke-Ch047Kubectl -n ch047 wait --for=condition=Ready pod/observer --timeout=180s
+function Test-Ch047Http {
+    $body = Invoke-Ch047Kubectl -n ch047 exec observer -- wget -T 5 -qO- http://maintenance-demo/
+    if (($body -join ' ') -notmatch 'Welcome to nginx') { throw 'Check Service and endpoints' }
+    Get-Date -AsUTC -Format o
+    'Expected nginx response received'
+}
+Test-Ch047Http
 ```
 
-**Expected:** a measurable disruption budget. If `disruptionsAllowed=0`, pause and investigate missing Ready replicas, PDB selector, rollout state or insufficient capacity.
+The kind worker hostname label normally equals its name. If the observer stays Pending, inspect that label and scheduling events. Record the image IDs because the lab tags can change. An HTTP sample validates one request. Use time-series error rate and latency for a real service.
 
-### PDB failure drill (read-only)
-
-Discuss what happens if only two of three replicas are Ready under `minAvailable: 2`: voluntary eviction is blocked until a healthy replacement becomes available. Do not delete application Pods to manufacture the failure on a shared cluster.
-
-**Important:** a PDB protects matching Pods during voluntary eviction, but a rolling Deployment update follows its own rollout strategy and does not rely on PDB eviction checks in the same way.
-
-## 8. Lab 4 — Cordon the approved worker
-
-Only after the preflight gate:
+## 7. Lab 3 — Check budget convergence and drain scope
 
 ```powershell
-kubectl cordon $node
-kubectl get node $node
-kubectl get node $node -o jsonpath='{.spec.unschedulable}'
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
+function Wait-Ch047Budget([int]$healthy, [int]$allowed) {
+    $limit = (Get-Date).AddSeconds(180)
+    do {
+        $pdb = Invoke-Ch047Kubectl -n ch047 get pdb maintenance-demo -o json | ConvertFrom-Json
+        $s = $pdb.status
+        if ($pdb.spec.minAvailable -eq 2 -and $s.observedGeneration -eq $pdb.metadata.generation -and
+            $s.currentHealthy -eq $healthy -and $s.desiredHealthy -eq 2 -and
+            $s.expectedPods -eq $healthy -and $s.disruptionsAllowed -eq $allowed) {
+            $s | Select-Object expectedPods,currentHealthy,desiredHealthy,disruptionsAllowed
+            return
+        }
+        Start-Sleep -Seconds 3
+    } while ((Get-Date) -lt $limit)
+    throw 'Budget did not converge. Inspect PDB, Pod health and pending disruptions.'
+}
+function Get-Ch047Worker([string]$name) {
+    if ($name -notin $workers) { throw 'Unexpected target' }
+    $uid = Invoke-Ch047Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+    $lab = Invoke-Ch047Kubectl get namespace ch047 -o jsonpath='{.metadata.uid}'
+    $n = Invoke-Ch047Kubectl get node $name -o json | ConvertFrom-Json
+    if ($uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
+        $n.metadata.labels.'ch047-pool' -ne 'demo') { throw 'Cluster, namespace or worker changed' }
+    foreach ($kindName in @('Ready','MemoryPressure','DiskPressure','PIDPressure')) {
+        $state = $n.status.conditions | Where-Object { $_.type -eq $kindName }
+        $expected = if ($kindName -eq 'Ready') { 'True' } else { 'False' }
+        if ($state.status -ne $expected) { throw "Inspect $kindName on $name" }
+    }
+    return $n
+}
+function Get-Ch047Targets {
+    $pods = Invoke-Ch047Kubectl get pods -A -l $selector --field-selector "spec.nodeName=$node" -o json | ConvertFrom-Json
+    $deployment = Invoke-Ch047Kubectl -n ch047 get deployment maintenance-demo -o json | ConvertFrom-Json
+    $sets = Invoke-Ch047Kubectl -n ch047 get replicasets -l $selector -o json | ConvertFrom-Json
+    $owners = @($sets.items | Where-Object {
+        $_.metadata.ownerReferences.uid -contains $deployment.metadata.uid
+    } | ForEach-Object { $_.metadata.uid })
+    foreach ($pod in $pods.items) {
+        $owner = $pod.metadata.ownerReferences | Where-Object { $_.controller -eq $true }
+        if ($pod.metadata.namespace -ne 'ch047' -or $owner.kind -ne 'ReplicaSet' -or
+            $owner.uid -notin $owners -or $pod.metadata.deletionTimestamp) { throw 'Unexpected drain target' }
+        $pod.metadata.uid
+    }
+}
+Wait-Ch047Budget 2 0
+$original = @(Get-Ch047Targets)
+if (!$original.Count) { throw 'No eligible demo Pod on target' }
+Invoke-Ch047Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch047Kubectl -n ch047 describe pdb maintenance-demo
 ```
 
-**Expected:** node shows `SchedulingDisabled` and `spec.unschedulable=true`; existing Pods remain running. DaemonSets and certain explicitly bound workloads have special scheduling behavior, so cordon is not an absolute guarantee no new Pod can appear.
+With two healthy replicas and a minimum of two, the allowance is zero. This is the intended starting condition for a **blocked** eviction drill. In ordinary maintenance, stop here until capacity or health improves. The observed allowance is a snapshot, not a reservation.
 
-**Rollback if stopping here:** uncordon **only if this lab cordoned the node** and no separate operational restriction exists:
+## 8. Lab 4 — Cordon and demonstrate a blocked drain
+
+Confirm both workers are healthy and were schedulable. The lab requires exclusive use of the cluster. The selector filters the Pods considered for eviction across namespaces. Cordon always affects the entire node.
 
 ```powershell
-kubectl uncordon $node
+if ((Get-Ch047Worker $node).spec.unschedulable -or (Get-Ch047Worker $other).spec.unschedulable) {
+    throw 'Worker already cordoned. Stop.'
+}
+Invoke-Ch047Kubectl cordon $node
+$cordonedHere = $true
+if (!(Get-Ch047Worker $node).spec.unschedulable) { throw 'Cordon not confirmed' }
+$afterCordon = @(Get-Ch047Targets)
+if (!$afterCordon.Count -or (Compare-Object $original $afterCordon)) { throw 'Pod identity changed' }
+Test-Ch047Http
 ```
 
-If continuing to Lab 5, leave the node cordoned.
-
-## 9. Lab 5 — Drain safely and observe PDB-aware eviction
-
-**Safety gate:** ensure the selected worker hosts only workloads approved for disruption. Inspect the complete Pod list immediately before drain, not just `ch047`. The command affects **all eligible Pods on that node across namespaces**.
+The original Pod UIDs should still be present. Use a short timeout for the expected rejection. This function captures a nonzero exit separately from ordinary successful commands.
 
 ```powershell
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
-kubectl get pdb -A
-kubectl drain $node --ignore-daemonsets --timeout=5m
+function Test-Ch047BlockedDrain {
+    $PSNativeCommandUseErrorActionPreference = $false
+    Wait-Ch047Budget 2 0
+    if (!$cordonedHere -or !(Get-Ch047Worker $node).spec.unschedulable) { throw 'Cordon ownership missing' }
+    $targets = @(Get-Ch047Targets)
+    if (!$targets.Count -or (Compare-Object $original $targets)) { throw 'Review target inventory' }
+    $log = & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch047 drain $node --pod-selector=$selector --ignore-daemonsets --timeout=25s 2>&1
+    $code = $LASTEXITCODE
+    $detail = $log -join ' '
+    $detail
+    if ($code -eq 0 -or $detail -notmatch 'disruption budget') { throw 'Expected PDB block not confirmed' }
+}
+Test-Ch047BlockedDrain
+$remaining = @(Get-Ch047Targets)
+if (!$remaining.Count -or (Compare-Object $original $remaining)) { throw 'Check for partial eviction' }
+Wait-Ch047Budget 2 0
+Test-Ch047Http
 ```
 
-**Expected:** drain evicts eligible controller-managed Pods and waits for termination. DaemonSet-managed Pods remain. The command may fail if unmanaged Pods or `emptyDir` data exist, or if a PDB prevents eviction. **Do not automatically add `--force` or `--delete-emptydir-data` to make it succeed.**
+Expect a refusal identifying the disruption budget, followed by timeout. A timeout or HTTP 429 alone cannot identify a PDB issue. Rate limiting can also produce 429. An unexpected result requires investigation before proceeding. Leave the worker cordoned for Lab 5. Use the recovery checks in Lab 6 if stopping early.
 
-In a lab cluster where you have reviewed and accepted **all** affected ephemeral data loss, `--delete-emptydir-data` may be appropriate; document that decision explicitly. If a drain stalls, keep the node cordoned, inspect PDB status and events, and choose an approved recovery path.
+## 9. Lab 5 — Restore capacity and evacuate the demo Pods
+
+Scale the disposable Deployment from two to three replicas while retaining minAvailable 2. The cordon directs the additional Pod away from the target. Scaling is appropriate for this stateless example. Adding a database replica may require data synchronization and a separate membership procedure.
 
 ```powershell
-kubectl -n ch047 get pods -o wide
-kubectl -n ch047 get pdb maintenance-demo -o wide
-kubectl -n ch047 get deployment maintenance-demo
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
+if ((Get-Ch047Worker $other).spec.unschedulable) { throw 'Destination unavailable' }
+Invoke-Ch047Kubectl -n ch047 scale deployment/maintenance-demo --current-replicas=2 --replicas=3
+Invoke-Ch047Kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
+Wait-Ch047Budget 3 1
+Invoke-Ch047Kubectl -n ch047 get pods -o wide
+Invoke-Ch047Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch047Kubectl get pdb -A
+Test-Ch047Http
 ```
 
-**Expected:** eligible demo replicas are recreated on other schedulable nodes if resources and topology permit. A successful drain does not prove the application is healthy: check endpoints, traffic, latency and error rates.
-
-## 10. Lab 6 — Maintenance verification and controlled uncordon
-
-In this tutorial, **do not reboot or patch a node** unless you are executing a separately approved infrastructure change. Simulate the maintenance window by verifying state after drain.
+Confirm three healthy Pods, one allowed disruption, no unexpected owners, no conflicting budget and enough room for every replacement. If the third Pod cannot schedule, inspect its events and restore capacity before retrying. Do not lower the PDB.
 
 ```powershell
-kubectl get node $node -o wide
-kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
-kubectl -n ch047 get pods -o wide
-kubectl -n ch047 get pdb maintenance-demo -o wide
-kubectl -n ch047 get endpointslices -l kubernetes.io/service-name=maintenance-demo
+if (!$cordonedHere -or !(Get-Ch047Worker $node).spec.unschedulable -or
+    (Get-Ch047Worker $other).spec.unschedulable) { throw 'Worker state changed' }
+$beforeDrain = @(Get-Ch047Targets)
+if (!$beforeDrain.Count -or (Compare-Object $original $beforeDrain)) { throw 'Review selected Pods' }
+Wait-Ch047Budget 3 1
+Invoke-Ch047Kubectl drain $node --pod-selector=$selector --ignore-daemonsets --timeout=5m
+Invoke-Ch047Kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
+Wait-Ch047Budget 3 1
+$after = Invoke-Ch047Kubectl -n ch047 get pods -l $selector -o json | ConvertFrom-Json
+if ($after.items.Count -ne 3) { throw 'Recheck after termination completes' }
+foreach ($item in $after.items) {
+    $ready = $item.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    if ($item.spec.nodeName -ne $other -or $item.metadata.uid -in $original -or
+        $item.metadata.deletionTimestamp -or $ready.status -ne 'True') { throw 'Check placement and readiness' }
+}
+Invoke-Ch047Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch047Kubectl -n ch047 get endpointslices -l kubernetes.io/service-name=maintenance-demo -o wide
+Test-Ch047Http
 ```
 
-If actual maintenance was performed, verify kubelet/runtime, CNI, CSI, Node Ready, Lease freshness and application SLIs before reopening scheduling.
+If the target hosted two replicas, the second healthy eviction may need to wait until a replacement becomes Ready and the budget recovers. Drain can finish before replacements are healthy. Correlate endpoint addresses with the new Pods. Record remaining agents and any unselected workloads. **This is a partial drain. Do not power down this worker.** A full maintenance drain requires assessment of every workload across namespaces and removal of the lab selector from the maintenance plan.
 
-When authorized and after confirming the node should return to service:
+## 10. Lab 6 — Verify and reopen scheduling
+
+Simulate the maintenance interval without patching or rebooting. Confirm the same node is healthy, networking and storage agents are functional where deployed, no new isolation request exists and the Lease advances. A failed check means stop and investigate. A replacement Node with a different UID requires a new assessment.
 
 ```powershell
-kubectl uncordon $node
-kubectl get node $node -o wide
-kubectl get node $node -o jsonpath='{.spec.unschedulable}'
-kubectl -n ch047 get pods -o wide
+function Restore-Ch047Worker {
+    if (!$cordonedHere) { throw 'This session did not cordon the worker' }
+    $n = Get-Ch047Worker $node
+    if (!$n.spec.unschedulable) { throw 'Unexpected scheduling state' }
+    $unexpected = @($n.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    if ($unexpected.Count) { throw 'Inspect additional taints' }
+    $one = Invoke-Ch047Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
+    Start-Sleep -Seconds 30
+    $two = Invoke-Ch047Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
+    if (!$one.spec.renewTime -or !$two.spec.renewTime -or $one.metadata.uid -ne $two.metadata.uid -or
+        ([DateTimeOffset]$two.spec.renewTime) -le ([DateTimeOffset]$one.spec.renewTime)) {
+        throw 'Review Lease evidence'
+    }
+    Test-Ch047Http
+    if (!(Get-Ch047Worker $node).spec.unschedulable) { throw 'Cordon changed' }
+    Invoke-Ch047Kubectl uncordon $node
+    if ((Get-Ch047Worker $node).spec.unschedulable) { throw 'Uncordon not confirmed' }
+}
+Invoke-Ch047Kubectl get nodes -o wide
+Invoke-Ch047Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
 ```
 
-**Expected:** scheduling is re-enabled. Existing replacement Pods do not automatically move back. Do not uncordon a node that should remain isolated because of a failed maintenance or security investigation.
-
-## 11. Lab 7 — Node-maintenance incident tabletop
-
-**Scenario:** a drain has been running for 10 minutes. One StatefulSet Pod is protected by a PDB, a DaemonSet remains on the node, and a replacement Pod is Pending due to zone-constrained storage. The maintenance window is nearly over.
-
-### Investigation commands
+After confirming the worker should accept new Pods, execute the following once. Run it only for a cordon created by this session.
 
 ```powershell
-kubectl get nodes -o wide
-kubectl get pods -A --field-selector spec.nodeName=$node -o wide
-kubectl get pdb -A
-kubectl get pods -A --field-selector=status.phase=Pending -o wide
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl describe node $node
+Restore-Ch047Worker
+$cordonedHere = $false
+Invoke-Ch047Kubectl -n ch047 get pods -o wide
+Test-Ch047Http
 ```
 
-### Decision process
+Uncordon does not rebalance existing Pods or reverse completed evictions. If a drain timed out, inventory both nodes and the Deployment before deciding whether to resume or abort. Stop the maintenance change, preserve the current budget, and reconcile any partial movement. If a failed application check prevents reopening the worker, escalate for a reviewed recovery decision. Do not automatically uncordon an unhealthy worker from a cleanup handler.
 
-1. **Stop escalation:** do not force-delete stateful Pods or bypass the PDB.
-2. Identify which Pod blocks drain and whether it is controller-managed.
-3. Check PDB `disruptionsAllowed` and application readiness.
-4. Inspect Pending Pod scheduling events, PV node affinity, topology and attach/detach state.
-5. Determine whether replacement capacity in the correct zone can be added.
-6. Check StatefulSet quorum, leader placement, replication health and failover readiness.
-7. Decide whether to extend the approved window, abort, or perform a reviewed storage-safe failover.
-8. If aborting, restore scheduling only after confirming the node is healthy and should accept new Pods.
-9. Validate service-level SLIs and record remaining risk.
+## 11. Lab 7 — Node-maintenance tabletop
 
-**Expected:** a defensible recovery decision that prioritizes data safety and availability over completing the maintenance on schedule.
+A production drain has waited ten minutes. A StatefulSet Pod is protected by a PDB. A monitoring DaemonSet remains, and a replacement is Pending because its volume requires a zone with no eligible capacity. The window is about to close.
+
+**What should the on-call engineer do?** Pause the change and identify which eviction is blocked. The DaemonSet alone is expected when ignored. Inspect the PDB selector, current health and eviction response. Match the Pending Pod to its owner and check scheduling events, PVC, PV node affinity, attachment state and eligible workers in the required zone.
+
+Confirm database quorum, writer placement and replication health with the database owner. If approved capacity can be added in the correct zone, wait for the replacement to become healthy and recheck the budget. Otherwise defer maintenance or obtain an approved extension. Never interpret the deadline as permission to detach a live writer's volume or bypass the PDB.
+
+Record the remaining risk, decision owner, worker state, replacement UIDs, budget before and after recovery, endpoint evidence, service error rate and elapsed time. The scenario does not establish that service has recovered.
 
 ## 12. Special workload considerations
 
@@ -310,7 +440,7 @@ StatefulSets preserve Pod identity and often use persistent volumes. Verify data
 
 ### DaemonSets
 
-Drain ignores DaemonSet-managed Pods only when `--ignore-daemonsets` is provided; it does not delete them. Monitoring, log shipping, CNI and storage agents may remain until the node is stopped or replaced. Their presence is expected and not proof that drain failed.
+Drain ignores DaemonSet-managed Pods only when `--ignore-daemonsets` is provided. It does not delete them. Monitoring, log shipping, CNI and storage agents may remain until the node is stopped or replaced. Their presence is expected and not proof that drain failed.
 
 ### Local storage
 
@@ -329,9 +459,9 @@ EKS managed node groups, AKS node pools and GKE node pools may orchestrate drain
 | Symptom | Likely cause | Response |
 |---|---|---|
 | Drain blocked by PDB | Zero allowed disruptions | Restore replica health/add capacity |
-| Drain refuses unmanaged Pod | No recognized controller owner | Identify owner; approved migration |
+| Drain refuses unmanaged Pod | No recognized controller owner | Identify owner and plan migration |
 | Drain refuses `emptyDir` | Ephemeral data loss protection | Evaluate data loss before flag |
-| DaemonSet Pod remains | Expected behavior | Use `--ignore-daemonsets`; do not force delete |
+| DaemonSet Pod remains | Expected behavior | Use `--ignore-daemonsets` and verify agent health |
 | Replacement Pending | Capacity, taints, affinity, topology | Scheduler events and node inventory |
 | StatefulSet replacement stuck | PV attach/zone/quorum constraints | Storage and DB runbooks |
 | Pod termination slow | Grace period, preStop, finalizer | Pod events, app shutdown behavior |
@@ -352,7 +482,7 @@ EKS managed node groups, AKS node pools and GKE node pools may orchestrate drain
 ### During change
 
 1. Cordon the approved node.
-2. Drain using Eviction API with `--ignore-daemonsets`; review any blocked Pod rather than adding unsafe flags.
+2. Drain using Eviction API with `--ignore-daemonsets` after reviewing all workloads. Investigate blocked Pods before proceeding.
 3. Validate replacements, endpoints and application health.
 4. Perform approved infrastructure maintenance.
 5. Verify node OS, kubelet, runtime, network, storage and Ready/Lease status.
@@ -368,19 +498,36 @@ EKS managed node groups, AKS node pools and GKE node pools may orchestrate drain
 
 ### Abort / rollback criteria
 
-Abort if PDB protections cannot be satisfied, quorum is at risk, replacement Pods cannot schedule, persistent storage cannot attach safely, or application error budgets are being exhausted. A partially completed drain does **not** automatically reverse evictions; recovery may require rescheduling, restoring capacity and application-level validation.
+Abort if PDB protections cannot be satisfied, quorum is at risk, replacement Pods cannot schedule, persistent storage cannot attach safely, or application error budgets are being exhausted. A partially completed drain does **not** automatically reverse evictions. Recovery may require rescheduling, restoring capacity and application-level validation.
 
 ## 15. Cleanup
 
-Delete only the disposable lab namespace after confirming the node is in its intended scheduling state:
+Save sanitized results outside the cluster. Confirm Docker context, cluster membership, Kubernetes identity and the state of both workers. Deleting this private cluster removes every workload on it. Do not reuse these steps on a shared cluster.
 
 ```powershell
-kubectl get node $node -o wide
-kubectl -n ch047 get deployment,pdb,service,pods
-kubectl delete namespace ch047
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch047)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $allNames $nodes)) {
+    throw 'Unexpected membership'
+}
+foreach ($worker in $workers) {
+    if ((Get-Ch047Worker $worker).spec.unschedulable) { throw 'Review scheduling state' }
+}
+Invoke-Ch047Kubectl get pods -A
+Invoke-Ch047Kubectl -n ch047 get deployment,pdb,service
 ```
 
-If the lab cordoned a node and it is still cordoned, obtain confirmation that it should return to service before running `kubectl uncordon $node`. Do not uncordon a node that was already unschedulable before the lab.
+Proceed only when the inventory matches this disposable exercise.
+
+```powershell
+kind delete cluster --name k8s-admin-ch047 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remainingClusters = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remainingClusters -contains 'k8s-admin-ch047') { throw 'Verify removal' }
+```
+
+Keep the lab kubeconfig private. If it remains, confirm the path before removing only that file. A failed or interrupted setup requires a separate inventory check before disposal.
 
 ## 16. Acceptance checklist
 
@@ -389,9 +536,9 @@ If the lab cordoned a node and it is still cordoned, obtain confirmation that it
 - [ ] PDB and disruption allowance checked before drain.
 - [ ] Replicated test workload deployed with readiness probe and PDB.
 - [ ] Node cordoned without evicting existing Pods.
-- [ ] Safe drain attempted only on an approved disposable worker.
+- [ ] PDB rejection observed, capacity added and selector-limited drain verified.
 - [ ] DaemonSet and local-data behaviors explained.
-- [ ] Replacement scheduling, endpoints and application SLIs validated.
+- [ ] Replacement scheduling, endpoints and HTTP samples recorded with coverage limits.
 - [ ] StatefulSet and volume-attachment risks reviewed.
 - [ ] Rollback/abort criteria documented.
 - [ ] Node restored to its intended scheduling state.
@@ -403,9 +550,15 @@ If the lab cordoned a node and it is still cordoned, obtain confirmation that it
 
 - [Safely Drain a Node](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
 - [Disruptions and PodDisruptionBudgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [kubectl drain options](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/)
+- [API-initiated eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)
+- [Configuring a disruption budget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
+- [kind cluster configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
 - [Nodes](https://kubernetes.io/docs/concepts/architecture/nodes/)
 - [Taints and Tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
 - [StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
 - [Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 
-**Next:** Chapter 048 — Kubernetes Version Upgrades.
+---
+
+[← Previous · 046](046-node-architecture-kubelet-and-node-conditions.md) · [Chapter index](../README.md) · [Next · Chapter 048 — Kubernetes Version Upgrades →](048-kubernetes-version-upgrades.md)

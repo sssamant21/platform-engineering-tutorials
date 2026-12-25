@@ -8,7 +8,7 @@ This is the **Part 02 capstone**. Build a reproducible local Kubernetes cluster,
 
 **Primary path:** Windows PowerShell + Docker Desktop + kind, with a **one-control-plane, two-worker** topology. This is a local functional lab, **not a highly available production control plane**.
 
-**Optional extension:** Repeat the verification matrix against the disposable kubeadm Ubuntu VMs from Chapter 008, adapting the CNI/runtime checks to that installation. Do not run failure injection against a shared, staging, or production cluster.
+**Optional extension:** Repeat only the applicable read-only checks on the Chapter 008 VMs. That topology has one worker and cannot satisfy this project’s two-worker placement requirements. Do not run failure injection against a shared, staging, or production cluster.
 
 ## 2. Learning objectives
 
@@ -22,32 +22,15 @@ This is the **Part 02 capstone**. Build a reproducible local Kubernetes cluster,
 
 ## 3. Architecture and success criteria
 
-```text
-                  Windows PowerShell
-                    kubectl + kind
-                          |
-                    API server / etcd
-                     Control plane
-                          |
-              +-----------+-----------+
-              |                       |
-          Worker 1                  Worker 2
-          containerd                containerd
-          CNI / kubelet             CNI / kubelet
-              |                       |
-          NGINX Pod                 NGINX Pod
-              +-----------+-----------+
-                          |
-                     ClusterIP Service
-                          |
-                        CoreDNS
-```
+The control plane runs the API server and a single etcd member. The two workers each host one web replica. The client stays on worker 2 while you drain worker 1. All three nodes share the Docker host.
+
+**Predict the result.** If worker 1 becomes unschedulable, can the second replica move to worker 2? Required anti-affinity prevents that placement even when worker 2 has free CPU and memory. Record the scheduling evidence before restoring worker 1.
 
 ### Acceptance matrix
 
 | ID | Verification | Passing condition |
 |---|---|---|
-| A01 | Cluster identity | Context is exactly `kind-k8s-admin-ch010` |
+| A01 | Cluster identity | Dedicated context `kind-k8s-admin-ch010` and all three expected node names verified |
 | A02 | Node health | 3 nodes report Ready |
 | A03 | Control plane | API readiness succeeds; static control-plane Pods healthy |
 | A04 | Runtime | Each node reports compatible kubelet and container runtime |
@@ -56,9 +39,9 @@ This is the **Part 02 capstone**. Build a reproducible local Kubernetes cluster,
 | A07 | Service | ClusterIP Service has ready endpoints and serves HTTP |
 | A08 | Scheduling | 2 application replicas placed across 2 worker nodes |
 | A09 | Reconciliation | Deleted application Pod replaced; 2/2 Ready restored |
-| A10 | Rolling update | Version/image change rolls out and application remains healthy |
-| A11 | Planned maintenance | Worker drain reschedules workload; 2/2 Ready restored |
-| A12 | Recovery/cleanup | Worker uncordoned; resources deleted; cluster removed |
+| A10 | Rolling update | Template annotation rolls out and is reverted, with 2/2 Ready and HTTP success after each operation |
+| A11 | Planned maintenance | Drain completes, one ready replica remains and a replacement is unschedulable until uncordon |
+| A12 | Recovery/cleanup | Worker schedulable again, 2/2 Ready and HTTP verified before cleanup, cluster removal confirmed |
 
 **Note:** This lab does not prove zero downtime, zone-level resilience, control-plane HA, data durability, or production readiness. Those require separate acceptance tests.
 
@@ -67,6 +50,7 @@ This is the **Part 02 capstone**. Build a reproducible local Kubernetes cluster,
 Use Windows PowerShell with Docker Desktop, `kind`, and `kubectl`. Recommended workstation headroom: approximately 6 CPUs, 10 GiB free RAM, and 20 GiB disk, subject to image size and Docker configuration.
 
 ```powershell
+docker context show
 docker version
 docker info --format '{{.OSType}}'
 kind version
@@ -77,11 +61,28 @@ kubectl version --client
 
 **Safety:** The commands below create and delete Pods, drain a worker, and delete the disposable cluster. Use only the explicitly named kind context. Never substitute a production context or run the drain step on EKS, AKS, GKE, or shared clusters.
 
-Create a workspace:
+Use a local Docker engine and a fresh private directory outside Git. Keep this PowerShell session open. Stop on unexpected errors. Record the kind node image and application image IDs because mutable tags can change between runs. For exact repetition, use approved image digests.
 
 ```powershell
-New-Item -ItemType Directory -Force .\k8s-ch010 | Out-Null
-Set-Location .\k8s-ch010
+$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch010') { throw 'Check existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch010 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+function Invoke-Ch010Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch010 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+function Assert-Ch010Cluster {
+    $current = docker context show
+    if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Check Docker context' }
+    $expected = @('k8s-admin-ch010-control-plane','k8s-admin-ch010-worker','k8s-admin-ch010-worker2')
+    $nodes = @(Invoke-Ch010Kubectl get nodes -o 'custom-columns=NAME:.metadata.name' --no-headers)
+    if ($nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) { throw 'Unexpected lab nodes' }
+}
 ```
 
 ## 5. Lab A — Provision a reproducible cluster
@@ -96,15 +97,19 @@ nodes:
   - role: control-plane
   - role: worker
   - role: worker
-'@ | Set-Content -Encoding ascii .\kind-ch010.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\kind-ch010.yaml
 ```
 
 ### Step A2 — Create and verify identity
 
 ```powershell
-kind create cluster --name k8s-admin-ch010 --config .\kind-ch010.yaml --wait 180s
-kubectl config current-context
-kubectl --context kind-k8s-admin-ch010 get nodes -o wide
+kind create cluster --name k8s-admin-ch010 --config .\kind-ch010.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+kubectl --kubeconfig $labConfig config current-context
+Assert-Ch010Cluster
+Invoke-Ch010Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch010Kubectl get nodes --show-labels
+Invoke-Ch010Kubectl get nodes -o wide
 kind get clusters
 ```
 
@@ -115,15 +120,17 @@ kind get clusters
 ### Step A3 — Capture baseline evidence
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 cluster-info
-kubectl --context kind-k8s-admin-ch010 get --raw /readyz
-kubectl --context kind-k8s-admin-ch010 get nodes -o wide
-kubectl --context kind-k8s-admin-ch010 -n kube-system get pods -o wide
-kubectl --context kind-k8s-admin-ch010 -n kube-system get daemonsets
-kubectl --context kind-k8s-admin-ch010 get nodes -o custom-columns='NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion,RUNTIME:.status.nodeInfo.containerRuntimeVersion'
+Invoke-Ch010Kubectl version
+docker inspect --format '{{.Config.Image}}' k8s-admin-ch010-control-plane
+Invoke-Ch010Kubectl cluster-info
+Invoke-Ch010Kubectl get --raw /readyz
+Invoke-Ch010Kubectl get nodes -o wide
+Invoke-Ch010Kubectl -n kube-system get pods -o wide
+Invoke-Ch010Kubectl -n kube-system get daemonsets
+Invoke-Ch010Kubectl get nodes -o custom-columns='NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion,RUNTIME:.status.nodeInfo.containerRuntimeVersion'
 ```
 
-**Expected:** API readiness returns `ok`, core components are healthy, and all nodes report a runtime and kubelet version.
+Expect `ok` and Ready mirror Pods for the API server, scheduler, controller manager and etcd. Compare kubelet versions with the server and record the runtime on each node. In default kind, verify the kindnet and kube-proxy DaemonSets have three ready instances each. Inspect actual networking components if the configuration differs.
 
 For evidence, redirect **non-sensitive** command output to local files as needed. Do not publish kubeconfig credentials or tokens.
 
@@ -131,7 +138,7 @@ For evidence, redirect **non-sensitive** command output to local files as needed
 
 ### Step B1 — Create Namespace, Deployment and Service
 
-The Deployment uses required Pod anti-affinity to place its two replicas on **different worker nodes**. A node affinity rule prevents application scheduling on the control-plane node.
+The Deployment uses required Pod anti-affinity to place its two replicas on **different worker nodes**. Node affinity excludes the labeled control plane. Verify that only the control-plane node has the `node-role.kubernetes.io/control-plane` label. Create the namespace first because a server dry run cannot persist it for subsequent requests. The rolling strategy trades one available replica for room to replace Pods, as explained in Lab E.
 
 ```powershell
 @'
@@ -141,7 +148,13 @@ metadata:
   name: ch010
   labels:
     training: kubernetes-admin
----
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch010-namespace.yaml
+
+Invoke-Ch010Kubectl apply --dry-run=server -f .\ch010-namespace.yaml
+Invoke-Ch010Kubectl apply -f .\ch010-namespace.yaml
+Invoke-Ch010Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch010 --timeout=60s
+
+@'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -149,6 +162,11 @@ metadata:
   namespace: ch010
 spec:
   replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: web
@@ -203,12 +221,12 @@ spec:
       port: 80
       targetPort: http
   type: ClusterIP
-'@ | Set-Content -Encoding ascii .\ch010-workload.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch010-workload.yaml
 
-kubectl --context kind-k8s-admin-ch010 apply --dry-run=server -f .\ch010-workload.yaml
-kubectl --context kind-k8s-admin-ch010 apply -f .\ch010-workload.yaml
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout status deployment/web --timeout=240s
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
+Invoke-Ch010Kubectl apply --dry-run=server -f .\ch010-workload.yaml
+Invoke-Ch010Kubectl apply -f .\ch010-workload.yaml
+Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
+Invoke-Ch010Kubectl -n ch010 get pods -o wide
 ```
 
 **Expected:** two Ready NGINX Pods on separate worker nodes. If a Pod remains Pending, inspect `FailedScheduling` events and confirm the expected node labels and worker capacity.
@@ -216,9 +234,9 @@ kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
 ### Step B2 — Inspect scheduling and endpoints
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 -n ch010 describe deployment web
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -l app=web -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,IP:.status.podIP'
-kubectl --context kind-k8s-admin-ch010 -n ch010 get endpointslices -l kubernetes.io/service-name=web
+Invoke-Ch010Kubectl -n ch010 describe deployment web
+Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,IP:.status.podIP'
+Invoke-Ch010Kubectl -n ch010 get endpointslices -l kubernetes.io/service-name=web -o yaml
 ```
 
 **Expected:** Pod placement spans the two workers, and the Service has two ready endpoints.
@@ -228,15 +246,17 @@ kubectl --context kind-k8s-admin-ch010 -n ch010 get endpointslices -l kubernetes
 ### Step C1 — Inspect cluster networking
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 -n kube-system get service kube-dns -o wide
-kubectl --context kind-k8s-admin-ch010 -n kube-system get deployment coredns
-kubectl --context kind-k8s-admin-ch010 -n kube-system get daemonsets
-kubectl --context kind-k8s-admin-ch010 get nodes -o jsonpath='{range .items[*]}{.metadata.name}{" podCIDR="}{.spec.podCIDR}{"\n"}{end}'
+Invoke-Ch010Kubectl -n kube-system get service kube-dns -o wide
+Invoke-Ch010Kubectl -n kube-system get deployment coredns
+Invoke-Ch010Kubectl -n kube-system get daemonsets
+Invoke-Ch010Kubectl get nodes -o 'custom-columns=NAME:.metadata.name,CIDR:.spec.podCIDR'
 ```
 
 **Expected:** CoreDNS is healthy, kube-dns has a ClusterIP, and node Pod CIDRs are visible. CNI implementation details vary by kind version.
 
 ### Step C2 — Create a test client
+
+Pin the unmanaged client to worker 2. This keeps it off the drain target and lets it test the remote backend on worker 1. Confirm the hostname label in A2 before applying.
 
 ```powershell
 @'
@@ -246,6 +266,8 @@ metadata:
   name: client
   namespace: ch010
 spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-admin-ch010-worker2
   containers:
     - name: busybox
       image: busybox:1.36.1
@@ -254,147 +276,182 @@ spec:
         requests:
           cpu: 10m
           memory: 16Mi
-'@ | Set-Content -Encoding ascii .\ch010-client.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch010-client.yaml
 
-kubectl --context kind-k8s-admin-ch010 apply -f .\ch010-client.yaml
-kubectl --context kind-k8s-admin-ch010 -n ch010 wait --for=condition=Ready pod/client --timeout=180s
+Invoke-Ch010Kubectl apply -f .\ch010-client.yaml
+Invoke-Ch010Kubectl -n ch010 wait --for=condition=Ready pod/client --timeout=180s
 ```
 
 ### Step C3 — Verify DNS and HTTP
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 -n ch010 exec client -- cat /etc/resolv.conf
-kubectl --context kind-k8s-admin-ch010 -n ch010 exec client -- nslookup web.ch010.svc.cluster.local
-kubectl --context kind-k8s-admin-ch010 -n ch010 exec client -- wget -qO- http://web.ch010.svc.cluster.local
+function Test-Ch010Web {
+    Invoke-Ch010Kubectl -n ch010 get deployment web
+    Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,READY:.status.containerStatuses[0].ready,IMAGE:.status.containerStatuses[0].imageID'
+    Invoke-Ch010Kubectl -n ch010 get endpointslices -l kubernetes.io/service-name=web -o yaml
+    Invoke-Ch010Kubectl -n ch010 exec client '--' wget -T 8 -S -O - http://web/
+}
+Invoke-Ch010Kubectl -n ch010 get pods -o wide
+Invoke-Ch010Kubectl -n ch010 exec client '--' cat /etc/resolv.conf
+Invoke-Ch010Kubectl -n ch010 exec client '--' nslookup web.ch010.svc.cluster.local.
+$serviceIP = Invoke-Ch010Kubectl -n ch010 get service web -o jsonpath='{.spec.clusterIP}'
+Invoke-Ch010Kubectl -n ch010 exec client '--' wget -T 8 -S -O - "http://$serviceIP/"
+$remote = Invoke-Ch010Kubectl -n ch010 get pods -l app=web --field-selector spec.nodeName=k8s-admin-ch010-worker -o jsonpath='{.items[0].status.podIP}'
+if (!$remote) { throw 'Check placement on worker 1' }
+Invoke-Ch010Kubectl -n ch010 exec client '--' wget -T 8 -S -O - "http://$remote/"
+Test-Ch010Web
 ```
 
-**Expected:** DNS resolves the Service, and HTTP returns the NGINX welcome page. If DNS succeeds but HTTP fails, inspect Service selectors, EndpointSlices, readiness and network dataplane separately.
+Compare the DNS answer with the ClusterIP. Expect HTTP 200 and the NGINX page on all three paths. The direct request from worker 2 to worker 1 checks one cross-node path. The numeric Service request bypasses DNS. The final request uses both DNS and Service forwarding. In each healthy baseline, match two ready EndpointSlice addresses to the two Pod IPs.
 
 ## 8. Lab D — Test reconciliation
 
-Delete one Deployment-managed Pod:
+Record both UIDs. Delete only a disposable web Pod and wait for two ready replicas with one new UID. A Deployment status read immediately after deletion can still contain the old count.
 
 ```powershell
-$pod = kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -l app=web -o jsonpath='{.items[0].metadata.name}'
-kubectl --context kind-k8s-admin-ch010 -n ch010 delete pod $pod
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout status deployment/web --timeout=180s
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
+$before = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
+if ($before.Count -ne 2) { throw 'Check initial replica count' }
+$pod = $before[0].metadata.name
+Invoke-Ch010Kubectl -n ch010 delete pod $pod --timeout=90s
+$restored = $false
+for ($i = 0; $i -lt 36; $i++) {
+    $after = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
+    $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
+    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+        $restored = $true
+        break
+    }
+    Start-Sleep -Seconds 5
+}
+if (!$restored) { throw 'Inspect replacement and scheduling events' }
+Test-Ch010Web
 ```
 
-**Expected:** ReplicaSet creates a replacement and returns to two Ready Pods on separate workers. A short period of reduced redundancy is possible; do not claim zero interruption solely from Deployment readiness.
+Record the old and new UIDs and confirm placement remains split. One successful request after recovery cannot establish uninterrupted service.
 
 ## 9. Lab E — Controlled rolling update and rollback
 
-### Step E1 — Record current image
+### Step E1 — Predict the rollout
+
+For two replicas, the default 25% maximum unavailable rounds **down to zero** and 25% maximum surge rounds **up to one**. A third Pod cannot fit because the two existing Pods occupy both eligible hostnames. The controller cannot remove a healthy replica under that default availability requirement.
+
+Lab B explicitly sets zero surge and one unavailable. The controller can retire an old replica first. Once its hostname becomes available, a replacement can schedule there. This deliberately permits a period with only one ready backend.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 -n ch010 get deployment web -o jsonpath='{.spec.template.spec.containers[0].image}'
+Invoke-Ch010Kubectl -n ch010 rollout history deployment/web
+Invoke-Ch010Kubectl -n ch010 get deployment web -o yaml
 ```
 
-### Step E2 — Trigger a safe rollout
+Record the initial template and revision. This exercise assumes no concurrent changes.
 
-Rather than changing to an unverified image tag, update a Pod-template annotation to trigger a rolling replacement:
+### Step E2 — Change the Pod template
+
+Use a patch file to preserve JSON quoting across PowerShell versions. The annotation changes the template without requesting a different image tag.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 -n ch010 patch deployment web --type merge -p '{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"2"}}}}}'
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout status deployment/web --timeout=240s
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout history deployment/web
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
+'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"2"}}}}}' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\ch010-patch.json
+Invoke-Ch010Kubectl -n ch010 patch deployment web --type=merge --patch-file .\ch010-patch.json
+Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
+Invoke-Ch010Kubectl -n ch010 rollout history deployment/web
+Invoke-Ch010Kubectl -n ch010 get deployment web -o yaml
+Test-Ch010Web
 ```
 
-**Expected:** a new ReplicaSet revision and two Ready Pods. This is a rolling **configuration** update, not an image-version upgrade. With strict anti-affinity and exactly two workers, an update may stall because an extra surge Pod cannot schedule while both nodes are occupied. If so, inspect events and use the safe rollback below; do not relax production placement rules without a review.
+Verify the annotation, a new revision, two Ready replicas on different workers and HTTP 200. Compare the actual image IDs with the baseline. The annotation value is independent of the history revision number.
 
-### Step E3 — Roll back if needed
+### Step E3 — Rehearse rollback
+
+After recording the change, undo the last rollout. If it stalled, capture events and confirm the previous revision is the intended target first.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout undo deployment/web
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout status deployment/web --timeout=240s
+Invoke-Ch010Kubectl -n ch010 rollout undo deployment/web
+Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
+Invoke-Ch010Kubectl -n ch010 get deployment web -o yaml
+Test-Ch010Web
 ```
 
-**Expected:** previous Pod template is restored. `rollout undo` is intended for reverting the Deployment revision; validate the resulting image/annotation and application readiness.
-
-### Important scheduling nuance
-
-For this specific two-worker lab, `maxSurge: 1` plus required anti-affinity can prevent creating a third Pod, while `maxUnavailable: 0` prevents removing a healthy Pod. Kubernetes' default rolling strategy generally allows one unavailable replica for a two-replica Deployment due to percentage rounding, but never rely on default rounding without checking the actual Deployment strategy. If a rollout stalls, inspect `kubectl describe deployment` and Pod events before changing rollout parameters. A deliberate `maxSurge: 0, maxUnavailable: 1` strategy can make progress but accepts reduced availability during the rollout.
+Verify the template annotation is absent again, both replicas are ready and HTTP succeeds. Rolling back the template can create another history revision. A failed update followed by a successful rollback still requires recording the original failure.
 
 ## 10. Lab F — Controlled worker drain and recovery
 
-### Step F1 — Confirm placement and node names
+### Step F1 — Inspect the target
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 get nodes
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
+Assert-Ch010Cluster
+$target = 'k8s-admin-ch010-worker'
+Invoke-Ch010Kubectl get nodes
+Invoke-Ch010Kubectl get pods -A --field-selector "spec.nodeName=$target" -o wide
+Invoke-Ch010Kubectl get pdb -A
+Invoke-Ch010Kubectl -n ch010 get pods -o wide
 ```
 
-**Safety gate:** Verify the context is `kind-k8s-admin-ch010` and the target node is one of its disposable worker nodes.
+Proceed only if both workers are schedulable, each hosts one ready web Pod, the client is on worker 2 and the target contains only expected disposable workloads. Inspect any disruption budgets and local storage. Stop for unexpected Pods or data. A drain cordons the node and attempts eviction. It does not wait for replacement replicas to become available.
 
-### Step F2 — Understand the expected disruption
+### Step F2 — Observe the capacity limit and restore scheduling
 
-The two NGINX replicas are required to run on **different workers**. Draining one worker while the other already hosts one replica leaves no eligible node for the evicted replica. **Therefore, 2/2 readiness is not expected during the drain**. This is an intentional demonstration of a topology constraint and insufficient spare capacity.
-
-Create a third worker **before** the drain to provide eligible capacity:
+Run this block as a unit. The drain respects eviction safeguards. The finally block attempts to restore scheduling even if a check fails. Keep the session open.
 
 ```powershell
-# kind does not support adding nodes to an existing cluster with a simple kubectl command.
-# For this fixed three-node lab, proceed with the drain as a capacity-failure exercise,
-# then recover by uncordoning the original worker.
+Assert-Ch010Cluster
+if ($target -ne 'k8s-admin-ch010-worker') { throw 'Unexpected drain target' }
+$node = Invoke-Ch010Kubectl get node $target -o json | ConvertFrom-Json
+if ($node.spec.unschedulable) { throw 'Worker was already cordoned' }
+try {
+    Invoke-Ch010Kubectl drain $target --ignore-daemonsets --timeout=180s
+    for ($i = 0; $i -lt 15; $i++) {
+        $items = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
+        $blocked = @($items | Where-Object { $_.status.phase -eq 'Pending' -and $_.status.conditions.reason -contains 'Unschedulable' })
+        if ($blocked.Count -eq 1) { break }
+        Start-Sleep -Seconds 2
+    }
+    Invoke-Ch010Kubectl get nodes
+    Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o wide
+    Invoke-Ch010Kubectl -n ch010 describe pods -l app=web
+    Invoke-Ch010Kubectl -n ch010 get events --sort-by=.metadata.creationTimestamp
+    Test-Ch010Web
+} finally {
+    Invoke-Ch010Kubectl uncordon $target
+}
 ```
 
-### Step F3 — Drain one disposable worker
+Look for SchedulingDisabled, one ready backend and a Pending replacement with a scheduling reason consistent with anti-affinity and the cordon. The control plane is excluded by node affinity. If the evidence was captured too early, mark A11 inconclusive. If a budget, unmanaged Pod or local storage blocks eviction, record Blocked and investigate. Do not bypass the safeguards.
+
+### Step F3 — Confirm recovery
+
+If the block was interrupted, inspect the node and run the uncordon command in section 14 if the lab left it cordoned.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 drain k8s-admin-ch010-worker --ignore-daemonsets --delete-emptydir-data --timeout=180s
-kubectl --context kind-k8s-admin-ch010 get nodes
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
-kubectl --context kind-k8s-admin-ch010 -n ch010 get events --sort-by=.lastTimestamp
+Invoke-Ch010Kubectl get nodes
+Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
+Invoke-Ch010Kubectl -n ch010 wait --for=condition=Ready pod -l app=web --timeout=180s
+Test-Ch010Web
 ```
 
-**Expected:** target worker is cordoned, one NGINX replica remains Ready on the other worker, and the replacement replica remains Pending due to required anti-affinity. Drain itself may complete once evictions are accepted; this does not mean the workload is fully recovered.
-
-If drain is blocked by a PodDisruptionBudget, **do not force it**. Record the PDB condition as a safety success. The default lab has no PDB.
-
-### Step F4 — Restore scheduling
-
-```powershell
-kubectl --context kind-k8s-admin-ch010 uncordon k8s-admin-ch010-worker
-kubectl --context kind-k8s-admin-ch010 -n ch010 rollout status deployment/web --timeout=240s
-kubectl --context kind-k8s-admin-ch010 -n ch010 get pods -o wide
-kubectl --context kind-k8s-admin-ch010 get nodes
-```
-
-**Expected:** the worker becomes schedulable and the Deployment eventually returns to 2/2 Ready, with Pods on separate workers.
-
-**Operational lesson:** A PDB, required anti-affinity, and available capacity must be evaluated together. A drain that is technically successful can still reduce application redundancy.
+Confirm both workers are schedulable, two ready endpoints are back on distinct workers and HTTP succeeds. A PodDisruptionBudget can limit voluntary evictions. It cannot add a third eligible hostname.
 
 ## 11. Troubleshooting decision tree
 
-```text
-Cluster unhealthy?
-  |
-  +-- API unreachable --> verify context, endpoint, control-plane Pods, etcd
-  |
-  +-- Node NotReady --> kubelet, runtime, CNI, disk/memory conditions
-  |
-  +-- Pod Pending --> scheduler events, node selectors, affinity, capacity
-  |
-  +-- ContainerCreating --> image pulls, CRI, CNI, volumes
-  |
-  +-- DNS fails --> Pod resolv.conf, kube-dns Service, CoreDNS, CNI
-  |
-  +-- DNS works / HTTP fails --> Service endpoints, readiness, network path
-  |
-  +-- Drain blocks --> PDB, DaemonSets, unmanaged Pods, volume constraints
-```
+| Observation | First investigation |
+|---|---|
+| API unreachable | Check the configuration file, endpoint, control-plane containers and etcd. |
+| Node NotReady | Check kubelet, runtime, CNI and pressure conditions. |
+| Pending without a node | Inspect scheduler events, placement constraints and available capacity. |
+| Assigned but still starting | Check the sandbox, mounts and image pull events. |
+| DNS failure | Compare client resolver settings, the DNS Service and CoreDNS health. |
+| DNS succeeds but HTTP fails | Compare Pod IP and ClusterIP results, readiness, selectors and target ports. |
+| Drain blocked | Inspect disruption budgets, unmanaged Pods and local data before changing anything. |
 
 Useful commands:
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 get nodes -o wide
-kubectl --context kind-k8s-admin-ch010 get pods -A -o wide
-kubectl --context kind-k8s-admin-ch010 get events -A --sort-by=.lastTimestamp
-kubectl --context kind-k8s-admin-ch010 -n ch010 describe deployment web
-kubectl --context kind-k8s-admin-ch010 -n ch010 get endpointslices -l kubernetes.io/service-name=web
-kubectl --context kind-k8s-admin-ch010 -n kube-system logs deployment/coredns --tail=100
+Invoke-Ch010Kubectl get nodes -o wide
+Invoke-Ch010Kubectl get pods -A -o wide
+Invoke-Ch010Kubectl get events -A --sort-by=.metadata.creationTimestamp
+Invoke-Ch010Kubectl -n ch010 describe deployment web
+Invoke-Ch010Kubectl -n ch010 get endpointslices -l kubernetes.io/service-name=web -o yaml
+Invoke-Ch010Kubectl -n kube-system logs deployment/coredns --tail=100
 ```
 
 Capture evidence before deleting Pods or restarting components. Avoid unreviewed control-plane or CNI changes during diagnosis.
@@ -416,7 +473,7 @@ Container runtime:
 CNI implementation:
 DNS Service IP:
 
-| ID | Test | Pass/Fail/Blocked | Evidence / command | Notes |
+| ID | Test | Pass/Fail/Blocked/Inconclusive | Evidence / command | Notes |
 |----|------|-------------------|--------------------|-------|
 | A01 | Context | | | |
 | A02 | Nodes | | | |
@@ -458,28 +515,33 @@ Do not label this local kind cluster production-ready.
 
 ## 14. Cleanup and rollback
 
-First restore any cordoned worker:
+Inspect the three node names and schedulability first.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 uncordon k8s-admin-ch010-worker
-kubectl --context kind-k8s-admin-ch010 get nodes
+Assert-Ch010Cluster
+Invoke-Ch010Kubectl get nodes
+Invoke-Ch010Kubectl -n ch010 get pods -o wide
 ```
 
-Delete the training namespace and disposable cluster only after recording evidence:
+Only if the Lab F drain left worker 1 cordoned, run this recovery block and repeat F3.
 
 ```powershell
-kubectl --context kind-k8s-admin-ch010 delete namespace ch010
-kind delete cluster --name k8s-admin-ch010
-kind get clusters
+Invoke-Ch010Kubectl uncordon k8s-admin-ch010-worker
 ```
 
-Optionally remove generated local manifests:
+Save the evidence outside the cluster. Confirm the target contains only your disposable work. Cluster deletion removes every namespace and all cluster-local data.
 
 ```powershell
-Remove-Item .\kind-ch010.yaml, .\ch010-workload.yaml, .\ch010-client.yaml
+Assert-Ch010Cluster
+Invoke-Ch010Kubectl delete namespace ch010 --timeout=180s
+kind delete cluster --name k8s-admin-ch010 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch010') { throw 'Check cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
 ```
 
-**Warning:** Cluster deletion permanently removes cluster-local data. Verify the exact cluster name; never delete an unrelated environment.
+Keep the manifests for review. If the private kubeconfig remains, verify its path before removing only that file with `Remove-Item -LiteralPath $labConfig`. Record the cleanup outcome in A12.
 
 ## 15. Acceptance checklist
 
@@ -505,6 +567,31 @@ Remove-Item .\kind-ch010.yaml, .\ch010-workload.yaml, .\ch010-client.yaml
 6. What is the difference between installation verification and production readiness?
 7. What evidence belongs in a cluster handover report?
 
+### Answer guide
+
+1. The Ready condition reflects node health. A Ready node can still be cordoned or lack capacity for a particular Pod.
+2. The Service name can resolve to a virtual IP even when no backend passes readiness.
+3. Each eligible hostname can host only one matching replica. Cordoning one worker leaves one slot for two replicas.
+4. Default rounding can permit an unschedulable surge Pod while preventing any healthy replica from being removed.
+5. A budget governs whether an eviction is permitted. Scheduling determines whether the replacement can run.
+6. This exercise checks a single-host installation. Production acceptance also requires independent failure domains, security, capacity and recovery testing.
+7. Include versions, topology, time-stamped results, observed failures, recovery evidence, unresolved risks and reviewer decisions.
+
+### Official references
+
+- [Deployment updates and rounding](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Safe node drains](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
+- [kubectl drain flags](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/)
+- [Affinity and scheduling](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+- [Disruption budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [API dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [EndpointSlice readiness](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Service DNS](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [Patch files](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/)
+- [Rollout undo](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/)
+- [kind topology](https://kind.sigs.k8s.io/docs/user/configuration/)
+- [kind kubeconfig handling](https://kind.sigs.k8s.io/docs/user/quick-start/)
+
 ## 17. Part 02 completion checkpoint
 
 | Chapter | Title | Writing status |
@@ -515,6 +602,8 @@ Remove-Item .\kind-ch010.yaml, .\ch010-workload.yaml, .\ch010-client.yaml
 | 009 | Containerd, CNI and CoreDNS Configuration | Draft |
 | 010 | Cluster Installation and Verification Project | Draft |
 
-**Writing milestone:** All five Part 02 chapter drafts are written. **Lab execution and editorial review remain pending**, so Part 02 is not yet marked fully validated or complete.
+All five chapters have received a first content review. Live execution and independent acceptance remain pending. See the [validation tracker](../PROGRESS-TRACKER.md).
 
-**Next:** Chapter 011 — Kubernetes API and API Resources.
+---
+
+[← Previous · 009](009-containerd-cni-and-coredns-configuration.md) · [Chapter index](../README.md) · [Next · Chapter 011 — Kubernetes API and API Resources →](011-kubernetes-api-and-api-resources.md)
