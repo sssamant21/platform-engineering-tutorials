@@ -317,19 +317,41 @@ Record contributing conditions, detection gaps, mitigations and decisions withou
 
 ## 19. Lab 17 — Recovery automation and guardrails
 
-This read-only check targets the simple IPv4 or IPv6 demo Service with one address family. It checks the Service selector and counts distinct ready, non-terminating Pod UIDs across all slices. It deliberately treats absent readiness evidence as unknown. Run it on the healthy baseline, during the selector drill and after repair.
+This read-only check targets the simple IPv4 or IPv6 demo Service with one address family. It requires exactly two distinct Ready Pod UIDs for this fixed-size demo. It checks the selector, Service ownership, port mapping and current Pod IPs. Hold during surge or stale observations. Use a different replica gate for a scaled workload. It deliberately treats absent readiness evidence as unknown. Run it on the healthy baseline, during the selector drill and after repair.
 
 ```powershell
 function Test-Ch100Backends($target) {
     Confirm-Ch100 $target
     $svc = Invoke-Ch098Kube $target get service/demo-api -n $ns100 -o json | ConvertFrom-Json
     $slices = Invoke-Ch098Kube $target get endpointslices -n $ns100 -l kubernetes.io/service-name=demo-api -o json | ConvertFrom-Json
+    $valid = $svc.metadata.uid -and !$svc.metadata.deletionTimestamp -and !$svc.spec.publishNotReadyAddresses -and
+        $svc.spec.ipFamilies -and @($svc.spec.ipFamilies).Count -eq 1 -and @($svc.spec.ports).Count -eq 1 -and
+        $svc.spec.ports[0].port -eq 80 -and $svc.spec.ports[0].targetPort -eq 8080
+    $pods = Invoke-Ch098Kube $target get pods -n $ns100 -l app=ch099-demo -o json | ConvertFrom-Json
     $ids = foreach ($slice in $slices.items) {
+        $owner = @($slice.metadata.ownerReferences | Where-Object { $_.kind -eq 'Service' -and $_.uid -ceq $svc.metadata.uid })
+        if ($owner.Count -ne 1 -or $slice.metadata.deletionTimestamp -or
+            $slice.addressType -cne $svc.spec.ipFamilies[0] -or $slice.ports.port -notcontains 8080) {
+            $valid = $false
+            continue
+        }
         foreach ($ep in $slice.endpoints) {
             if ($ep.conditions.ready -eq $true -and $ep.conditions.terminating -ne $true -and
-                $ep.targetRef.kind -eq 'Pod' -and $ep.targetRef.uid) { $ep.targetRef.uid }
+                $ep.targetRef.kind -eq 'Pod' -and $ep.targetRef.uid) {
+                $match = @($pods.items | Where-Object {
+                    $_.metadata.uid -ceq $ep.targetRef.uid -and !$_.metadata.deletionTimestamp -and
+                    $_.status.podIP -and $ep.addresses -contains $_.status.podIP -and
+                    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+                })
+                if ($match.Count -eq 1) { $ep.targetRef.uid } else { $valid = $false }
+            } elseif ($ep.conditions.ready -eq $true -and $ep.conditions.terminating -ne $true) {
+                $valid = $false
+            }
         }
     }
+    $latest = Invoke-Ch098Kube $target get service/demo-api -n $ns100 -o json | ConvertFrom-Json
+    if (!$svc.metadata.resourceVersion -or $latest.metadata.uid -cne $svc.metadata.uid -or
+        $latest.metadata.resourceVersion -cne $svc.metadata.resourceVersion) { throw 'Service changed during sampling' }
     $count = @($ids | Sort-Object -Unique).Count
     $selectorOK = $svc.spec.selector.app -ceq 'ch099-demo' -and
         @($svc.spec.selector.psobject.Properties).Count -eq 1
@@ -338,7 +360,7 @@ function Test-Ch100Backends($target) {
         ObservedUTC = [DateTimeOffset]::UtcNow.ToString('o')
         ReadyPods = $count
         SelectorOK = $selectorOK
-        Hold = (!$selectorOK -or $count -lt 2)
+        Hold = (!$valid -or !$selectorOK -or $count -ne 2)
     }
 }
 Confirm-Ch098Pair $a $b
