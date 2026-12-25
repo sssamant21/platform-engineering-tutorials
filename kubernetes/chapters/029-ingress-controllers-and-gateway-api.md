@@ -237,7 +237,7 @@ helm install traefik traefik --repo https://traefik.github.io/charts --version 4
   --kubeconfig $labConfig --kube-context kind-k8s-admin-ch029 `
   --namespace edge --create-namespace --values .\values.yaml --wait --timeout 5m
 if ($LASTEXITCODE -ne 0) { throw 'Inspect the installation before continuing' }
-Invoke-Ch029Kubectl -n edge get deployment,service,pods -o wide
+Invoke-Ch029Kubectl -n edge get 'deployment,service,pods' -o wide
 Invoke-Ch029Kubectl get ingressclass traefik -o yaml
 Invoke-Ch029Kubectl wait --for=condition=Accepted gatewayclass/traefik --timeout=120s
 Invoke-Ch029Kubectl get gatewayclass traefik -o yaml
@@ -409,12 +409,18 @@ function Wait-Ch029Route {
             $_.controllerName -eq 'traefik.io/gateway-controller' -and
             $_.parentRef.name -eq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
         })
+        $listener = @($g.status.listeners | Where-Object name -eq 'http')
+        $accepted = @($listener.conditions | Where-Object {
+            $_.type -eq 'Accepted' -and $_.status -eq 'True' -and
+            $_.observedGeneration -eq $g.metadata.generation
+        })
         $gc = @($g.status.conditions | Where-Object {
             $_.observedGeneration -eq $g.metadata.generation -and $_.status -eq 'True'
         } | ForEach-Object { $_.type })
         $rc = @($parent.conditions | Where-Object { $_.observedGeneration -eq $r.metadata.generation })
         $refs = $rc | Where-Object type -eq ResolvedRefs
-        if ($parent.Count -eq 1 -and $gc -contains 'Accepted' -and $gc -contains 'Programmed' -and
+        if ($listener.Count -eq 1 -and $listener[0].attachedRoutes -eq 1 -and $accepted.Count -eq 1 -and
+            $parent.Count -eq 1 -and $gc -contains 'Accepted' -and $gc -contains 'Programmed' -and
             ($rc | Where-Object { $_.type -eq 'Accepted' -and $_.status -eq 'True' }) -and
             $refs.status -eq $Resolved) {
             $rc | Format-Table type,status,reason,observedGeneration | Out-Host
@@ -430,7 +436,7 @@ Wait-Ch029Route True
 Wait-Ch029Code gateway.ch029.test / 200
 ```
 
-Check the listener's attached route count and conditions. A local ClusterIP installation may have no external address. A condition from an older generation cannot prove the latest change took effect. Record missing conditions as unverified even if HTTP succeeds.
+Require one attached route and current listener acceptance in this isolated lab. A broken backend reference can still count as an attached route. Inspect the route’s ResolvedRefs separately. A local ClusterIP installation may have no external address. A condition from an older generation cannot prove the latest change took effect. Record missing conditions as unverified even if HTTP succeeds.
 
 ## 9. Lab 6 — Ingress failure and recovery
 
