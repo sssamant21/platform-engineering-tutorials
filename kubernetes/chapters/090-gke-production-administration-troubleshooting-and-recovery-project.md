@@ -274,7 +274,7 @@ $backend = $pods.items[1].status.podIP
 $vip = Invoke-Ch086Kube -n ch090 get service/web -o 'jsonpath={.spec.clusterIP}'
 if (!$client -or !$backend -or !$vip) { throw 'Check addresses' }
 foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
-    $reply = Invoke-Ch086Kube -n ch090 exec $client -c web '--' wget -T 5 -t 1 -qO- $url
+    $reply = Invoke-Ch086Kube -n ch090 exec $client -c web '--' wget -T 5 -qO- $url
     if (@($reply).Count -ne 1 -or $reply -cne 'ch090-ok') { throw "Unexpected response from $url" }
     "$url returned $reply"
 }
@@ -486,9 +486,12 @@ $sc = Invoke-Ch086Kube get storageclass $scName -o json | ConvertFrom-Json
 if ($sc.provisioner -ne 'pd.csi.storage.gke.io' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete') { throw 'Check disk class' }
 $expectedHash = 'e95dc38bdcb95a0ba9d673b03a3a832935e9d9a27e5d910f324b610b25dcd569'
 function Test-Ch090Data($pod) {
+    Confirm-Ch090Lab
     Invoke-Ch086Kube -n ch090 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
     $line = Invoke-Ch086Kube -n ch090 logs $pod -c check
-    if (!$line -or ($line -split '\s+')[0] -cne $expectedHash) { throw 'Checkpoint mismatch' }
+    $observedUid = Invoke-Ch086Kube -n ch090 get $pod -o 'jsonpath={.metadata.uid}'
+    if (!$ids[$pod] -or $observedUid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
+    if (@($line).Count -ne 1 -or $line -cnotmatch "^$expectedHash\s+/data/checkpoint$") { throw 'Checkpoint mismatch' }
     $line
 }
 New-Ch090Objects '.\ch090-write.yaml' @('pvc/data','pod/writer')
@@ -496,8 +499,10 @@ Test-Ch090Data 'pod/writer'
 $claim = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
 if ($claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check PVC' }
 $pvName = $claim.spec.volumeName
+if (!$pvName -or $claim.metadata.deletionTimestamp) { throw 'Missing binding or terminating claim' }
 $pv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
 $diskId = $pv.spec.csi.volumeHandle
+if (!$pv.metadata.uid -or $pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or $pv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Review live PV state and reclaim policy' }
 $parts = $diskId -split '/'
 if ($parts.Count -ne 6 -or $parts[0] -cne 'projects' -or $parts[1] -cne $project -or $parts[2] -cne 'zones' -or $parts[4] -cne 'disks' -or $pv.spec.csi.driver -ne 'pd.csi.storage.gke.io' -or $pv.spec.claimRef.uid -cne $claim.metadata.uid -or $pv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Check zonal disk ownership' }
 $diskZone = $parts[3]
@@ -516,7 +521,12 @@ Record the volume handle and numeric disk ID, PV UID, node and zone. Verify they
 ```powershell
 Remove-Ch090Object 'pod/writer'
 $check = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
-if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName) { throw 'Claim changed' }
+$livePv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
+if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
+    $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
+    $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
+    $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'pd.csi.storage.gke.io' -or
+    $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage changed before reader' }
 New-Ch090Objects '.\ch090-read.yaml' @('pod/reader')
 Test-Ch090Data 'pod/reader'
 Invoke-Ch086Kube -n ch090 get pod/reader -o wide
@@ -633,7 +643,7 @@ Invoke-Ch086Kube get apiservices
 Invoke-Ch086Kube get crds
 ```
 
-Check real deprecated API use and rehearse admission, conversion and rollback on the target version. During GKE surge upgrades, remaining Pods can be forcibly evicted after the one-hour drain allowance. Never rely on a PDB to fence database writers. Confirm the actual strategy and pause additional changes on quorum risk, failed restore evidence or sustained SLO burn.
+For a two-step control plane upgrade, verify the emulated version before approving a node target. Once the emulated version advances, remove rollback to the previous minor from the plan. Check real deprecated API use and rehearse admission, conversion and rollback on the target version. During GKE surge upgrades, remaining Pods can be forcibly evicted after the one-hour drain allowance. Never rely on a PDB to fence database writers. Confirm the actual strategy and pause additional changes on quorum risk, failed restore evidence or sustained SLO burn.
 
 ### Upgrade gates
 
@@ -805,7 +815,7 @@ Only for a successful section 10 run, confirm that no other consumer or recovery
 Confirm-Ch090Lab
 $now = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
 $bound = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
-if (!$diskId -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -ne $diskId -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
+if ($now.metadata.deletionTimestamp -or $bound.metadata.deletionTimestamp -or $bound.spec.csi.driver -cne 'pd.csi.storage.gke.io' -or !$diskId -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -cne $diskId -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
 $liveDisk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone '--format=json(id,name,zone)' | ConvertFrom-Json
 if (!$disk.id -or $liveDisk.id -cne $disk.id) { throw 'Disk replaced' }
 if ((Read-Host 'Enter approved disposable disk volume handle') -cne $diskId) { throw 'Cancelled' }
