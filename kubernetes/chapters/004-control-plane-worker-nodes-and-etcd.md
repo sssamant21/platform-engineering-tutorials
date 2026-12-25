@@ -344,6 +344,8 @@ Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. R
 4. Check etcd disk space, fsync latency, leader stability, member reachability, and quorum using **approved read-only** diagnostics.
 5. Avoid restart loops and member removal. Escalate quorum loss or data corruption to a tested disaster-recovery procedure.
 
+A rejected admission request can occur while the API server is ready. Check the response for the affected operation and the admission logs before attributing a write failure to an API outage.
+
 ### Symptom: Node is NotReady
 
 1. `kubectl describe node <node>`: examine conditions, taints, events, and last heartbeat.
@@ -362,7 +364,7 @@ Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. R
 
 | Signal | Possible cause | Evidence |
 |---|---|---|
-| API readiness failure | etcd dependency, admission issues, control-plane faults | API readiness details, API logs |
+| API readiness failure | etcd connectivity, unfinished startup checks or API server shutdown | Check `/readyz?verbose` with authorized access and inspect API server logs |
 | etcd no leader/quorum | member or network failures | Approved endpoint/member status checks |
 | High etcd fsync latency | Storage I/O bottleneck | etcd metrics and disk telemetry |
 | Worker NotReady | kubelet, runtime, CNI, resource pressure | Node conditions and host diagnostics |
