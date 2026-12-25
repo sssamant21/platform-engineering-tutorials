@@ -1,7 +1,7 @@
 # Chapter 052 — etcd Operations, Quorum and Recovery
 
 **Track:** Kubernetes Administration · **Part 11 — High Availability and Disaster Recovery**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapter 051, kubectl and PowerShell for discovery, an isolated Linux VM with Bash and etcd 3.6.x for the rehearsal
 
@@ -49,11 +49,14 @@ An etcd cluster elects a leader; committed writes require agreement by a majorit
 Core cluster labs are read-only. The snapshot/restore lab is **strictly limited to a disposable etcd instance or isolated training environment**. Do not expose etcd ports to the public internet. Never copy live etcd TLS private keys into shell history, chat, tickets or repositories.
 
 ```powershell
-kubectl config current-context
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl -n kube-system get pods -o wide
-kubectl get --raw /readyz
+$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "No active context" }
+$ctx
+# Confirm this context against the approved inventory before proceeding.
+kubectl --context $ctx cluster-info
+kubectl --context $ctx get nodes -o wide
+kubectl --context $ctx -n kube-system get pods -o wide
+kubectl --context $ctx get --raw /readyz
 ```
 
 Managed EKS/AKS/GKE control-plane etcd is not generally exposed to customers. Use provider-managed recovery guarantees and metrics; do not assume host access or run etcdctl against provider infrastructure.
@@ -61,10 +64,10 @@ Managed EKS/AKS/GKE control-plane etcd is not generally exposed to customers. Us
 ## 4. Lab 1 — Determine etcd ownership and topology
 
 ```powershell
-kubectl get nodes -l node-role.kubernetes.io/control-plane -o wide
-kubectl -n kube-system get pods -o wide
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get --raw /readyz
+kubectl --context $ctx get nodes -l node-role.kubernetes.io/control-plane -o wide
+kubectl --context $ctx -n kube-system get pods -o wide
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx get --raw /readyz
 ```
 
 **Expected:** self-managed clusters may expose static etcd Pods and control-plane Nodes; managed clusters may expose neither. Record cluster type, stacked/external etcd topology, voting members, AZ placement, backup ownership and monitoring sources. **Absence of etcd Pods in a managed cluster does not mean etcd is absent.**
@@ -84,7 +87,7 @@ local_client=(etcdctl --endpoints=https://127.0.0.1:2379 "${tls[@]}" --dial-time
 "${local_client[@]}" alarm list
 ```
 
-Match member IDs to the inventory and exclude learners. Repeat status and health for each approved voter using its certificate-valid URL. Compare the leader, term and applied index over time. A member list describes configuration. A successful health probe indicates a working consensus path at that instant. Neither proves all voters can communicate or normal writes can proceed under quota. A TLS error may affect only this client.
+Match member IDs to the inventory and exclude learners. Repeat status and health for each approved voter using its certificate-valid URL. Compare the leader, term and applied index over time. A member list describes configuration. A healthy endpoint can still be a follower. Compare endpoint status with the expected cluster and member IDs before relying on the result. A successful health probe indicates a working consensus path at that instant. Neither proves all voters can communicate or normal writes can proceed under quota. A TLS error may affect only this client.
 
 ### Interpret evidence
 
@@ -139,7 +142,7 @@ The recovery point objective (RPO) limits acceptable data loss in time. The reco
 
 ## 8. Lab 5 — Prove the recovery point
 
-Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Plain HTTP is limited to this isolated loopback exercise. Save the block as `rehearse.sh` and run `env -i PATH="$PATH" bash rehearse.sh` with a trusted PATH.
+Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Run this only in a fresh training VM. Check all four ports are unused and prevent other processes from starting on them during the exercise. A successful endpoint probe alone cannot identify the process that owns a port. Plain HTTP is limited to this isolated loopback exercise. Save the block as `rehearse.sh` and run `env -i PATH="$PATH" bash rehearse.sh` with a trusted PATH.
 
 Predict which value will survive. The script writes a second value after the snapshot and verifies that the live store changed before stopping it.
 
@@ -339,7 +342,7 @@ Confirm both lab processes have exited and retain only sanitized evidence. Destr
 - [ ] Incident runbook, RPO/RTO and monitoring ownership recorded.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 17. References
 
