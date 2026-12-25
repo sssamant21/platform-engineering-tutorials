@@ -1,7 +1,7 @@
 # Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods
 
 **Track:** Kubernetes Administration · **Part 13 — Troubleshooting and Incident Response**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapters 061–062; kubectl, Windows PowerShell; approved staging cluster and read-only production access
 
@@ -126,7 +126,7 @@ First confirm that the desired Pod exists. If a controller could not create it, 
 
 ### Shared setup for Labs 3, 6 and 8
 
-Use an approved disposable Linux cluster with spare capacity. Confirm permission to create and remove the dedicated namespace, create and read Pods, inspect Events and read logs. Do not trigger node pressure to demonstrate eviction. Use the separate staging session throughout and clean up in Section 18 even after a failed test.
+Use an approved disposable Linux cluster with spare capacity. Confirm that no provisioner can create a node for the artificial selector. A negative label query checks only existing nodes. Confirm permission to create and remove the dedicated namespace, create and read Pods, inspect Events and read logs. Do not trigger node pressure to demonstrate eviction. Use the separate staging session throughout and clean up in Section 18 even after a failed test.
 
 ```powershell
 $lab = 'REPLACE_WITH_VERIFIED_DISPOSABLE_CONTEXT'
@@ -183,6 +183,7 @@ spec:
   activeDeadlineSeconds: 180
   restartPolicy: Never
   nodeSelector:
+    kubernetes.io/os: linux
     ch063.example.com/nonexistent-node-label: "required"
   containers:
     - name: demo
@@ -289,6 +290,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 180
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: python:3.12-alpine
@@ -334,11 +337,15 @@ $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$c) { throw "Check regular container name" }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 $again = Get-Ch063Pod
 $latest = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($again.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount) {
+if ($again.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
+    $latest.containerID -ne $c.containerID -or
+    $latest.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
     throw "Identity changed. Recheck log attribution."
 }
 ```
@@ -373,6 +380,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 180
   restartPolicy: Always
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
@@ -394,6 +403,13 @@ $crashState.lastState.terminated.exitCode
 $crashState.restartCount
 if ($crashState.restartCount -ge 1) {
     kubectl --context $lab -n ch063 logs crash-demo -c demo --previous --timestamps '--tail=30'
+    if ($LASTEXITCODE -ne 0) { throw "Record missing previous logs and proceed to cleanup" }
+    $raw = kubectl --context $lab -n ch063 get pod crash-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify crash evidence" }
+    $check = $raw | ConvertFrom-Json
+    $last = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+    if ($check.metadata.uid -ne $crash.metadata.uid -or $last.restartCount -ne $crashState.restartCount -or
+        $last.lastState.terminated.exitCode -ne 42) { throw "Recollect evidence for the same restart" }
 }
 ```
 
@@ -561,7 +577,7 @@ kubectl --context $lab delete namespace ch063 '--timeout=120s'
 
 Do not remove production failed Pods, node logs or monitoring data as part of training cleanup.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 19. References
 
