@@ -1,7 +1,7 @@
 # Chapter 058 — Grafana Dashboards and Alertmanager
 
 **Track:** Kubernetes Administration · **Part 12 — Observability and Monitoring**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers, on-call engineers  
 **Prerequisites:** Chapters 056–057; read-only Kubernetes access; approved Grafana, Prometheus and Alertmanager endpoints; Windows PowerShell
 
@@ -275,6 +275,18 @@ if __name__ == "__main__":
         server.serve_forever()
 ```
 
+### Start the isolated receiver stack
+
+Keep the capture service running. In a second terminal use a fresh directory containing only the reviewed configuration. Reserve ports 18080 and 19093 on loopback. Run the API examples in a third terminal after verifying the listeners and active configuration.
+
+```powershell
+amtool check-config ch058-alertmanager.yml
+if ($LASTEXITCODE -ne 0) { throw "Invalid training configuration" }
+alertmanager --config.file=ch058-alertmanager.yml --web.listen-address=127.0.0.1:19093 --cluster.listen-address= --storage.path=./ch058-am-data
+```
+
+The empty cluster address disables peer communication. Stop both processes with Ctrl+C when finished.
+
 ### Submit a bounded test batch
 
 The v2 API expects a JSON array even for a single alert. Passing the array through `-InputObject` preserves that shape in Windows PowerShell. Each new run uses a unique exercise label. The instance label identifies distinct alerts inside a group.
@@ -469,7 +481,7 @@ Record alert detection delay, notification latency, false positives, duplicate p
 - [ ] SLO burn-rate strategy and runbook ownership recorded.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 16. References
 
