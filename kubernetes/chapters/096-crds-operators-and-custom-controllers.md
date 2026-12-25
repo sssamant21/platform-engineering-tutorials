@@ -38,7 +38,7 @@ A CRD provides an API without requiring a separate API server. An APIService can
 
 ## 3. Lab 01 — Discover installed API extensions
 
-Use a fresh PowerShell session, a trusted dedicated kubeconfig with TLS verification and an independent record of the approved endpoint and username. Keep this session through cleanup. Abort on a mismatch, missing access or concurrent management.
+Use a fresh PowerShell 7 session, a trusted dedicated kubeconfig with TLS verification and an independent record of the approved endpoint and username. Keep this session through cleanup. Abort on a mismatch, missing access or concurrent management.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -56,7 +56,10 @@ function Invoke-Ch096Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch096Target {
-    $url = Invoke-Ch096Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch096Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Unexpected endpoint' }
     $who = Invoke-Ch096Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($who -cne $subject) { throw 'Unexpected principal' }
@@ -246,8 +249,10 @@ With the status subresource enabled, the main resource endpoint ignores status w
 ```powershell
 $before = Get-Ch096Demo
 if ($before.spec.replicas -ne 2 -or $before.metadata.deletionTimestamp) { throw 'Review current state' }
+if (!$before.metadata.resourceVersion) { throw 'Missing concurrency token' }
 $patch = @{ metadata = @{ resourceVersion = $before.metadata.resourceVersion }; spec = @{ replicas = 3 } }
-$patch | ConvertTo-Json -Depth 4 | Out-File -LiteralPath './replicas.json' -Encoding ascii -NoClobber
+$patch | ConvertTo-Json -Depth 4 | Out-File -LiteralPath './replicas.json' -Encoding utf8NoBOM -NoClobber
+Confirm-Ch096Lab
 Invoke-Ch096Kube -n $ns patch $type demo '--type=merge' '--patch-file=replicas.json'
 $after = Get-Ch096Demo
 if ($after.spec.replicas -ne 3 -or $after.metadata.generation -ne ($before.metadata.generation + 1)) { throw 'Unexpected generation' }
@@ -279,7 +284,10 @@ function Get-Ch096Action {
         return 'RemoveOwnFinalizer'
     }
     if (!$OwnFinalizer) { return 'PersistFinalizer' }
-    if ($Child -eq 'Foreign') { return 'ReportConflict' }
+    if ($Child -eq 'Foreign') {
+        if ($StatusCurrent) { return 'AwaitOwnershipChange' }
+        return 'ReportConflict'
+    }
     if ($Child -eq 'Missing') { return 'CreateChild' }
     if ($Child -eq 'Drift') { return 'PatchOwnedFields' }
     if (!$StatusCurrent) { return 'PublishStatus' }
@@ -290,7 +298,7 @@ Get-Ch096Action $false $true $false Ready $true
 Get-Ch096Action $true $true $false Missing $false
 ```
 
-Expect NoWrite and CleanExternal. StatusCurrent means the entire desired status already matches, including readiness. Reporting the same conflict twice should also avoid redundant writes. The model does not run a controller or guarantee exactly-once effects.
+Expect NoWrite and CleanExternal. StatusCurrent means the entire desired status already matches, including readiness. When an ownership conflict is already reported, await an ownership event or bounded recheck. Never adopt a foreign child automatically. The model does not run a controller or guarantee exactly-once effects.
 
 ## 8. Lab 06 — Owner references and garbage collection
 
