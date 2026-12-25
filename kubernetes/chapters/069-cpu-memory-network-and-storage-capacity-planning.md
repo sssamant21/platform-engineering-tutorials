@@ -1,7 +1,7 @@
 # Chapter 069 — CPU, Memory, Network and Storage Capacity Planning
 
 **Track:** Kubernetes Administration · **Part 14 — Autoscaling and Capacity Management**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, cloud and platform engineers  
 **Prerequisites:** Chapters 024–025 and 066–068; kubectl; Windows PowerShell; Prometheus/Grafana or equivalent monitoring; approved read-only cluster access
 
@@ -100,15 +100,15 @@ Remaining schedulable request headroom: 0.8 cores
 
 A node may show 40% actual CPU usage but still be unable to schedule a Pod requesting 1 core because the scheduler evaluates requests and placement constraints.
 
-The 920m example also fails to fit by 120m. Check the node's Allocated resources table against the following optional scheduler metric. It sums bound Pod CPU requests in cores. An absent series could mean missing telemetry. Inspect the exported resource and unit labels before use.
+The 920m example also fails to fit by 120m. Check the node's Allocated resources table against the following optional scheduler metric. It sums bound Pod CPU requests in cores. The Kubernetes 1.37 scheduler uses the plural unit "cores" here. The kube-state-metrics allocatable query in Chapter 068 uses "core". Check the scheduler resource metrics endpoint and scrape coverage separately from kube-state-metrics. An absent series could mean missing telemetry. Inspect the exported resource and unit labels before use.
 
 ```promql
-sum by (node) (kube_pod_resource_request{resource="cpu",unit="core",node!=""})
+sum by (node) (kube_pod_resource_request{resource="cpu",unit="cores",node!=""})
 ```
 
 ### CPU throttling investigation
 
-For all queries, select a single cluster with deduplicated sources. Filter to the relevant scrape job if several jobs export the same metrics. The first expression below gives average cores over five minutes. The second gives the fraction of enforcement periods with throttling. For example, 30 throttled periods out of 200 means 15% of periods saw throttling. Inspect only series with positive period rates.
+Record the observation time and node identity. Separate allocatable inventory from capacity currently usable for new Pods. Exclude cordoned, unavailable and ineligible nodes when modeling new placements. For all queries, select a single cluster with deduplicated sources. Filter to the relevant scrape job if several jobs export the same metrics. The first expression below gives average cores over five minutes. The second gives the fraction of enforcement periods with throttling. For example, 30 throttled periods out of 200 means 15% of periods saw throttling. Inspect only series with positive period rates.
 
 CPU throttling is associated with CPU quota enforcement, not simply high CPU utilization. Compare CPU demand, limits and throttling metrics.
 
@@ -561,7 +561,7 @@ For the independent zone exercise in section 11, record **fails the 15% reserve 
 
 This chapter uses read-only commands and paper-based modeling; no cluster resources need to be created or deleted. If additional diagnostics are deployed in a dedicated staging environment, remove only those approved temporary resources after collecting evidence.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 19. References
 
