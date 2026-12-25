@@ -1,7 +1,7 @@
 # Chapter 075 — Disaster Recovery Simulation Project
 
 **Track:** Kubernetes Administration · **Part 15 — Backup, Disaster Recovery and Business Continuity (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, cloud engineers, security engineers and incident commanders  
 **Prerequisites:** Chapters 071–074; two explicitly approved staging clusters or a documented tabletop alternative; Windows PowerShell; kubectl; Velero 1.18 with file-system backup (FSB) for the live drill, optional Python 3.11+ for offline calculations; supported backup repository; monitoring and application test access
 
@@ -213,11 +213,13 @@ The observer independently rechecks the recovered files against the archived dig
 Confirm-Ch074Target
 $recorded = Read-Host 'Original SHA-256 from the independent evidence record'
 if ($recorded -notmatch '^[0-9a-fA-F]{64}$' -or $recorded -ne $expected) { throw 'Check run identity and evidence' }
+Confirm-Ch074Pod
 $line = kubectl --context $target -n ch074-restore exec file-demo -c demo '--' sha256sum '/data/marker.txt'
 if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unavailable' }
 if (($line -split '\s+')[0] -ne $recorded) { throw 'Marker mismatch' }
 kubectl --context $target -n ch074-restore exec file-demo -c demo '--' test '!' -e '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Later data present or check failed' }
+Confirm-Ch074Pod
 [DateTime]::UtcNow.ToString('o')
 ```
 
@@ -310,18 +312,23 @@ Service recovery takes 95 minutes, leaving 25 minutes of margin. Timing from dec
 Run the Python example locally. Each branch assumes the configuration and database evidence from section 6. Try changing the document timestamp, introducing an unknown value or withholding the fence. The calculation checks the supplied evidence only. It cannot authorize cutover.
 
 ```python
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 def assess(impact, points, verified, *, fenced, consistent, probes):
     targets = {"config": 60, "database": 15, "documents": 30}
-    dates = [impact, verified, *points.values()]
-    if any(t is not None and t.utcoffset() is None for t in dates):
-        raise ValueError("Use timestamps with UTC offsets")
+    def as_utc(t):
+        if not isinstance(t, datetime) or t.utcoffset() is None:
+            raise ValueError("Use timestamps with UTC offsets")
+        return t.astimezone(timezone.utc)
+
+    impact = as_utc(impact)
+    verified = as_utc(verified) if verified is not None else None
     if verified is not None and verified < impact:
         raise ValueError("Recovery precedes impact")
     gaps = {}
     for name, minutes in targets.items():
         point = points.get(name)
+        point = as_utc(point) if point is not None else None
         if point is not None and point > impact:
             raise ValueError("Reconcile post-impact writes separately")
         gaps[name] = impact - point if point is not None else None
@@ -346,7 +353,7 @@ assert b[1] == timedelta(minutes=95) and b[2]
 print("Branch A meets checks:", a[2], "Branch B meets checks:", b[2])
 ```
 
-The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to `assess`. Report missed objectives separately from any approved business exception.
+The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to `assess`. The helper converts each instant to UTC before subtraction so daylight saving transitions do not distort elapsed time. For repeated local hours, record an explicit offset. Report missed objectives separately from any approved business exception.
 
 ### Recovery critical-path table
 
