@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 091](chapters/091-gitops-with-argo-cd-and-flux.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 092](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md).
 
 ## Validation log • 2026-12-22
 
@@ -208,7 +208,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [088](chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md) | First content review across sections 1–21 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/076f0fbf290d326a88ada6aeb47ca88524425611) and [inventory correction](https://github.com/sssamant21/platform-engineering-tutorials/commit/9eea4ba2f80e2185d3cccd30fe298d3628426a84) distinguish address exhaustion, DNS, Service and proxy failures and verify a disk checkpoint across Pods by design. Live checks pending. |
 | [089](chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a0648f364688d8afe4e2a6e77cf0ac53fe87443) checks namespace grants, workload principal mapping, secret access evidence, Ready condition alerts and surge drain risks. Live checks pending. |
 | [090](chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0d92bbb71cf7cb1f0e59662c7b965043c702c1e2) separates client paths and scheduling stages, checks persistence across Pods and scores incident and DR evidence separately. Live checks pending. |
-| 091–105 | Automated inventory only | Technical and educational review pending. |
+| [091](chapters/091-gitops-with-argo-cd-and-flux.md) | First content review across sections 1–22 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/5002e35d8baa69c77a8ac428f76a62370b5ed3db) separates preview from reconciliation, restricts ownership and compares pinned rollout, drift and retirement behavior. Live checks pending. |
+| 092–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 091 offline checks (2026-12-24)
+
+Checked 22 ordered sections, paired fences and Chapter 092 destination. Tree-sitter parsed 12 PowerShell blocks individually and together. Parsed nine YAML documents and rendered the staging overlay with checksum-verified kubectl v1.34.1 (Kustomize v5.7.1). Checked the Namespace and rendered Service and Deployment against strict Kubernetes 1.34 schemas. Verified selectors, labels, target port, image transformation and shell syntax. Checked AppProject and Application against Argo CD stable CRD schemas and GitRepository and Kustomization against Flux source-controller and kustomize-controller main CRD schemas using JSON Schema validation. Verified matching pins, paths and destinations. Negative fixtures detected a wrong namespace, selector mismatch and invalid deletion policy. Placeholder URLs, zero digest and zero revision require substitution. Native PowerShell, installed versions, admission, credentials, live sync, drift repair, rollback, cleanup and independent review remain unverified.
 
 ### Chapter 090 offline checks (2026-12-24)
 
