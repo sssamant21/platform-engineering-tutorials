@@ -1,7 +1,7 @@
 # Chapter 055 — High Availability Failure Simulation Project
 
 **Track:** Kubernetes Administration · **Part 11 — High Availability and Disaster Recovery (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 051–054; kubectl, Windows PowerShell; an approved multi-worker staging cluster; isolated namespace for controlled evictions
 
@@ -52,17 +52,19 @@ Only the application path is exercised by the eviction lab. Its static page has 
 $ctx = kubectl config current-context
 if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
 $ctx
-kubectl version
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl auth can-i create namespaces
-kubectl auth can-i delete namespaces
+kubectl --context $ctx version
+kubectl --context $ctx cluster-info
+kubectl --context $ctx get nodes -o wide
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx auth can-i create namespaces
+kubectl --context $ctx auth can-i delete namespaces
 foreach ($kind in 'deployments.apps','services','poddisruptionbudgets.policy','pods') {
-    kubectl auth can-i create $kind -n ch055
+    kubectl --context $ctx auth can-i create $kind -n ch055
 }
-kubectl auth can-i create pods --subresource=exec -n ch055
-kubectl auth can-i create pods --subresource=eviction -n ch055
+# Check the verbs used by the approved streaming client and server. Record any denial.
+kubectl --context $ctx auth can-i create pods --subresource=exec -n ch055
+kubectl --context $ctx auth can-i get pods --subresource=exec -n ch055
+kubectl --context $ctx auth can-i create pods --subresource=eviction -n ch055
 ```
 
 Use a dedicated Linux staging cluster on Kubernetes 1.33 or newer with three eligible zones, cluster DNS and compatible kubectl. Keep the original PowerShell session for all changes. Stop on unexpected context, denied lab permissions, missing read access to the demo resources or an existing incident. Record approval, owner, stop criteria and the targets in Section 11 before starting. With fewer zones use only the tabletop and local probe tests.
@@ -70,13 +72,13 @@ Use a dedicated Linux staging cluster on Kubernetes 1.33 or newer with three eli
 ## 4. Lab 1 — Inventory HA topology and failure domains
 
 ```powershell
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get pods -A -o wide
-kubectl get deployments,statefulsets -A
-kubectl get pdb -A -o wide
-kubectl get pv
-kubectl get storageclasses
-kubectl get ingress -A
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx get pods -A -o wide
+kubectl --context $ctx get deployments,statefulsets -A
+kubectl --context $ctx get pdb -A -o wide
+kubectl --context $ctx get pv
+kubectl --context $ctx get storageclasses
+kubectl --context $ctx get ingress -A
 ```
 
 **Expected:** document zone placement, replicas, storage topology, disruption budgets, ingress and shared dependencies. For managed control planes, note that control-plane Nodes and etcd members may not be visible.
@@ -96,11 +98,11 @@ kubectl get ingress -A
 ## 5. Lab 2 — Validate API and leader-election evidence
 
 ```powershell
-kubectl get --raw /livez
-kubectl get --raw /readyz
-kubectl get --raw /version
-kubectl -n kube-system get leases
-kubectl get nodes -o wide
+kubectl --context $ctx get --raw /livez
+kubectl --context $ctx get --raw /readyz
+kubectl --context $ctx get --raw /version
+kubectl --context $ctx -n kube-system get leases
+kubectl --context $ctx get nodes -o wide
 ```
 
 Compare repeated observations. The live check concerns API server liveness. Readiness concerns whether it can accept traffic. Version identifies the server. Inspect the holder and renewal time of scheduler and controller-manager Leases where accessible. These elections are separate from etcd leadership. One successful response through a load balancer can come from a single healthy backend.
@@ -245,10 +247,10 @@ kubectl --context $ctx -n ch055 wait --for=condition=Ready pod/observer --timeou
 if ($LASTEXITCODE -ne 0) { throw "Observer unavailable" }
 kubectl --context $ctx -n ch055 rollout status deployment/ha-web --timeout=180s
 if ($LASTEXITCODE -ne 0) { throw "Inspect scheduling events" }
-kubectl -n ch055 get pods -o wide
-kubectl -n ch055 get pdb ha-web -o wide
-kubectl -n ch055 get endpointslices -l kubernetes.io/service-name=ha-web
-kubectl get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx -n ch055 get pods -o wide
+kubectl --context $ctx -n ch055 get pdb ha-web -o wide
+kubectl --context $ctx -n ch055 get endpointslices -l kubernetes.io/service-name=ha-web
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 ```
 
 Match each web Pod's node to its zone. Require three Ready web Pods in three distinct zones and three ready endpoint identities. With `minDomains: 3`, two eligible zones give a global minimum of zero. Once each holds one matching Pod, the third cannot fit under skew one. This deliberate policy prioritizes separation and can delay recovery. Diagnose Pending Pods before proceeding.
@@ -272,8 +274,11 @@ def sample(host):
     try:
         conn.request("GET", "/")
         response = conn.getresponse()
-        body = response.read(128)
-        result = "ok" if response.status == 200 and body == b"ch055-ok\n" else "bad_response"
+        # Read past the expected body and reject a truncated declared length.
+        expected = b"ch055-ok\n"
+        declared = response.length
+        body = response.read(len(expected) + 1)
+        result = "ok" if response.status == 200 and declared in (None, len(expected)) and body == expected else "bad_response"
     except (OSError, http.client.HTTPException):
         result = "transport_error"
     finally:
@@ -340,7 +345,10 @@ function Get-Ch055State {
 kubectl --context $ctx -n ch055 get rs,pods -o wide
 $before = Get-Ch055State
 if (!$before.Healthy) { throw "Wait for baseline" }
+$baselineIds = @($before.Pods | ForEach-Object { $_.metadata.uid })
+if (($baselineIds | Sort-Object -Unique).Count -ne 3 -or $baselineIds -contains $null) { throw "Check Pod UIDs" }
 $target = $before.Pods[0].metadata
+$survivors = @($baselineIds | Where-Object { $_ -ne $target.uid })
 $target.name
 $target.uid
 $target.ownerReferences
@@ -373,7 +381,9 @@ do {
     Start-Sleep -Seconds 2
     $after = Get-Ch055State
     $ids = @($after.Pods | ForEach-Object { $_.metadata.uid })
-    $recovered = $after.Healthy -and ($ids -notcontains $target.uid)
+    if (@($survivors | Where-Object { $_ -notin $ids }).Count) { throw "Additional baseline Pod lost" }
+    $newIds = @($ids | Where-Object { $_ -and $_ -notin $baselineIds })
+    $recovered = $after.Healthy -and ($ids -notcontains $target.uid) -and ($newIds.Count -eq 1)
 } until ($recovered -or $clock.Elapsed.TotalSeconds -ge 300)
 $clock.Stop()
 $start.ToString('o')
@@ -427,13 +437,13 @@ A three-voter database has one voter per zone. Zone B fails, leaving two voters.
 ### Read-only incident diagnostics
 
 ```powershell
-kubectl get nodes -L topology.kubernetes.io/zone
-kubectl get pods -A -o wide
-kubectl get pdb -A -o wide
-kubectl get pvc -A
-kubectl get pv
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl get --raw /readyz
+kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
+kubectl --context $ctx get pods -A -o wide
+kubectl --context $ctx get pdb -A -o wide
+kubectl --context $ctx get pvc -A
+kubectl --context $ctx get pv
+kubectl --context $ctx get events -A --sort-by=.lastTimestamp
+kubectl --context $ctx get --raw /readyz
 ```
 
 ### Required incident actions
@@ -470,7 +480,7 @@ A successful controlled Pod eviction is **not** proof that a zone outage or etcd
 
 ### Score the evidence
 
-Use the full probe log, including failures. Divide successful responses by attempts. With 420 attempts, one failure gives 99.76190%, below 99.9%. All 420 must succeed for this short test. The nearest-rank p95 uses only successful durations. For 420 successes, use the 399th fastest result. If none succeed, latency is undefined. Compare the unrounded results with the target. A low request rate can miss brief outages.
+Require exactly 420 sequential attempts with advancing UTC timestamps. Check that the stream spans submission through recovery and inspect gaps against request durations. Mark coverage inconclusive if the stream stalls, ends early or clocks disagree. Use the full probe log, including failures. Divide successful responses by attempts. With 420 attempts, one failure gives 99.76190%, below 99.9%. All 420 must succeed for this short test. The nearest-rank p95 uses only successful durations. For 420 successes, use the 399th fastest result. If none succeed, latency is undefined. Compare the unrounded results with the target. A low request rate can miss brief outages.
 
 The stopwatch measures time from submission until the old UID disappears and replica and budget checks recover, including polling delay. Record endpoint recovery separately. For a database outage, measure from service disruption until verified transactions resume. If the last recoverable point is 10:07 UTC, disruption starts at 10:10 and service returns at 10:28, the potential loss window is three minutes and downtime is 18 minutes. Compare those observations with the agreed objectives. Backup age alone cannot prove zero lost acknowledgments.
 
