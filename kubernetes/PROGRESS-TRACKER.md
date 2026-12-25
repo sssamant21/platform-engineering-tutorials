@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 094](chapters/094-kubernetes-cost-management-and-finops.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 095](chapters/095-gitops-and-governance-project.md).
 
 ## Validation log • 2026-12-22
 
@@ -211,7 +211,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [091](chapters/091-gitops-with-argo-cd-and-flux.md) | First content review across sections 1–22 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/5002e35d8baa69c77a8ac428f76a62370b5ed3db) separates preview from reconciliation, restricts ownership and compares pinned rollout, drift and retirement behavior. Live checks pending. |
 | [092](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2e659e0f9bac775266bbc0a370453ecdeaf9a7e8) aligns Kyverno CEL and Gatekeeper Rego v1 label checks, separates offline findings from live admission and scopes recovery. Live checks pending. |
 | [093](chapters/093-multi-tenancy-and-namespace-governance.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/25792c8bf5f13d328859c5bbde253e0dc529dce1) distinguishes indirect workload privileges, isolates admission failures and tests tenant traffic before and after scoped policies. Live checks pending. |
-| 094–105 | Automated inventory only | Technical and educational review pending. |
+| [094](chapters/094-kubernetes-cost-management-and-finops.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e86de937b4245de2984fed87b8b8f577691a0c90) reconciles allocation to a synthetic total, models request changes under HPA and compares cost forecasts with reliability constraints. Live checks pending. |
+| 095–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 094 offline checks (2026-12-24)
+
+Checked 16 ordered sections, paired fences and Chapter 095 destination. PowerShell 7.7.1 parsed 11 blocks separately and together. Executed synthetic allocation, HPA and decimal forecast examples, including replica bounds, three cost scenarios, zero output and negative input rejection. Verified ResourceQuota against the strict Kubernetes 1.34 schema and checked CPU headroom, failure capacity, expected net benefit and incident arithmetic. Promtool 3.17.0 passed six synthetic evaluations across five PromQL expressions including seven-day p95 CPU, aggregation, cluster filtering and a counter reset. Live cluster inventory, actual label and scrape coverage, billing reconciliation, realized savings, SLOs, rollback and independent technical review remain unverified.
 
 ### Chapter 093 offline checks (2026-12-24)
 
