@@ -1,7 +1,7 @@
 # Chapter 044 — Admission Policies and Image Security
 
 **Track:** Kubernetes Administration · **Part 09 — Kubernetes Security**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 041–043; PowerShell 7.3+, Docker Desktop with Buildx, kind, kubectl and an isolated cluster serving the stable Kubernetes 1.30+ policy API
 
@@ -233,8 +233,9 @@ if ($policy.status.typeChecking.expressionWarnings) {
     throw 'Review CEL warnings before binding'
 }
 $policyUid = $policy.metadata.uid
-Invoke-Ch044Kubectl create -f .\ch044-binding.yaml
-$bindingUid = Invoke-Ch044Kubectl get $bindingType $bindingName -o jsonpath='{.metadata.uid}'
+$createdBinding = Invoke-Ch044Kubectl create -f .\ch044-binding.yaml -o json | ConvertFrom-Json
+$bindingUid = $createdBinding.metadata.uid
+$bindingGeneration = $createdBinding.metadata.generation
 if (!$policyUid -or !$bindingUid) { throw 'Missing admission resource identity' }
 ```
 
@@ -248,11 +249,26 @@ Invoke-Ch044Kubectl create --dry-run=server -f .\ch044-candidate.yaml
 
 Expect a successful dry run and the CH044 regular image warning. Allow time for policy propagation and repeat the dry run if necessary. Stop if the warning never appears. Audit requests an audit annotation. Confirm capture only if you have access to an appropriate audit backend. Warn and Deny cannot share one binding's validationActions.
 
-Promote the same binding only after the warning is confirmed. This occurs before any Deployment is created.
+Promote the same binding only after the warning is confirmed. The patch checks the binding identity and resource version. Keep the policy unchanged throughout the test because the two objects cannot be updated atomically. This occurs before any Deployment is created.
 
 ```powershell
 $PSNativeCommandArgumentPassing = 'Standard'
-Invoke-Ch044Kubectl patch $bindingType $bindingName --type=merge -p '{"spec":{"validationActions":["Deny","Audit"]}}'
+$currentPolicy = Invoke-Ch044Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+$currentBinding = Invoke-Ch044Kubectl get $bindingType $bindingName -o json | ConvertFrom-Json
+if (!$policyUid -or !$bindingUid -or $currentPolicy.metadata.uid -ne $policyUid -or
+    $currentPolicy.metadata.generation -ne $policy.metadata.generation -or
+    $currentBinding.metadata.uid -ne $bindingUid -or $currentBinding.spec.policyName -ne $policyName -or
+    $currentBinding.metadata.generation -ne $bindingGeneration -or
+    $currentPolicy.metadata.deletionTimestamp -or $currentBinding.metadata.deletionTimestamp) {
+    throw 'Policy or binding changed. Repeat the warning review.'
+}
+$promotion = @(
+    @{op='test'; path='/metadata/uid'; value=$bindingUid}
+    @{op='test'; path='/metadata/resourceVersion'; value=$currentBinding.metadata.resourceVersion}
+    @{op='replace'; path='/spec/validationActions'; value=@('Deny','Audit')}
+)
+ConvertTo-Json -InputObject $promotion -Depth 5 | Set-Content .\promotion.json -Encoding utf8 -ErrorAction Stop
+Invoke-Ch044Kubectl patch $bindingType $bindingName --type=json --patch-file .\promotion.json
 Invoke-Ch044Kubectl get $bindingType $bindingName -o yaml
 function Test-Ch044Denial($file, $reason) {
     $PSNativeCommandUseErrorActionPreference = $false
@@ -333,7 +349,7 @@ Proceed only after confirming the direct Pod denial and successful Deployment dr
 
 ```powershell
 Invoke-Ch044Kubectl apply -f .\rollout.json
-Invoke-Ch044Kubectl -n ch044 get deployment,replicaset,pods -l app=ch044-rollout
+Invoke-Ch044Kubectl -n ch044 get 'deployment,replicaset,pods' -l app=ch044-rollout
 Invoke-Ch044Kubectl -n ch044 describe replicasets -l app=ch044-rollout
 Invoke-Ch044Kubectl -n ch044 get events --sort-by=.metadata.creationTimestamp
 ```
@@ -357,7 +373,7 @@ $live = Invoke-Ch044Kubectl -n ch044 get deployment ch044-rollout -o json | Conv
 if ($live.spec.template.spec.containers[0].image -cne $approved -or $live.status.readyReplicas -ne 1) {
     throw 'Check image and replacement readiness'
 }
-Invoke-Ch044Kubectl -n ch044 get replicasets,pods -l app=ch044-rollout -o wide
+Invoke-Ch044Kubectl -n ch044 get 'replicasets,pods' -l app=ch044-rollout -o wide
 Test-Ch044Denial .\ch044-candidate.yaml 'CH044 regular image'
 ```
 
@@ -453,7 +469,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch044Kubectl get namespace ch044 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch044Kubectl get pods -A
-Invoke-Ch044Kubectl -n ch044 get deployments,replicasets,pods
+Invoke-Ch044Kubectl -n ch044 get 'deployments,replicasets,pods'
 $liveBinding = Invoke-Ch044Kubectl get $bindingType $bindingName -o json | ConvertFrom-Json
 $livePolicy = Invoke-Ch044Kubectl get $policyType $policyName -o json | ConvertFrom-Json
 if (!$bindingUid -or !$policyUid -or $liveBinding.metadata.uid -ne $bindingUid -or
@@ -467,7 +483,7 @@ Proceed only when the entire cluster belongs to this exercise. Deletion removes 
 ```powershell
 Invoke-Ch044Kubectl -n ch044 delete deployment ch044-rollout --cascade=foreground --wait=true --timeout=180s
 Invoke-Ch044Kubectl -n ch044 delete pod approved-image --timeout=120s
-$remainingWork = @(Invoke-Ch044Kubectl -n ch044 get deployments,replicasets,pods -o name)
+$remainingWork = @(Invoke-Ch044Kubectl -n ch044 get 'deployments,replicasets,pods' -o name)
 if ($remainingWork.Count) { throw 'Check remaining workloads before unbinding' }
 Invoke-Ch044Kubectl delete $bindingType $bindingName
 Invoke-Ch044Kubectl delete $policyType $policyName
@@ -501,7 +517,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Cluster-scoped lab policy safely removed.
 - [ ] Runtime execution and independent review completed before marking Lab Validated.
 
-**Status:** Draft; runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 17. References
 
