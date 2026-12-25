@@ -252,7 +252,7 @@ $nsUid = Invoke-Ch022Kubectl get namespace ch022 -o jsonpath='{.metadata.uid}'
 if (!$nsUid) { throw 'Missing namespace UID' }
 Invoke-Ch022Kubectl label node $workers[0] workload.example.com/pool=general workload.example.com/cost=low
 Invoke-Ch022Kubectl label node $workers[1] workload.example.com/pool=compute workload.example.com/cost=high
-Invoke-Ch022Kubectl get nodes -L workload.example.com/pool,workload.example.com/cost,kubernetes.io/hostname
+Invoke-Ch022Kubectl get nodes -L 'workload.example.com/pool,workload.example.com/cost,kubernetes.io/hostname'
 $workers
 ```
 
