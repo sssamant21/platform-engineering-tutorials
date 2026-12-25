@@ -1,7 +1,7 @@
 # Chapter 076 — Amazon EKS Architecture and Provisioning
 
 **Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes platform engineers, AWS cloud engineers  
 **Prerequisites:** Chapters 001–015, 026–030, 061–070; AWS account with approved permissions; Windows PowerShell; AWS CLI v2; kubectl; optional eksctl and Terraform
 
@@ -50,11 +50,13 @@ $awsProfile = Read-Host 'Approved staging AWS profile'
 $region = Read-Host 'Approved AWS Region'
 $account = Read-Host 'Expected staging account ID'
 if (!$awsProfile -or !$region -or $account -notmatch '^[0-9]{12}$') { throw 'Check staging inputs' }
+$approvedCaller = Read-Host 'Exact approved STS caller ARN for this session'
+if (!$approvedCaller) { throw 'Approved caller required' }
 function Confirm-Ch076Account {
     $raw = aws sts get-caller-identity --profile $awsProfile --region $region --output json
     if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Check credentials and STS connectivity' }
     $caller = $raw | ConvertFrom-Json
-    if ($caller.Account -ne $account) { throw 'Unexpected AWS account' }
+    if ($caller.Account -ne $account -or $caller.Arn -cne $approvedCaller) { throw 'Unexpected AWS account or session' }
     $caller.Arn
 }
 Confirm-Ch076Account
@@ -290,16 +292,23 @@ The Region comes from the file. Check that the AZs support EKS in this account. 
 ```powershell
 eksctl version
 $cfg = '.\ch076-eksctl.yaml'
+$reviewHash = $null
+$initialHash = (Get-FileHash -LiteralPath $cfg -Algorithm SHA256 -ErrorAction Stop).Hash
 $design = Get-Content -LiteralPath $cfg -Raw -ErrorAction Stop
 if ($design -match 'REPLACE_|0\.0\.0\.0/0|::/0') { throw 'Resolve placeholders and public exposure' }
 if ($design -notmatch "(?m)^  region: $region\s*$" -or !$design.Contains($vpcId)) { throw 'Reconcile Region and VPC' }
 Confirm-Ch076Account
+if ($design -cnotmatch '(?m)^  name: ch076-eks-lab[ \t]*\r?$') { throw 'Check the cluster name in metadata' }
+if ($env:AWS_ACCESS_KEY_ID -or $env:AWS_SECRET_ACCESS_KEY -or $env:AWS_SESSION_TOKEN) {
+    throw 'Use a clean profile-based session for the eksctl dry run'
+}
 $savedProfile = $env:AWS_PROFILE
 try {
     $env:AWS_PROFILE = $awsProfile
     eksctl create cluster --config-file $cfg --dry-run
     if ($LASTEXITCODE -ne 0) { throw 'Review eksctl configuration' }
-    $reviewHash = (Get-FileHash -LiteralPath $cfg -Algorithm SHA256).Hash
+    if ((Get-FileHash -LiteralPath $cfg -Algorithm SHA256 -ErrorAction Stop).Hash -cne $initialHash) { throw 'File changed during review' }
+    $reviewHash = $initialHash
 } finally {
     $env:AWS_PROFILE = $savedProfile
 }
@@ -369,6 +378,12 @@ $ctx = 'ch076-staging'
 aws eks update-kubeconfig --name $cluster --region $region --profile $awsProfile --kubeconfig $kube --alias $ctx
 if ($LASTEXITCODE -ne 0) { throw 'Check EKS permissions' }
 function Confirm-Ch076Cluster {
+    Confirm-Ch076Account
+    $fresh = aws eks describe-cluster --name $cluster --region $region --profile $awsProfile --query cluster --output json --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or !$fresh) { throw 'Cannot verify cluster' }
+    $active = $fresh | ConvertFrom-Json
+    if (!$approvedArn -or $active.arn -cne $approvedArn -or $active.status -ne 'ACTIVE' -or
+        $active.endpoint -cne $eks.endpoint -or $active.resourcesVpcConfig.vpcId -cne $vpcId) { throw 'Cluster changed' }
     $url = kubectl --kubeconfig $kube --context $ctx config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
     if ($LASTEXITCODE -ne 0 -or !$url -or $url -cne $eks.endpoint) { throw 'Unexpected API endpoint' }
 }
@@ -547,7 +562,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Inspect DNS, endpoints, network policy and client logs'
 }
 $reply = kubectl --kubeconfig $kube --context $ctx -n ch076 logs check -c client
-if ($LASTEXITCODE -ne 0 -or $reply -cne 'ch076-ok') { throw 'Unexpected HTTP result' }
+if ($LASTEXITCODE -ne 0 -or @($reply).Count -ne 1 -or [string]$reply -cne 'ch076-ok') { throw 'Unexpected HTTP result' }
 ```
 
 A pass proves one working in-cluster name and HTTP path. It does not establish traffic distribution, cross-AZ resilience, external ingress or storage durability. For a separate authorized storage check, use a disposable claim, verify the driver and zone, write a unique marker and verify it after remounting on a replacement Pod. Check reclaim policy and charges first. Record storage as untested until that succeeds.
@@ -688,7 +703,7 @@ Retire the dedicated local kubeconfig under the workstation policy when finished
 - [ ] Failure tabletop and troubleshooting completed.
 - [ ] Independent technical review and runtime validation completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 20. References
 
