@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 092](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 093](chapters/093-multi-tenancy-and-namespace-governance.md).
 
 ## Validation log • 2026-12-22
 
@@ -209,7 +209,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [089](chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/1a0648f364688d8afe4e2a6e77cf0ac53fe87443) checks namespace grants, workload principal mapping, secret access evidence, Ready condition alerts and surge drain risks. Live checks pending. |
 | [090](chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0d92bbb71cf7cb1f0e59662c7b965043c702c1e2) separates client paths and scheduling stages, checks persistence across Pods and scores incident and DR evidence separately. Live checks pending. |
 | [091](chapters/091-gitops-with-argo-cd-and-flux.md) | First content review across sections 1–22 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/5002e35d8baa69c77a8ac428f76a62370b5ed3db) separates preview from reconciliation, restricts ownership and compares pinned rollout, drift and retirement behavior. Live checks pending. |
-| 092–105 | Automated inventory only | Technical and educational review pending. |
+| [092](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2e659e0f9bac775266bbc0a370453ecdeaf9a7e8) aligns Kyverno CEL and Gatekeeper Rego v1 label checks, separates offline findings from live admission and scopes recovery. Live checks pending. |
+| 093–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 092 offline checks (2026-12-24)
+
+Checked all 15 numbered sections, paired fences, cleanup and Chapter 093 destination. Tree-sitter parsed 18 PowerShell blocks individually and together. Parsed four YAML documents and validated five Pod variants against strict Kubernetes 1.34 schemas. Checksum-verified Kyverno CLI v1.20.0 and Gator v3.24.0 ran 20 evaluations across five fixtures, two engines and two action settings. Missing labels, an unrelated label and an empty team value triggered the intended message. A valid team and a different namespace produced no violations. Checked exit codes and Kyverno counters separately, including audit findings with Kyverno exit 1 and Gator exit 0. Native PowerShell, live controller installation, webhook admission, updates, audit reporting, GitOps recovery, cleanup and independent technical review remain unverified.
 
 ### Chapter 091 offline checks (2026-12-24)
 
