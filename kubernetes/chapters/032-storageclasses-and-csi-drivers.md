@@ -1,7 +1,7 @@
 # Chapter 032 — StorageClasses and CSI Drivers
 
 **Track:** Kubernetes Administration · **Part 07 — Kubernetes Storage**  
-**Status:** Draft — first content review complete, live validation pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapter 031, kubectl, PowerShell 7.3+, disposable Kubernetes cluster with an installed CSI provisioner for dynamic provisioning labs
 
@@ -224,7 +224,9 @@ function Assert-Ch032Volume {
     $v = Invoke-Ch032Kubectl get pv $pvName -o json | ConvertFrom-Json
     if (!$pvUid -or !$handle -or $priorIds -contains $pvUid -or
         $c.metadata.uid -ne $claimUid -or $c.spec.volumeName -ne $pvName -or
-        $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
+        $c.metadata.deletionTimestamp -or $v.metadata.deletionTimestamp -or
+        $c.spec.storageClassName -cne $sc -or $c.spec.volumeMode -ne 'Filesystem' -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
         $v.metadata.uid -ne $pvUid -or $v.spec.claimRef.uid -ne $claimUid -or
         $v.spec.claimRef.namespace -ne 'ch032' -or $v.spec.claimRef.name -ne 'dynamic-data' -or
         $v.spec.storageClassName -ne $sc -or $v.spec.csi.driver -ne $driver -or
@@ -350,6 +352,15 @@ if ($liveClass.allowVolumeExpansion -ne $true -or $current.spec.resources.reques
     $current.status.capacity.storage -cne '1Gi' -or $currentPv.spec.capacity.storage -cne '1Gi') {
     throw 'Skip this fixed-size exercise for a different capacity or unsupported class'
 }
+function Get-Ch032Blocks {
+    $lines = @(Invoke-Ch032Kubectl -n ch032 exec writer '--' df -Pk /data)
+    $columns = $lines[-1].Trim() -split '\s+'
+    if ($columns.Count -ne 6 -or $columns[-1] -ne '/data' -or $columns[1] -notmatch '^\d+$') {
+        throw 'Inspect filesystem mount and df format'
+    }
+    return [int64]$columns[1]
+}
+$beforeBlocks = Get-Ch032Blocks
 Test-Ch032Marker
 $ops = @(
     @{op='test'; path='/metadata/uid'; value=$claimUid}
@@ -363,6 +374,9 @@ Assert-Ch032Writer
 Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
 Invoke-Ch032Kubectl get pv $pvName -o wide
 Test-Ch032Marker
+$afterBlocks = Get-Ch032Blocks
+if ($afterBlocks -le $beforeBlocks) { throw 'Filesystem growth not observed' }
+Write-Host "Total blocks grew from $beforeBlocks to $afterBlocks"
 ```
 
 Compare the requested size, PV capacity, PVC status, conditions and the total block count from both filesystem readings. Require growth and an unchanged marker. Filesystem overhead means usable space can be below nominal capacity. If the provider rounds capacity, inspect the actual quantities before classifying a timeout. The fixed wait checks exactly 2Gi.
@@ -375,7 +389,7 @@ Use the Lab 5 evidence to explain the Pending claim. Then work through a second 
 
 ```powershell
 Assert-Ch032Writer
-Invoke-Ch032Kubectl -n ch032 get pod,pvc -o wide
+Invoke-Ch032Kubectl -n ch032 get 'pod,pvc' -o wide
 Invoke-Ch032Kubectl -n ch032 describe pod writer
 Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
 Invoke-Ch032Kubectl -n ch032 get events --sort-by=.metadata.creationTimestamp
@@ -461,7 +475,7 @@ if ($policy -eq 'Delete') {
     Invoke-Ch032Kubectl get pv $pvName -o wide
 }
 Assert-Ch032Lab
-Invoke-Ch032Kubectl -n ch032 get all,pvc
+Invoke-Ch032Kubectl -n ch032 get 'all,pvc'
 ```
 
 For Delete, independently verify removal in the storage provider's inventory. For Retain, confirm the Released PV and backing asset, then complete or track approved manual reclamation. Do not mark cleanup complete while an unwanted volume is outstanding. On timeout, inspect finalizers and provider state without forcing deletion.
@@ -496,7 +510,7 @@ Record Pass, Fail, Blocked, Skipped or Not Run for each row with UTC timestamps,
 4. **Does an increased PVC request prove the filesystem grew?** No. Check status capacity, events and the filesystem inside the consumer.
 5. **What survives a retained claim's deletion?** Normally the Released PV and backing asset. Neither establishes data integrity or backup coverage.
 
-**Status:** Draft. First content review complete. PowerShell execution, live provisioner behavior, expansion and backend cleanup remain unverified.
+**Status:** Draft. Documentation and offline checks complete. PowerShell execution, live provisioner behavior, expansion and backend cleanup remain unverified.
 
 ## 16. References
 
