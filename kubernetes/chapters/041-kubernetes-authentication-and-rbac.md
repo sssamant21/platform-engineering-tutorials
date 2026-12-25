@@ -1,7 +1,7 @@
 # Chapter 041 — Kubernetes Authentication and RBAC
 
 **Track:** Kubernetes Administration · **Part 09 — Kubernetes Security**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers, Kubernetes administrators  
 **Prerequisites:** Chapters 011–015, 036–040; kubectl, PowerShell 7.3+, Docker Desktop, kind, isolated cluster with permissions to manage RBAC and impersonate lab identities
 
@@ -372,7 +372,7 @@ Explain why a denied get still left Secret data exposed during the exercise. The
 Review the applicable namespaces and cluster-wide grants as the operator. Match subjects by exact username, ServiceAccount name and namespace, and all group memberships. Resolve every matching roleRef to its current rules. Inspect aggregation and other configured authorizers if the observed decisions differ.
 
 ```powershell
-Invoke-Ch041Kubectl -n ch041 get roles,rolebindings -o yaml
+Invoke-Ch041Kubectl -n ch041 get 'roles,rolebindings' -o yaml
 Invoke-Ch041Kubectl -n default get rolebindings -o yaml
 Invoke-Ch041Kubectl get clusterrolebindings -o yaml
 Test-Ch041Access yes get pods/log-source
@@ -381,6 +381,7 @@ Test-Ch041Access no get pods/other ch041 log
 Test-Ch041Access no delete pods/log-source
 Test-Ch041Access no create pods
 Test-Ch041Access no create pods/log-source ch041 exec
+Test-Ch041Access no get pods/log-source ch041 exec
 Test-Ch041Access no get secrets
 Test-Ch041Access no list secrets
 Test-Ch041Access no watch secrets
@@ -476,7 +477,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch041Kubectl get namespace ch041 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch041Kubectl get pods -A
-Invoke-Ch041Kubectl -n ch041 get serviceaccounts,roles,rolebindings
+Invoke-Ch041Kubectl -n ch041 get 'serviceaccounts,roles,rolebindings'
 Invoke-Ch041Kubectl get clusterrole ch041-config-reader --ignore-not-found
 ```
 
@@ -505,7 +506,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Incident runbook and audit findings documented.
 - [ ] Lab execution and independent review completed before marking Lab Validated.
 
-**Status:** Draft; runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 18. References
 
