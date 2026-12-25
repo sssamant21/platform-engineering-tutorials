@@ -44,7 +44,10 @@ function Invoke-Ch097Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch097Target {
-    $url = Invoke-Ch097Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch097Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Wrong cluster' }
     $who = Invoke-Ch097Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($who -cne $subject) { throw 'Wrong identity' }
@@ -193,7 +196,11 @@ Confirm-Ch097Lab
 $reviewedHash = (Get-FileHash './gpu-smoke-test.yaml' -Algorithm SHA256).Hash
 $preview = Invoke-Ch097Kube -n $ns create '--dry-run=server' -f './gpu-smoke-test.yaml' -o json | ConvertFrom-Json
 $check = @($preview.spec.containers | Where-Object { $_.name -eq 'check' })
-if ($check.Count -ne 1 -or $check[0].resources.requests.'nvidia.com/gpu' -ne '1') { throw 'Check admitted GPU request' }
+if ($preview.kind -cne 'Pod' -or $preview.metadata.name -cne 'gpu-smoke-test' -or
+    $preview.metadata.namespace -cne $ns -or $preview.spec.containers.Count -ne 1 -or
+    $preview.spec.initContainers -or $preview.spec.activeDeadlineSeconds -ne 300 -or
+    $preview.spec.restartPolicy -cne 'Never' -or $check.Count -ne 1 -or
+    $check[0].resources.limits.'nvidia.com/gpu' -ne '1' -or $check[0].resources.requests.'nvidia.com/gpu' -ne '1') { throw 'Check admitted GPU request' }
 ```
 
 ## 6. Lab 05 — GPU affinity, taints and tolerations
@@ -253,10 +260,20 @@ function Get-Ch097Smoke {
     return $item
 }
 $smoke = Get-Ch097Smoke
+if ($smoke.spec.containers.Count -ne 1 -or $smoke.spec.initContainers -or
+    $smoke.spec.containers[0].name -cne 'check' -or $smoke.spec.containers[0].image -cne $image -or
+    $smoke.spec.containers[0].resources.requests.'nvidia.com/gpu' -ne '1' -or
+    $smoke.spec.containers[0].resources.limits.'nvidia.com/gpu' -ne '1' -or
+    $smoke.spec.activeDeadlineSeconds -ne 300 -or $smoke.spec.restartPolicy -cne 'Never') {
+    throw 'Live Pod differs from the reviewed exercise. Follow section 18.'
+}
 Invoke-Ch097Kube -n $ns wait '--for=jsonpath={.status.phase}=Succeeded' pod/gpu-smoke-test '--timeout=360s'
 $smoke = Get-Ch097Smoke
 $lines = Invoke-Ch097Kube -n $ns logs gpu-smoke-test -c check
-if (!($lines -match '^CUDA_CHECK_OK ')) { throw 'Missing GPU result' }
+$verified = Get-Ch097Smoke
+if ($verified.metadata.deletionTimestamp -or $verified.status.phase -cne 'Succeeded' -or
+    $verified.spec.containers.Count -ne 1 -or $verified.spec.containers[0].image -cne $image -or
+    @($lines | Where-Object { $_ -cmatch '^CUDA_CHECK_OK .+' }).Count -ne 1) { throw 'Unverified GPU result' }
 $smoke.spec.nodeName
 $lines
 ```
@@ -409,7 +426,8 @@ A warm pool trades idle cost for predictable latency. For asynchronous jobs comp
 
 ```powershell
 function Get-Ch097Cost {
-    param([decimal]$NodeHours,[decimal]$NodeRate,[decimal]$OtherCost,[long]$Successes)
+    param([Parameter(Mandatory)][decimal]$NodeHours,[Parameter(Mandatory)][decimal]$NodeRate,
+          [Parameter(Mandatory)][decimal]$OtherCost,[Parameter(Mandatory)][long]$Successes)
     if ($NodeHours -lt 0 -or $NodeRate -lt 0 -or $OtherCost -lt 0 -or $Successes -lt 0) { throw 'Check inputs' }
     $total = $NodeHours * $NodeRate + $OtherCost
     $unit = $null
@@ -514,7 +532,7 @@ Have the platform owner retire the verified quota and namespace after complete i
 - [NVIDIA Kubernetes device plugin](https://github.com/NVIDIA/k8s-device-plugin)
 - [NVIDIA GPU sharing](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html)
 - [NVIDIA MIG configuration](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html)
-- [DCGM Exporter](https://docs.nvidia.com/datacenter/dcgm/latest/gpu-telemetry/dcgm-exporter.html)
+- [DCGM Exporter](https://docs.nvidia.com/datacenter/dcgm/latest/installation/install-dcgm-exporter.html)
 - [NVIDIA System Management Interface](https://docs.nvidia.com/deploy/nvidia-smi/index.html)
 - [PyTorch CUDA availability](https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_available.html)
 - [PyTorch CUDA synchronization](https://docs.pytorch.org/docs/stable/generated/torch.cuda.synchronize.html)
