@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 104](chapters/104-upgrade-recover-and-validate-a-production-cluster.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 105](chapters/105-kubernetes-administrator-and-sre-final-assessment.md).
 
 ## Validation log • 2026-12-22
 
@@ -221,7 +221,16 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [101](chapters/101-build-a-production-ready-kubernetes-cluster.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2c3485a7b97631a36ed412d74ae60061297ea403) covers plan review, cluster identity, least privilege, admission and disruption controls. Local API checks passed. Cloud build and live qualification pending. |
 | [102](chapters/102-deploy-a-highly-available-stateful-application.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/27d2dcadb7eeb990246e2af06918864d67f09518) covers PostgreSQL replication, single-writer safety and restore verification. Local streaming, PITR and API checks passed. Live operator qualification pending. |
 | [103](chapters/103-simulate-complex-kubernetes-failures.md) | First content review across sections 1–22 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/bc251f80b186cd17db5b3a3e94d7bc9871b02ecd) distinguishes DNS, endpoint, scheduling, network, storage and replica failures. Local API, scheduler and PostgreSQL checks passed. Live drills pending. |
-| 104–105 | Automated inventory only | Technical and educational review pending. |
+| [104](chapters/104-upgrade-recover-and-validate-a-production-cluster.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/a3cb112d61ac1929e64eeddb5e07c4357a169715) covers upgrade gates, component skew, worker replacement, webhook recovery and PostgreSQL continuity. Local checks passed. Live upgrades pending. |
+| 105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 104 upgrade rehearsal checks (2026-12-24)
+
+Reviewed 23 sections and 18 labs. Checked paired fences, chapter links, canary schemas and SLO arithmetic. PowerShell 7.7.1 parsed 12 blocks individually and together. Ran all 12 with the Chapter 101 helpers, a temporary Git repository and an isolated Kubernetes v1.34.1 API server, etcd and scheduler. Checked 1,188 minor version combinations against per-server bounds. Verified worker and namespace UID mismatch stops. The scheduler bound the positive canary to the synthetic worker and rejected the unmatched selector. A ConfigMap dry-run succeeded before and after an isolated missing webhook backend. During the fault the scoped request failed with the expected webhook diagnostic while the control namespace succeeded.
+
+Ran five SQL blocks on local PostgreSQL 18.7 with two streaming standbys. Both reached the recorded WAL barrier. Verified one marker, 1,000 rows, ID sum 500500 and zero payload mismatches on all three instances. Reusing the request ID raised a duplicate-key error.
+
+No real upgrade, kubelet, workload startup, node drain, add-on transition, live application load, database operator, provider recovery, full restore or independent acceptance was tested. Local PostgreSQL ran outside Kubernetes.
 
 ### Chapter 103 failure simulation checks (2026-12-24)
 
