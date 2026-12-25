@@ -1,7 +1,7 @@
 # Chapter 072 — etcd Backup and Restore
 
 **Track:** Kubernetes Administration · **Part 15 — Backup, Disaster Recovery and Business Continuity**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** Kubernetes administrators, SRE, DBRE, platform and security engineers  
 **Prerequisites:** Chapter 071; understanding of control-plane architecture, kubeadm, TLS and storage; Windows PowerShell for kubectl, Linux Bash and GNU coreutils for etcd, approved isolated self-managed Kubernetes recovery lab
 
@@ -110,11 +110,12 @@ tls=(--cacert=/etc/kubernetes/pki/etcd/ca.crt
      --key=/etc/kubernetes/pki/etcd/healthcheck-client.key)
 etcdctl "${tls[@]}" --endpoints="$source_endpoint" member list -w table
 etcdctl "${tls[@]}" --endpoints="$all_endpoints" endpoint status -w table
+etcdctl "${tls[@]}" --endpoints="$all_endpoints" endpoint status -w json
 etcdctl "${tls[@]}" --endpoints="$all_endpoints" endpoint health
 etcdctl "${tls[@]}" --endpoints="$source_endpoint" alarm list
 ```
 
-Compare advertised URLs and member IDs with the approved inventory. Record the leader, voting status, version, term, applied index, database size and any alarms. Investigate lag and unexpected members. A client unable to reach an endpoint may have a routing or TLS issue even when peers can communicate. Stop the routine backup walkthrough on a failed check or unresolved alarm. Membership changes require quorum. Do not try to remove failed voters to repair a lost majority.
+Record each header cluster ID from JSON with a parser preserving unsigned 64-bit integers. Compare advertised URLs and member IDs with the approved inventory. Record the leader, voting status, version, term, applied index, database size and any alarms. Investigate lag and unexpected members. A client unable to reach an endpoint may have a routing or TLS issue even when peers can communicate. Stop the routine backup walkthrough on a failed check or unresolved alarm. Membership changes require quorum. Do not try to remove failed voters to repair a lost majority.
 
 ## 6. Lab 3 — Prepare backup safety controls
 
@@ -172,6 +173,7 @@ Record the status hash, key-value revision, key count and size. Store the file S
 ### Evidence worksheet
 
 ```text
+Source cluster ID and member ID:
 Snapshot ID/path:
 Cluster/environment:
 Captured UTC:
@@ -255,6 +257,8 @@ Stop if version, snapshot ID, revision or expected markers differ from the drill
 work=$(mktemp -d "$HOME/ch072-restore.XXXXXXXX")
 peer=https://127.0.0.1:32380
 bump=3600000
+verified=$(sha256sum "$input")
+[[ -n ${expected:-} && "${verified%% *}" == "$expected" ]] || { echo 'Input changed' >&2; exit 1; }
 etcdutl snapshot restore "$input" \
   --name recovery-1 \
   --data-dir "$work/member-1" \
@@ -264,6 +268,7 @@ etcdutl snapshot restore "$input" \
   --bump-revision "$bump" \
   --mark-compacted
 test -s "$work/member-1/member/snap/db"
+etcdutl snapshot status "$work/member-1/member/snap/db" -w json
 printf 'Offline member directory: %s\n' "$work/member-1"
 ```
 
@@ -284,7 +289,7 @@ Suppose a snapshot has revision 8,000,000. The interval from capture until the o
 | Example increment with a 2× margin | 3,600,000 |
 | Restored revision before further writes | 11,600,000 |
 
-The flag takes an increment, not the final revision. Compare the proposed result with the highest previously observed revision and any uncertainty in the estimate. If the assumptions fail, stop and recompute. Do not substitute Raft indexes for revisions. The bump cannot restore any lost objects. Compare independent audit and deployment records with the restored state before resuming automation.
+Compare the offline database revision reported in section 11 with the source snapshot revision plus the selected bump. File inspection alone cannot establish watch recovery. The flag takes an increment, not the final revision. Compare the proposed result with the highest previously observed revision and any uncertainty in the estimate. If the assumptions fail, stop and recompute. Do not substitute Raft indexes for revisions. The bump cannot restore any lost objects. Compare independent audit and deployment records with the restored state before resuming automation.
 
 ## 13. Lab 10 — Validate control-plane and workload recovery
 
@@ -450,7 +455,7 @@ One of three voters cannot commit changes alone. Preserve the surviving data and
 
 The read-only diagnostics require no cleanup. The offline restore starts no process. In a separate startup drill, stop only lab-owned services, preserve evidence as required, and remove temporary restored data directories **only after verifying their location and owner approval**. Never delete a production etcd data directory or snapshot as tutorial cleanup.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 21. References
 
