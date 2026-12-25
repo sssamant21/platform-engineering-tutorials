@@ -1,7 +1,7 @@
 # Chapter 047 — Cordon, Drain and Node Maintenance
 
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapters 019, 023–025, 031–035 and 046; PowerShell 7.3+, Docker Desktop, kind and kubectl
 
@@ -110,7 +110,8 @@ if ($inventory.items.Count -ne 3 -or (Compare-Object $allNames $inventory.items.
 $workerIds = @{}
 foreach ($worker in $workers) {
     $item = $inventory.items | Where-Object { $_.metadata.name -eq $worker }
-    if ($item.spec.unschedulable -or $item.metadata.labels.'ch047-pool' -ne 'demo' -or
+    if (!$item.metadata.uid -or $item.metadata.labels.'kubernetes.io/hostname' -cne $worker -or
+        $item.spec.unschedulable -or $item.metadata.labels.'ch047-pool' -ne 'demo' -or
         $item.metadata.labels.PSObject.Properties.Name -contains 'node-role.kubernetes.io/control-plane') {
         throw 'Expected two schedulable demo workers'
     }
@@ -211,6 +212,8 @@ Invoke-Ch047Kubectl create --dry-run=server --validate=strict -f .\ch047-workloa
 Invoke-Ch047Kubectl create -f .\ch047-workload.yaml
 Invoke-Ch047Kubectl -n ch047 rollout status deployment/maintenance-demo --timeout=180s
 Invoke-Ch047Kubectl -n ch047 get pods -o wide
+$deploymentUid = Invoke-Ch047Kubectl -n ch047 get deployment maintenance-demo -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid) { throw 'Missing workload identity' }
 $demo = Invoke-Ch047Kubectl -n ch047 get pods -l $selector -o json | ConvertFrom-Json
 $node = ($demo.items | Where-Object { $_.spec.nodeName -in $workers -and !$_.metadata.deletionTimestamp } |
     Select-Object -First 1).spec.nodeName
@@ -239,7 +242,7 @@ $client | ConvertTo-Json -Depth 12 | Set-Content .\observer.json -Encoding utf8 
 Invoke-Ch047Kubectl create -f .\observer.json
 Invoke-Ch047Kubectl -n ch047 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch047Http {
-    $body = Invoke-Ch047Kubectl -n ch047 exec observer -- wget -T 5 -qO- http://maintenance-demo/
+    $body = Invoke-Ch047Kubectl -n ch047 exec observer '--' wget -T 5 -qO- http://maintenance-demo/
     if (($body -join ' ') -notmatch 'Welcome to nginx') { throw 'Check Service and endpoints' }
     Get-Date -AsUTC -Format o
     'Expected nginx response received'
@@ -272,7 +275,8 @@ function Get-Ch047Worker([string]$name) {
     $uid = Invoke-Ch047Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
     $lab = Invoke-Ch047Kubectl get namespace ch047 -o jsonpath='{.metadata.uid}'
     $n = Invoke-Ch047Kubectl get node $name -o json | ConvertFrom-Json
-    if ($uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
+    if (!$workerIds[$name] -or $n.metadata.deletionTimestamp -or
+        $uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
         $n.metadata.labels.'ch047-pool' -ne 'demo') { throw 'Cluster, namespace or worker changed' }
     foreach ($kindName in @('Ready','MemoryPressure','DiskPressure','PIDPressure')) {
         $state = $n.status.conditions | Where-Object { $_.type -eq $kindName }
@@ -285,8 +289,12 @@ function Get-Ch047Targets {
     $pods = Invoke-Ch047Kubectl get pods -A -l $selector --field-selector "spec.nodeName=$node" -o json | ConvertFrom-Json
     $deployment = Invoke-Ch047Kubectl -n ch047 get deployment maintenance-demo -o json | ConvertFrom-Json
     $sets = Invoke-Ch047Kubectl -n ch047 get replicasets -l $selector -o json | ConvertFrom-Json
+    if (!$deploymentUid -or $deployment.metadata.uid -ne $deploymentUid -or
+        $deployment.metadata.deletionTimestamp) { throw 'Deployment changed during maintenance' }
     $owners = @($sets.items | Where-Object {
-        $_.metadata.ownerReferences.uid -contains $deployment.metadata.uid
+        $controller = @($_.metadata.ownerReferences | Where-Object controller -eq $true)
+        $controller.Count -eq 1 -and $controller[0].kind -eq 'Deployment' -and
+            $controller[0].uid -eq $deploymentUid -and !$_.metadata.deletionTimestamp
     } | ForEach-Object { $_.metadata.uid })
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object { $_.controller -eq $true }
@@ -398,6 +406,13 @@ function Restore-Ch047Worker {
     $one = Invoke-Ch047Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     Start-Sleep -Seconds 30
     $two = Invoke-Ch047Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
+    foreach ($lease in @($one,$two)) {
+        $owners = @($lease.metadata.ownerReferences | Where-Object kind -eq Node)
+        if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+            $owners[0].uid -ne $workerIds[$node] -or $owners[0].name -cne $node) {
+            throw 'Verify the Lease belongs to this kind worker before reopening it'
+        }
+    }
     if (!$one.spec.renewTime -or !$two.spec.renewTime -or $one.metadata.uid -ne $two.metadata.uid -or
         ([DateTimeOffset]$two.spec.renewTime) -le ([DateTimeOffset]$one.spec.renewTime)) {
         throw 'Review Lease evidence'
@@ -515,7 +530,7 @@ foreach ($worker in $workers) {
     if ((Get-Ch047Worker $worker).spec.unschedulable) { throw 'Review scheduling state' }
 }
 Invoke-Ch047Kubectl get pods -A
-Invoke-Ch047Kubectl -n ch047 get deployment,pdb,service
+Invoke-Ch047Kubectl -n ch047 get 'deployment,pdb,service'
 ```
 
 Proceed only when the inventory matches this disposable exercise.
@@ -544,7 +559,7 @@ Keep the lab kubeconfig private. If it remains, confirm the path before removing
 - [ ] Node restored to its intended scheduling state.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 17. References
 
