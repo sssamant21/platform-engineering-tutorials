@@ -1,7 +1,7 @@
 # Chapter 070 — Kubernetes Performance and Scaling Project
 
 **Track:** Kubernetes Administration · **Part 14 — Autoscaling and Capacity Management (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes platform engineers, application owners  
 **Prerequisites:** Chapters 066–069; kubectl; Windows PowerShell; approved staging cluster; Metrics Server; optional Prometheus/Grafana; approved load-generation image
 
@@ -605,23 +605,40 @@ If unrelated workloads are affected or monitoring fails, interrupt polling and r
 
 ```powershell
 Confirm-Ch070Namespace
-kubectl --context $lab -n ch070 create -f .\ch070-load.yaml
-if ($LASTEXITCODE -ne 0) { throw 'Check client admission' }
+$clientUid = kubectl --context $lab -n ch070 create -f .\ch070-load.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw "Verify client creation and stop any partial run" }
+function Get-Ch070Client {
+    $raw = kubectl --context $lab -n ch070 '--request-timeout=10s' get pod load-client -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify client. Inspect the lab before cleanup." }
+    $client = $raw | ConvertFrom-Json
+    if (!$clientUid -or $client.metadata.uid -ne $clientUid -or $client.metadata.deletionTimestamp) {
+        throw "Client identity changed. Reassess before any deletion."
+    }
+    $client
+}
 $timer = [Diagnostics.Stopwatch]::StartNew()
 do {
     [DateTime]::UtcNow.ToString('o')
     kubectl --context $lab -n ch070 '--request-timeout=10s' get 'hpa,deployment,pods'
     if ($LASTEXITCODE -ne 0) { throw 'Stop client using section 20' }
+    $sample = Get-Ch070Client
+    if ($sample.status.phase -eq 'Failed') { break }
     Start-Sleep -Seconds 15
 } while ($timer.Elapsed.TotalSeconds -lt 600)
 kubectl --context $lab -n ch070 logs load-client --timestamps
+if ($LASTEXITCODE -ne 0) { throw "Missing client summary. Preserve evidence and clean up." }
+$client = Get-Ch070Client
+$result = $client.status.containerStatuses | Where-Object { $_.name -eq 'load' }
+if ($client.status.phase -ne 'Succeeded' -or $result.state.terminated.exitCode -ne 0) {
+    throw "Load did not complete successfully. Inspect the client and follow cleanup."
+}
 kubectl --context $lab -n ch070 describe hpa scaling-demo
 kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestamp'
 ```
 
 Record the first high CPU sample, desired replica change, additional Ready worker, client finish time and return to one Ready worker. The policy permits one added Pod per 60 seconds. The 120-second downscale window considers recent recommendations, then the removal policy limits reductions. Neither interval promises an exact response time.
 
-Pass the demonstration only if the client succeeds without errors, at least two workers become Ready under load and the Deployment returns to one Ready worker with healthy metrics after load ends. A missing phase is inconclusive. Preserve evidence and investigate before rerunning. A client exit code of zero alone cannot establish scaling. Clean up before continuing.
+A polling error can leave the client running. Follow Section 20 immediately if observations stop. Pass the demonstration only if the client succeeds without errors, at least two workers become Ready under load and the Deployment returns to one Ready worker with healthy metrics after load ends. A missing phase is inconclusive. Preserve evidence and investigate before rerunning. A client exit code of zero alone cannot establish scaling. Clean up before continuing.
 
 ## 15. Lab 11 — Production performance incident tabletop
 
@@ -768,9 +785,15 @@ Return traffic to the known-good version within its capacity. Restore the review
 Use the original session. During a normal run save logs before deleting the client. During an abort prioritize stopping traffic. Verify the resources still belong to this exercise.
 
 ```powershell
+# Stop on concurrent changes. The identity read and deletion are separate requests.
 Confirm-Ch070Namespace
-kubectl --context $lab -n ch070 delete pod/load-client --ignore-not-found '--timeout=60s'
-if ($LASTEXITCODE -ne 0) { throw 'Verify client termination with the staging owner' }
+$remaining = kubectl --context $lab -n ch070 get pod load-client --ignore-not-found -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0) { throw "Check client inventory" }
+if ($remaining) {
+    if (!$clientUid -or $remaining -ne $clientUid) { throw "Confirm client ownership with the staging owner" }
+    kubectl --context $lab -n ch070 delete pod/load-client --ignore-not-found '--timeout=60s'
+    if ($LASTEXITCODE -ne 0) { throw "Check client termination" }
+}
 kubectl --context $lab -n ch070 get 'deployments,hpa,services,pods'
 ```
 
