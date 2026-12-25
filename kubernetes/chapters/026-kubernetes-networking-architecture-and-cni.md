@@ -326,7 +326,7 @@ spec:
 Invoke-Ch026Kubectl apply -f .\shared-network.yaml
 Invoke-Ch026Kubectl -n ch026 wait --for=condition=Ready pod/shared-network --timeout=180s
 Invoke-Ch026Kubectl -n ch026 get pod shared-network -o wide
-Invoke-Ch026Kubectl -n ch026 exec shared-network -c client -- wget -T 4 -qO- http://127.0.0.1/
+Invoke-Ch026Kubectl -n ch026 exec shared-network -c client '--' wget -T 4 -qO- http://127.0.0.1/
 ```
 
 **Expected:** NGINX default HTML is returned over `localhost` from the second container. This demonstrates network namespace sharing, not cross-Pod routing.
@@ -423,7 +423,7 @@ if ($client.spec.nodeName -ne $workers[0] -or $a.spec.nodeName -ne $workers[0] -
     $b.spec.nodeName -ne $workers[1] -or !$ipA -or !$ipB -or $ipA -eq $ipB) { throw 'Inspect node assignments and IPs' }
 function Test-Ch026Http {
     param([string]$Destination)
-    Invoke-Ch026Kubectl -n ch026 exec net-client -- wget -T 4 -qO- "http://$Destination/"
+    Invoke-Ch026Kubectl -n ch026 exec net-client '--' wget -T 4 -qO- "http://$Destination/"
 }
 Test-Ch026Http $ipA
 Test-Ch026Http $ipB
@@ -489,11 +489,12 @@ The next helper runs a fresh HTTP request inside the client. It captures the rem
 ```powershell
 function Get-Ch026Probe {
     param([string]$Destination)
-    $script = 'wget -T 3 -O /dev/null "http://$1/" 2>&1; echo "result=$?"'
-    $output = Invoke-Ch026Kubectl -n ch026 exec net-client -- sh -c $script probe $Destination
+    $script = 'wget -T 3 -S -O /dev/null "http://$1/" 2>&1; echo "result=$?"'
+    $output = Invoke-Ch026Kubectl -n ch026 exec net-client '--' sh -c $script probe $Destination
     $detail = $output -join ' '
     $state = if ($detail -match 'result=0$') { 'Success' }
-             elseif ($detail -match 'timed out|refused|timeout|unreachable') { 'Connection failure' }
+             elseif ($output -match 'HTTP/\S+ [0-9]{3}\b') { 'Inconclusive' }
+             elseif (($output -match '^result=[1-9][0-9]*$') -and ($detail -match 'timed out|refused|timeout|unreachable')) { 'Connection failure' }
              else { 'Inconclusive' }
     [pscustomobject]@{Destination=$Destination; State=$state; Detail=$detail}
 }
@@ -503,7 +504,7 @@ try {
     Invoke-Ch026Kubectl -n ch026 patch service web --type=merge --patch-file .\broken.json
     Wait-Ch026Targets 0
     Invoke-Ch026Kubectl -n ch026 get endpointslices -l kubernetes.io/service-name=web -o yaml > .\evidence\broken-slices.yaml
-    Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup $fqdn
+    Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup $fqdn
     Test-Ch026Http $ipA
     Test-Ch026Http $ipB
     $deadline = (Get-Date).AddSeconds(30)
@@ -534,9 +535,9 @@ If a request fails immediately after the target change, allow forwarding to conv
 
 ```powershell
 Test-Ch026Http $vip
-Invoke-Ch026Kubectl -n ch026 exec net-client -- cat /etc/resolv.conf
-Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup web.ch026.svc.cluster.local
-Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup kubernetes.default.svc.cluster.local
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' cat /etc/resolv.conf
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup web.ch026.svc.cluster.local
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup kubernetes.default.svc.cluster.local
 Invoke-Ch026Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
 $vip
 Test-Ch026Http $fqdn
@@ -715,7 +716,7 @@ New-Item -ItemType Directory -Force .\evidence | Out-Null
 (Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
 Invoke-Ch026Kubectl get nodes -o wide > .\evidence\nodes.txt
 Invoke-Ch026Kubectl -n ch026 get pods -o wide > .\evidence\pods.txt
-Invoke-Ch026Kubectl -n ch026 get services,endpointslices > .\evidence\services-endpoints.txt
+Invoke-Ch026Kubectl -n ch026 get 'services,endpointslices' > .\evidence\services-endpoints.txt
 Invoke-Ch026Kubectl -n ch026 get events --sort-by=.metadata.creationTimestamp > .\evidence\events.txt
 Invoke-Ch026Kubectl -n ch026 get networkpolicies > .\evidence\networkpolicies.txt
 ```
