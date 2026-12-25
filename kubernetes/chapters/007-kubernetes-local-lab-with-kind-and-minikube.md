@@ -191,6 +191,11 @@ First test from inside the namespace. The short DNS name `web` resolves to the S
 
 ```powershell
 Invoke-Ch007Kind -n ch007-kind get endpointslices -l kubernetes.io/service-name=web -o yaml
+```
+
+Check that two distinct backend addresses have `conditions.ready: true`. Repeat the read if the Service has just been created. Run the next block only after the endpoints are ready.
+
+```powershell
 Invoke-Ch007Kind -n ch007-kind run http-check --image=busybox:1.36 --restart=Never --command '--' wget -T 10 -O - http://web/
 Invoke-Ch007Kind -n ch007-kind wait '--for=jsonpath={.status.phase}=Succeeded' pod/http-check --timeout=120s
 Invoke-Ch007Kind -n ch007-kind logs http-check
@@ -220,11 +225,23 @@ if ($before.Count -ne 2) { throw 'Wait for two stable web Pods' }
 $before.metadata | Select-Object name,uid
 $pod = $before[0].metadata.name
 Invoke-Ch007Kind -n ch007-kind delete pod $pod --timeout=90s
-Invoke-Ch007Kind -n ch007-kind rollout status deployment/web --timeout=180s
+$restored = $false
+for ($i = 0; $i -lt 36; $i++) {
+    $after = (Invoke-Ch007Kind --request-timeout=10s -n ch007-kind get pods -l app=web -o json | ConvertFrom-Json).items
+    $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and
+            @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1 })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and $after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+        $restored = $true
+        break
+    }
+    Start-Sleep -Seconds 5
+}
+if (!$restored) { throw 'Inspect replacement UID, readiness and scheduling events' }
 Invoke-Ch007Kind -n ch007-kind get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,READY:.status.containerStatuses[0].ready'
 ```
 
-Compare the UIDs. Expect one surviving UID, one new UID and two Ready containers. Repeat the final read if the controller has not caught up. Pod deletion can interrupt live requests. Use this drill only on disposable replicas.
+Compare the UIDs. Expect one surviving UID, one new UID and two Ready Pods. A Pod deletion leaves the Deployment template unchanged. A rollout status check alone can return before the replacement exists. Pod deletion can interrupt live requests. Use this drill only on disposable replicas.
 
 ### Step B4 — Save kind observations
 
@@ -287,6 +304,11 @@ Repeat the internal test after confirming two ready endpoints. The completed cli
 
 ```powershell
 Invoke-Ch007Mini -n ch007-mini get endpointslices -l kubernetes.io/service-name=web -o yaml
+```
+
+Check that two distinct backend addresses have `conditions.ready: true`. Repeat the read if the Service has just been created. Run the next block only after the endpoints are ready.
+
+```powershell
 Invoke-Ch007Mini -n ch007-mini run http-check --image=busybox:1.36 --restart=Never --command '--' wget -T 10 -O - http://web/
 Invoke-Ch007Mini -n ch007-mini wait '--for=jsonpath={.status.phase}=Succeeded' pod/http-check --timeout=120s
 Invoke-Ch007Mini -n ch007-mini logs http-check
