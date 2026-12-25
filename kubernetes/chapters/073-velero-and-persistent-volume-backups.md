@@ -1,7 +1,7 @@
 # Chapter 073 — Velero and Persistent Volume Backups
 
 **Track:** Kubernetes Administration · **Part 15 — Backup, Disaster Recovery and Business Continuity**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, storage and cloud platform engineers  
 **Prerequisites:** Chapters 036–040, 071–072; kubectl; Windows PowerShell; an approved isolated staging cluster; Velero 1.18 with file-system backup, Linux node agent and an approved writable backup location for the hands-on lab. CSI snapshot support is optional
 
@@ -207,6 +207,10 @@ $backup = "ch073-b-$runId"
 $restore = "ch073-r-$runId"
 $sourceUid = kubectl --context $lab create namespace $src -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$sourceUid) { throw 'Fresh source namespace required' }
+function Confirm-Ch073Source {
+    $uid = kubectl --context $lab get namespace $src -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$sourceUid -or $uid -cne $sourceUid) { throw 'Source namespace changed' }
+}
 kubectl --context $lab -n $src create -f .\ch073-app.yaml
 if ($LASTEXITCODE -ne 0) { throw 'Inspect partial creation' }
 kubectl --context $lab -n $src wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
@@ -217,12 +221,13 @@ kubectl --context $lab -n $src get 'pod/file-demo' 'pvc/app-data' -o wide
 Confirm the claim is Bound. Create a random marker **once on the source**. Keep the run ID and digest outside the cluster. The shell uses noclobber to reject a pre-existing file.
 
 ```powershell
+Confirm-Ch073Source
 kubectl --context $lab -n $src exec file-demo -c demo '--' sh -c "set -C && echo $runId > /data/marker.txt && sync"
 if ($LASTEXITCODE -ne 0) { throw 'Marker creation failed' }
 function Get-Ch073Digest([string]$Namespace) {
     $line = kubectl --context $lab -n $Namespace exec file-demo -c demo '--' sha256sum '/data/marker.txt'
     if ($LASTEXITCODE -ne 0) { throw 'Missing or unreadable marker' }
-    if ($line -match '^([0-9a-f]{64})\s') { return $Matches[1] }
+    if (@($line).Count -eq 1 -and [string]$line -match '^([0-9a-f]{64})\s') { return $Matches[1] }
     throw 'Malformed checksum'
 }
 $expected = Get-Ch073Digest $src
@@ -231,21 +236,24 @@ $expected = Get-Ch073Digest $src
 
 ## 7. Lab 5 — Create a scoped Velero backup
 
-The following function polls Velero objects for up to approximately 15 minutes. A timeout stops local polling only. Inspect the existing job before retrying. Do not launch another operation while its state is uncertain.
+Intermediate phases such as WaitingForPluginOperationsPartiallyFailed can still have active work. Keep monitoring through a terminal phase. The following function polls Velero objects for up to approximately 15 minutes. A timeout stops local polling only. Inspect the existing job before retrying. Do not launch another operation while its state is uncertain.
 
 ```powershell
-function Wait-Ch073Job([string]$Resource, [string]$Name) {
+function Wait-Ch073Job([string]$Resource, [string]$Name, [string]$ExpectedUid) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
         $raw = kubectl --context $lab -n $vns '--request-timeout=15s' get $Resource $Name -o json
         if ($LASTEXITCODE -ne 0) { throw 'Cannot read job status' }
         $job = $raw | ConvertFrom-Json
+        if (!$ExpectedUid -or $job.metadata.uid -cne $ExpectedUid -or $job.metadata.deletionTimestamp) {
+            throw 'Velero job replaced or deleting'
+        }
         $phase = $job.status.phase
         if ($phase -eq 'Completed') {
             if ($job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Review warnings or errors before proceeding' }
             return $job
         }
-        if ($phase -match 'Failed|Cancelled|Deleting') { throw "Inspect $Name in phase $phase" }
+        if ($phase -match '^(FailedValidation|Failed|PartiallyFailed|Deleting|Canceled|Cancelled)$') { throw "Inspect $Name in phase $phase" }
         Start-Sleep -Seconds 10
     } while ($timer.Elapsed.TotalMinutes -lt 15)
     throw "Polling timeout for $Name"
@@ -255,6 +263,7 @@ function Wait-Ch073Job([string]$Resource, [string]$Name) {
 Submit a namespace-scoped Backup in the Velero installation namespace. The source namespace is dedicated to this fixture. Check for injected resources before proceeding. The 24-hour TTL is a lab example. Complete verification before expiry. Disable snapshots and let the annotation select the single volume.
 
 ```powershell
+Confirm-Ch073Source
 $backupRequest = @{
     apiVersion = 'velero.io/v1'
     kind = 'Backup'
@@ -267,9 +276,9 @@ $backupRequest = @{
         defaultVolumesToFsBackup = $false
     }
 }
-$backupRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-'
+$backupUid = $backupRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Backup submission failed' }
-$backupResult = Wait-Ch073Job 'backups.velero.io' $backup
+$backupResult = Wait-Ch073Job 'backups.velero.io' $backup $backupUid
 $backupResult.status
 ```
 
@@ -278,22 +287,27 @@ $backupResult.status
 A completed Backup establishes the job phase. Require a matching PodVolumeBackup for this source Pod and volume. Check backup details for the Pod, PVC and associated PV metadata. A namespace filter can still include related cluster-scoped resources.
 
 ```powershell
-function Confirm-Ch073Volume([string]$Resource, [string]$Selector, [string]$Namespace) {
+function Confirm-Ch073Volume([string]$Resource, [string]$Selector, [string]$Namespace, [string]$JobUid) {
     $raw = kubectl --context $lab -n $vns get $Resource -l $Selector -o json
     if ($LASTEXITCODE -ne 0) { throw 'Volume evidence unavailable' }
     $items = @(($raw | ConvertFrom-Json).items | Where-Object {
         $_.spec.pod.namespace -eq $Namespace -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
     })
     if ($items.Count -ne 1 -or $items[0].status.phase -ne 'Completed') { throw 'Missing, ambiguous or incomplete volume operation' }
+    $owners = @($items[0].metadata.ownerReferences | Where-Object { $_.controller })
+    $podUid = kubectl --context $lab -n $Namespace get pod file-demo -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$podUid -or $items[0].spec.pod.uid -cne $podUid -or
+        !$JobUid -or $owners.Count -ne 1 -or $owners[0].uid -cne $JobUid) { throw 'Volume evidence belongs to another Pod or job' }
     $items[0].metadata.name
 }
-Confirm-Ch073Volume 'podvolumebackups.velero.io' "velero.io/backup-name=$backup" $src
+Confirm-Ch073Volume 'podvolumebackups.velero.io' "velero.io/backup-name=$backup" $src $backupUid
 kubectl --context $lab -n $vns get backuprepositories.velero.io
 ```
 
 Review repository readiness. Only after completion add a **second file** to the source. This file must remain absent from the restored volume. Keep the original source intact throughout the drill.
 
 ```powershell
+Confirm-Ch073Source
 kubectl --context $lab -n $src exec file-demo -c demo '--' touch '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot create negative control' }
 ```
@@ -309,6 +323,10 @@ Namespace mapping cannot rewrite arbitrary URLs, secret references or cloud iden
 Use the original session and approved backup. Check for a target immediately before submission. Velero maps the source namespace during restore. FSB uses dynamic provisioning to obtain new storage and restores the file data during Pod initialization.
 
 ```powershell
+$verifiedBackup = Wait-Ch073Job 'backups.velero.io' $backup $backupUid
+if (!$verifiedBackup.status.expiration -or [DateTimeOffset]$verifiedBackup.status.expiration -le [DateTimeOffset]::UtcNow) {
+    throw 'Missing expiry or expired backup'
+}
 $existing = kubectl --context $lab get namespace $dst --ignore-not-found -o name
 if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Target must be absent' }
 $restoreRequest = @{
@@ -321,11 +339,11 @@ $restoreRequest = @{
         namespaceMapping = @{'ch073-source'='ch073-restore'}
     }
 }
-$restoreRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-'
+$restoreUid = $restoreRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Restore submission failed' }
-$restoreResult = Wait-Ch073Job 'restores.velero.io' $restore
+$restoreResult = Wait-Ch073Job 'restores.velero.io' $restore $restoreUid
 $restoreResult.status
-Confirm-Ch073Volume 'podvolumerestores.velero.io' "velero.io/restore-name=$restore" $dst
+Confirm-Ch073Volume 'podvolumerestores.velero.io' "velero.io/restore-name=$restore" $dst $restoreUid
 kubectl --context $lab -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect init container and volume restore events' }
 ```
@@ -349,6 +367,7 @@ $original = Get-Ch073Volume $src
 $recovered = Get-Ch073Volume $dst
 if ($original.metadata.uid -eq $recovered.metadata.uid -or $original.spec.csi.volumeHandle -eq $recovered.spec.csi.volumeHandle) { throw 'Volume isolation failed' }
 if ((Get-Ch073Digest $dst) -ne $expected) { throw 'Recovered marker mismatch' }
+Confirm-Ch073Source
 kubectl --context $lab -n $src exec file-demo -c demo '--' test -f '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Source control missing' }
 kubectl --context $lab -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
@@ -574,7 +593,7 @@ After approval, the staging owner can remove the two demo Pods, then the recover
 - [ ] Cleanup reviewed for PV reclaim and snapshot retention.
 - [ ] Independent technical review and runtime validation completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 20. References
 
