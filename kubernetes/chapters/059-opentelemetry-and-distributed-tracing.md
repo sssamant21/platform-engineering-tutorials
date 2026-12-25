@@ -1,7 +1,7 @@
 # Chapter 059 — OpenTelemetry and Distributed Tracing
 
 **Track:** Kubernetes Administration · **Part 12 — Observability and Monitoring**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers and application developers  
 **Prerequisites:** Chapters 056–058; kubectl, Windows PowerShell; an approved staging cluster; familiarity with HTTP and Prometheus
 
@@ -77,6 +77,11 @@ kubectl --context $ctx auth can-i create namespaces
 kubectl --context $ctx auth can-i delete namespaces
 kubectl --context $ctx auth can-i create deployments.apps -n ch059
 kubectl --context $ctx auth can-i create configmaps -n ch059
+kubectl --context $ctx auth can-i get deployments.apps -n ch059
+kubectl --context $ctx auth can-i list pods -n ch059
+kubectl --context $ctx auth can-i get pods -n ch059
+# Verify the streaming verbs used by the approved client and server.
+kubectl --context $ctx auth can-i get pods --subresource=portforward -n ch059
 kubectl --context $ctx auth can-i create pods --subresource=portforward -n ch059
 kubectl --context $ctx auth can-i get pods --subresource=log -n ch059
 ```
@@ -233,6 +238,7 @@ Use a separate local PowerShell session with Python 3.12 and a clean environment
 
 ```powershell
 python -m venv .venv-ch059
+if ($LASTEXITCODE -ne 0) { throw "Virtual environment creation failed" }
 $py = '.\.venv-ch059\Scripts\python.exe'
 & $py -m pip install opentelemetry-sdk==1.46.2 opentelemetry-exporter-otlp-proto-http==1.46.2
 if ($LASTEXITCODE -ne 0) { throw "Check Python environment" }
@@ -347,7 +353,9 @@ if __name__ == "__main__":
 
 ```powershell
 & $py .\trace_demo.py
+if ($LASTEXITCODE -ne 0) { throw "Propagation check failed" }
 & $py .\trace_demo.py --drop-header
+if ($LASTEXITCODE -ne 0) { throw "Dropped-header check failed" }
 ```
 
 | Run | Expected trace count | Parent relationships |
@@ -514,7 +522,7 @@ kubectl --context $ctx delete namespace ch059 --timeout=120s
 
 This lab does not install or change any production tracing infrastructure.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 17. References
 
