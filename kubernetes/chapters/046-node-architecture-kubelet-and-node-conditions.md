@@ -1,7 +1,7 @@
 # Chapter 046 — Node Architecture, Kubelet and Node Conditions
 
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapters 006–010, 016–025 and 041–045; kubectl and PowerShell 7.3+ with read access to Nodes, Pods, Events and node Leases. Metrics and host access are optional.
 
@@ -91,7 +91,7 @@ Confirm the selected machine against the incident record, node pool and provider
 ```powershell
 function Get-Ch046Node {
     $currentNode = Invoke-Ch046Kubectl get node $node -o json | ConvertFrom-Json
-    if (!$nodeUid -or $currentNode.metadata.uid -ne $nodeUid) {
+    if (!$nodeUid -or $currentNode.metadata.deletionTimestamp -or $currentNode.metadata.uid -ne $nodeUid) {
         throw 'Node object changed. Start a separate timeline.'
     }
     return $currentNode
@@ -135,7 +135,8 @@ function Get-Ch046Heartbeat {
         throw 'Missing Ready condition or Lease data'
     }
     $owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
-    if ($owners.Count -gt 0 -and $owners[0].uid -ne $nodeUid) { throw 'Lease belongs to another Node UID' }
+    if ($owners.Count -gt 1 -or ($owners.Count -eq 1 -and
+        ($owners[0].uid -ne $nodeUid -or $owners[0].name -cne $node))) { throw 'Lease belongs to another Node UID' }
     [pscustomobject]@{
         ObservedUTC = [DateTimeOffset]::UtcNow
         NodeUID = $n.metadata.uid
@@ -355,7 +356,7 @@ The core labs are read-only and create no Kubernetes resources. Remove any local
 - [ ] Node incident report and validation evidence produced.
 - [ ] Runtime lab validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 17. References
 
