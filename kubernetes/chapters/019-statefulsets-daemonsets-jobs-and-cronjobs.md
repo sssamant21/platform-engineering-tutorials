@@ -177,7 +177,7 @@ These policies apply to Jobs created by the **same CronJob**; they do not coordi
 
 ## 8. Lab prerequisites and safety
 
-Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal `'--'` before a container command so PowerShell forwards the separator to kubectl.
 
 ```powershell
 docker context show
@@ -235,7 +235,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch019
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch019Kubectl create -f .\namespace.yaml
 Invoke-Ch019Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch019 --timeout=60s
 $nsUid = Invoke-Ch019Kubectl get namespace ch019 -o jsonpath='{.metadata.uid}'
@@ -303,7 +303,7 @@ spec:
       volumes:
         - name: scratch
           emptyDir: {}
-'@ | Set-Content -Encoding ascii .\stateful-identity.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful-identity.yaml
 
 Invoke-Ch019Kubectl apply --dry-run=server -f .\stateful-identity.yaml
 Invoke-Ch019Kubectl apply -f .\stateful-identity.yaml
@@ -324,8 +324,8 @@ foreach ($name in 'identity-0','identity-1') {
     $owner = $pod.metadata.ownerReferences | Where-Object controller
     if (!$setUid -or $owner.kind -ne 'StatefulSet' -or $owner.uid -ne $setUid) { throw 'Check controlling UID' }
     $pod.status.podIPs | Format-Table ip
-    Invoke-Ch019Kubectl -n ch019 exec client -- nslookup "$name.identity.ch019.svc.cluster.local"
-    Invoke-Ch019Kubectl -n ch019 exec client -- wget -T 5 -t 1 -qO- "http://$name.identity.ch019.svc.cluster.local/"
+    Invoke-Ch019Kubectl -n ch019 exec client '--' nslookup "$name.identity.ch019.svc.cluster.local"
+    Invoke-Ch019Kubectl -n ch019 exec client '--' wget -T 5 -t 1 -qO- "http://$name.identity.ch019.svc.cluster.local/"
 }
 Invoke-Ch019Kubectl -n ch019 get endpointslices -l kubernetes.io/service-name=identity -o yaml
 ```
@@ -339,15 +339,20 @@ function Replace-Ch019Pod {
     param([ValidateSet('identity-1','persistent-0')][string]$Name)
     $old = Invoke-Ch019Kubectl -n ch019 get pod $Name -o json | ConvertFrom-Json
     $controller = $old.metadata.ownerReferences | Where-Object controller
-    if ($controller.kind -ne 'StatefulSet' -or !$old.metadata.uid) { throw 'Unexpected lab Pod' }
+    $expectedSet = $Name -replace '-[0-9]+$', ''
+    $expectedUid = Invoke-Ch019Kubectl -n ch019 get statefulset $expectedSet -o jsonpath='{.metadata.uid}'
+    if (!$expectedUid -or $controller.kind -ne 'StatefulSet' -or $controller.name -ne $expectedSet -or
+        $controller.uid -ne $expectedUid -or !$old.metadata.uid -or $old.metadata.deletionTimestamp) {
+        throw 'Verify the original Pod and current StatefulSet before deletion'
+    }
     Invoke-Ch019Kubectl -n ch019 delete pod $Name --timeout=120s
     $deadline = (Get-Date).AddSeconds(180)
     do {
         $new = Invoke-Ch019Kubectl -n ch019 get pod $Name --ignore-not-found -o json | ConvertFrom-Json
-        if ($new.metadata.uid -and $new.metadata.uid -ne $old.metadata.uid -and
+        if ($new.metadata.uid -and !$new.metadata.deletionTimestamp -and $new.metadata.uid -ne $old.metadata.uid -and
             ($new.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })) {
             $owner = $new.metadata.ownerReferences | Where-Object controller
-            if ($owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
+            if ($owner.kind -ne 'StatefulSet' -or $owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
             Write-Output "$Name old=$($old.metadata.uid) new=$($new.metadata.uid)"
             return
         }
@@ -355,10 +360,10 @@ function Replace-Ch019Pod {
     } while ((Get-Date) -lt $deadline)
     throw 'Check Pod events, readiness and volume attachment'
 }
-Invoke-Ch019Kubectl -n ch019 exec identity-1 -- touch /scratch/before
-Invoke-Ch019Kubectl -n ch019 exec identity-1 -- test -f /scratch/before
+Invoke-Ch019Kubectl -n ch019 exec identity-1 '--' touch /scratch/before
+Invoke-Ch019Kubectl -n ch019 exec identity-1 '--' test -f /scratch/before
 Replace-Ch019Pod -Name identity-1
-Invoke-Ch019Kubectl -n ch019 exec identity-1 -- sh -c 'test -d /scratch && test ! -e /scratch/before'
+Invoke-Ch019Kubectl -n ch019 exec identity-1 '--' sh -c 'test -d /scratch && test ! -e /scratch/before'
 ```
 
 **Expected:** name remains `identity-1`, UID changes. The scratch directory exists but its marker is gone.
@@ -427,7 +432,7 @@ spec:
         resources:
           requests:
             storage: 100Mi
-'@ | Set-Content -Encoding ascii .\stateful-pvc.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful-pvc.yaml
 
 Invoke-Ch019Kubectl apply -f .\stateful-pvc.yaml
 Invoke-Ch019Kubectl -n ch019 rollout status statefulset/persistent --timeout=180s
@@ -445,10 +450,10 @@ Invoke-Ch019Kubectl get pv $pvName -o wide
 
 ```powershell
 $marker = [guid]::NewGuid().ToString()
-Invoke-Ch019Kubectl -n ch019 exec persistent-0 -- sh -c "echo $marker > /data/check.txt"
+Invoke-Ch019Kubectl -n ch019 exec persistent-0 '--' sh -c "echo $marker > /data/check.txt"
 Replace-Ch019Pod -Name persistent-0
 $after = Invoke-Ch019Kubectl -n ch019 get pvc data-persistent-0 -o json | ConvertFrom-Json
-$readBack = Invoke-Ch019Kubectl -n ch019 exec persistent-0 -- cat /data/check.txt
+$readBack = Invoke-Ch019Kubectl -n ch019 exec persistent-0 '--' cat /data/check.txt
 if ($after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
     $readBack -ne $marker) { throw 'Check claim identity, binding and file contents' }
 Write-Output "Verified claim $claimUid on $pvName"
@@ -493,7 +498,7 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\daemonset.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\daemonset.yaml
 
 Invoke-Ch019Kubectl apply -f .\daemonset.yaml
 Invoke-Ch019Kubectl -n ch019 rollout status daemonset/node-agent --timeout=180s
@@ -545,7 +550,7 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\job.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\job.yaml
 
 Invoke-Ch019Kubectl apply -f .\job.yaml
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=complete job/batch-demo --timeout=240s
@@ -604,7 +609,7 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\job-failure.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\job-failure.yaml
 
 Invoke-Ch019Kubectl apply -f .\job-failure.yaml
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=Failed job/failed-batch --timeout=150s
@@ -657,7 +662,7 @@ spec:
                 requests:
                   cpu: 10m
                   memory: 16Mi
-'@ | Set-Content -Encoding ascii .\cronjob.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\cronjob.yaml
 
 Invoke-Ch019Kubectl apply -f .\cronjob.yaml
 Invoke-Ch019Kubectl -n ch019 get cronjob periodic-report
@@ -703,7 +708,7 @@ Invoke-Ch019Kubectl -n ch019 get jobs
 ### Step F3 — Suspend future schedules
 
 ```powershell
-'{"spec":{"suspend":true}}' | Set-Content -Encoding ascii .\suspend.json
+'{"spec":{"suspend":true}}' | Set-Content -ErrorAction Stop -Encoding ascii .\suspend.json
 Invoke-Ch019Kubectl -n ch019 patch cronjob periodic-report --type=merge --patch-file .\suspend.json
 Invoke-Ch019Kubectl -n ch019 wait --for=jsonpath='{.spec.suspend}'=true cronjob/periodic-report --timeout=30s
 Invoke-Ch019Kubectl -n ch019 get cronjob periodic-report
