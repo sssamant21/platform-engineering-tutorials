@@ -314,13 +314,16 @@ Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
 Invoke-Ch013Kubectl -n ch013 get deployment web
 ```
 
-Check that the template annotation disappeared and the top-level change ticket survived. Rollback restores the previous Pod template. It does not revert independent metadata edits or scaling.
+Check that the template annotation disappeared and verify the replica count separately. In kubectl 1.37, Deployment undo restores the prior Pod template and rebuilds top-level annotations from the target ReplicaSet while preserving specific bookkeeping keys. A custom annotation added after that revision was recorded can change or disappear. Compare the ticket with the approved record before continuing. Undo does not restore a previous replica count.
 
 ```powershell
 $restored = Invoke-Ch013Kubectl -n ch013 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
 if ($restored.spec.template.metadata.annotations.'example.com/revision' -or
-    $restored.metadata.annotations.'example.com/change-ticket' -ne 'CH013' -or
+    $restored.spec.replicas -ne 2 -or
     $restored.status.readyReplicas -ne 2) { throw 'Inspect the restored template and status' }
+if ($restored.metadata.annotations.'example.com/change-ticket' -cne 'CH013') {
+    Write-Warning 'Change ticket differs after undo. Record the result and review the target ReplicaSet annotations.'
+}
 Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
 ```
 
@@ -439,8 +442,13 @@ $recovered = $false
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch013Kubectl --request-timeout=10s -n ch013 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
-    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+    $ready = @($after | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
+            $_.type -eq 'Ready' -and $_.status -eq 'True'
+        })
+    })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and
+        $after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
         $recovered = $true
         break
     }
