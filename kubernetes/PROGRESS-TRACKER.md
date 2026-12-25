@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 096](chapters/096-crds-operators-and-custom-controllers.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 097](chapters/097-gpu-scheduling-and-ai-workloads.md).
 
 ## Validation log • 2026-12-22
 
@@ -213,7 +213,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [093](chapters/093-multi-tenancy-and-namespace-governance.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/25792c8bf5f13d328859c5bbde253e0dc529dce1) distinguishes indirect workload privileges, isolates admission failures and tests tenant traffic before and after scoped policies. Live checks pending. |
 | [094](chapters/094-kubernetes-cost-management-and-finops.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/e86de937b4245de2984fed87b8b8f577691a0c90) reconciles allocation to a synthetic total, models request changes under HPA and compares cost forecasts with reliability constraints. Live checks pending. |
 | [095](chapters/095-gitops-and-governance-project.md) | First content review across sections 1–21 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0af84aa8336891fae8f979013c72c6d2c11f28cb) connects tenant controls, GitOps rollout, admission checks, billing allocation and selector recovery. Live checks pending. |
-| 096–105 | Automated inventory only | Technical and educational review pending. |
+| [096](chapters/096-crds-operators-and-custom-controllers.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2b2612b76befbaaf43bc1c4cb144e7caaf969228) requires spec, checks status isolation, models reconciliation and verifies scoped disposal. Local API checks passed. Live operator tests pending. |
+| 097–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 096 local API and offline checks (2026-12-24)
+
+Reviewed 20 sections, 16 labs, paired fences and Chapter 097 destination. PowerShell 7.7.1 parsed 14 blocks individually and together. Ten offline controller decisions passed. Used checksum-verified envtest Kubernetes 1.34.1 binaries with isolated loopback API server and etcd, without workers or a running operator. Verified CRD registration, discovery, schema publication, three valid previews, eight invalid cases, CR creation and generation increment, main endpoint and status subresource separation, metadata-only generation stability, stale resourceVersion conflict, Role preview, current administrator status authorization and stored version. Verified sample removal, empty inventory and CRD deletion before shutdown. No operator identity permissions, actual reconciliation, garbage collection, external cleanup, GitOps, conversion, upgrade, recovery or independent review verified.
 
 ### Chapter 095 offline checks (2026-12-24)
 
