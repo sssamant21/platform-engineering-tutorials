@@ -137,10 +137,17 @@ foreach ($obj in $objects) {
 
 function Test-Ch089Access($verb,$resource,$ns,$expected) {
     Confirm-Ch089Lab
+    $PSNativeCommandUseErrorActionPreference = $false
     $who = @('--as=system:serviceaccount:ch089:pod-reader',
              '--as-group=system:serviceaccounts','--as-group=system:serviceaccounts:ch089',
              '--as-group=system:authenticated')
-    $result = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $resource -n $ns @who
+    $extra = @()
+    $targetResource = $resource
+    if ($resource -eq 'pods/log') {
+        $targetResource = 'pods'
+        $extra = @('--subresource=log')
+    }
+    $result = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $targetResource -n $ns @who @extra
     $code = $LASTEXITCODE
     if (@($result).Count -ne 1) { throw 'No reliable access decision' }
     if (!(($code -eq 0 -and $result -ceq 'yes') -or ($code -eq 1 -and $result -cmatch '^no( - .+)?$'))) {
@@ -151,12 +158,15 @@ function Test-Ch089Access($verb,$resource,$ns,$expected) {
     if ($result -cne $expected) { throw 'Unexpected effective permission' }
 }
 Test-Ch089Access get pods ch089 yes
+Test-Ch089Access list pods ch089 yes
+Test-Ch089Access watch pods ch089 yes
+Test-Ch089Access get pods/log ch089 yes
 Test-Ch089Access get secrets ch089 no
 Test-Ch089Access create pods ch089 no
 Test-Ch089Access get pods default no
 ```
 
-The explicit kubectl invocation preserves the expected nonzero exit for a negative decision. A Forbidden error on impersonation or access review is inconclusive. Stop and record Not run for untested cases. Investigate unexpected grants through other bindings before proceeding. No Secret is fetched. A successful check covers authorization only. Pod logs can contain sensitive data, so omit the log rule if unnecessary.
+The explicit kubectl invocation preserves the expected nonzero exit for a negative decision. A Forbidden error on impersonation or access review is inconclusive. Stop and record Not run for untested cases. Investigate unexpected grants through other bindings before proceeding. No Secret is fetched. A successful check covers authorization only. Pod logs can contain sensitive data, so omit the log rule if unnecessary and change the expected log decision to no.
 ## 6. Lab 4 — Workload Identity Federation for GKE
 
 Workload Identity Federation for GKE enables Kubernetes workloads to access supported Google Cloud APIs using short-lived credentials. In a direct principal binding pattern, IAM grants target a Kubernetes service account identity from the workload identity pool. In a service account impersonation pattern, the Kubernetes principal is permitted to impersonate a Google Cloud service account.
@@ -323,7 +333,7 @@ For a 99.9% request success objective over 30 days, 1,000,000 eligible requests 
 
 ### Example PromQL
 
-Assume a single authoritative upstream kube-state-metrics scrape per target with the labels shown. Check the managed package inventory first. Some series may require separately approved collection. Inspect raw samples, verify the monitoring scope and exclude duplicate scrapes.
+Assume a single authoritative upstream kube-state-metrics scrape per target with the labels shown. Check the managed package inventory first. The GKE managed kube-state metrics list includes the Pod phase gauge. Verify a separate source for the restart counter and node condition gauge before relying on those panels. Inspect raw samples, verify the monitoring scope and exclude duplicate scrapes.
 
 ```promql
 sum by (project_id, location, cluster, namespace) (
@@ -420,7 +430,7 @@ During a GKE surge upgrade, draining respects the PDB and termination grace peri
 
 Before starting, verify restore evidence, quorum, replication lag, healthy admission endpoints and a named change owner. Compare a staging canary with baseline error rate and latency. If a gate fails, halt further operator-initiated waves, check the running operation's supported controls and escalate. Revert compatible workload changes or use a tested recovery environment.
 
-**No upgrade is executed.** Kubernetes control-plane downgrades are not a routine GKE rollback method; use approved recovery strategies and application-level reversibility.
+**No upgrade is executed.** For an eligible two-step GKE minor upgrade, record both the binary and emulated versions. A return to the earlier minor is possible only during the supported interval after the binary step and before the emulated version advances. Node upgrades cannot exceed the emulated version. Verify target availability, release channel and current operation state before planning recovery. Keep an independent application recovery path.
 
 ## 14. Lab 12 — Identity and admission incident tabletop
 
