@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 103](chapters/103-simulate-complex-kubernetes-failures.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 104](chapters/104-upgrade-recover-and-validate-a-production-cluster.md).
 
 ## Validation log • 2026-12-22
 
@@ -220,7 +220,16 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [100](chapters/100-advanced-production-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a7637eca0522850d11fedd6b54d60bc89d761830) covers controlled faults, restore boundaries and service verification. Partial API and local database tests passed. Live capstone and independent acceptance pending. |
 | [101](chapters/101-build-a-production-ready-kubernetes-cluster.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2c3485a7b97631a36ed412d74ae60061297ea403) covers plan review, cluster identity, least privilege, admission and disruption controls. Local API checks passed. Cloud build and live qualification pending. |
 | [102](chapters/102-deploy-a-highly-available-stateful-application.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/27d2dcadb7eeb990246e2af06918864d67f09518) covers PostgreSQL replication, single-writer safety and restore verification. Local streaming, PITR and API checks passed. Live operator qualification pending. |
-| 103–105 | Automated inventory only | Technical and educational review pending. |
+| [103](chapters/103-simulate-complex-kubernetes-failures.md) | First content review across sections 1–22 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/bc251f80b186cd17db5b3a3e94d7bc9871b02ecd) distinguishes DNS, endpoint, scheduling, network, storage and replica failures. Local API, scheduler and PostgreSQL checks passed. Live drills pending. |
+| 104–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 103 failure simulation checks (2026-12-24)
+
+Reviewed 22 sections and 18 labs, paired fences and chapter destinations. PowerShell 7.7.1 parsed 11 blocks individually and together. Ran the blocks with Chapter 101 helpers and scoped reader credentials on a disposable Kubernetes v1.34.1 API server with etcd and kube-scheduler. Checked strict schemas and non-persistent server previews for Pod, NetworkPolicy and PVC. Confirmed namespace mismatch refusal, missing context diagnostic and reader denial in ch103. The unmatched selector produced FailedScheduling and Unschedulable. A separately named positive control bound to the synthetic worker.
+
+Ran all five SQL blocks on local PostgreSQL 18.7 with two direct asynchronous streaming standbys. Stopped one standby, confirmed a single streaming sender, committed a unique marker and restarted the standby. Both standbys replayed through the recorded WAL barrier, returned the matching row and resumed two-sender streaming.
+
+No kubelet, real worker, database operator, network enforcement or CSI controller ran. Workload availability, actual drain, GitOps, alerting, switchover, fencing, operator PITR, regional and compound incident drills and independent acceptance remain pending. Local standby recovery used disposable PostgreSQL processes outside Kubernetes.
 
 ### Chapter 102 PostgreSQL recovery checks (2026-12-24)
 
