@@ -1,7 +1,7 @@
 # Chapter 035 — Storage Failure and Recovery Lab
 
 **Track:** Kubernetes Administration · **Part 07 — Kubernetes Storage (final capstone)**  
-**Status:** Draft — first content review complete, live validation and independent review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 031–034; PowerShell 7.3+ on Windows, kubectl; isolated Kubernetes cluster with a functioning dynamic provisioner; optional CSI snapshot capability
 
@@ -179,16 +179,23 @@ $pv = Invoke-Ch035Kubectl get pv $pvName -o json | ConvertFrom-Json
 $pvUid = $pv.metadata.uid
 $policy = $pv.spec.persistentVolumeReclaimPolicy
 $handle = $pv.spec.csi.volumeHandle
+$csiDriver = $pv.spec.csi.driver
+if ($pv.spec.csi -and (!$handle -or !$csiDriver -or $csiDriver -cne $driver)) {
+    throw 'Verify CSI driver and handle against the approved class before continuing'
+}
 function Assert-Ch035Volume {
     Assert-Ch035Lab
     $c = Invoke-Ch035Kubectl -n ch035 get pvc data -o json | ConvertFrom-Json
     $v = Invoke-Ch035Kubectl get pv $pvName -o json | ConvertFrom-Json
     if (!$pvUid -or !$claimUid -or $priorIds -contains $pvUid -or
         $c.metadata.uid -ne $claimUid -or $c.spec.volumeName -ne $pvName -or
-        $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
+        $c.metadata.deletionTimestamp -or $v.metadata.deletionTimestamp -or
+        $c.spec.storageClassName -cne $sc -or $c.spec.volumeMode -ne 'Filesystem' -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
         $v.metadata.uid -ne $pvUid -or $v.spec.claimRef.uid -ne $claimUid -or
         $v.spec.claimRef.namespace -ne 'ch035' -or $v.spec.claimRef.name -ne 'data' -or
-        $v.spec.storageClassName -ne $sc -or $v.spec.csi.volumeHandle -cne $handle -or
+        $v.spec.storageClassName -ne $sc -or $v.spec.csi.driver -cne $csiDriver -or
+        $v.spec.csi.volumeHandle -cne $handle -or
         $policy -ne $class.reclaimPolicy -or $v.spec.persistentVolumeReclaimPolicy -ne $policy) {
         throw 'Unexpected storage mapping or reclaim policy'
     }
@@ -358,7 +365,7 @@ try {
     Invoke-Ch035Kubectl -n ch035 wait '--for=jsonpath={.status.phase}=Failed' pod/database-sim --timeout=300s
     Assert-Ch035Pod $faultUid /wrong-path
     Assert-Ch035Pending
-    Invoke-Ch035Kubectl -n ch035 get pods,pvc -o wide | Tee-Object -FilePath .\fault-state.txt
+    Invoke-Ch035Kubectl -n ch035 get 'pods,pvc' -o wide | Tee-Object -FilePath .\fault-state.txt
     Invoke-Ch035Kubectl -n ch035 describe pod database-sim | Tee-Object -FilePath .\fault-pod.txt
     Invoke-Ch035Kubectl -n ch035 describe pvc broken-claim | Tee-Object -FilePath .\fault-claim.txt
     Invoke-Ch035Kubectl -n ch035 get events --sort-by=.metadata.creationTimestamp | Tee-Object -FilePath .\events.txt
@@ -526,7 +533,7 @@ Use the captured failure logs and state from Lab 4 alongside current evidence. A
 
 ```powershell
 Get-Content .\fault-state.txt, .\fault-log.txt, .\recovery.json
-Invoke-Ch035Kubectl -n ch035 get pod,pvc -o wide
+Invoke-Ch035Kubectl -n ch035 get 'pod,pvc' -o wide
 Test-Ch035Marker
 ```
 
@@ -586,7 +593,7 @@ First preserve sanitized evidence. Confirm all lab data is disposable, any expan
 
 ```powershell
 Test-Ch035Marker
-Invoke-Ch035Kubectl -n ch035 get pods,pvc -o wide
+Invoke-Ch035Kubectl -n ch035 get 'pods,pvc' -o wide
 Invoke-Ch035Kubectl -n ch035 describe pvc data
 Invoke-Ch035Kubectl get pv $pvName -o yaml
 Write-Host "PV=$pvName policy=$policy"
@@ -615,7 +622,7 @@ Check the storage provider inventory separately. For Retain, record the asset, o
 
 ```powershell
 Assert-Ch035Lab
-if (Invoke-Ch035Kubectl -n ch035 get pods,pvc -o name) { throw 'Unexpected resources remain' }
+if (Invoke-Ch035Kubectl -n ch035 get 'pods,pvc' -o name) { throw 'Unexpected resources remain' }
 Invoke-Ch035Kubectl delete namespace ch035 --timeout=180s
 ```
 
@@ -647,7 +654,7 @@ For each row record Pass, Fail, Blocked, Skipped or Not Run. Include timestamps,
 3. **What if the recovered Pod is Ready but its checksum differs?** Stop the exercise, preserve both copies and investigate storage identity and the recovery point. Do not recreate the marker.
 4. **Does meeting the exercise RTO establish production readiness?** No. Database startup, log replay, traffic routing and application-level health need separate timing and validation.
 
-**Part 07 checkpoint.** Chapters 031–035 received a first content review. All remain Draft pending hands-on validation and independent review.
+**Part 07 checkpoint.** Chapters 031–035 received documentation and offline checks. All remain Draft pending hands-on validation and independent review.
 
 ## 15. References
 
