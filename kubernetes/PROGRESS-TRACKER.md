@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 101](chapters/101-build-a-production-ready-kubernetes-cluster.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 102](chapters/102-deploy-a-highly-available-stateful-application.md).
 
 ## Validation log • 2026-12-22
 
@@ -218,7 +218,14 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [098](chapters/098-multi-cluster-administration-and-fleet-management.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d411a48836e6bb3d5686301c3f05cb81aaca7281) covers target identity, GitOps waves, drift and recovery. Local API checks passed. Full fleet labs and independent review pending. |
 | [099](chapters/099-production-change-management-and-sre-runbooks.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/005066b3e09ef4dcb7eb0afb76d5e979e74cfa3b) covers change gates, revision checks, maintenance and incident recovery. Partial API checks passed. Staging labs and independent review pending. |
 | [100](chapters/100-advanced-production-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a7637eca0522850d11fedd6b54d60bc89d761830) covers controlled faults, restore boundaries and service verification. Partial API and local database tests passed. Live capstone and independent acceptance pending. |
-| 101–105 | Automated inventory only | Technical and educational review pending. |
+| [101](chapters/101-build-a-production-ready-kubernetes-cluster.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2c3485a7b97631a36ed412d74ae60061297ea403) covers plan review, cluster identity, least privilege, admission and disruption controls. Local API checks passed. Cloud build and live qualification pending. |
+| 102–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 101 cluster build checks (2026-12-24)
+
+Reviewed 23 sections and 18 labs. Checked fences, chapter links, request and capacity arithmetic, six strict Kubernetes schemas and matching workload, spread, Service and PDB selectors. PowerShell 7.7.1 parsed all nine blocks separately and together. Exercised eight blocks against a disposable v1.34.1 Kubernetes API server with etcd. Rejected endpoint, username and cluster marker mismatches. Applied the namespace, Role and RoleBinding. A separate reader certificate could list Pods in ch101, failed a RoleBinding creation authorization check and was forbidden to list Pods in default. A direct compliant Pod passed server dry-run and restricted Pod Security Admission rejected the noncompliant Pod for runAsNonRoot. Deployment, Service and PDB previews left no workload objects.
+
+Used real Git and a Terraform stub for the remaining block. Checked no changes, proposed changes, failed plan, workspace mismatch and dirty checkout. Terraform itself was unavailable. No cloud provisioning, node placement, drains, workload runtime, cloud identity, network enforcement, storage recovery, GitOps, telemetry, scaling, upgrade, billing or independent acceptance was verified.
 
 ### Chapter 100 recovery capstone checks (2026-12-24)
 
