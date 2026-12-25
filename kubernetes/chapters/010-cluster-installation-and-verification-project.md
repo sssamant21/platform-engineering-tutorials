@@ -311,14 +311,16 @@ Record both UIDs. Delete only a disposable web Pod and wait for two ready replic
 ```powershell
 $before = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
 if ($before.Count -ne 2) { throw 'Check initial replica count' }
+$before.metadata | Select-Object name,uid
 $pod = $before[0].metadata.name
 Invoke-Ch010Kubectl -n ch010 delete pod $pod --timeout=90s
 $restored = $false
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
-    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and
+            @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1 })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and $after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
         $restored = $true
         break
     }
@@ -402,8 +404,9 @@ try {
     Invoke-Ch010Kubectl drain $target --ignore-daemonsets --timeout=180s
     for ($i = 0; $i -lt 15; $i++) {
         $items = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
-        $blocked = @($items | Where-Object { $_.status.phase -eq 'Pending' -and $_.status.conditions.reason -contains 'Unschedulable' })
-        if ($blocked.Count -eq 1) { break }
+        $blocked = @($items | Where-Object { $_.status.phase -eq 'Pending' -and !$_.metadata.deletionTimestamp -and
+            @($_.status.conditions | Where-Object { $_.type -eq 'PodScheduled' -and $_.status -eq 'False' -and $_.reason -eq 'Unschedulable' }).Count -eq 1 })
+        if ($blocked.Count -eq 1 -and $items.Count -eq 2) { break }
         Start-Sleep -Seconds 2
     }
     Invoke-Ch010Kubectl get nodes
@@ -411,6 +414,13 @@ try {
     Invoke-Ch010Kubectl -n ch010 describe pods -l app=web
     Invoke-Ch010Kubectl -n ch010 get events --sort-by=.metadata.creationTimestamp
     Test-Ch010Web
+    $survivors = @($items | Where-Object {
+        !$_.metadata.deletionTimestamp -and $_.spec.nodeName -eq 'k8s-admin-ch010-worker2' -and
+        @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+    })
+    if ($items.Count -ne 2 -or $blocked.Count -ne 1 -or $survivors.Count -ne 1) {
+        throw 'A11 inconclusive. Capture one Ready survivor and one unschedulable replacement before marking a pass.'
+    }
 } finally {
     Invoke-Ch010Kubectl uncordon $target
 }
@@ -426,6 +436,11 @@ If the block was interrupted, inspect the node and run the uncordon command in s
 Invoke-Ch010Kubectl get nodes
 Invoke-Ch010Kubectl -n ch010 rollout status deployment/web --timeout=240s
 Invoke-Ch010Kubectl -n ch010 wait --for=condition=Ready pod -l app=web --timeout=180s
+$recovered = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
+$workers = @('k8s-admin-ch010-worker','k8s-admin-ch010-worker2')
+if ($recovered.Count -ne 2 -or (Compare-Object $workers @($recovered.spec.nodeName))) {
+    throw 'A12 requires a web Pod on each worker'
+}
 Test-Ch010Web
 ```
 
