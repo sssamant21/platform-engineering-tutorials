@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 100](chapters/100-advanced-production-recovery-project.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 101](chapters/101-build-a-production-ready-kubernetes-cluster.md).
 
 ## Validation log • 2026-12-22
 
@@ -217,7 +217,16 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [097](chapters/097-gpu-scheduling-and-ai-workloads.md) | First content review across sections 1–18 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/215afa4c300d1b756f1631d7b9b9a2ecf4087e64) separates GPU placement, device access, computation and inference. Synthetic scheduler checks passed. GPU hardware tests pending. |
 | [098](chapters/098-multi-cluster-administration-and-fleet-management.md) | First content review across sections 1–19 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/d411a48836e6bb3d5686301c3f05cb81aaca7281) covers target identity, GitOps waves, drift and recovery. Local API checks passed. Full fleet labs and independent review pending. |
 | [099](chapters/099-production-change-management-and-sre-runbooks.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/005066b3e09ef4dcb7eb0afb76d5e979e74cfa3b) covers change gates, revision checks, maintenance and incident recovery. Partial API checks passed. Staging labs and independent review pending. |
-| 100–105 | Automated inventory only | Technical and educational review pending. |
+| [100](chapters/100-advanced-production-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a7637eca0522850d11fedd6b54d60bc89d761830) covers controlled faults, restore boundaries and service verification. Partial API and local database tests passed. Live capstone and independent acceptance pending. |
+| 101–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 100 recovery capstone checks (2026-12-24)
+
+Reviewed 22 sections and 18 labs. Checked fences and destinations for Chapters 098, 099 and 101. PowerShell 7.7.1 parsed 10 blocks individually and together. Exercised commands from all 10 on two isolated Kubernetes v1.34.1 API servers with separate etcd stores and administrative test credentials. Used Chapter 098 helpers and Chapter 099 manifests with site-specific bodies and placeholder digest. Fixed GPU label argument splitting. Checked namespace and target rejection, missing context and pinned revision mismatch.
+
+On A a test ValidatingAdmissionPolicy allowed the compliant ConfigMap and denied the negative fixture. A typo denied both. Reverting restored the expected decisions. A separate dry-run on B succeeded throughout. Synthetic EndpointSlices tested empty, duplicate, unready and terminating endpoints, two ready Pod UIDs, incorrect selector with stale endpoints and corrected selector. The local Python SQLite backup retained only the committed pre-backup marker and passed integrity_check. Substituting the later source for the backup correctly failed the check.
+
+No workers, workload controllers or real data plane ran. Live fault injection, least-privilege operation, alert delivery, GitOps, drain, operator reconciliation, GPU execution, application database and storage recovery, traffic failover, measured recovery objectives and independent sign-off remain unverified.
 
 ### Chapter 099 change management checks (2026-12-24)
 
