@@ -1,7 +1,7 @@
 # Chapter 057 — Metrics Server and Prometheus
 
 **Track:** Kubernetes Administration · **Part 12 — Observability and Monitoring**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapter 056; kubectl, Windows PowerShell; read-only access to Metrics API and an approved Prometheus endpoint if available
 
@@ -65,6 +65,7 @@ kubectl --context $ctx version
 kubectl --context $ctx auth can-i get pods -n $ns
 kubectl --context $ctx auth can-i get pods.metrics.k8s.io -n $ns
 kubectl --context $ctx auth can-i list nodes.metrics.k8s.io
+kubectl --context $ctx auth can-i list nodes
 kubectl --context $ctx auth can-i get apiservices.apiregistration.k8s.io/v1beta1.metrics.k8s.io
 ```
 
@@ -84,7 +85,7 @@ Inspect the APIService Available condition and the sample's timestamp, window an
 
 ### Troubleshooting path
 
-1. Confirm APIService availability and backend Service/Endpoints.
+1. Confirm APIService availability and backend Service and its EndpointSlices.
 2. Identify the Metrics Server namespace and Deployment if installed.
 3. Inspect Pod readiness and recent logs with appropriate permissions.
 4. Check Metrics Server-to-kubelet connectivity, TLS and certificate trust.
@@ -104,7 +105,7 @@ $p.spec.containers | Select-Object name,resources | ConvertTo-Json -Depth 6
 kubectl --context $ctx -n $ns top pod $pod --containers
 ```
 
-Match container names and compare timestamps. CPU is an average over the reported window. Memory estimates the working set at collection time. A recent restart can make the current reading unrepresentative of a previous spike.
+Read the Pod again after sampling. Discard the comparison if the UID changed, the sample predates this Pod or container identity is uncertain. Match container names and compare timestamps. CPU is an average over the reported window. Memory estimates the working set at collection time. A recent restart can make the current reading unrepresentative of a previous spike.
 
 | Signal | Meaning | Pitfall |
 |---|---|---|
@@ -179,6 +180,8 @@ $query = [uri]::EscapeDataString('up{job="node-exporter"}')
 $reply = Invoke-RestMethod -Uri "$prom/api/v1/query?query=$query" -TimeoutSec 15 -ErrorAction Stop
 if ($reply.status -ne 'success' -or $reply.data.resultType -ne 'vector') { throw "Unexpected query response" }
 $reply.warnings
+$reply.infos
+if (!$reply.data.result) { throw "Empty result. Verify discovery and labels." }
 $reply.data.result | ForEach-Object {
     [pscustomobject]@{ Instance = $_.metric.instance; Value = $_.value[1] }
 }
@@ -491,7 +494,7 @@ Record SLI impact, monitoring blind spots, query/rule changes, ownership and fol
 - [ ] Incident runbook and SLO acceptance documented.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 17. References
 
