@@ -146,7 +146,7 @@ Important distinctions:
 
 ## 8. Lab prerequisites and safety
 
-Use Windows PowerShell with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal `'--'` before a container command so PowerShell forwards the separator to kubectl.
 
 ```powershell
 docker context show
@@ -193,7 +193,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch016
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch016Kubectl create -f .\namespace.yaml
 Invoke-Ch016Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch016 --timeout=60s
 
@@ -227,7 +227,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\shared-pod.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\shared-pod.yaml
 
 Invoke-Ch016Kubectl apply --dry-run=server -f .\shared-pod.yaml
 Invoke-Ch016Kubectl apply -f .\shared-pod.yaml
@@ -240,8 +240,8 @@ Invoke-Ch016Kubectl -n ch016 get pod shared-pod -o wide
 ### Step A2 — Verify localhost networking
 
 ```powershell
-Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox -- wget -qO- http://127.0.0.1:80
-Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox -- hostname
+Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox '--' wget -qO- http://127.0.0.1:80
+Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox '--' hostname
 Invoke-Ch016Kubectl -n ch016 get pod shared-pod -o jsonpath='{.status.podIP}'
 ```
 
@@ -278,7 +278,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\completed-task.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\completed-task.yaml
 
 Invoke-Ch016Kubectl apply -f .\completed-task.yaml
 Invoke-Ch016Kubectl -n ch016 wait --for=jsonpath='{.status.phase}'=Succeeded pod/completed-task --timeout=180s
@@ -310,7 +310,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\crash-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\crash-demo.yaml
 
 Invoke-Ch016Kubectl apply -f .\crash-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -364,7 +364,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\pending-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\pending-demo.yaml
 
 Invoke-Ch016Kubectl apply -f .\pending-demo.yaml
 Invoke-Ch016Kubectl -n ch016 wait --for=condition=PodScheduled=False pod/pending-demo --timeout=120s
@@ -383,7 +383,7 @@ Invoke-Ch016Kubectl -n ch016 describe pod pending-demo
 A Pod's nodeSelector is not generally mutable. Delete and recreate the **lab-only** Pod with a corrected manifest:
 
 ```powershell
-(Get-Content .\pending-demo.yaml -Raw) -replace '(?m)^  nodeSelector:\r?\n    training.example.com/nonexistent-node: "true"\r?\n','' | Set-Content -Encoding ascii .\pending-fixed.yaml
+(Get-Content .\pending-demo.yaml -Raw) -replace '(?m)^  nodeSelector:\r?\n    training.example.com/nonexistent-node: "true"\r?\n','' | Set-Content -ErrorAction Stop -Encoding ascii .\pending-fixed.yaml
 if (Select-String -Path .\pending-fixed.yaml -Pattern 'nodeSelector|nonexistent-node') { throw 'Selector still present' }
 Invoke-Ch016Kubectl create --dry-run=client -f .\pending-fixed.yaml -o yaml
 Invoke-Ch016Kubectl -n ch016 delete pod pending-demo --timeout=120s
@@ -447,7 +447,7 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-'@ | Set-Content -Encoding ascii .\web.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\web.yaml
 
 Invoke-Ch016Kubectl apply -f .\web.yaml
 Invoke-Ch016Kubectl -n ch016 rollout status deployment/web --timeout=180s
@@ -474,7 +474,7 @@ function Wait-Ch016Web {
 }
 $before = @(Wait-Ch016Web)
 $before.metadata | Format-Table name,uid
-Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox -- wget -T 5 -t 1 -qO- http://web:80/
+Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox '--' wget -T 5 -t 1 -qO- http://web:80/
 ```
 
 **Expected:** two distinct Ready Pod UIDs match the ready EndpointSlice targets. A dual-stack cluster can list the same Pod twice across address families. The HTTP request also checks DNS and a working Service path, but one request cannot prove both backends served traffic.
@@ -487,7 +487,8 @@ $owner = $victim.metadata.ownerReferences | Where-Object controller -eq $true
 if ($owner.kind -ne 'ReplicaSet') { throw 'Unexpected Pod owner' }
 $rs = Invoke-Ch016Kubectl -n ch016 get replicaset $owner.name -o json | ConvertFrom-Json
 $parent = $rs.metadata.ownerReferences | Where-Object controller -eq $true
-if ($rs.metadata.uid -ne $owner.uid -or $parent.kind -ne 'Deployment' -or $parent.name -ne 'web') {
+$webUid = Invoke-Ch016Kubectl -n ch016 get deployment web -o jsonpath='{.metadata.uid}'
+if (!$webUid -or $parent.uid -ne $webUid -or $rs.metadata.uid -ne $owner.uid -or $parent.kind -ne 'Deployment' -or $parent.name -ne 'web') {
     throw 'Unexpected ownership chain'
 }
 Invoke-Ch016Kubectl -n ch016 delete pod $victim.metadata.name --timeout=120s
@@ -497,7 +498,7 @@ $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
 if ($new.Count -ne 1 -or $new[0].metadata.ownerReferences.uid -notcontains $owner.uid) {
     throw 'Expected exactly one replacement from the same ReplicaSet'
 }
-Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox -- wget -T 5 -t 1 -qO- http://web:80/
+Invoke-Ch016Kubectl -n ch016 exec shared-pod -c toolbox '--' wget -T 5 -t 1 -qO- http://web:80/
 ```
 
 **Expected:** ReplicaSet creates a replacement with a different UID. Deleting `shared-pod` (standalone) would not cause automatic recreation.
@@ -535,7 +536,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\shutdown-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\shutdown-demo.yaml
 
 Invoke-Ch016Kubectl apply -f .\shutdown-demo.yaml
 Invoke-Ch016Kubectl -n ch016 wait --for=condition=Ready pod/shutdown-demo --timeout=180s
