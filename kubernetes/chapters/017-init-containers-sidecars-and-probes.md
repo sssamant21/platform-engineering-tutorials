@@ -153,7 +153,7 @@ For PostgreSQL, Elasticsearch, Kafka, and MongoDB, define readiness according to
 
 ## 7. Lab prerequisites and safety
 
-Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal `'--'` before a container command so PowerShell forwards the separator to kubectl.
 
 ```powershell
 docker context show
@@ -203,7 +203,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch017
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch017Kubectl create -f .\namespace.yaml
 Invoke-Ch017Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch017 --timeout=60s
 
@@ -243,7 +243,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\init-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\init-demo.yaml
 
 Invoke-Ch017Kubectl apply --dry-run=server -f .\init-demo.yaml
 Invoke-Ch017Kubectl apply -f .\init-demo.yaml
@@ -284,7 +284,7 @@ spec:
       resources:
         requests: {cpu: 10m, memory: 16Mi}
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\init-failure.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\init-failure.yaml
 
 Invoke-Ch017Kubectl apply -f .\init-failure.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -309,7 +309,7 @@ Invoke-Ch017Kubectl -n ch017 logs init-failure -c prerequisite --previous
 Ordinary Pod init-container commands cannot generally be changed in place. Delete this disposable Pod and recreate a corrected copy:
 
 ```powershell
-(Get-Content .\init-failure.yaml -Raw).Replace('echo prerequisite-unavailable; exit 1','echo prerequisite-restored; exit 0') | Set-Content -Encoding ascii .\init-recovered.yaml
+(Get-Content .\init-failure.yaml -Raw).Replace('echo prerequisite-unavailable; exit 1','echo prerequisite-restored; exit 0') | Set-Content -ErrorAction Stop -Encoding ascii .\init-recovered.yaml
 $fix = Invoke-Ch017Kubectl create --dry-run=client -f .\init-recovered.yaml -o json | ConvertFrom-Json
 if ($fix.spec.initContainers[0].command[2] -ne 'echo prerequisite-restored; exit 0') { throw 'Check replacement' }
 Invoke-Ch017Kubectl -n ch017 delete pod init-failure --timeout=120s
@@ -370,7 +370,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\native-sidecar.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\native-sidecar.yaml
 
 Invoke-Ch017Kubectl apply --dry-run=server -f .\native-sidecar.yaml
 Invoke-Ch017Kubectl apply -f .\native-sidecar.yaml
@@ -436,7 +436,7 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-'@ | Set-Content -Encoding ascii .\web.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\web.yaml
 
 Invoke-Ch017Kubectl apply -f .\web.yaml
 Invoke-Ch017Kubectl -n ch017 rollout status deployment/web --timeout=180s
@@ -462,7 +462,7 @@ function Wait-Ch017Web {
 }
 $baseline = @(Wait-Ch017Web)
 $baseline.metadata | Format-Table name,uid
-Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader -- wget -T 5 -t 1 -qO- http://web/
+Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader '--' wget -T 5 -t 1 -qO- http://web/
 ```
 
 **Expected:** the same two unique Pod UIDs appear in both ready sets, and the Service returns the NGINX page. The helper ignores terminating targets and deduplicates UIDs across address families. A single request proves one working route at that instant.
@@ -473,7 +473,7 @@ With two desired replicas, zero allowed unavailable replicas and one surge slot,
 
 ```powershell
 '[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/not-found"}]' |
-    Set-Content -Encoding ascii .\bad-path.json
+    Set-Content -ErrorAction Stop -Encoding ascii .\bad-path.json
 Invoke-Ch017Kubectl -n ch017 patch deployment web --type=json --patch-file .\bad-path.json
 $deadline = (Get-Date).AddSeconds(180)
 do {
@@ -494,10 +494,10 @@ $failure | Format-Table reason,message
 $during = @(Wait-Ch017Web)
 if ((Compare-Object $baseline.metadata.uid $during.metadata.uid) -or
     $bad[0].status.containerStatuses[0].restartCount -ne 0) { throw 'Inspect unexpected replacement or restart' }
-Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader -- wget -T 5 -t 1 -qO- http://web/
+Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader '--' wget -T 5 -t 1 -qO- http://web/
 ```
 
-**Expected:** newly created Pods fail readiness (HTTP 404). During rolling update, the original healthy Pods may remain serving because the Deployment will not replace all healthy replicas with unready ones. **Do not expect zero Service endpoints** in this scenario; the key observation is that the unready new Pods are excluded from ready endpoints.
+**Expected:** the single surge Pod fails readiness (HTTP 404). During rolling update, the original healthy Pods may remain serving because the Deployment will not replace all healthy replicas with unready ones. **Do not expect zero Service endpoints** in this scenario; the key observation is that the unready new Pods are excluded from ready endpoints.
 
 ### Step D3 — Restore the declared template
 
@@ -507,7 +507,7 @@ Invoke-Ch017Kubectl -n ch017 rollout status deployment/web --timeout=180s
 $restored = @(Wait-Ch017Web)
 $deployment = Invoke-Ch017Kubectl -n ch017 get deployment web -o json | ConvertFrom-Json
 if ($deployment.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/') { throw 'Check restored path' }
-Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader -- wget -T 5 -t 1 -qO- http://web/
+Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader '--' wget -T 5 -t 1 -qO- http://web/
 ```
 
 **Expected:** two Ready replicas and healthy endpoints. If field ownership prevents apply from restoring the path, inspect managed fields and use an explicitly reviewed patch in this disposable cluster.
@@ -539,7 +539,7 @@ spec:
           cpu: 25m
           memory: 32Mi
         limits: {cpu: 250m, memory: 128Mi}
-'@ | Set-Content -Encoding ascii .\liveness-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\liveness-demo.yaml
 
 Invoke-Ch017Kubectl apply -f .\liveness-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -596,7 +596,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\startup-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\startup-demo.yaml
 
 Invoke-Ch017Kubectl apply -f .\startup-demo.yaml
 Invoke-Ch017Kubectl -n ch017 wait --for=condition=Ready pod/startup-demo --timeout=180s
