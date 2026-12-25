@@ -1,7 +1,7 @@
 # Chapter 071 — Kubernetes Backup Strategy and RPO/RTO
 
 **Track:** Kubernetes Administration · **Part 15 — Backup, Disaster Recovery and Business Continuity**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, security and cloud platform engineers  
 **Prerequisites:** Chapters 019, 036–040, 066–070; kubectl; Windows PowerShell; approved read-only access; a dedicated staging recovery environment
 
@@ -149,15 +149,17 @@ kubectl --context $lab -n $veleroNs get schedules.velero.io
 kubectl --context $lab -n $veleroNs get backups.velero.io
 $backup = Read-Host 'Backup name from the inventory'
 if (!$backup) { throw 'Backup name required' }
-kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o 'custom-columns=PHASE:.status.phase,START:.status.startTimestamp,END:.status.completionTimestamp,ERRORS:.status.errors,WARNINGS:.status.warnings,EXPIRES:.status.expiration'
+$backupUid = kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$backupUid) { throw 'Verify Backup identity' }
+kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o 'custom-columns=UID:.metadata.uid,PHASE:.status.phase,START:.status.startTimestamp,END:.status.completionTimestamp,ERRORS:.status.errors,WARNINGS:.status.warnings,EXPIRES:.status.expiration'
 ```
 
 Compare schedule scope, included namespaces, exclusions, selectors and cluster-scoped resources with the inventory. Inspect warnings and partial failures. A healthy backup location proves neither complete volume coverage nor access from a different region.
 
-For CSI snapshot data movement, check the related uploads if the installation exposes this API.
+Confirm the displayed UID matches the captured value. For CSI snapshot data movement, check the related uploads on the original backup cluster. Velero 1.18 labels these with the Backup UID. Long names can be transformed for labels, and synchronized backup objects on another cluster can have different UIDs.
 
 ```powershell
-kubectl --context $lab -n $veleroNs get datauploads.velero.io -l "velero.io/backup-name=$backup"
+kubectl --context $lab -n $veleroNs get datauploads.velero.io -l "velero.io/backup-uid=$backupUid"
 ```
 
 Match each expected volume to its backup method and evidence. For data movement, verify completed transfers and repository access. For provider snapshots, verify the provider snapshot identifiers and failure domain. For file-system backup, check the corresponding PodVolumeBackup records. Missing upload rows alone cannot establish success or failure across all methods. Record a restore result for every required path.
@@ -529,7 +531,7 @@ Mark each control Pass, Fail, Not run or Not applicable. A tabletop is not equiv
 
 This chapter's diagnostics are read-only and do not create resources. If a separate approved recovery lab creates test clusters, namespaces, snapshots or storage copies, remove them only after data validation, evidence retention and owner approval. Never delete production backups, KMS keys or recovery repositories as training cleanup.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 20. References
 
