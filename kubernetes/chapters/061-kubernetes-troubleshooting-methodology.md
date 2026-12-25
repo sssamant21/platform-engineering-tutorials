@@ -1,7 +1,7 @@
 # Chapter 061 — Kubernetes Troubleshooting Methodology
 
 **Track:** Kubernetes Administration · **Part 13 — Troubleshooting and Incident Response**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, incident commanders and platform engineers  
 **Prerequisites:** Chapters 001–060; kubectl, Windows PowerShell; approved read-only cluster access; no production changes required
 
@@ -169,11 +169,15 @@ $c | Select-Object -Property @('name', 'imageID', 'restartCount')
 $c.lastState.terminated | Select-Object -Property @('reason', 'exitCode', 'signal', 'startedAt', 'finishedAt')
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
 kubectl --context $ctx -n $ns logs $pod -c $container '--since=30m' --timestamps '--tail=200' '--limit-bytes=65536'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 $again = Get-Ch061Object pod $pod $ns
 $current = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($again.metadata.uid -ne $podUid -or !$current -or $current.restartCount -ne $c.restartCount) {
+if ($again.metadata.uid -ne $podUid -or !$current -or $current.restartCount -ne $c.restartCount -or
+    $current.containerID -ne $c.containerID -or
+    $current.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
     throw "Identity or restart count changed. Recheck attribution."
 }
 ```
@@ -318,11 +322,16 @@ if ($pvc.spec.storageClassName) {
 }
 if ($pvc.spec.volumeName) {
     $pv = Get-Ch061Object pv $pvc.spec.volumeName
+    $ref = $pv.spec.claimRef
+    if (!$pvc.metadata.uid -or $ref.uid -ne $pvc.metadata.uid -or
+        $ref.namespace -ne $ns -or $ref.name -ne $claim) {
+        throw "Binding incomplete or changed. Recheck the PVC and PV before attribution."
+    }
     $pv.spec.nodeAffinity | ConvertTo-Json -Depth 10
 }
 ```
 
-A Pending claim with `WaitForFirstConsumer` can be expected until a consumer can be scheduled. For a bound claim, inspect Pod mount and attachment Events. Binding alone establishes neither a successful mount nor healthy database I/O.
+A Pending claim with `WaitForFirstConsumer` can be expected until a consumer can be scheduled. A volume name can be preselected before binding finishes. Match the PV claim reference to the current PVC UID before attributing its topology. For a bound claim, inspect Pod mount and attachment Events. Binding alone establishes neither a successful mount nor healthy database I/O.
 
 ### DBRE safety gates
 
@@ -500,7 +509,7 @@ Follow-up actions and owners:
 - [ ] Blameless incident report and follow-up actions completed.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 18. References
 
