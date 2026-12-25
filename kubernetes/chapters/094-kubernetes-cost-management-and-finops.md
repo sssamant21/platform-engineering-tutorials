@@ -59,7 +59,10 @@ function Invoke-Ch094Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch094Target {
-    $url = Invoke-Ch094Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch094Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Unexpected endpoint' }
     $who = Invoke-Ch094Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($who -cne $subject) { throw 'Unexpected identity' }
@@ -150,7 +153,7 @@ Run each expression independently. Assume one authoritative cAdvisor scrape and 
 
 ```promql
 sum by (cluster, namespace, pod) (
-  rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",container!="",container!="POD"}[5m])
+  rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",pod!="",container!="",container!="POD"}[5m])
 )
 ```
 
@@ -166,7 +169,7 @@ sum by (cluster, namespace, pod) (
 
 ```promql
 sum by (cluster, namespace, pod) (
-  container_memory_working_set_bytes{cluster="lab",namespace="demo",container!="",container!="POD"}
+  container_memory_working_set_bytes{cluster="lab",namespace="demo",pod!="",container!="",container!="POD"}
 )
 ```
 
@@ -183,12 +186,12 @@ sum by (cluster, namespace, pod) (
 ```promql
 quantile_over_time(0.95, (
   sum by (cluster, namespace, pod) (
-    rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",container!="",container!="POD"}[5m])
+    rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",pod!="",container!="",container!="POD"}[5m])
   )
 )[7d:5m])
 ```
 
-These queries group by Pod name. Recreated Pods can share a name and short-lived replicas can have incomplete histories. For a release comparison use historical owner and revision metadata. Do not add replica percentiles to estimate fleet p95. Aggregate by workload at each timestamp first.
+The usage selectors exclude empty Pod names and infrastructure containers. Match the same workload population and timestamps before comparing sums. Regular-container request gauges can exclude init containers that still appear in usage data. These queries group by Pod name. Recreated Pods can share a name and short-lived replicas can have incomplete histories. For a release comparison use historical owner and revision metadata. Do not add replica percentiles to estimate fleet p95. Aggregate by workload at each timestamp first.
 
 A measured 0.30 cores against 0.50 requested equals 60% request utilization. Treat missing or zero denominators as unavailable. These regular-container sums omit scheduling details such as init requirements and Pod overhead. Prefer the scheduler's kube_pod_resource_request metric for placement analysis when available. Working set alone cannot establish a safe memory limit.
 
@@ -356,6 +359,8 @@ function Get-Ch094Forecast {
 $base = Get-Ch094Forecast 'Current' 7200 0.40d 420 400 300 1000000
 $opt = Get-Ch094Forecast 'Consolidated' 6480 0.40d 420 400 300 1000000
 $peak = Get-Ch094Forecast 'Peak' 8640 0.40d 500 600 300 1200000
+if ($base.TotalUSD -ne 4000 -or $opt.TotalUSD -ne 3712 -or $peak.TotalUSD -ne 4856 -or
+    $peak.USDPer1000Jobs -ne 4.0467d) { throw 'Check scenario totals and denominators' }
 @($base,$opt,$peak) | Format-Table -Property @('Scenario','ComputeUSD','TotalUSD',
     @{Label='USDPer1000Jobs'; Expression={ if ($null -ne $_.USDPer1000Jobs) { $_.USDPer1000Jobs.ToString('F4') } } })
 ```
