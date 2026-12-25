@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 102](chapters/102-deploy-a-highly-available-stateful-application.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 103](chapters/103-simulate-complex-kubernetes-failures.md).
 
 ## Validation log • 2026-12-22
 
@@ -219,7 +219,16 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [099](chapters/099-production-change-management-and-sre-runbooks.md) | First content review across sections 1–20 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/005066b3e09ef4dcb7eb0afb76d5e979e74cfa3b) covers change gates, revision checks, maintenance and incident recovery. Partial API checks passed. Staging labs and independent review pending. |
 | [100](chapters/100-advanced-production-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/a7637eca0522850d11fedd6b54d60bc89d761830) covers controlled faults, restore boundaries and service verification. Partial API and local database tests passed. Live capstone and independent acceptance pending. |
 | [101](chapters/101-build-a-production-ready-kubernetes-cluster.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2c3485a7b97631a36ed412d74ae60061297ea403) covers plan review, cluster identity, least privilege, admission and disruption controls. Local API checks passed. Cloud build and live qualification pending. |
-| 102–105 | Automated inventory only | Technical and educational review pending. |
+| [102](chapters/102-deploy-a-highly-available-stateful-application.md) | First content review across sections 1–23 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/27d2dcadb7eeb990246e2af06918864d67f09518) covers PostgreSQL replication, single-writer safety and restore verification. Local streaming, PITR and API checks passed. Live operator qualification pending. |
+| 103–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 102 PostgreSQL recovery checks (2026-12-24)
+
+Reviewed 23 sections and 18 labs. Verified fences and links to Chapters 101 and 103. Ran all nine SQL blocks on disposable PostgreSQL 18.7 instances using psql with error stops. Confirmed one primary and two direct asynchronous streaming standbys. Checked replay positions and the same 1,000 rows, zero payload mismatches and ID sum 500500 on all three. Duplicate seed initialization failed safely. Retrying one request ID left one marker. Verified a physical backup with pg_verifybackup. Replayed archived WAL into a separate instance to the named restore point. Confirmed all sample rows and three expected markers there, with the later fourth marker retained only on the source.
+
+PowerShell 7.7.1 parsed all eight blocks individually and together. Ran them with Chapter 101 helpers on an isolated Kubernetes v1.34.1 API server with etcd and the CloudNativePG v1.28.1 Cluster CRD. Verified namespace mismatch refusal, non-persistent server dry-run, actual custom resource creation with placeholder digest and rejection of unknown spec.replicaCount. Inventory commands ran without worker nodes or a controller.
+
+PostgreSQL ran outside Kubernetes with local test credentials. No operator or admission webhook reconciliation, TLS, CSI, real zone placement, production backup plugin, failover, fencing, upgrade, live workload SLO or independent review was verified.
 
 ### Chapter 101 cluster build checks (2026-12-24)
 
