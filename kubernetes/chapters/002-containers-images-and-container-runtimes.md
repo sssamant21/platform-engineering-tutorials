@@ -149,6 +149,7 @@ EXPOSE 80
 ```powershell
 'kind.kubeconfig' | Set-Content -Encoding ascii .\.dockerignore
 docker build --tag k8s-ch002-web:v1 .
+if ($LASTEXITCODE -ne 0) { throw 'Build failed. Inspect the build log before continuing.' }
 docker image inspect k8s-ch002-web:v1 --format '{{.Id}}'
 docker image history k8s-ch002-web:v1
 docker image ls k8s-ch002-web
@@ -162,6 +163,7 @@ Use a local Docker engine. Bind the host port to IPv4 loopback so the demo does 
 
 ```powershell
 docker run --detach --name k8s-ch002-local --publish 127.0.0.1:18080:80 k8s-ch002-web:v1
+if ($LASTEXITCODE -ne 0) { throw 'Check the container name and host port before testing HTTP' }
 (Invoke-WebRequest http://127.0.0.1:18080 -UseBasicParsing).StatusCode
 docker logs --tail 20 k8s-ch002-local
 docker inspect k8s-ch002-local --format '{{.State.Status}}'
@@ -277,7 +279,7 @@ Invoke-Ch002Kubectl apply --dry-run=server -f .\ch002-web.yaml
 Invoke-Ch002Kubectl apply -f .\ch002-web.yaml
 Invoke-Ch002Kubectl -n ch002 rollout status deployment/ch002-web --timeout=180s
 Invoke-Ch002Kubectl -n ch002 get pods -o wide
-Invoke-Ch002Kubectl -n ch002 get deployment,service
+Invoke-Ch002Kubectl -n ch002 get 'deployment,service'
 ```
 
 The dry run asks the API server to validate the objects without saving them. The Service selects Pods labeled `app: ch002-web`. Its `targetPort` and the HTTP readiness probe both resolve `http` to container port 80. A failing probe keeps a Pod out of normal Service traffic while NGINX starts.
