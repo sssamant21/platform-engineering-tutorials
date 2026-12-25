@@ -1,7 +1,7 @@
 # Chapter 043 — Pod Security Standards and Security Contexts
 
 **Track:** Kubernetes Administration · **Part 09 — Kubernetes Security**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapters 016–020 and 041–042; kubectl, PowerShell 7.3+, Docker Desktop, kind, isolated Linux cluster with Pod Security Admission (PSA) enabled
 
@@ -214,7 +214,7 @@ Review the admitted settings before creating the Pod. Restricted requires the ex
 Invoke-Ch043Kubectl create -f .\ch043-restricted.yaml
 Invoke-Ch043Kubectl -n ch043 wait --for=condition=Ready pod/security-demo --timeout=180s
 Invoke-Ch043Kubectl -n ch043 get pod security-demo -o jsonpath='{.status.containerStatuses[0].imageID}'
-Invoke-Ch043Kubectl -n ch043 exec security-demo -- id
+Invoke-Ch043Kubectl -n ch043 exec security-demo '--' id
 ```
 
 Expect UID and primary GID 10001. A numeric UID avoids ambiguity about a named image user. Image files still need compatible permissions. Record supplemental groups and the resolved image ID because the tag is mutable. This sleeping container has no readiness probe, so Ready says little about a real application's health.
@@ -267,7 +267,7 @@ Compare the admitted specification with the running container's main process. In
 $pod = Invoke-Ch043Kubectl -n ch043 get pod security-demo -o json | ConvertFrom-Json
 $pod.spec.securityContext.seccompProfile
 $pod.spec.containers[0].securityContext
-Invoke-Ch043Kubectl -n ch043 exec security-demo -- grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+Invoke-Ch043Kubectl -n ch043 exec security-demo '--' grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
 ```
 
 | Observation | Meaning for this Pod |
@@ -309,7 +309,7 @@ Confirm the namespace still enforces Restricted. Expect built-in PSA to allow th
 ```powershell
 Invoke-Ch043Kubectl apply -f .\rollout-candidate.json
 Invoke-Ch043Kubectl -n ch043 get deployment ch043-rollout
-Invoke-Ch043Kubectl -n ch043 get replicasets,pods -l app=ch043-rollout
+Invoke-Ch043Kubectl -n ch043 get 'replicasets,pods' -l app=ch043-rollout
 Invoke-Ch043Kubectl -n ch043 describe replicasets -l app=ch043-rollout
 Invoke-Ch043Kubectl -n ch043 get events --sort-by=.metadata.creationTimestamp
 ```
@@ -330,7 +330,7 @@ Invoke-Ch043Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.
 ```powershell
 Invoke-Ch043Kubectl apply -f .\rollout-fixed.json
 Invoke-Ch043Kubectl -n ch043 rollout status deployment/ch043-rollout --timeout=180s
-Invoke-Ch043Kubectl -n ch043 get replicasets,pods -l app=ch043-rollout -o wide
+Invoke-Ch043Kubectl -n ch043 get 'replicasets,pods' -l app=ch043-rollout -o wide
 $ns = Invoke-Ch043Kubectl get namespace ch043 -o json | ConvertFrom-Json
 if ($ns.metadata.uid -ne $nsUid -or $ns.metadata.labels.'pod-security.kubernetes.io/enforce' -ne 'restricted' -or
     $ns.metadata.labels.'pod-security.kubernetes.io/enforce-version' -ne $policy) {
@@ -407,7 +407,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch043Kubectl get namespace ch043 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch043Kubectl get pods -A
-Invoke-Ch043Kubectl -n ch043 get deployments,replicasets,pods
+Invoke-Ch043Kubectl -n ch043 get 'deployments,replicasets,pods'
 ```
 
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
@@ -437,7 +437,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Production incident runbook and cleanup documented.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft; runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 17. References
 
