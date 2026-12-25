@@ -1,7 +1,7 @@
 # Chapter 033 — Dynamic Provisioning and Volume Access Modes
 
 **Track:** Kubernetes Administration · **Part 07 — Kubernetes Storage**  
-**Status:** Draft — first content review complete, live validation pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 031–032; kubectl, PowerShell 7.3+ on Windows and a disposable cluster with native CSI provisioning
 
@@ -189,11 +189,14 @@ function Assert-Ch033Volume {
     Assert-Ch033Lab
     $record = $claims[$Claim]
     $c = Invoke-Ch033Kubectl -n ch033 get pvc $Claim -o json | ConvertFrom-Json
-    if (!$record.uid -or $c.metadata.uid -ne $record.uid -or $c.status.phase -ne 'Bound' -or
+    if ($c.metadata.deletionTimestamp -or $c.spec.volumeMode -ne 'Filesystem' -or
+        !$record.uid -or $c.metadata.uid -ne $record.uid -or $c.status.phase -ne 'Bound' -or
         !$c.spec.volumeName -or $c.spec.storageClassName -ne $record.sc.metadata.name -or
         ($c.spec.accessModes -join ',') -ne $record.mode) { throw 'Unexpected claim' }
     $v = Invoke-Ch033Kubectl get pv $c.spec.volumeName -o json | ConvertFrom-Json
-    if ($record.prior -contains $v.metadata.uid -or $v.status.phase -ne 'Bound' -or
+    if (!$v.metadata.uid -or $v.metadata.deletionTimestamp -or
+        $v.spec.claimRef.namespace -ne 'ch033' -or $v.spec.claimRef.name -ne $Claim -or
+        $record.prior -contains $v.metadata.uid -or $v.status.phase -ne 'Bound' -or
         $v.spec.claimRef.uid -ne $record.uid -or $v.spec.csi.driver -ne $record.sc.provisioner -or
         !$v.spec.csi.volumeHandle -or $v.spec.accessModes -notcontains $record.mode -or
         $v.spec.volumeMode -ne 'Filesystem' -or $v.spec.storageClassName -ne $c.spec.storageClassName -or
@@ -218,7 +221,8 @@ function Wait-Ch033Pod {
         throw 'Unexpected mount'
     }
     if (!$entry.uid -or $p.metadata.uid -ne $entry.uid -or $p.metadata.deletionTimestamp -or
-        $data.Count -ne 1 -or $data[0].persistentVolumeClaim.claimName -ne $entry.claim) { throw 'Unexpected Pod' }
+        $data.Count -ne 1 -or $data[0].persistentVolumeClaim.claimName -ne $entry.claim -or
+        [bool]$data[0].persistentVolumeClaim.readOnly -ne $entry.ro) { throw 'Unexpected Pod' }
     Assert-Ch033Volume $entry.claim
     return $p.spec.nodeName
 }
@@ -345,7 +349,7 @@ The same contender should become Ready after normal owner termination and read t
 Each optional exercise needs two distinct eligible Linux nodes. Inspect the node list, taints, capacity and topology. Use node names from that inventory. For a delayed class, the first consumer triggers provisioning.
 
 ```powershell
-Invoke-Ch033Kubectl get nodes -L kubernetes.io/hostname,topology.kubernetes.io/zone
+Invoke-Ch033Kubectl get nodes -L 'kubernetes.io/hostname,topology.kubernetes.io/zone'
 $nodeA = Read-Host 'First eligible node name'
 $nodeB = Read-Host 'Second eligible node name'
 $hostA = Get-Ch033Hostname $nodeA
@@ -506,13 +510,13 @@ Test-Ch033Marker writer marker.txt
 ### Useful commands
 
 ```powershell
-Invoke-Ch033Kubectl -n ch033 get pvc,pods -o wide
+Invoke-Ch033Kubectl -n ch033 get 'pvc,pods' -o wide
 Invoke-Ch033Kubectl -n ch033 describe pvc rwo-data
 Invoke-Ch033Kubectl -n ch033 describe pod writer
 Invoke-Ch033Kubectl -n ch033 get events --sort-by=.metadata.creationTimestamp
 Invoke-Ch033Kubectl get pv -o wide
 Invoke-Ch033Kubectl get volumeattachments
-Invoke-Ch033Kubectl get csidrivers,csinodes
+Invoke-Ch033Kubectl get 'csidrivers,csinodes'
 ```
 
 ## 13. Production design guidance
@@ -533,7 +537,7 @@ Keep the same PowerShell session. Inspect every claim, its actual reclaim policy
 
 ```powershell
 Assert-Ch033Lab
-Invoke-Ch033Kubectl -n ch033 get pods,pvc -o wide
+Invoke-Ch033Kubectl -n ch033 get 'pods,pvc' -o wide
 foreach ($claimName in $claims.Keys) {
     Assert-Ch033Volume $claimName
     Invoke-Ch033Kubectl get pv ($claims[$claimName].pv) -o wide
@@ -544,7 +548,7 @@ Save evidence first. Confirm that every tracked Pod is a disposable lab consumer
 
 ```powershell
 foreach ($podName in @($consumers.Keys)) { Remove-Ch033Pod $podName }
-Invoke-Ch033Kubectl -n ch033 get pods,pvc
+Invoke-Ch033Kubectl -n ch033 get 'pods,pvc'
 ```
 
 Release one reviewed claim at a time. Run this block separately for each claim whose data can be discarded. Check that no controller can recreate a consumer.
@@ -569,7 +573,7 @@ Confirm Delete outcomes with the provider. For Retain, record the original PV UI
 
 ```powershell
 Assert-Ch033Lab
-if (Invoke-Ch033Kubectl -n ch033 get pods,pvc -o name) { throw 'Lab resources remain' }
+if (Invoke-Ch033Kubectl -n ch033 get 'pods,pvc' -o name) { throw 'Lab resources remain' }
 Invoke-Ch033Kubectl delete namespace ch033 --timeout=180s
 ```
 
@@ -597,7 +601,7 @@ Record UTC times, cluster and driver versions, class, Pod UIDs, nodes, claim and
 4. **Can RWX make a shared PostgreSQL data directory safe for independent servers?** No. Filesystem accessibility cannot coordinate database writers.
 5. **Why avoid assigning nodeName directly?** It bypasses scheduler placement and can defeat delayed binding or invalidate a scheduling test.
 
-**Status:** Draft. First content review complete. Driver-specific provisioning, concurrent access, handoff, cleanup and independent review remain pending.
+**Status:** Draft. Documentation and offline checks complete. Driver-specific provisioning, concurrent access, handoff, cleanup and independent review remain pending.
 
 ## 16. References
 
