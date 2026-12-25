@@ -1,7 +1,7 @@
 # Chapter 079 — EKS Security, Identity, Monitoring and Upgrades
 
 **Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes platform engineers, cloud security and observability teams  
 **Prerequisites:** Chapters 061–070 and 076–078; AWS CLI v2, kubectl, PowerShell; approved EKS staging environment; approved AWS and Kubernetes inventory access including CloudTrail. Sections 6 and 18 require separate staging write and impersonation permissions
 
@@ -191,18 +191,23 @@ foreach ($obj in $objects) {
 function Test-Ch079Permission($verb, $resource, $ns, $expected) {
     $PSNativeCommandUseErrorActionPreference = $false
     $identity = '--as=system:serviceaccount:ch079:readonly'
-    $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $resource -n $ns $identity
+    $extra = @()
+    if ($resource -eq 'pods/log') { $resource = 'pods'; $extra = @('--subresource=log') }
+    $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $resource -n $ns $identity @extra
     $code = $LASTEXITCODE
     if (($expected -eq 'yes' -and $code -ne 0) -or ($expected -eq 'no' -and $code -ne 1) -or "$answer" -notmatch "^$expected(\s|$)") { throw "Unexpected result for $verb $resource in $ns" }
-    "$verb $resource in $ns returned $answer"
+    "$verb $resource $extra in $ns returned $answer"
 }
 Test-Ch079Permission get pods ch079 yes
+Test-Ch079Permission list pods ch079 yes
+Test-Ch079Permission watch pods ch079 yes
+Test-Ch079Permission get pods/log ch079 no
 Test-Ch079Permission get secrets ch079 no
 Test-Ch079Permission delete deployments.apps ch079 no
 Test-Ch079Permission get pods default no
 ```
 
-**Expected outcome.** Only the Pod read in ch079 succeeds. Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
+**Expected outcome.** Pod get, list and watch in ch079 succeed. Reading Pod logs requires a separate grant and should fail here. Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
 
 ## 7. Lab 5 — EKS Pod Identity versus IRSA
 
@@ -323,7 +328,7 @@ Invoke-Ch079Kube get events -A '--sort-by=.metadata.creationTimestamp'
 
 ```promql
 sum by (cluster, namespace) (
-  kube_pod_status_phase{phase="Pending"} == 1
+  kube_pod_status_phase{phase="Pending"}
 )
 ```
 
@@ -339,7 +344,7 @@ max by (cluster, node) (
 ) == 1
 ```
 
-Assume one logical scrape per target with a query-visible cluster label. Verify this in the actual data source before aggregating. Use the first two expressions as dashboard values. The restart query sums per-series increases and can return fractional estimates. An alert on a raw vector can fire even when its value is zero, so use a comparison such as `> 3` after the restart sum if that matches the workload budget.
+Assume one logical scrape per target with a query-visible cluster label. Verify this in the actual data source before aggregating. Use the first two expressions as dashboard values. Summing the Pending gauge keeps a zero for namespaces with observed Pods and none Pending. Filtering with == 1 first would drop those namespaces. Missing series still require a separate telemetry check. The restart query sums per-series increases and can return fractional estimates. An alert on a raw vector can fire even when its value is zero, so use a comparison such as `> 3` after the restart sum if that matches the workload budget.
 
 For the third expression a Ready node contributes no result. False or Unknown produces 1. For example, use a five-minute hold before paging the platform team, then check affected replicas and replacement capacity. Missing data produces no result. Independently compare expected nodes against observed series and alert on failed scrapes and missing exporter targets. Test Ready, False, Unknown and absent data before rollout.
 
@@ -423,7 +428,7 @@ Stop expansion on failed authentication, unavailable admission, lost quorum, a b
 
 EKS supports a limited rollback to the immediately preceding minor after an eligible in-place upgrade. Initiate within seven days of completion. Confirm ACTIVE status, no concurrent update, support for the previous version, feature compatibility and the applicable support policy. A cluster created at its current version or automatically upgraded at the end of extended support is ineligible. Returning to extended support requires the EXTENDED policy and cost approval.
 
-Review ROLLBACK_READINESS insights during the window. Resolve ERROR and UNKNOWN findings without forcing the change. Verify self-managed components and API compatibility separately. Prepare compatible worker versions first so kubelets do not exceed the destination API version. Manage node groups separately. Auto Mode handles its own worker rollback. Align incompatible add-ons before reverting the control plane.
+Review ROLLBACK_READINESS insights during the window. Resolve ERROR and UNKNOWN findings without forcing the change. Verify self-managed components and API compatibility separately. Prepare compatible worker versions first so kubelets do not exceed the destination API version. For managed node groups already on the newer minor, use the separate UpdateNodegroupVersion rollback process before reverting the control plane. Verify node readiness and version after each change. Auto Mode handles its own worker rollback. Align incompatible add-ons before reverting the control plane.
 
 This operation preserves etcd state, workloads and persistent data. It does not undo schema migrations, access grants or add-on changes. If ineligible or unsafe, fix forward or use a rehearsed replacement cluster with writer fencing, restore validation and controlled traffic cutover.
 
@@ -564,7 +569,7 @@ Do not delete production access entries, IAM roles, KMS keys, audit log groups, 
 - [ ] Cost and evidence retention controls reviewed.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 20. References
 
