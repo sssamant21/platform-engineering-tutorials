@@ -305,9 +305,9 @@ kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth can-i update
 kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth whoami
 ```
 
-The kind admin normally receives yes for these checks. A negative authorization result can return a nonzero exit code. Distinguish an explicit no from a connection failure. If SelfSubjectReview is unavailable, record the identity check as unverified. Do not infer production permissions from a local admin.
+The kind administrator normally receives `yes` for the `can-i` checks. The `whoami` command reports identity details instead of a yes or no decision. A negative authorization result can return a nonzero exit code. Distinguish an explicit no from a connection failure. If SelfSubjectReview is unavailable, record the identity check as unverified. Do not infer production permissions from a local admin.
 
-**Interpretation.** Listing all Nodes requires `list`. Fetching a specific Deployment requires `get`. Its scale subresource has separate rules. A positive authorization check for one verb cannot guarantee that every request made by a multi-step command will succeed.
+**Interpretation.** Listing all Nodes requires `list`. Fetching a specific Deployment requires `get`. Its scale subresource has separate rules. In kubectl 1.37, the Lab E command with `--current-replicas` reads and updates the scale subresource. Scaling without preconditions can use `patch` instead. Check the verbs for the actual client and workflow. A positive authorization check for one verb cannot guarantee that every request made by a multi-step command will succeed.
 
 ## 10. Lab D — Validation failures and safe API troubleshooting
 
@@ -395,6 +395,12 @@ Record the three failure categories separately. A nonzero exit alone does not es
 Invoke-Ch011Kubectl -n ch011 scale deployment/web --current-replicas=2 --replicas=3
 Invoke-Ch011Kubectl -n ch011 rollout status deployment/web --timeout=180s
 $scaled = Invoke-Ch011Kubectl -n ch011 get deployment web -o json | ConvertFrom-Json
+if (!$baseline.metadata.uid -or $scaled.metadata.uid -ne $baseline.metadata.uid -or
+    $scaled.metadata.generation -le $baseline.metadata.generation -or
+    $scaled.status.observedGeneration -ne $scaled.metadata.generation -or
+    $scaled.spec.replicas -ne 3 -or $scaled.status.readyReplicas -ne 3) {
+    throw 'Check Deployment identity, controller progress and replica counts'
+}
 $baseline,$scaled | ForEach-Object {
     [pscustomobject]@{
         UID = $_.metadata.uid
