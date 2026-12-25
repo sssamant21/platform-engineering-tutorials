@@ -1,7 +1,7 @@
 # Chapter 051 — High Availability Control Plane Design
 
 **Track:** Kubernetes Administration · **Part 11 — High Availability and Disaster Recovery**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes platform architects, cluster administrators  
 **Prerequisites:** Chapters 006–010, 021–025, 046–050; kubectl, PowerShell 7.3+, Python 3.11+ and approved staging read access. Provider monitoring can substitute for hidden control-plane data.
 
@@ -90,7 +90,7 @@ function Read-Ch051Cluster {
 Read-Ch051Cluster config view --minify -o jsonpath='{.clusters[0].cluster.server}'
 ```
 
-Confirm the endpoint against your cluster inventory. Keep the context unchanged. Record UTC timestamps, client network, cluster type and evidence source. Redact private addresses and sensitive object details from shared reports. An unavailable query is an evidence gap. Continue with independent monitoring if the API is unavailable.
+Confirm the endpoint against your cluster inventory. The wrapper stops on any nonzero exit. A denied auth can-i check therefore stops its block. Record the denial and run only independently authorized checks. Keep the context unchanged. Record UTC timestamps, client network, cluster type and evidence source. Redact private addresses and sensitive object details from shared reports. An unavailable query is an evidence gap. Continue with independent monitoring if the API is unavailable.
 
 ## 5. Lab 1 — Build a topology inventory
 
@@ -229,7 +229,7 @@ Snapshot restore can discard writes after the recovery point. Plan for Kubernete
 ## 9. Lab 5 — Evaluate application availability independently
 
 ```powershell
-Read-Ch051Cluster get deployments,statefulsets -A
+Read-Ch051Cluster get 'deployments,statefulsets' -A
 Read-Ch051Cluster get pdb -A -o wide
 Read-Ch051Cluster get pods -A -o wide
 Read-Ch051Cluster get nodes -L topology.kubernetes.io/zone
@@ -366,7 +366,7 @@ Record failure domain, quorum evidence, measured recovery and data loss against 
 - [ ] RTO/RPO, runbook and design decision record produced.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent technical review pending.
 
 ## 16. References
 
