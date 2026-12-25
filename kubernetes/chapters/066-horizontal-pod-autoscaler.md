@@ -1,7 +1,7 @@
 # Chapter 066 — Horizontal Pod Autoscaler
 
 **Track:** Kubernetes Administration · **Part 14 — Autoscaling and Capacity Management**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform and application engineers  
 **Prerequisites:** Chapters 001–065; kubectl; Windows PowerShell; approved staging namespace; Metrics Server or supported metrics adapter
 
@@ -56,6 +56,8 @@ For a complete set of eligible Pods, use this simplified starting point.
 utilization (%) = 100 × sum(CPU usage) / sum(CPU requests)
 raw replicas = ceil(current replicas × utilization / target utilization)
 ```
+
+The upstream resource utilization helper uses integer percentages for the ratio. For example, 101m divided by 150m gives about 67.33%, represented as 67% before comparison. Use the controller version and actual samples when reproducing boundary decisions.
 
 Four equal Pods at 90% of request with a 60% target give six replicas. For unequal requests use the ratio of totals. A Pod using 100m against 100m and a second using 100m against 300m give 200m / 400m = 50%. Averaging their individual percentages would incorrectly give about 66.7%.
 
@@ -290,17 +292,37 @@ Start the client and record the observations. If node pressure, unexpected traff
 
 ```powershell
 Confirm-Ch066Namespace
-kubectl --context $lab -n ch066 create -f .\ch066-load.yaml
-if ($LASTEXITCODE -ne 0) { throw "Check load client admission" }
+$clientUid = kubectl --context $lab -n ch066 create -f .\ch066-load.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw "Verify client creation and stop any partial run" }
+function Get-Ch066Client {
+    $raw = kubectl --context $lab -n ch066 '--request-timeout=10s' get pod load-client -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify client. Inspect the lab before cleanup." }
+    $client = $raw | ConvertFrom-Json
+    if (!$clientUid -or $client.metadata.uid -ne $clientUid -or $client.metadata.deletionTimestamp) {
+        throw "Client identity changed. Reassess before any deletion."
+    }
+    $client
+}
 $timer = [Diagnostics.Stopwatch]::StartNew()
 do {
     [DateTime]::UtcNow.ToString('o')
     kubectl --context $lab -n ch066 '--request-timeout=10s' get hpa cpu-demo
+    if ($LASTEXITCODE -ne 0) { throw "Monitoring gap. Stop the client using Section 17." }
     kubectl --context $lab -n ch066 '--request-timeout=10s' get deployment cpu-demo
+    if ($LASTEXITCODE -ne 0) { throw "Monitoring gap. Stop the client using Section 17." }
     kubectl --context $lab -n ch066 '--request-timeout=10s' get pods -o wide
+    if ($LASTEXITCODE -ne 0) { throw "Monitoring gap. Stop the client using Section 17." }
+    $sample = Get-Ch066Client
+    if ($sample.status.phase -eq 'Failed') { break }
     Start-Sleep -Seconds 15
 } while ($timer.Elapsed.TotalSeconds -lt 480)
 kubectl --context $lab -n ch066 logs load-client -c load '--tail=10'
+if ($LASTEXITCODE -ne 0) { throw "Missing client summary. Preserve evidence and clean up." }
+$client = Get-Ch066Client
+$result = $client.status.containerStatuses | Where-Object { $_.name -eq 'load' }
+if ($client.status.phase -ne 'Succeeded' -or $result.state.terminated.exitCode -ne 0) {
+    throw "Load did not complete successfully. Inspect the client and follow cleanup."
+}
 ```
 
 | Stage | Evidence to record |
@@ -570,9 +592,16 @@ Reserve 20 more connections for administration and assume two surge Pods plus on
 Verify namespace identity first. Stop the client immediately if the test affects other workloads. Save the client log before deletion when safe.
 
 ```powershell
+# Stop on concurrent changes. The identity read and deletion are separate requests.
 Confirm-Ch066Namespace
 kubectl --context $lab -n ch066 get 'hpa,deployments,services,pods'
-kubectl --context $lab -n ch066 delete pod load-client --ignore-not-found '--timeout=60s'
+$remaining = kubectl --context $lab -n ch066 get pod load-client --ignore-not-found -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0) { throw "Check client inventory" }
+if ($remaining) {
+    if (!$clientUid -or $remaining -ne $clientUid) { throw "Confirm client ownership with the staging owner" }
+    kubectl --context $lab -n ch066 delete pod load-client --ignore-not-found '--timeout=60s'
+    if ($LASTEXITCODE -ne 0) { throw "Check client termination" }
+}
 ```
 
 Check that no unrelated resources have been added. Namespace deletion removes all contents.
@@ -582,7 +611,7 @@ Confirm-Ch066Namespace
 kubectl --context $lab delete namespace ch066 '--timeout=120s'
 ```
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 18. References
 
