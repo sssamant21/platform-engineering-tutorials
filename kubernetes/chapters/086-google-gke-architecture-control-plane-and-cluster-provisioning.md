@@ -268,7 +268,19 @@ $podRange = Read-Host 'Existing Pod secondary range name'
 $serviceRange = Read-Host 'Existing Service secondary range name'
 $nodeAccount = Read-Host 'Approved node service account email'
 $approvedCidrs = Read-Host 'Approved operator and CI source CIDRs, comma separated'
-if (!$plannedName -or !$nodeAccount -or !$approvedCidrs -or $approvedCidrs -match '/0(,|$)') { throw 'Check proposed inputs' }
+if (!$plannedName -or !$nodeAccount -or !$approvedCidrs) { throw 'Check proposed inputs' }
+# This plan accepts canonical IPv4 network prefixes only. Compare the whole list with the approval.
+foreach ($cidr in $approvedCidrs.Split(',')) {
+    if ($cidr -cnotmatch '^([0-9.]+)/([1-9]|[12][0-9]|3[0-2])$') { throw 'Invalid or unrestricted source range' }
+    $address = $Matches[1]
+    $prefix = [int]$Matches[2]
+    $ip = [Net.IPAddress]::Parse($address)
+    if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -cne $address) { throw 'Use canonical IPv4' }
+    $bytes = $ip.GetAddressBytes()
+    for ($bit = $prefix; $bit -lt 32; $bit++) {
+        if ($bytes[$bit -shr 3] -band (128 -shr ($bit % 8))) { throw 'Host bits set in network address' }
+    }
+}
 if ($inventory | Where-Object { $_.location -eq $region -and $_.name -eq $plannedName }) { throw 'Name in use' }
 if ($zones.Count -ne 3 -or @($zones | Sort-Object -Unique).Count -ne 3) { throw 'Select three distinct zones' }
 foreach ($zone in $zones) {
@@ -497,8 +509,8 @@ foreach ($obj in @('service/web','deployment/web')) {
 Invoke-Ch086Kube -n ch086 rollout status deployment/web '--timeout=180s'
 Invoke-Ch086Kube -n ch086 get pods -o wide
 Invoke-Ch086Kube -n ch086 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
-$reply = Invoke-Ch086Kube -n ch086 exec deployment/web -c web '--' wget -T 5 -t 1 -qO- http://web/
-if ($reply -cne 'ch086-ok') { throw 'Unexpected Service response' }
+$reply = Invoke-Ch086Kube -n ch086 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
+if (@($reply).Count -ne 1 -or $reply -cne 'ch086-ok') { throw 'Unexpected Service response' }
 ```
 
 Expect two Ready Pods, two distinct ready backend addresses on port 8080 and the expected body through Service port 80. Compare actual node and zone placement. One HTTP request cannot establish zone resilience or external ingress. This ClusterIP Service creates no external load balancer. On partial creation or timeout inspect events and reconcile remaining resources with the owner. Never adopt an existing namespace.
