@@ -1,7 +1,7 @@
 # Chapter 048 — Kubernetes Version Upgrades
 
 **Track:** Kubernetes Administration · **Part 10 — Node Operations and Troubleshooting**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, platform engineers  
 **Prerequisites:** Chapters 041–047, kubectl, PowerShell 7.3+, read access to an approved staging cluster and the relevant platform documentation.
 
@@ -151,7 +151,7 @@ The gauge flags use observed by an API server process. It does not count calls, 
 ## 6. Lab 3 — Sequence add-ons and admission dependencies
 
 ```powershell
-Invoke-Ch048Kubectl -n kube-system get deployments,daemonsets -o wide
+Invoke-Ch048Kubectl -n kube-system get 'deployments,daemonsets' -o wide
 Invoke-Ch048Kubectl get storageclasses
 Invoke-Ch048Kubectl get csidrivers
 Invoke-Ch048Kubectl get ingressclasses
@@ -206,7 +206,7 @@ An etcd snapshot does not contain application data stored on external volumes. A
 ```powershell
 Invoke-Ch048Kubectl get nodes -o wide
 Invoke-Ch048Kubectl get pdb -A -o wide
-Invoke-Ch048Kubectl get deployments,statefulsets,daemonsets -A
+Invoke-Ch048Kubectl get 'deployments,statefulsets,daemonsets' -A
 Invoke-Ch048Kubectl get pods -A --field-selector=status.phase=Pending -o wide
 Invoke-Ch048Kubectl get volumeattachments.storage.k8s.io
 ```
@@ -260,7 +260,7 @@ Run the following against an authorized staging reproduction or use equivalent s
 ```powershell
 $ns = (Read-Host 'Affected namespace').Trim()
 if ($ns -cnotmatch '^[a-z0-9][a-z0-9-]*$') { throw 'Check namespace' }
-Invoke-Ch048Kubectl -n $ns get deployment,replicaset,pods -o wide
+Invoke-Ch048Kubectl -n $ns get 'deployment,replicaset,pods' -o wide
 $rs = (Read-Host 'ReplicaSet name from the affected rollout').Trim()
 if ($rs -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Check ReplicaSet name' }
 $rsUid = Invoke-Ch048Kubectl -n $ns get replicaset $rs -o jsonpath='{.metadata.uid}'
@@ -303,7 +303,7 @@ For a Service-backed webhook, check EndpointSlices in the **webhook Service name
 
 | Platform | Upgrade checks | Recovery planning |
 |---|---|---|
-| [Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html) | Verify the next supported minor, node group prerequisites, upgrade insights, networking and add-on builds. | AWS documents a [conditional rollback](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) to the previous minor within seven days of an in-place upgrade. Verify eligibility, deadline and data-plane responsibilities before relying on it. |
+| [Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html) | Verify the next supported minor, node group prerequisites, upgrade insights, networking and add-on builds. | AWS documents a [conditional rollback](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) to the previous minor. Initiate within seven days of upgrade completion. Check eligibility and rollback insights first. Return upgraded managed node groups to the previous version before rolling back the control plane. Check add-on and other compute responsibilities separately. |
 | [Azure AKS](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster) | Confirm offered upgrades, node pool versions, surge quota, subnet capacity, PDBs and zone-bound disks. | Record the supported repair or replacement path. Surge capacity in the wrong zone may not help the affected workload. |
 | [Google GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades) | Check release channel, maintenance policy, cluster mode and node pool strategy. | Verify the specific recovery options for that operation and mode. Do not infer control-plane reversibility from a node pool option. |
 | [kubeadm](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/) | Use the exact release instructions. Plan the first control-plane node separately, then additional control-plane nodes, then workers. Follow per-node package, kubeadm, drain and kubelet instructions. | Preserve etcd, configuration and key recovery evidence. Rehearse recovery outside production before relying on it. |
@@ -376,7 +376,7 @@ For failure, freeze subsequent upgrades, preserve evidence and choose a **provid
 - [ ] Production SLI acceptance and observation plan documented.
 - [ ] Actual lab execution and independent review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 15. References
 
