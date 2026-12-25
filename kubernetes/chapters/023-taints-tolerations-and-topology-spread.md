@@ -32,7 +32,7 @@ Taints and tolerations are **not** a node selector. A Pod tolerating a taint can
 
 ## 3. Taints: node-level repulsion
 
-Read sections 3–8 as examples. Run commands only in the isolated cluster starting in section 10. A taint has a key, optional value and effect, for example `workload.example.com/dedicated=analytics:NoSchedule`. A trailing minus sign in the kubectl taint argument requests removal. Inspect existing taints before changing them and use the specific training key and effect.
+Read sections 3–8 as examples. Run commands only in the isolated cluster starting in section 10. A taint has a key, optional value and effect, for example `workload.example.com/dedicated=analytics:NoSchedule`. A trailing minus sign in the kubectl taint argument requests removal. Removal by key alone affects every effect for that key. Specifying an effect narrows the match, but including the value does not protect a changed value. Verify the current entry and ownership before removal. Use the specific training key and effect.
 
 | Effect | New Pod scheduling | Already-running Pods | Operational use |
 |---|---|---|---|
@@ -95,7 +95,7 @@ topologySpreadConstraints:
         app: api
 ```
 
-A topology domain is the set of nodes sharing the same value for the specified `topologyKey`. `maxSkew` bounds the difference in matching Pod counts across eligible domains, according to the scheduler's skew calculation.
+A topology domain groups nodes with the same value for the specified `topologyKey`. With `DoNotSchedule`, the scheduler tests the candidate domain’s projected matching count against the global minimum plus `maxSkew`. This test does not rebalance existing Pods. With `ScheduleAnyway`, skew influences scoring.
 
 ### Key fields
 
@@ -270,7 +270,7 @@ if (!$nsUid) { throw 'Missing namespace UID' }
 foreach ($node in $workers) {
     Invoke-Ch023Kubectl label node $node workload.example.com/pool=training
 }
-Invoke-Ch023Kubectl get nodes -L workload.example.com/pool,kubernetes.io/hostname
+Invoke-Ch023Kubectl get nodes -L 'workload.example.com/pool,kubernetes.io/hostname'
 $workers
 ```
 
