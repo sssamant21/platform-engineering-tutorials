@@ -293,6 +293,7 @@ Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup kubernetes.default.sv
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup $webName
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup web
 $webIP
+if (!$webIP -or $webIP -eq 'None') { throw 'Expected an IPv4 ClusterIP for web' }
 ```
 
 Compare the **answer** for web with `$webIP`. The server line identifies the resolver. If the absolute lookup works and the short name fails, inspect the search domains and client resolver behavior. These commands assume the default kind domain.
@@ -353,7 +354,7 @@ Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' cat /etc/resolv.conf
 Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' wget -T 8 -S -O - "http://$webIP/"
 ```
 
-Expect the numeric request to work even with a broken resolver. The sleeping container has no readiness probe, so it can report Ready without resolving names. Now run the deliberately failing lookup. The direct command preserves its exit code for inspection.
+Expect the numeric request to work even with a broken resolver. Run the remaining tests within the one-hour sleep interval. After that, a restart can interrupt an exec session. The sleeping container has no readiness probe, so it can report Ready without resolving names. Now run the deliberately failing lookup. The direct command preserves its exit code for inspection.
 
 ```powershell
 & kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch009 -n ch009 exec bad-dns-client -- nslookup $webName
@@ -380,6 +381,7 @@ Get-Content .\fixed-client.json
 Verify the target is `ch009/bad-dns-client`, the policy is ClusterFirst and no loopback override remains. Delete only that disposable client.
 
 ```powershell
+if (!$oldUid) { throw 'Missing original Pod UID' }
 Invoke-Ch009Kubectl -n ch009 delete pod bad-dns-client --timeout=90s
 Invoke-Ch009Kubectl -n ch009 create -f .\fixed-client.json
 Invoke-Ch009Kubectl -n ch009 wait --for=condition=Ready pod/bad-dns-client --timeout=180s
