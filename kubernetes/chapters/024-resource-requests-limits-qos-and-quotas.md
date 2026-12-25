@@ -258,7 +258,7 @@ Invoke-Ch024Kubectl create namespace ch024
 $nsUid = Invoke-Ch024Kubectl get namespace ch024 -o jsonpath='{.metadata.uid}'
 if (!$nsUid) { throw 'Missing namespace UID' }
 $policyUid = $null
-Invoke-Ch024Kubectl -n ch024 get limitrange,resourcequota
+Invoke-Ch024Kubectl -n ch024 get 'limitrange,resourcequota'
 ```
 
 ### How to collect evidence
@@ -702,7 +702,7 @@ spec:
           memory: 64Mi
 '@ | Set-Content -Encoding ascii .\cpu-throttle.yaml
 function Get-Ch024CpuStat {
-    $lines = Invoke-Ch024Kubectl -n ch024 exec cpu-throttle -- cat /sys/fs/cgroup/cpu.stat
+    $lines = Invoke-Ch024Kubectl -n ch024 exec cpu-throttle '--' cat /sys/fs/cgroup/cpu.stat
     $stats = @{}
     foreach ($line in $lines) {
         $key,$number = $line -split '\s+',2
@@ -720,7 +720,7 @@ try {
     if ($cpuPod.spec.containers[0].resources.limits.cpu -ne '100m') { throw 'Review admitted CPU limit' }
     $cpuPod.metadata.uid
     $cpuPod.spec.containers[0].resources | ConvertTo-Json
-    $max = Invoke-Ch024Kubectl -n ch024 exec cpu-throttle -- cat /sys/fs/cgroup/cpu.max
+    $max = Invoke-Ch024Kubectl -n ch024 exec cpu-throttle '--' cat /sys/fs/cgroup/cpu.max
     $max
     $quota,$period = $max -split '\s+',2
     if ($quota -eq 'max' -or [long]$period -le 0 -or [long]$quota * 10 -ne [long]$period) {
