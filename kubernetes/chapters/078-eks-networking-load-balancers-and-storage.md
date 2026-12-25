@@ -1,7 +1,7 @@
 # Chapter 078 — EKS Networking, Load Balancers and Storage
 
 **Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, AWS network and storage engineers  
 **Prerequisites:** Chapters 026–030, 036–040, 076–077; AWS CLI v2, kubectl, Windows PowerShell; approved EKS staging cluster; appropriate IAM permissions
 
@@ -51,7 +51,7 @@ $awsOptions = @('--profile', $awsProfile, '--region', $region, '--no-cli-pager')
 $raw = aws eks describe-cluster --name $cluster @awsOptions --output json
 if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Cannot verify cluster' }
 $target = ($raw | ConvertFrom-Json).cluster
-if (!$vpcId -or $target.resourcesVpcConfig.vpcId -ne $vpcId -or $target.endpoint -cne $eks.endpoint -or $target.status -ne 'ACTIVE') { throw 'Cluster mismatch' }
+if (!$approvedArn -or $target.arn -cne $approvedArn -or !$vpcId -or $target.resourcesVpcConfig.vpcId -ne $vpcId -or $target.endpoint -cne $eks.endpoint -or $target.status -ne 'ACTIVE') { throw 'Cluster mismatch' }
 $target.arn
 function Invoke-Ch078 {
     kubectl --kubeconfig $kube --context $ctx @args
@@ -256,8 +256,8 @@ Invoke-Ch078 -n ch078 create -f .\ch078-service.yaml
 Invoke-Ch078 -n ch078 rollout status deployment/web '--timeout=180s'
 Invoke-Ch078 -n ch078 get 'pods,services,endpointslices'
 Invoke-Ch078 -n ch078 describe service web
-$body = Invoke-Ch078 -n ch078 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
-if ($body -cne 'ch078-ok') { throw 'Unexpected Service response' }
+$body = Invoke-Ch078 -n ch078 exec deployment/web '--' wget -T 5 -qO- http://web/
+if (@($body).Count -ne 1 -or [string]$body -cne 'ch078-ok') { throw 'Unexpected Service response' }
 ```
 
 **Expected:** two Ready Pods and an internal ClusterIP Service with healthy endpoints. This test does not create a billable AWS load balancer.
@@ -408,6 +408,7 @@ spec:
         - /bin/sh
         - -ec
         - |
+          set -C
           echo ch078-ebs-data > /data/marker.txt
           exec sleep 540
       volumeMounts:
@@ -433,10 +434,10 @@ $claim = Invoke-Ch078 -n ch078 get pvc ebs-test -o json | ConvertFrom-Json
 if ($claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
 $pv = Invoke-Ch078 get pv $claim.spec.volumeName -o json | ConvertFrom-Json
 $volume = $pv.spec.csi.volumeHandle
-if ($pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
+if (!$pv.metadata.uid -or !$claim.metadata.uid -or $pv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
 aws ec2 describe-volumes --volume-ids $volume @awsOptions
 $marker = Invoke-Ch078 -n ch078 exec ebs-writer '--' cat /data/marker.txt
-if ($marker -cne 'ch078-ebs-data') { throw 'Marker mismatch' }
+if (@($marker).Count -ne 1 -or [string]$marker -cne 'ch078-ebs-data') { throw 'Marker mismatch' }
 Invoke-Ch078 -n ch078 exec ebs-writer '--' sha256sum /data/marker.txt
 ```
 
@@ -585,9 +586,15 @@ Only after the successful optional storage lab, match the recorded PVC UID, PV, 
 Confirm-Ch078Lab
 $current = Invoke-Ch078 -n ch078 get pvc ebs-test -o json | ConvertFrom-Json
 $bound = Invoke-Ch078 get pv $current.spec.volumeName -o json | ConvertFrom-Json
-if (!$volume -or !$claim.metadata.uid -or $current.metadata.uid -cne $claim.metadata.uid -or $bound.spec.claimRef.uid -cne $claim.metadata.uid -or $bound.spec.csi.volumeHandle -cne $volume -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Stop and review storage ownership' }
+if (!$volume -or !$pv.metadata.uid -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.csi.driver -cne 'ebs.csi.aws.com' -or !$claim.metadata.uid -or $current.metadata.uid -cne $claim.metadata.uid -or $bound.spec.claimRef.uid -cne $claim.metadata.uid -or $bound.spec.csi.volumeHandle -cne $volume -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Stop and review storage ownership' }
 if ((Read-Host 'Enter disposable volume ID to approve deletion') -cne $volume) { throw 'Deletion cancelled' }
+Confirm-Ch078Lab
+$recheck = Invoke-Ch078 -n ch078 get pvc ebs-test -o 'jsonpath={.metadata.uid}'
+if ($recheck -cne $claim.metadata.uid) { throw 'Claim changed during review' }
 Invoke-Ch078 -n ch078 delete pod/ebs-writer '--timeout=120s'
+Confirm-Ch078Lab
+$recheck = Invoke-Ch078 -n ch078 get pvc ebs-test -o 'jsonpath={.metadata.uid}'
+if ($recheck -cne $claim.metadata.uid) { throw 'Claim changed after writer deletion' }
 Invoke-Ch078 -n ch078 delete pvc/ebs-test '--timeout=120s'
 Invoke-Ch078 get pv $bound.metadata.name '--ignore-not-found'
 aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume" @awsOptions
@@ -620,7 +627,7 @@ Leave namespace retirement to the owner after a full inventory. Namespace deleti
 - [ ] Monitoring, security and cost controls documented.
 - [ ] Runtime validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft — runtime validation and independent technical review pending.
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending.
 
 ## 20. References
 
