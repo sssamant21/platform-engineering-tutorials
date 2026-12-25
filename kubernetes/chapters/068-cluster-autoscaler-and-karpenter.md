@@ -1,7 +1,7 @@
 # Chapter 068 — Cluster Autoscaler and Karpenter
 
 **Track:** Kubernetes Administration · **Part 14 — Autoscaling and Capacity Management**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, cloud and platform engineers  
 **Prerequisites:** Chapters 021–025 and 066–067; kubectl; Windows PowerShell; EKS/AKS access; approved staging cluster for optional exercises
 
@@ -259,6 +259,7 @@ spec:
     seccompProfile:
       type: RuntimeDefault
   nodeSelector:
+    kubernetes.io/os: linux
     ch068.example.com/nonexistent: "required"
   containers:
     - name: demo
@@ -278,13 +279,18 @@ spec:
 ```
 
 ```powershell
+$checkNs = kubectl --context $lab get namespace ch068 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$nsUid -or $checkNs -ne $nsUid) { throw "Namespace changed" }
 $demoUid = kubectl --context $lab -n ch068 create -f .\ch068-pending.yaml -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check admission and namespace policy' }
 kubectl --context $lab -n ch068 get pod unschedulable-demo -o yaml
 kubectl --context $lab -n ch068 describe pod unschedulable-demo
+$checkPod = kubectl --context $lab -n ch068 get pod unschedulable-demo -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $checkPod -ne $demoUid) { throw "Pod changed" }
+kubectl --context $lab -n ch068 get events "--field-selector=involvedObject.uid=$demoUid"
 ```
 
-Allow a scheduling attempt. Verify that `spec.nodeName` is empty, `PodScheduled=False` has reason `Unschedulable`, and a scheduler event cites selector mismatch. Record other reasons separately. A quota rejection or an image pull error does not pass this test. Proceed immediately to section 18 for cleanup. The sleep timer starts only after container startup.
+Use a cluster with Ready Linux workers. Allow a scheduling attempt and repeat the reads if necessary. Verify that `spec.nodeName` is empty, `PodScheduled=False` has reason `Unschedulable`, and a scheduler event cites selector mismatch. Record other reasons separately. A quota rejection or an image pull error does not pass this test. Proceed immediately to section 18 for cleanup. The sleep timer starts only after container startup.
 
 For a separate approved provisioning test, use a compatible pool with bounded growth and a cost ceiling. Record time from unschedulable demand to launch, registration, node readiness and Pod readiness. Remove the test workload and confirm capacity returns to the expected baseline under the configured policies.
 
@@ -489,7 +495,7 @@ kubectl --context $lab -n ch068 get pods
 
 Confirm that the demo Pod is absent. Do not delete CA, Karpenter, NodePools, NodeClaims or production nodes as part of training cleanup.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 19. References
 
