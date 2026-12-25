@@ -1,7 +1,7 @@
 # Chapter 042 — ServiceAccounts and Workload Identity
 
 **Track:** Kubernetes Administration · **Part 09 — Kubernetes Security**  
-**Status:** Draft — runtime validation and technical review pending  
+**Status:** Draft — documentation and offline checks complete, live validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapter 041, kubectl, PowerShell 7.3+, kind and Docker Desktop. The cloud exercises are design reviews.
 
@@ -261,15 +261,15 @@ spec:
 Invoke-Ch042Kubectl -n ch042 get configmap kube-root-ca.crt -o name
 Invoke-Ch042Kubectl create -f .\ch042-pods.yaml
 Invoke-Ch042Kubectl -n ch042 wait --for=condition=Ready pod/no-auto-token pod/auto-token pod/projected-token --timeout=180s
-Invoke-Ch042Kubectl -n ch042 exec no-auto-token -- sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
-Invoke-Ch042Kubectl -n ch042 exec auto-token -- sh -c 'test -s /var/run/secrets/kubernetes.io/serviceaccount/token'
-Invoke-Ch042Kubectl -n ch042 exec projected-token -- sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token && test -s /var/run/workload-identity/token && test -s /var/run/workload-identity/ca.crt'
+Invoke-Ch042Kubectl -n ch042 exec no-auto-token '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
+Invoke-Ch042Kubectl -n ch042 exec auto-token '--' sh -c 'test -s /var/run/secrets/kubernetes.io/serviceaccount/token'
+Invoke-Ch042Kubectl -n ch042 exec projected-token '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token && test -s /var/run/workload-identity/token && test -s /var/run/workload-identity/ca.crt'
 ```
 
 All three file checks should exit silently with success. No file check establishes what the API server will accept. Record the resolved image IDs because the lab tag is mutable.
 
 ```powershell
-Invoke-Ch042Kubectl -n ch042 get pods -o custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName,IMAGE:.status.containerStatuses[*].imageID
+Invoke-Ch042Kubectl -n ch042 get pods -o 'custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName,IMAGE:.status.containerStatuses[*].imageID'
 ```
 
 ## 9. Lab 5 — Verify identity, access and rotation inside the Pod
@@ -329,7 +329,9 @@ def observe_rotation():
     original = read_token()
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
-        time.sleep(15)
+        time.sleep(min(15, max(0, deadline - time.monotonic())))
+        if time.monotonic() >= deadline:
+            break
         if read_token() != original:
             verify()
             print("Changed token observed and access rechecked")
@@ -393,7 +395,7 @@ Simulated incident: a Pod can start but its cloud API request returns `403`. Dis
 Collect only the identity and projection metadata needed for diagnosis.
 
 ```powershell
-Invoke-Ch042Kubectl -n ch042 get pods -o custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName
+Invoke-Ch042Kubectl -n ch042 get pods -o 'custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName'
 $pod = Invoke-Ch042Kubectl -n ch042 get pod projected-token -o json | ConvertFrom-Json
 $volume = $pod.spec.volumes | Where-Object { $_.name -eq 'api-identity' }
 $volume.projected.sources | ForEach-Object { $_.serviceAccountToken } | Select-Object path,expirationSeconds,audience
@@ -483,7 +485,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch042Kubectl get namespace ch042 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch042Kubectl get pods -A
-Invoke-Ch042Kubectl -n ch042 get serviceaccounts,roles,rolebindings
+Invoke-Ch042Kubectl -n ch042 get 'serviceaccounts,roles,rolebindings'
 ```
 
 Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.
@@ -512,7 +514,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [ ] Static-key migration and revocation plan documented.
 - [ ] Runtime lab validation and independent technical review completed before marking Lab Validated.
 
-**Status:** Draft; runtime validation and technical review pending.
+**Status:** Draft. Live testing and independent technical review remain pending.
 
 ## 18. References
 
