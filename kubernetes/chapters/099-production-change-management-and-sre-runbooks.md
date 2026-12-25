@@ -205,8 +205,18 @@ Deliver release-a through the approved staging reconciler. Record the applied Gi
 function Test-Ch099Release([ValidateRange(1,2147483647)][int]$revision) {
     Confirm-Ch099
     Invoke-Ch099 rollout history deployment/demo-api
+    $before = Invoke-Ch099 get deployment/demo-api -o json | ConvertFrom-Json
+    if (!$before.metadata.uid -or $before.metadata.deletionTimestamp -or
+        $before.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision) { throw 'Check selected revision' }
     kubectl @target099 rollout status deployment/demo-api "--revision=$revision" --timeout=180s
     if ($LASTEXITCODE -ne 0) { throw 'Hold promotion and inspect rollout' }
+    $after = Invoke-Ch099 get deployment/demo-api -o json | ConvertFrom-Json
+    if ($after.metadata.uid -cne $before.metadata.uid -or $after.metadata.deletionTimestamp -or
+        $after.metadata.generation -ne $before.metadata.generation -or
+        $after.status.observedGeneration -ne $after.metadata.generation -or
+        $after.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision -or
+        $after.spec.replicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.status.availableReplicas -ne 2) { throw 'Hold for stable two-replica rollout evidence' }
     Invoke-Ch099 get deployment/demo-api -o yaml
     Invoke-Ch099 get 'replicasets,pods' -l app=ch099-demo -o wide
     Invoke-Ch099 get endpointslices -l kubernetes.io/service-name=demo-api -o yaml
