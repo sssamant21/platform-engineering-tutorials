@@ -1,0 +1,570 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-storage-architecture">2. Storage architecture</a><a href="#3-core-volume-types">3. Core volume types</a><a href="#4-pvpvc-lifecycle-and-semantics">4. PV/PVC lifecycle and semantics</a><a href="#5-lab-prerequisites">5. Lab prerequisites</a><a href="#6-lab-1--ephemeral-emptydir-and-container-restart">6. Lab 1 — Ephemeral emptyDir and container restart</a><a href="#7-lab-2--create-a-static-pv-and-pvc">7. Lab 2 — Create a static PV and PVC</a><a href="#8-lab-3--mount-pvc-and-prove-pod-replacement-persistence">8. Lab 3 — Mount PVC and prove Pod replacement persistence</a><a href="#9-lab-4--reproduce-a-pending-pvc">9. Lab 4 — Reproduce a Pending PVC</a><a href="#10-lab-5--storage-topology-attachment-and-mount-diagnosis">10. Lab 5 — Storage topology, attachment and mount diagnosis</a><a href="#11-lab-6--reclaim-policy-and-deletion-safety">11. Lab 6 — Reclaim policy and deletion safety</a><a href="#12-lab-7--storage-incident-acceptance-exercise">12. Lab 7 — Storage incident acceptance exercise</a><a href="#13-production-troubleshooting-matrix">13. Production troubleshooting matrix</a><a href="#14-production-operating-practices">14. Production operating practices</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 07 — Storage Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-031--kubernetes-volumes-persistentvolumes-and-persistentvolumeclaims">Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 07 — Kubernetes Storage</strong><br/>
+<strong>Status:</strong> Draft — first content review complete, live validation pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 001–030; PowerShell 7.3+ on Windows, Docker Desktop, kind and kubectl</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A database controller creates a replacement Pod after a node disruption. The new Pod starts, but its data directory is empty—or it remains <code>Pending</code> because the PVC cannot bind. In another incident, a storage cleanup deletes a PVC and unexpectedly triggers backend volume deletion.</p>
+<p>An SRE must distinguish ephemeral container filesystems, Pod-scoped volumes, persistent claims, underlying storage assets, scheduling topology, and reclaim behavior before making changes.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Explain <code>emptyDir</code>, projected/configuration volumes, persistent volumes and claims.</li>
+<li>Understand the PV/PVC binding and provisioning lifecycle.</li>
+<li>Inspect StorageClasses, access modes, volumeMode, capacity and reclaim policies.</li>
+<li>Demonstrate data persistence across Pod recreation with a static PV.</li>
+<li>Diagnose Pending PVCs, failed mounts and node-local storage limitations.</li>
+<li>Apply safe deletion and recovery procedures.</li>
+<li>Complete seven hands-on labs and a storage acceptance checklist.</li>
+</ol>
+<h2 id="2-storage-architecture">2. Storage architecture</h2>
+<p>Follow a filesystem mount from the container to its backing storage.</p>
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow7.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+  A[Container mount at /data] --&gt; B[Named Pod volume]
+  B --&gt;|Ephemeral| C[emptyDir for this Pod UID]
+  B --&gt;|Persistent| D[PVC in Pod namespace]
+  D --&gt;|Exclusive binding| E[Cluster-scoped PV]
+  E --&gt; F[Backing storage]
+  G[StorageClass] -. provisioning rules .-&gt; E
+</code></pre></details>
+<p>A <strong>PV</strong> represents a cluster storage resource. A <strong>PVC</strong> requests storage and binds to a compatible PV or triggers dynamic provisioning through a StorageClass. The Pod refers to the PVC, not usually to a particular PV. A <strong>StorageClass</strong> defines provisioning behavior and often determines topology, expansion, reclaim policy and binding mode.</p>
+<p><strong>Important:</strong> PVCs are namespaced; PVs and StorageClasses are cluster-scoped. The PVC requests capacity. The PV advertises capacity. Neither measures free filesystem space, IOPS or usable database capacity. PVC binding alone does not guarantee a successful mount.</p>
+<h2 id="3-core-volume-types">3. Core volume types</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Lifetime / purpose</th>
+<th>Operational concern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Container writable layer</td>
+<td>Container lifetime</td>
+<td>Lost on container recreation</td>
+</tr>
+<tr>
+<td><code>emptyDir</code></td>
+<td>Pod lifetime, including container restarts</td>
+<td>Lost when Pod is removed from its node</td>
+</tr>
+<tr>
+<td><code>configMap</code>, <code>secret</code>, <code>projected</code></td>
+<td>Configuration/credentials</td>
+<td>Not database persistence; updates have nuances</td>
+</tr>
+<tr>
+<td><code>persistentVolumeClaim</code></td>
+<td>Independent of Pod lifetime</td>
+<td>Depends on PV, driver and reclaim behavior</td>
+</tr>
+<tr>
+<td><code>hostPath</code></td>
+<td>Specific node filesystem path</td>
+<td>Security risk; not portable or production HA</td>
+</tr>
+<tr>
+<td><code>local</code> PV</td>
+<td>Node-local persistent path</td>
+<td>Node affinity; node loss can strand data</td>
+</tr>
+<tr>
+<td>CSI-backed volume</td>
+<td>Driver-dependent block/file storage</td>
+<td>Attach, mount, zone, IAM and quota failures</td>
+</tr>
+</tbody>
+</table></div>
+<p>A memory-backed <code>emptyDir</code> charges written files to the memory budget of the writing container. Disk-backed scratch space competes for node ephemeral storage. A size limit creates no durability guarantee.</p>
+<p>A projected volume can combine sources such as ConfigMaps, Secrets and service account tokens in one directory. Normal mounted ConfigMap and Secret updates propagate asynchronously. A <code>subPath</code> mount does not receive those updates. Plan how the process will reload configuration. Keep writable database files on a separate persistent mount.</p>
+<h2 id="4-pvpvc-lifecycle-and-semantics">4. PV/PVC lifecycle and semantics</h2>
+<p>A claim starts <code>Pending</code>. When a compatible volume is assigned, both resources become <code>Bound</code>. A previously bound claim that loses its PV can become <code>Lost</code>. A retained PV moves to <code>Released</code> when its claim is deleted. These are different failure and lifecycle states.</p>
+<p><strong>Binding.</strong> A static PV must be available to this claim, offer sufficient capacity and the requested access modes, and match the class, volume mode and any label selector. Binding is one-to-one. A 5 GiB claim bound to a 10 GiB PV reserves the whole PV. Another claim cannot take the remaining 5 GiB. Several Pods can still reference the same claim when the storage supports it.</p>
+<p><strong>Provisioning.</strong> Omitting <code>storageClassName</code> permits default class assignment. An explicit empty string requests classless storage. A nonempty PVC selector prevents dynamic provisioning. If a class supports dynamic provisioning, its provisioner can create a PV for an eligible claim when no suitable existing PV is found.</p>
+<p><strong>Presentation.</strong> The default <code>Filesystem</code> mode uses <code>volumeMounts</code> and a mount path. A supported raw <code>Block</code> volume uses <code>volumeDevices</code> and a device path. The application must understand raw devices. Never initialize or format an unfamiliar device while troubleshooting.</p>
+<p><strong>Access modes:</strong> <code>ReadWriteOnce</code> (RWO) means read/write mounting by a single <strong>node</strong>, not necessarily one Pod. <code>ReadWriteOncePod</code> (RWOP), with supported CSI components, is for single-Pod exclusive access. <code>ReadOnlyMany</code> (ROX) and <code>ReadWriteMany</code> (RWX) depend on the storage driver. Access modes govern binding/mount capabilities; they are not a general-purpose filesystem authorization system.</p>
+<p><strong>Reclaim:</strong> <code>Delete</code> may delete the backend storage when a claim is removed; <code>Retain</code> preserves the PV and backend for deliberate administrator recovery. Always check the actual PV reclaim policy and provisioner behavior before deleting a PVC.</p>
+<p><strong>Binding mode:</strong> <code>Immediate</code> binds/provisions early; <code>WaitForFirstConsumer</code> defers binding/provisioning until Pod scheduling context is known, useful for zonal volumes. A waiting claim can be healthy before a consumer exists. With delayed binding, let the scheduler select a node using scheduling constraints. Setting Pod <code>nodeName</code> bypasses the scheduler and can leave the claim pending. An already bound PV can still conflict with a Pod's placement requirements.</p>
+<h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
+<p>This exercise uses a dedicated <code>hostPath</code> inside one disposable kind node container. Access to a host directory can expose node files. Use only the supplied configuration, without extra host mounts. Do not relax admission policies on a shared cluster. The path can disappear on node destruction or temporary-directory cleanup.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to <code>busybox:1.36.1</code>. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch031') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch031 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch031 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch031Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch031 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch031Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch031Kubectl get nodes -o wide
+Invoke-Ch031Kubectl version
+$clusterUid = Invoke-Ch031Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+</code></pre>
+<p>Verify <code>kind-k8s-admin-ch031</code>, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.</p>
+<pre><code class="language-powershell">$node = 'k8s-admin-ch031-control-plane'
+$inventory = Invoke-Ch031Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch031Kubectl create namespace ch031
+$nsUid = Invoke-Ch031Kubectl get namespace ch031 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+</code></pre>
+<p>Use the section 16 checklist as your report. Record UTC timestamps, image IDs, Pod UIDs and addresses at each step. Save transient failures before recovery.</p>
+<p>Confirm the new lab contains no PVs or claims. Check the node path before allowing Kubernetes to create it.</p>
+<pre><code class="language-powershell">Invoke-Ch031Kubectl get storageclass
+Invoke-Ch031Kubectl get csidrivers
+$existingVolumes = @(Invoke-Ch031Kubectl get pv -o name)
+$existingClaims = @(Invoke-Ch031Kubectl get pvc -A -o name)
+if ($existingVolumes.Count -or $existingClaims.Count) { throw 'Expected an empty storage inventory' }
+docker exec $node sh -c 'test ! -e /tmp/ch031-pv-data &amp;&amp; test ! -L /tmp/ch031-pv-data'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the node and existing path' }
+</code></pre>
+<h2 id="6-lab-1--ephemeral-emptydir-and-container-restart">6. Lab 1 — Ephemeral <code>emptyDir</code> and container restart</h2>
+<p>Predict what should happen to the file after a container restart and after Pod replacement. The Downward API supplies the Pod UID as an environment variable. The first process deliberately exits once. Run both blocks in order.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ephemeral
+  namespace: ch031
+spec:
+  restartPolicy: Always
+  containers:
+    - name: app
+      image: busybox:1.36.1
+      env:
+        - name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+      command:
+        - sh
+        - -ec
+        - |
+          if [ ! -f /scratch/check.txt ]; then
+            echo "$POD_UID" &gt; /scratch/check.txt
+            echo first-start
+            exit 0
+          fi
+          test "$(cat /scratch/check.txt)" = "$POD_UID"
+          exec sleep 36000
+      readinessProbe:
+        exec:
+          command: ["test", "-s", "/scratch/check.txt"]
+        initialDelaySeconds: 3
+        periodSeconds: 2
+      volumeMounts:
+        - name: scratch
+          mountPath: /scratch
+  volumes:
+    - name: scratch
+      emptyDir: {}
+'@ | Set-Content -Encoding ascii .\ch031-emptydir.yaml
+</code></pre>
+<pre><code class="language-powershell">function Start-Ch031Scratch {
+    $created = Invoke-Ch031Kubectl create -f .\ch031-emptydir.yaml -o json | ConvertFrom-Json
+    Invoke-Ch031Kubectl -n ch031 wait --for=condition=Ready pod/ephemeral --timeout=180s | Out-Host
+    $pod = Invoke-Ch031Kubectl -n ch031 get pod ephemeral -o json | ConvertFrom-Json
+    $count = $pod.status.containerStatuses[0].restartCount
+    $marker = Invoke-Ch031Kubectl -n ch031 exec ephemeral '--' cat /scratch/check.txt
+    $previous = Invoke-Ch031Kubectl -n ch031 logs ephemeral --previous
+    if (!$marker -or $created.metadata.uid -ne $pod.metadata.uid -or $marker -ne $pod.metadata.uid -or
+        $count -ne 1 -or $previous -ne 'first-start') { throw 'Inspect restart and scratch history' }
+    Write-Host "Pod UID=$marker restartCount=$count previous=$previous"
+    return $marker
+}
+$first = Start-Ch031Scratch
+Invoke-Ch031Kubectl -n ch031 delete pod ephemeral --timeout=120s
+$second = Start-Ch031Scratch
+if ($first -eq $second) { throw 'Expected a different Pod UID' }
+</code></pre>
+<p>The first process writes its Pod UID and exits successfully. With <code>Always</code>, the kubelet restarts the container inside the same Pod. The second process can stay running only if it finds that UID in the shared directory. A replacement Pod with the same name starts with an empty directory and writes a different UID. Compare both log entries and restart counts. This demonstrates lifecycle semantics without killing a process manually.</p>
+<h2 id="7-lab-2--create-a-static-pv-and-pvc">7. Lab 2 — Create a static PV and PVC</h2>
+<p>Compare the labels, selectors, class and access modes before creating these objects. The PV has no namespace. The claim must be in the writer’s namespace.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ch031-static-pv
+  labels:
+    lab: ch031
+spec:
+  capacity:
+    storage: 1Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  hostPath:
+    path: /tmp/ch031-pv-data
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: ch031
+spec:
+  volumeMode: Filesystem
+  storageClassName: ""
+  selector:
+    matchLabels:
+      lab: ch031
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+'@ | Set-Content -Encoding ascii .\ch031-static-storage.yaml
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch031Kubectl create -f .\ch031-static-storage.yaml
+Invoke-Ch031Kubectl -n ch031 wait '--for=jsonpath={.status.phase}=Bound' pvc/data --timeout=120s
+Invoke-Ch031Kubectl wait '--for=jsonpath={.status.phase}=Bound' pv/ch031-static-pv --timeout=120s
+$claimUid = Invoke-Ch031Kubectl -n ch031 get pvc data -o jsonpath='{.metadata.uid}'
+$pvUid = Invoke-Ch031Kubectl get pv ch031-static-pv -o jsonpath='{.metadata.uid}'
+function Assert-Ch031Binding {
+    $claim = Invoke-Ch031Kubectl -n ch031 get pvc data -o json | ConvertFrom-Json
+    $pv = Invoke-Ch031Kubectl get pv ch031-static-pv -o json | ConvertFrom-Json
+    $ref = $pv.spec.claimRef
+    if (!$claimUid -or !$pvUid -or $claim.metadata.uid -ne $claimUid -or $pv.metadata.uid -ne $pvUid -or
+        $claim.status.phase -ne 'Bound' -or $pv.status.phase -ne 'Bound' -or
+        $claim.spec.volumeName -ne 'ch031-static-pv' -or $ref.uid -ne $claimUid -or
+        $ref.namespace -ne 'ch031' -or $ref.name -ne 'data' -or
+        $pv.spec.persistentVolumeReclaimPolicy -ne 'Retain' -or
+        $pv.spec.hostPath.path -ne '/tmp/ch031-pv-data') { throw 'Unexpected binding or reclaim policy' }
+    Write-Host "PVC=$claimUid PV=$pvUid Bound Retain"
+}
+Assert-Ch031Binding
+Invoke-Ch031Kubectl -n ch031 describe pvc data
+</code></pre>
+<p>The explicit empty class on both resources prevents default provisioning. The selector narrows the candidates to lab volumes. Binding reserves this PV. The backing directory is created when mounted. Advertising 1Gi on this hostPath does not impose a filesystem quota.</p>
+<h2 id="8-lab-3--mount-pvc-and-prove-pod-replacement-persistence">8. Lab 3 — Mount PVC and prove Pod replacement persistence</h2>
+<p>Trace the mount from <code>/data</code> to the volume named <code>data</code>, then to <code>claimName: data</code>. The first name is local to the Pod specification. The claim name resolves in <code>ch031</code>.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: storage-writer
+  namespace: ch031
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 36000"]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data
+'@ | Set-Content -Encoding ascii .\ch031-pod.yaml
+</code></pre>
+<pre><code class="language-powershell">function Start-Ch031Writer {
+    Assert-Ch031Binding
+    Invoke-Ch031Kubectl create -f .\ch031-pod.yaml | Out-Host
+    Invoke-Ch031Kubectl -n ch031 wait --for=condition=Ready pod/storage-writer --timeout=180s | Out-Host
+    $pod = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
+    if ($pod.spec.nodeName -ne $node -or !$pod.metadata.uid) { throw 'Check writer placement' }
+    return $pod.metadata.uid
+}
+$oldWriter = Start-Ch031Writer
+$token = [guid]::NewGuid().ToString()
+Invoke-Ch031Kubectl -n ch031 exec storage-writer '--' sh -ec 'test ! -e /data/persist.txt &amp;&amp; echo "$1" &gt; /data/persist.txt' writer $token
+$before = Invoke-Ch031Kubectl -n ch031 exec storage-writer '--' cat /data/persist.txt
+if ($before -ne $token) { throw 'Initial read failed' }
+Invoke-Ch031Kubectl -n ch031 delete pod storage-writer --timeout=120s
+$newWriter = Start-Ch031Writer
+$after = Invoke-Ch031Kubectl -n ch031 exec storage-writer '--' cat /data/persist.txt
+if ($newWriter -eq $oldWriter -or $after -ne $token) { throw 'Persistence check failed' }
+Write-Host "Writer $oldWriter replaced by $newWriter on $node, marker=$after"
+</code></pre>
+<p>The new Pod reads the original marker without writing a replacement. The PV and claim UIDs must stay constant. This result is limited to Pod replacement on the same node. It proves nothing about node loss, replication, backup recovery or transactional consistency.</p>
+<h2 id="9-lab-4--reproduce-a-pending-pvc">9. Lab 4 — Reproduce a Pending PVC</h2>
+<p>Keep the existing writer and its claim intact. Predict which properties of the available storage inventory prevent the next claim from binding.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: impossible-claim
+  namespace: ch031
+spec:
+  storageClassName: ""
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 50Gi
+'@ | Set-Content -Encoding ascii .\ch031-pending.yaml
+</code></pre>
+<pre><code class="language-powershell">$bad = Invoke-Ch031Kubectl create -f .\ch031-pending.yaml -o json | ConvertFrom-Json
+Invoke-Ch031Kubectl -n ch031 describe pvc impossible-claim
+Invoke-Ch031Kubectl get pv -o wide
+</code></pre>
+<p>A newly created claim can be Pending during normal reconciliation. Inspect the inventory and repeat the description after the binder has had time to run. The only PV is already bound, advertises 1Gi and offers RWO. This classless claim asks for 50Gi and RWX. Any one of those mismatches can prevent binding. Event text varies. Record the observed events and the inventory before removal.</p>
+<pre><code class="language-powershell">Invoke-Ch031Kubectl -n ch031 describe pvc impossible-claim
+$pending = Invoke-Ch031Kubectl -n ch031 get pvc impossible-claim -o json | ConvertFrom-Json
+if (!$bad.metadata.uid -or $pending.metadata.uid -ne $bad.metadata.uid -or
+    $pending.status.phase -ne 'Pending' -or $pending.spec.volumeName) { throw 'Unexpected claim state' }
+Invoke-Ch031Kubectl -n ch031 delete pvc impossible-claim --timeout=120s
+</code></pre>
+<p>For dynamic provisioning, also inspect StorageClass provisioner, <code>WaitForFirstConsumer</code>, CSI controller logs, cloud quota and permissions.</p>
+<h2 id="10-lab-5--storage-topology-attachment-and-mount-diagnosis">10. Lab 5 — Storage topology, attachment and mount diagnosis</h2>
+<pre><code class="language-powershell">Invoke-Ch031Kubectl -n ch031 describe pod storage-writer
+Invoke-Ch031Kubectl -n ch031 describe pvc data
+Invoke-Ch031Kubectl describe pv ch031-static-pv
+Invoke-Ch031Kubectl -n ch031 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch031Kubectl get storageclass -o yaml
+Invoke-Ch031Kubectl get csinodes
+Invoke-Ch031Kubectl get volumeattachments
+</code></pre>
+<p>The lab <code>hostPath</code> volume will not create a CSI <code>VolumeAttachment</code>; an empty result is normal. Some CSI drivers also skip controller attachment. Check the driver’s <code>attachRequired</code> setting before treating an absent VolumeAttachment as a fault. On CSI-backed platforms, diagnose the following.</p>
+<ul>
+<li><code>FailedScheduling</code>: unbound PVC, zone/node affinity or storage topology mismatch.</li>
+<li><code>FailedAttachVolume</code>: driver/controller, cloud API, attachment quota or volume already attached.</li>
+<li><code>FailedMount</code>: node plugin, filesystem, device, permission or missing Secret.</li>
+<li><code>Multi-Attach</code>: access mode, existing attachment or rescheduling conflict.</li>
+<li><code>ContainerCreating</code>: inspect events; do not assume the image is at fault.</li>
+</ul>
+<p><strong>Safety.</strong> Preserve protection finalizers. A PVC referenced by a Pod can remain Terminating until it is no longer in use. Inspect remaining Pods, controllers and storage operations. Follow the storage provider’s recovery procedure and fence the previous writer before any exceptional detach. Forced detach can cause filesystem corruption.</p>
+<h2 id="11-lab-6--reclaim-policy-and-deletion-safety">11. Lab 6 — Reclaim policy and deletion safety</h2>
+<p>In this disposable cluster only, retire the writer and then the claim. Record the original UIDs first. Stop on any mismatch. In production, confirm ownership, retention requirements, a tested restore path and an approved change before deleting any claim. A Delete policy can remove the backing asset.</p>
+<pre><code class="language-powershell">Assert-Ch031Binding
+$writer = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
+if (!$newWriter -or $writer.metadata.uid -ne $newWriter) { throw 'Writer changed' }
+Invoke-Ch031Kubectl -n ch031 delete pod storage-writer --timeout=120s
+$pods = (Invoke-Ch031Kubectl -n ch031 get pods -o json | ConvertFrom-Json).items
+foreach ($item in $pods) {
+    foreach ($volume in $item.spec.volumes) {
+        if ($volume.persistentVolumeClaim.claimName -eq 'data') { throw 'Claim still referenced' }
+    }
+}
+Assert-Ch031Binding
+Invoke-Ch031Kubectl -n ch031 delete pvc data --timeout=120s
+Invoke-Ch031Kubectl wait '--for=jsonpath={.status.phase}=Released' pv/ch031-static-pv --timeout=120s
+function Assert-Ch031Released {
+    $pv = Invoke-Ch031Kubectl get pv ch031-static-pv -o json | ConvertFrom-Json
+    if (!$pvUid -or $pv.metadata.uid -ne $pvUid -or $pv.status.phase -ne 'Released' -or
+        $pv.spec.claimRef.uid -ne $claimUid -or $pv.spec.persistentVolumeReclaimPolicy -ne 'Retain' -or
+        $pv.spec.hostPath.path -ne '/tmp/ch031-pv-data') { throw 'Unexpected retained volume' }
+}
+Assert-Ch031Released
+$current = docker context show
+if ($LASTEXITCODE -ne 0 -or $current -ne $engine) { throw 'Docker context changed' }
+$retained = docker exec $node cat /tmp/ch031-pv-data/persist.txt
+if ($LASTEXITCODE -ne 0 -or !$token -or $retained -ne $token) { throw 'Cannot verify retained data' }
+Write-Host "Released PV $pvUid retained marker $retained"
+</code></pre>
+<p>The Released phase describes the binding state. The independent read checks that the lab file actually remains. The old claim reference prevents normal allocation to another claimant. A new claim with the same name has a new UID. Do not clear the reference during this exercise.</p>
+<h2 id="12-lab-7--storage-incident-acceptance-exercise">12. Lab 7 — Storage incident acceptance exercise</h2>
+<p>Reproduce a Pending Pod with a missing claim. This differs from Lab 4, where the claim existed but no volume matched. The Pod manifest runs only a sleep command. Do not recreate the claim or change the PV.</p>
+<pre><code class="language-powershell">Assert-Ch031Released
+if (Invoke-Ch031Kubectl -n ch031 get pvc data --ignore-not-found -o name) { throw 'Claim exists' }
+$incident = Invoke-Ch031Kubectl create -f .\ch031-pod.yaml -o json | ConvertFrom-Json
+Invoke-Ch031Kubectl -n ch031 wait --for=condition=PodScheduled=false pod/storage-writer --timeout=120s
+Invoke-Ch031Kubectl -n ch031 describe pod storage-writer
+Invoke-Ch031Kubectl -n ch031 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch031Kubectl -n ch031 get pods,pvc -o wide
+Invoke-Ch031Kubectl describe pv ch031-static-pv
+$stuck = Invoke-Ch031Kubectl -n ch031 get pod storage-writer -o json | ConvertFrom-Json
+if (!$incident.metadata.uid -or $stuck.metadata.uid -ne $incident.metadata.uid -or
+    $stuck.status.phase -ne 'Pending' -or $stuck.spec.nodeName) { throw 'Unexpected incident state' }
+</code></pre>
+<p>Require a scheduling condition or event identifying the missing <code>data</code> claim. Pending alone is insufficient. Capture the evidence before removing the incident Pod.</p>
+<pre><code class="language-powershell">Invoke-Ch031Kubectl -n ch031 delete pod storage-writer --timeout=120s
+Assert-Ch031Released
+</code></pre>
+<p><strong>Recovery plan.</strong> Pause reconciliation that might start a fresh writer. Verify the original claim UID, PV, storage identity and data owner. Preserve the original asset and obtain a recovery copy where supported. Restore to an isolated target or arrange controlled rebinding with the storage administrator. Validate data consistency and the recovery point before switching traffic. Keep the original fenced until the recovery decision is complete.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Acceptance criterion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scratch volume</td>
+<td>One restart per Pod, original marker on restart and different UID on replacement</td>
+</tr>
+<tr>
+<td>Binding</td>
+<td>Both objects Bound with matching references</td>
+</tr>
+<tr>
+<td>Persistent file</td>
+<td>New writer UID reads the original token</td>
+</tr>
+<tr>
+<td>Pending claim</td>
+<td>Existing claim lacks a suitable volume</td>
+</tr>
+<tr>
+<td>CSI diagnosis</td>
+<td>Explain why this lab has no CSI attachment</td>
+</tr>
+<tr>
+<td>Reclaim</td>
+<td>Retain checked before deletion, Released verified afterward</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Read-only node check matches the token</td>
+</tr>
+<tr>
+<td>Pending Pod</td>
+<td>Scheduler identifies missing claim and retained PV remains unchanged</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-production-troubleshooting-matrix">13. Production troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PVC Pending</td>
+<td>No matching PV, missing provisioner, quota, topology</td>
+<td>PVC events, StorageClass, CSI controller</td>
+</tr>
+<tr>
+<td>Pod Pending</td>
+<td>Unbound PVC or volume node affinity</td>
+<td>Pod scheduling events</td>
+</tr>
+<tr>
+<td>Pod stuck ContainerCreating</td>
+<td>Attach/mount issue</td>
+<td>Pod events, CSI node logs</td>
+</tr>
+<tr>
+<td>Multi-Attach error</td>
+<td>Volume attached elsewhere</td>
+<td>VolumeAttachment, node/pod state</td>
+</tr>
+<tr>
+<td>Read-only filesystem</td>
+<td>Storage or filesystem fault</td>
+<td>Kernel/CSI events, volume health</td>
+</tr>
+<tr>
+<td>Data missing after restart</td>
+<td>Wrong mount, emptyDir, new claim or path</td>
+<td>Pod spec, PVC/PV UID, mount paths</td>
+</tr>
+<tr>
+<td>Volume deleted unexpectedly</td>
+<td>Delete reclaim policy or cleanup automation</td>
+<td>PV history, cloud audit logs</td>
+</tr>
+<tr>
+<td>Permission denied</td>
+<td>UID/GID, fsGroup, root-squash, driver behavior</td>
+<td>Pod securityContext, mount permissions</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="14-production-operating-practices">14. Production operating practices</h2>
+<ul>
+<li>Use CSI-backed, supported storage drivers and version compatibility matrices.</li>
+<li>Choose storage class by workload IOPS, throughput, latency, topology and recovery requirements.</li>
+<li>Define backup, snapshot, restore testing, RPO and RTO separately from PV persistence.</li>
+<li>Monitor PVC capacity and filesystem usage; capacity requests do not guarantee available free space.</li>
+<li>Track attach/mount latency, CSI controller health, volume errors and disk saturation.</li>
+<li>Treat stateful application consistency carefully: storage snapshots alone may not be application-consistent.</li>
+<li>Document reclaim policy and deletion approval for every critical storage class.</li>
+<li>Prefer <code>WaitForFirstConsumer</code> for topology-aware dynamic provisioning where supported.</li>
+<li>Avoid <code>hostPath</code> for production database durability or multi-node high availability.</li>
+<li>For database failover, coordinate application fencing and volume attachment before starting a replacement writer.</li>
+</ul>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Save the evidence before cleanup. <strong>Deleting the kind cluster destroys the retained lab data.</strong> Retain cannot protect a directory inside a deleted node container. Proceed only when no recovery work remains and all lab data can be discarded. If a previous step failed, inspect the actual state before cleanup. Do not bypass identity checks or run recursive filesystem deletion.</p>
+<p>Verify the local engine, single node and original kube-system namespace UID.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch031)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch031Kubectl get nodes
+$currentUid = Invoke-Ch031Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch031Kubectl get namespace ch031 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch031Kubectl get pods -A
+Invoke-Ch031Kubectl get pv
+Assert-Ch031Released
+</code></pre>
+<p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">kind delete cluster --name k8s-admin-ch031 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch031') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
+<ul>
+<li>☐ Explain volume lifetime differences.</li>
+<li>☐ Create and bind static PV/PVC.</li>
+<li>☐ Mount PVC and verify persistence after Pod replacement.</li>
+<li>☐ Diagnose a Pending PVC with events and matching constraints.</li>
+<li>☐ Identify CSI attachment and mount troubleshooting paths.</li>
+<li>☐ Verify reclaim policy before any destructive operation.</li>
+<li>☐ Demonstrate safe handling of a Released PV.</li>
+<li>☐ Document production monitoring, backups, ownership and rollback.</li>
+<li>☐ Execute labs and attach evidence before marking Lab Validated.</li>
+</ul>
+<p>For each item record Pass, Fail, Blocked or Not Run, observed UIDs, UTC time, command output and unresolved risks. Keep sanitized evidence outside the cluster.</p>
+<h3 id="knowledge-check-and-answers">Knowledge check and answers</h3>
+<ol>
+<li><strong>Can a new Pod with the same name reuse an emptyDir?</strong> No. The new UID identifies a new Pod lifetime.</li>
+<li><strong>Does RWO guarantee a single database writer?</strong> No. Multiple Pods on one node may use the same volume. Use storage and database fencing appropriate to the workload.</li>
+<li><strong>Can a Bound PVC coexist with a Pending Pod?</strong> Yes. Placement constraints can keep the consumer unscheduled.</li>
+<li><strong>Does Released prove intact data?</strong> No. Inspect the backing asset and verify recovery independently.</li>
+<li><strong>Why can an empty data directory be dangerous?</strong> Automatic initialization may create a new database on the wrong volume. Stop startup and verify identity before allowing writes.</li>
+</ol>
+<p><strong>Status:</strong> Draft. First content review complete. Live Kubernetes lifecycle, scheduling, retention and cleanup remain unverified.</p>
+<h2 id="17-references">17. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/storage/volumes/">Kubernetes Volumes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Persistent Volumes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Storage Classes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/downward-api/">Downward API and Pod identity</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">kubectl wait conditions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/volumes/#csi">CSI Volumes</a></li>
+</ul>
+<hr/>
+<p><a href="030-kubernetes-networkpolicies-and-network-security.html">← Previous · 030</a> · <a href="../index.html">Chapter index</a> · <a href="032-storageclasses-and-csi-drivers.html">Next · Chapter 032 — StorageClasses and CSI Drivers →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/031-kubernetes-volumes-pvs-and-pvcs.md">Markdown source</a></footer></main></div></body></html>

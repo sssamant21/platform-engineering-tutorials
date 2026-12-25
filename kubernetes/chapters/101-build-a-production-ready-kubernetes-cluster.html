@@ -1,0 +1,617 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 101 — Build a Production-Ready Kubernetes Cluster · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#project-objective">Project objective</a><a href="#1-reference-architecture">1. Reference architecture</a><a href="#2-project-rules-and-safety">2. Project rules and safety</a><a href="#3-lab-01--requirements-and-service-level-objectives">3. Lab 01 — Requirements and service-level objectives</a><a href="#4-lab-02--choose-deployment-model-and-failure-domains">4. Lab 02 — Choose deployment model and failure domains</a><a href="#5-lab-03--infrastructure-as-code-repository">5. Lab 03 — Infrastructure-as-code repository</a><a href="#6-lab-04--provision-networking">6. Lab 04 — Provision networking</a><a href="#7-lab-05--create-cluster-and-node-pools">7. Lab 05 — Create cluster and node pools</a><a href="#8-lab-06--identity-rbac-and-workload-identity">8. Lab 06 — Identity, RBAC and workload identity</a><a href="#9-lab-07--security-baseline-and-policy-as-code">9. Lab 07 — Security baseline and policy-as-code</a><a href="#10-lab-08--dns-ingress-certificates-and-networking">10. Lab 08 — DNS, ingress, certificates and networking</a><a href="#11-lab-09--storage-and-data-protection">11. Lab 09 — Storage and data protection</a><a href="#12-lab-10--gitops-bootstrap-and-add-on-ownership">12. Lab 10 — GitOps bootstrap and add-on ownership</a><a href="#13-lab-11--observability-and-actionable-alerts">13. Lab 11 — Observability and actionable alerts</a><a href="#14-lab-12--availability-pdbs-and-topology">14. Lab 12 — Availability, PDBs and topology</a><a href="#15-lab-13--capacity-autoscaling-and-cost-controls">15. Lab 13 — Capacity, autoscaling and cost controls</a><a href="#16-lab-14--backup-restore-and-disaster-recovery">16. Lab 14 — Backup, restore and disaster recovery</a><a href="#17-lab-15--upgrade-readiness-and-compatibility">17. Lab 15 — Upgrade readiness and compatibility</a><a href="#18-lab-16--security-and-reliability-game-day">18. Lab 16 — Security and reliability game day</a><a href="#19-lab-17--operational-handoff-and-runbooks">19. Lab 17 — Operational handoff and runbooks</a><a href="#20-lab-18--final-acceptance-report">20. Lab 18 — Final acceptance report</a><a href="#21-troubleshooting-matrix">21. Troubleshooting matrix</a><a href="#22-cleanup-and-financial-closeout">22. Cleanup and financial closeout</a><a href="#23-final-capstone-sequence">23. Final capstone sequence</a><a href="#references">References</a></aside><main><div class="kicker">Part 21 — Final Production Capstone Projects</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-101--build-a-production-ready-kubernetes-cluster">Chapter 101 — Build a Production-Ready Kubernetes Cluster</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 21 — Final Enterprise Kubernetes Capstone</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> Kubernetes administrators, SREs, cloud/platform engineers, security and reliability reviewers<br/>
+<strong>Prerequisites:</strong> Chapters 001–100; approved disposable AWS EKS, Azure AKS, GKE, or self-managed lab account; kubectl, PowerShell 7.4 or newer, Git, IaC tooling, and access to cloud billing, observability and identity systems.</p>
+<h2 id="project-objective">Project objective</h2>
+<p>Design, provision, harden and validate a production-ready Kubernetes cluster using repeatable infrastructure-as-code and evidence-based operational controls. <strong>Production-ready</strong> means the design and acceptance criteria are demonstrated in an authorized test environment. This chapter does not authorize direct production provisioning.</p>
+<p><strong>Required outcomes:</strong> reviewed architecture, reproducible build, least-privilege identity, secure network and storage, resilient node capacity, controlled add-ons, policy enforcement, monitoring, backup/restore, cost governance, change management and operational handoff.</p>
+<h2 id="1-reference-architecture">1. Reference architecture</h2>
+<p>Build one regional staging cluster for a private HTTP service. Use three zones for the reference design. Record any differences in the implementation and adjust the failure tests accordingly.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Components</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Administration</td>
+<td>Federated identity, restricted API endpoint, authorization and admission</td>
+<td>Named operator, scoped permissions and denied requests</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>Private frontend, Service and three replicas across zones</td>
+<td>TLS probe, ready endpoints and actual Pod placement</td>
+</tr>
+<tr>
+<td>Platform</td>
+<td>System capacity for DNS, networking, storage and controllers</td>
+<td>Healthy components and tested replacement capacity</td>
+</tr>
+<tr>
+<td>Data recovery</td>
+<td>Encrypted volumes, independent backups and recoverable keys</td>
+<td>Restore to separate storage and verify application data</td>
+</tr>
+<tr>
+<td>Delivery and monitoring</td>
+<td>Reviewed IaC, GitOps, telemetry and independent alert receiver</td>
+<td>Rebuild, drift detection, rollback and alert acknowledgement</td>
+</tr>
+</tbody>
+</table></div>
+<p>Draw these paths for the selected platform. Show network boundaries, zones, shared dependencies and who can restore each component. Avoid placing all system services in one zone. A separate system pool needs its own redundancy.</p>
+<h2 id="2-project-rules-and-safety">2. Project rules and safety</h2>
+<ul>
+<li>Use a <strong>disposable nonproduction account/project/subscription</strong> with a documented budget and expiry.</li>
+<li>Obtain approval for network ranges, cloud IAM roles, public endpoints and billable resources.</li>
+<li>Pin Kubernetes, provider, module, add-on and container versions to supported releases.</li>
+<li>Never commit credentials, kubeconfigs, cloud secrets or unencrypted state files.</li>
+<li>Do not create a public, unrestricted API endpoint merely for convenience.</li>
+<li>Treat all cloud cost figures as provider-, region- and time-dependent. Verify current rates.</li>
+<li>Keep an independent, reviewed break-glass access method.</li>
+<li>Record tests as <strong>Not executed</strong> until actually run. Publication is not proof of validation.</li>
+</ul>
+<h2 id="3-lab-01--requirements-and-service-level-objectives">3. Lab 01 — Requirements and service-level objectives</h2>
+<p>Create a design brief defining:</p>
+<ul>
+<li>Environment, provider, region and data residency.</li>
+<li>Target availability, latency, RPO and RTO.</li>
+<li>Expected node/workload count, peak traffic and growth.</li>
+<li>Security/compliance obligations and tenant isolation.</li>
+<li>Workload mix: stateless, stateful, batch and optional GPU.</li>
+<li>Change window, upgrade cadence, maintenance ownership and on-call.</li>
+<li>Cost ceiling, tagging and resource expiry.</li>
+</ul>
+<p><strong>Acceptance:</strong> reviewers approve measurable SLOs, failure domains and budget before provisioning.</p>
+<p><strong>Worked acceptance target.</strong> During a 30-minute staging test at 20 requests per second, including one controlled worker drain, require at least 99.9% successful requests and p95 latency below 300 ms. At exactly 36,000 attempts this permits 36 failures. Count timeouts as failures. Preserve the raw denominator, inspect the drain interval separately and stop on a failed critical transaction. For the data exercise use a five-minute recovery point objective and a 15-minute recovery time objective. These illustrative targets require approval. A short exercise cannot establish monthly availability.</p>
+<h2 id="4-lab-02--choose-deployment-model-and-failure-domains">4. Lab 02 — Choose deployment model and failure domains</h2>
+<p>Compare EKS, AKS, GKE and self-managed clusters against requirements. Document the shared-responsibility boundary and provider-specific constraints: node OS image, IAM/workload identity, CNI, load balancer, CSI, autoscaler, supported version skew and regional availability.</p>
+<p>For HA, distribute suitable node pools across multiple zones where supported. Multiple zones alone do not guarantee app HA: enforce replica distribution, readiness, PDBs and sufficient spare capacity.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Managed service</th>
+<th>Self-managed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API availability</td>
+<td>Verify the service tier, endpoint model, supported zones and provider escalation path</td>
+<td>Operate redundant API servers, load balancing, certificates and control-plane hosts</td>
+</tr>
+<tr>
+<td>State recovery</td>
+<td>Confirm what the provider will restore and what the customer must back up</td>
+<td>Protect etcd snapshots, encryption configuration and keys, and rehearse recovery</td>
+</tr>
+<tr>
+<td>Workers</td>
+<td>Check who updates images, replaces failed capacity and selects zones in the chosen mode</td>
+<td>Own OS patching, runtime, kubelet lifecycle and replacement automation</td>
+</tr>
+</tbody>
+</table></div>
+<p>For each candidate record one reason to accept or reject it. Choose the design whose owners can demonstrate recovery. A three-member voting etcd cluster needs two members for quorum. Distribute them so one zone loss removes at most one. Persistent application data requires its own recovery plan.</p>
+<h2 id="5-lab-03--infrastructure-as-code-repository">5. Lab 03 — Infrastructure-as-code repository</h2>
+<p>Suggested layout:</p>
+<pre><code class="language-text">kubernetes-platform/
+  README.md
+  docs/
+    architecture.md
+    adr/
+    runbooks/
+  infra/
+    modules/
+    environments/staging/
+  clusters/
+    staging/
+      platform/
+      apps/
+  policies/
+  monitoring/
+  tests/
+  evidence/
+</code></pre>
+<p>Use Terraform, OpenTofu, Pulumi, Bicep, CloudFormation or another approved IaC tool. Configure remote encrypted state with access controls, locking where supported, versioning and recovery. Protect the main branch and require plan review.</p>
+<p>Use the following Terraform example only from the repository root with an existing reviewed staging configuration, committed provider lock file, approved remote backend and authenticated lab identity. Independently verify the cloud account, region, backend key and expected workspace first. Use a protected, fresh directory outside the checkout for the saved plan. Keep raw plans and state out of the evidence directory.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$root101 = 'infra/environments/staging'
+$planDir101 = Read-Host 'Existing private directory outside the checkout'
+$plan101 = Join-Path (Resolve-Path -LiteralPath $planDir101).Path 'staging.tfplan'
+if (Test-Path -LiteralPath $plan101) { throw 'Use a fresh plan directory' }
+$changes101 = git status --porcelain
+if ($LASTEXITCODE -ne 0 -or $changes101) { throw 'Require a clean reviewed checkout' }
+git diff --check HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Review working tree changes' }
+terraform fmt -check -recursive infra
+if ($LASTEXITCODE -ne 0) { throw 'Format check failed' }
+terraform "-chdir=$root101" init -input=false -lockfile=readonly
+if ($LASTEXITCODE -ne 0) { throw 'Initialization failed' }
+$workspace101 = terraform "-chdir=$root101" workspace show
+if ($LASTEXITCODE -ne 0 -or $workspace101 -cne 'staging') { throw 'Check workspace' }
+terraform "-chdir=$root101" validate
+if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
+terraform "-chdir=$root101" plan -input=false -lock-timeout=60s -detailed-exitcode "-out=$plan101"
+switch ($LASTEXITCODE) {
+    0 { 'No changes. Check the expected build state.' }
+    2 { 'Changes proposed. Review the saved plan before approval.' }
+    default { throw 'Planning failed' }
+}
+</code></pre>
+<p>This example assumes a workspace named staging. Stop for unreviewed files, unexpected account or backend, replacement of shared resources, broad permissions, public exposure or excess cost. Have the protected pipeline apply the exact reviewed plan only after approval. Record commit, plan identifier, workspace, approver and resulting resource IDs. Replan after any change. Require a clean follow-up plan or explain drift. Rebuild independently in another isolated environment before claiming reproducibility.</p>
+<h2 id="6-lab-04--provision-networking">6. Lab 04 — Provision networking</h2>
+<p>Design private subnets, pod/service CIDRs, nonoverlapping network ranges, outbound egress, private endpoints, DNS, NAT and ingress boundaries. Confirm whether the provider CNI uses VPC/VNet-native Pod IPs, overlays or delegated address ranges.</p>
+<p><strong>Checks:</strong> no unintended public nodes, restricted control-plane endpoint, network routes, DNS resolution, ingress TLS and egress allowlisting. Validate cross-zone and internet egress costs. Do not assume NetworkPolicy enforcement without checking the CNI.</p>
+<p><strong>Address exercise.</strong> Six workers with up to 30 Pods each and two surge workers allow 240 Pod slots. If each Pod consumes one subnet address, reserve those addresses plus node interfaces, warm allocations, endpoints and provider reservations per subnet. Check each zone under rescheduling. Overlay networks and per-node prefix allocation require different arithmetic. Check for overlap with peered networks, VPNs and the recovery site before applying the network plan.</p>
+<h2 id="7-lab-05--create-cluster-and-node-pools">7. Lab 05 — Create cluster and node pools</h2>
+<p>In the reviewed plan define network and endpoint controls, control-plane version, node identities, zone distribution, pool bounds, supported CNI and bootstrap access. Provision through section 5. Wait for the provider operation to complete and obtain a trusted, protected kubeconfig. Compare the provider resource ID, endpoint, username and kube-system namespace UID with the independent provisioning record. Do not derive expected values from the session under test.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$file101 = Read-Host 'Absolute trusted lab kubeconfig path'
+$ctx101 = Read-Host 'Approved lab context'
+$url101 = Read-Host 'Approved HTTPS endpoint'
+$user101 = Read-Host 'Expected operator username'
+$uid101 = Read-Host 'Enrolled kube-system UID'
+if (!$ctx101 -or !$user101 -or !$uid101 -or $url101 -notlike 'https://*') { throw 'Incomplete enrollment' }
+$file101 = (Resolve-Path -LiteralPath $file101).Path
+$target101 = @('--kubeconfig',$file101,'--context',$ctx101)
+function Invoke-Ch101 {
+    kubectl @target101 '--request-timeout=20s' @args
+    if ($LASTEXITCODE -ne 0) { throw "kubectl failed ($LASTEXITCODE)" }
+}
+function Confirm-Ch101 {
+    $cfg = Invoke-Ch101 config view --minify -o json | ConvertFrom-Json
+    $cluster = $cfg.clusters[0].cluster
+    if ($cluster.server -cne $url101 -or $cluster.'insecure-skip-tls-verify') { throw 'Check endpoint and TLS' }
+    $who = Invoke-Ch101 auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($who -cne $user101) { throw 'Wrong operator' }
+    $uid = Invoke-Ch101 get namespace kube-system -o 'jsonpath={.metadata.uid}'
+    if ($uid -cne $uid101) { throw 'Cluster marker mismatch' }
+}
+Confirm-Ch101
+Invoke-Ch101 get nodes -o wide
+Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
+</code></pre>
+<p>Keep this session for the remaining labs. The UID is a change detector and may survive a restore. Inspect credential plugins before use. Stop on an identity mismatch. Require the approved worker count, versions, Ready conditions, zones, labels, taints and allocatable capacity. An empty node list fails the reference design even if the API responded. For restricted cluster-wide inventory request a scoped owner report.</p>
+<h2 id="8-lab-06--identity-rbac-and-workload-identity">8. Lab 06 — Identity, RBAC and workload identity</h2>
+<p>Use short-lived federation for people. Keep the operator separate from the reader under test. Have the platform owner provision the following objects through the approved staging path. Use a fresh namespace and substitute a dedicated non-admin username exactly as returned by its identity provider. Pin the Pod Security version to a reviewed minor supported by the target. The example uses v1.34 for the local fixture. Check admission defaults and exemptions first.</p>
+<p>Save as <code>access.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch101
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.34
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: pod-list, namespace: ch101}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: pod-list, namespace: ch101}
+subjects:
+  - kind: User
+    name: ch101-reader
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: pod-list
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<p>Verify a second trusted kubeconfig against the same provider cluster and CA. Use its actual credentials. The minimal reader need not read kube-system.</p>
+<pre><code class="language-powershell">Confirm-Ch101
+$readerFile = Read-Host 'Trusted reader kubeconfig path'
+$readerContext = Read-Host 'Reader context'
+$readerName = Read-Host 'Approved reader username'
+if (!$readerFile -or !$readerContext -or !$readerName -or $readerName -ceq $user101) { throw 'Check reader enrollment' }
+$reader101 = @('--kubeconfig',$readerFile,'--context',$readerContext,'--request-timeout=20s')
+$view = kubectl @reader101 config view --minify -o json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $view.clusters[0].cluster.server -cne $url101 -or
+    $view.clusters[0].cluster.'insecure-skip-tls-verify') { throw 'Reader endpoint mismatch' }
+$principal = kubectl @reader101 auth whoami -o 'jsonpath={.status.userInfo.username}'
+if ($LASTEXITCODE -ne 0 -or $principal -cne $readerName) { throw 'Wrong reader' }
+kubectl @reader101 get pods -n ch101
+if ($LASTEXITCODE -ne 0) { throw 'Expected namespace list permission' }
+$answer = kubectl @reader101 auth can-i create rolebindings.rbac.authorization.k8s.io -n ch101
+if ($LASTEXITCODE -ne 1 -or $answer -cne 'no') { throw 'Expected an explicit denial' }
+</code></pre>
+<p>A collection read uses <code>list</code>. Reading a named object uses <code>get</code>. Review group and cluster grants too. The negative test queries authorization without attempting to grant privileges. Confirm the reader cannot list Pods in another tenant. Separately bind a workload identity to a dedicated service account and test one permitted and one denied cloud resource. Avoid static credentials and disable automatic API token mounting when unused.</p>
+<h2 id="9-lab-07--security-baseline-and-policy-as-code">9. Lab 07 — Security baseline and policy-as-code</h2>
+<p>On existing namespaces evaluate audit and warn findings before enforcing. The new lab namespace starts restricted. Pod Security Admission (PSA) enforcement applies to Pods. A Deployment may be accepted while its controller cannot create Pods. Use a direct Pod dry-run under a non-exempt identity with create permission. Supply an approved image pinned by digest. Use the same image in section 14.</p>
+<pre><code class="language-powershell">Confirm-Ch101
+Invoke-Ch101 get namespace ch101 --show-labels
+Invoke-Ch101 auth can-i create pods -n ch101
+$image101 = Read-Host 'Approved BusyBox image with sha256 digest'
+if ($image101 -cnotmatch '^\S+@sha256:[0-9a-f]{64}$') { throw 'Expected pinned image' }
+$pod101 = @{
+    apiVersion='v1'
+    kind='Pod'
+    metadata=@{name='admission-check';namespace='ch101'}
+    spec=@{
+        automountServiceAccountToken=$false
+        securityContext=@{runAsNonRoot=$true;runAsUser=10001;seccompProfile=@{type='RuntimeDefault'}}
+        containers=@(@{
+            name='probe'
+            image=$image101
+            securityContext=@{allowPrivilegeEscalation=$false;capabilities=@{drop=@('ALL')}}
+            resources=@{requests=@{cpu='100m';memory='16Mi'};limits=@{cpu='100m';memory='64Mi'}}
+        })
+    }
+}
+function Test-Ch101Admission {
+    $pod101 | ConvertTo-Json -Depth 12 | kubectl @target101 '--request-timeout=20s' create -n ch101 --dry-run=server -f -
+}
+Test-Ch101Admission
+if ($LASTEXITCODE -ne 0) { throw 'Investigate compliant Pod failure' }
+$pod101.spec.containers[0].securityContext.runAsNonRoot = $false
+Test-Ch101Admission
+if ($LASTEXITCODE -eq 0) { throw 'Expected restricted policy to deny this Pod' }
+</code></pre>
+<p>Require the first dry-run to succeed and the second to name the restricted PodSecurity rule for runAsNonRoot. A schema error, permission failure, unreachable webhook or different policy denial is inconclusive for this control. Never submit the negative fixture without server dry-run. Verify the namespace remains unchanged.</p>
+<p>Use separate scoped rules for image provenance, approved registries and requests. Test both allowed and denied inputs for each. Review webhook availability, timeout behavior, exemptions and emergency access.</p>
+<h2 id="10-lab-08--dns-ingress-certificates-and-networking">10. Lab 08 — DNS, ingress, certificates and networking</h2>
+<p>Install/version-pin the approved ingress controller or Gateway API implementation, cert management, CoreDNS integration and CNI configuration. Configure TLS with trusted certificates, health probes, rate limiting where needed and controlled egress.</p>
+<p><strong>Positive tests:</strong> internal DNS resolution, approved service-to-service connection and external HTTPS transaction. <strong>Negative tests:</strong> cross-tenant connection denied and unapproved ingress rejected. Confirm network policy actually blocks traffic, not merely that a request times out.</p>
+<p>Choose one routing implementation with a healthy controller and accepted configuration. For Gateway API verify the parent attachment, resolved references and programmed status. Use the section 14 Service after deployment. Start with an allowed request and verify TLS hostname, status and expected body. Keep the destination fixed and change only the caller for the denied case. Correlate with enforcement logs and repeat the allowed request. Check both source egress and destination ingress, including DNS access. Default-deny policies need explicit allowances for required paths.</p>
+<h2 id="11-lab-09--storage-and-data-protection">11. Lab 09 — Storage and data protection</h2>
+<pre><code class="language-powershell">Confirm-Ch101
+Invoke-Ch101 get storageclass
+Invoke-Ch101 get csidrivers
+Invoke-Ch101 get pv
+Invoke-Ch101 get pvc -n ch101
+Invoke-Ch101 api-resources --api-group=snapshot.storage.k8s.io
+</code></pre>
+<p>Document the default class, encryption keys, reclaim policy, expansion support, zone constraints and recovery owner. With WaitForFirstConsumer a Pending claim before scheduling may be expected. Use a consuming Pod and inspect its scheduling events. Avoid bypassing the scheduler with nodeName.</p>
+<p>If discovery lists VolumeSnapshot, inspect <code>Invoke-Ch101 get volumesnapshots.snapshot.storage.k8s.io -n ch101</code>. Require the CRDs, snapshot controller, compatible CSI components and driver support. Absence of this API cannot determine whether provider backups exist.</p>
+<p>Write a marker on a disposable claim and verify persistence after Pod replacement. Capture a consistent backup, restore to a separate claim, mount it in an isolated verifier and compare the marker and checksum. Keep the source intact. If snapshots are unsupported, record the limitation and demonstrate the approved alternative.</p>
+<h2 id="12-lab-10--gitops-bootstrap-and-add-on-ownership">12. Lab 10 — GitOps bootstrap and add-on ownership</h2>
+<p>Ensure the cluster has working Pod networking, DNS and repository access before relying on an in-cluster reconciler. Bootstrap Argo CD or Flux with a scoped, reviewed repository. Reconcile platform add-ons in dependency order: remaining CSI prerequisites and CRDs, admission controllers, monitoring, ingress and applications. Avoid competing ownership between Helm, GitOps and operators.</p>
+<pre><code class="language-powershell">Confirm-Ch101
+Invoke-Ch101 get deployments -A
+Invoke-Ch101 get crds
+Invoke-Ch101 get events -n ch101 --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p><strong>Acceptance:</strong> approved Git changes converge, drift is detected and a test rollback restores desired state. Record controller identities and emergency recovery procedure if GitOps is unavailable.</p>
+<h2 id="13-lab-11--observability-and-actionable-alerts">13. Lab 11 — Observability and actionable alerts</h2>
+<p>Install a supported metrics/logs/traces stack. Instrument:</p>
+<ul>
+<li>Cluster/API availability and node readiness.</li>
+<li>Pod restarts, OOMKills, Pending Pods and saturation.</li>
+<li>CNI/DNS/ingress and storage health.</li>
+<li>Application request success, p95 latency and throughput.</li>
+<li>GitOps sync, admission webhook and certificate health.</li>
+<li>Backup freshness and cost anomalies.</li>
+</ul>
+<pre><code class="language-powershell">Confirm-Ch101
+Invoke-Ch101 get pods -A
+Invoke-Ch101 get events -n ch101 --sort-by=.metadata.creationTimestamp
+Invoke-Ch101 api-resources --api-group=metrics.k8s.io
+</code></pre>
+<p>Where the resource metrics API is available, commonly through Metrics Server, run <code>Invoke-Ch101 top nodes</code> and <code>Invoke-Ch101 top pods -n ch101</code>. These samples do not provide historical latency or cost evidence. Event creation order can differ from the latest repeated occurrence. Trigger one synthetic alert and confirm notification to the correct on-call team. A dashboard existing does not prove alert acceptance.</p>
+<h2 id="14-lab-12--availability-pdbs-and-topology">14. Lab 12 — Availability, PDBs and topology</h2>
+<p>Save <code>web101.yaml</code>. Replace the all-zero digest and repository with the approved image from section 9 before delivery. Confirm the image includes sh and httpd and permits writes to /tmp as UID 10001. Use a fresh namespace prepared in section 8 with no overlapping workload labels.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web101
+  namespace: ch101
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: ch101-demo}
+  template:
+    metadata:
+      labels: {app: ch101-demo}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: ch101-demo}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: ch101-demo}
+      containers:
+        - name: web
+          image: busybox@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: ["sh", "-ec", "echo ch101-ok &gt; /tmp/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          startupProbe:
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web101
+  namespace: ch101
+spec:
+  selector: {app: ch101-demo}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: web101, namespace: ch101}
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: {app: ch101-demo}
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch101
+Invoke-Ch101 create --dry-run=server -n ch101 -f ./web101.yaml
+Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
+</code></pre>
+<p>Run the create preview before the first sync. Deliver through the approved GitOps path. Check <code>Invoke-Ch101 get 'deployment,pdb,pods' -n ch101 -o wide</code> and the corresponding EndpointSlices. Expect three available replicas on distinct workers and zones, two minimum available and normally one allowed disruption at steady state. Check actual assignments against node labels. Spread constraints balance eligible domains and cannot guarantee that three zones exist. Hard constraints may leave replacements Pending.</p>
+<p>A PDB limits voluntary evictions through the eviction API. It cannot prevent zone failure or control a Deployment rolling update. The rollout strategy separately allows one surge Pod and zero unavailable replicas. Require placement capacity for that surge. Rehearse one worker drain only under <a href="099-production-change-management-and-sre-runbooks.html">Chapter 099 section 11</a> using this chapter’s verified target and namespace in place of the Chapter 099 example. Never force eviction or discard local data to pass. Record the section 3 measurements, replacement placement and restored scheduling state. Test zone loss separately before claiming zone resilience.</p>
+<h2 id="15-lab-13--capacity-autoscaling-and-cost-controls">15. Lab 13 — Capacity, autoscaling and cost controls</h2>
+<p>Measure CPU/memory requests vs observed p95 usage, node allocatable resources, idle capacity, workload scheduling constraints and cost drivers. Configure node autoscaler/Karpenter/provider-managed scaling only after documenting min/max bounds and cloud quota.</p>
+<p>Separate <strong>estimated allocated cost</strong> from <strong>actual billed cost</strong>. Track compute, storage, control-plane fees, load balancers, NAT, cross-zone transfer, logging and backups. A request reduction is not a verified saving until billable capacity or charges decrease.</p>
+<p><strong>Failure-domain worksheet.</strong> Six workers spread evenly across three zones each offer 3 CPU and 12 GiB after system reservations and required DaemonSets. Losing one zone leaves four workers, or 12 CPU and 48 GiB. A workload requesting 10 CPU and 40 GiB leaves 2 CPU and 8 GiB before surge and operating margin. Verify the largest Pod fits a single remaining node and that topology, attached volumes, IPs and quotas permit placement. Aggregate capacity alone cannot prove schedulability.</p>
+<p>With a bounded load generator observe scale-out, pending time, readiness and scale-in. Check the application autoscaler’s metric source and requests separately from node provisioning. Confirm maximum spend and ensure scale-in respects disruption budgets.</p>
+<h2 id="16-lab-14--backup-restore-and-disaster-recovery">16. Lab 14 — Backup, restore and disaster recovery</h2>
+<p>Define and verify:</p>
+<ul>
+<li>Provider control-plane/etcd recovery responsibility.</li>
+<li>Kubernetes configuration source-of-truth and restore order.</li>
+<li>Persistent volume and database-native backups.</li>
+<li>Secrets and encryption-key recovery.</li>
+<li>RPO/RTO and recovery site readiness.</li>
+<li>DNS/traffic failover and split-brain prevention.</li>
+</ul>
+<p>Restore disposable test data to a separate namespace/cluster and verify record counts/checksums and application correctness. A successful backup job without a tested restore does not satisfy this lab.</p>
+<p>Use <a href="100-advanced-production-recovery-project.html">Chapter 100</a> sections 12 and 18 to place markers on both sides of the recovery point and measure elapsed time through verified service. Recover identity and keys, network and storage dependencies, controllers and data before reopening traffic. Fence the previous writer before any stateful promotion.</p>
+<h2 id="17-lab-15--upgrade-readiness-and-compatibility">17. Lab 15 — Upgrade readiness and compatibility</h2>
+<p>Record Kubernetes minor version, support end dates, CNI/CSI/DNS, admission webhooks, operators, CRD served/storage versions and node images. Validate deprecated APIs and version skew before scheduling upgrades.</p>
+<pre><code class="language-powershell">Confirm-Ch101
+Invoke-Ch101 version
+Invoke-Ch101 get apiservices
+Invoke-Ch101 get crds
+Invoke-Ch101 get nodes -o wide
+Invoke-Ch101 get pdb -A
+</code></pre>
+<p>Design canary/upgrade waves and a provider-supported recovery plan. Managed control-plane downgrades may not be supported; do not claim <code>terraform apply</code> reversal will downgrade a cluster safely.</p>
+<p>Keep kubectl within one minor version of every API server it reaches. Check component-specific and provider limits separately. Inventory CRD status.storedVersions alongside served and storage flags before retiring a version. Exercise conversion and admission with representative resources. Pause a wave for unexplained API errors, lost redundancy, unavailable recovery or breached SLOs.</p>
+<h2 id="18-lab-16--security-and-reliability-game-day">18. Lab 16 — Security and reliability game day</h2>
+<p>In the disposable environment, run controlled negative tests:</p>
+<ol>
+<li>Unauthorized tenant operation denied by RBAC.</li>
+<li>Restricted policy denies the noncompliant Pod in section 9.</li>
+<li>Cross-tenant network request denied.</li>
+<li>Bad application rollout detected and reverted via GitOps.</li>
+<li>One node drained while service remains healthy.</li>
+<li>Backup restored and verified.</li>
+<li>Alert reaches the correct owner.</li>
+</ol>
+<p>Capture timestamps, API responses, application metrics and recovery time. If a control is not tested, mark it Not executed rather than Passed.</p>
+<h2 id="19-lab-17--operational-handoff-and-runbooks">19. Lab 17 — Operational handoff and runbooks</h2>
+<p>Deliver these runbooks:</p>
+<ul>
+<li>Cluster/API access failure.</li>
+<li>Node NotReady and resource pressure.</li>
+<li>Pod Pending/CrashLoopBackOff/OOMKilled.</li>
+<li>DNS/CNI/ingress incident.</li>
+<li>PVC provisioning and storage latency.</li>
+<li>GitOps reconciliation and admission failure.</li>
+<li>Certificate expiration and credential rotation.</li>
+<li>Backup/restore and region failure.</li>
+<li>Cluster/node pool upgrade.</li>
+<li>Cost anomaly and scaling failure.</li>
+</ul>
+<p>Each runbook needs owner, trigger, diagnostics, interpretation, stop conditions, escalation, mitigation, rollback and verification.</p>
+<p><strong>Example handoff.</strong> For a Pending Pod, the platform on-call records namespace, Pod UID and scheduler events. Compare requests against eligible workers and inspect claim binding. If storage is waiting for a consumer, check placement before escalating to the storage owner. If no eligible capacity remains, stop rollout and use the approved capacity plan. Verify the replacement is Ready and the customer probe succeeds. Retain the alert and decisions for review.</p>
+<h2 id="20-lab-18--final-acceptance-report">20. Lab 18 — Final acceptance report</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Evidence</th>
+<th>Pass condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture</td>
+<td>ADRs, diagram, provider choice</td>
+<td>Reviewed against requirements</td>
+</tr>
+<tr>
+<td>IaC</td>
+<td>Reproducible plan/apply and state controls</td>
+<td>Build repeatable</td>
+</tr>
+<tr>
+<td>Networking</td>
+<td>DNS, TLS, ingress, egress tests</td>
+<td>Allowed flows work; denied flows blocked</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>RBAC and workload identity tests</td>
+<td>Least privilege demonstrated</td>
+</tr>
+<tr>
+<td>Policy</td>
+<td>PSA/admission positive/negative tests</td>
+<td>Enforcement demonstrated</td>
+</tr>
+<tr>
+<td>Resilience</td>
+<td>Node disruption and app SLO</td>
+<td>Defined SLO maintained</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Provision, backup, restore</td>
+<td>Test data verified</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>Dashboard and synthetic alert</td>
+<td>Alert delivered</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Reconcile and rollback</td>
+<td>Intended revision restored</td>
+</tr>
+<tr>
+<td>DR</td>
+<td>RPO/RTO test evidence</td>
+<td>Targets met</td>
+</tr>
+<tr>
+<td>Upgrade</td>
+<td>Compatibility matrix and canary rehearsal</td>
+<td>Recovery path and wave gates verified</td>
+</tr>
+<tr>
+<td>FinOps</td>
+<td>Billing and capacity baseline</td>
+<td>Costs attributed and budgeted</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Runbooks, escalation, approvals</td>
+<td>Independent reviewer signs off</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Acceptance checklist:</strong></p>
+<ul>
+<li>☐ All required labs executed in an authorized nonproduction environment.</li>
+<li>☐ Cloud identity, budget, expiry and cleanup owner recorded.</li>
+<li>☐ Cluster can be rebuilt from reviewed IaC and GitOps.</li>
+<li>☐ Security and network isolation tested with negative controls.</li>
+<li>☐ Node, storage and application recovery exercises passed.</li>
+<li>☐ Backups actually restored and checked for integrity.</li>
+<li>☐ Alerting and escalation paths verified.</li>
+<li>☐ Cost and capacity limits documented.</li>
+<li>☐ Operational runbooks reviewed by someone other than the author.</li>
+<li>☐ Evidence and outstanding risks linked to immutable revisions.</li>
+</ul>
+<p>For each test record the approved target, UTC interval, expected and actual results, sanitized evidence, owner and status. Use Pass, Fail, Blocked or Not executed. A mandatory gap leaves readiness open. Keep production authorization separate from technical review.</p>
+<h2 id="21-troubleshooting-matrix">21. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check first</th>
+<th>Typical cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nodes fail to join</td>
+<td>IAM, bootstrap, networking, image</td>
+<td>Incorrect identity/routes</td>
+</tr>
+<tr>
+<td>Pods Pending</td>
+<td>Events, requests, quotas, taints</td>
+<td>Scheduling/capacity</td>
+</tr>
+<tr>
+<td>DNS fails</td>
+<td>CoreDNS, CNI, policy, upstream</td>
+<td>Network or resolver</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>CSI, StorageClass, topology, quotas</td>
+<td>Waiting for consumer or provisioning constraints</td>
+</tr>
+<tr>
+<td>API requests denied</td>
+<td>RBAC, webhook, PSA</td>
+<td>Authorization/admission</td>
+</tr>
+<tr>
+<td>GitOps drift</td>
+<td>Source revision, sync health, ownership</td>
+<td>Competing controllers</td>
+</tr>
+<tr>
+<td>SLO fails despite Ready Pods</td>
+<td>App traces, dependencies, saturation</td>
+<td>Service-level fault</td>
+</tr>
+<tr>
+<td>Cost rises unexpectedly</td>
+<td>Node-hours, NAT, LB, disks, logs</td>
+<td>Non-CPU billable driver</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="22-cleanup-and-financial-closeout">22. Cleanup and financial closeout</h2>
+<p>Preserve the cluster for Chapters 102–104 only under an approved handoff with owner, budget and expiry. Otherwise save sanitized evidence and check retention requirements. Remove test routing and workloads through their owners while controllers can still clean up dependent resources. Inspect reclaim policies and retained data before removing storage. Review the exact IaC destruction plan for the dedicated account, workspace and resource IDs. Stop if shared dependencies appear.</p>
+<p>Verify provider inventories for disks, load balancers, snapshots, addresses, logging and GPU pools. Record retained assets, charges and owners. Check billing again after reporting lag. Never use this exercise to remove production resources.</p>
+<h2 id="23-final-capstone-sequence">23. Final capstone sequence</h2>
+<ul>
+<li><strong>101:</strong> Build a production-ready Kubernetes cluster.</li>
+<li><strong>102:</strong> Deploy a highly available stateful application.</li>
+<li><strong>103:</strong> Simulate complex Kubernetes failures.</li>
+<li><strong>104:</strong> Upgrade, recover and validate the production cluster.</li>
+<li><strong>105:</strong> Kubernetes Administrator and SRE Final Assessment.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Terraform initialization</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://kubernetes.io/docs/setup/production-environment/">Production environments</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/authorization/">Authorization</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">StorageClasses</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">Volume snapshots</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">Topology spread constraints</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">Version skew policy</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">kubectl top</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">Service accounts</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/gateway/">Gateway API</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-constraint-namespace/">CPU constraints</a></li>
+</ul>
+<p><strong>Draft.</strong> Local API tests cover part of the chapter. Cloud provisioning, live workload qualification and independent acceptance remain pending.</p>
+<hr/>
+<p><a href="100-advanced-production-recovery-project.html">← Previous · 100</a> · <a href="../index.html">Chapter index</a> · <a href="102-deploy-a-highly-available-stateful-application.html">Next · Chapter 102 — Deploy a Highly Available Stateful Application →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/101-build-a-production-ready-kubernetes-cluster.md">Markdown source</a></footer></main></div></body></html>

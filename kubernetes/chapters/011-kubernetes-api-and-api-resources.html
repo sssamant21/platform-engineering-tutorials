@@ -1,0 +1,626 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 011 — Kubernetes API and API Resources · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives-and-scope">1. Objectives and scope</a><a href="#2-how-the-kubernetes-api-works">2. How the Kubernetes API works</a><a href="#3-api-resource-identity">3. API resource identity</a><a href="#4-object-metadata-and-concurrency">4. Object metadata and concurrency</a><a href="#5-api-discovery-and-schema-validation">5. API discovery and schema validation</a><a href="#6-lab-prerequisites-and-safety-gate">6. Lab prerequisites and safety gate</a><a href="#7-lab-a--explore-the-api-server">7. Lab A — Explore the API server</a><a href="#8-lab-b--create-objects-declaratively-and-inspect-api-identity">8. Lab B — Create objects declaratively and inspect API identity</a><a href="#9-lab-c--distinguish-scope-and-authorization">9. Lab C — Distinguish scope and authorization</a><a href="#10-lab-d--validation-failures-and-safe-api-troubleshooting">10. Lab D — Validation failures and safe API troubleshooting</a><a href="#11-lab-e--inspect-reconciliation-and-version-changes">11. Lab E — Inspect reconciliation and version changes</a><a href="#12-crds-api-aggregation-and-api-evolution">12. CRDs, API aggregation, and API evolution</a><a href="#13-troubleshooting-decision-matrix">13. Troubleshooting decision matrix</a><a href="#14-production-administration-guardrails">14. Production administration guardrails</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-knowledge-check">17. Knowledge check</a><a href="#18-chapter-status-and-next-chapter">18. Chapter status and next chapter</a></aside><main><div class="kicker">Part 03 — Kubernetes API and Resource Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-011--kubernetes-api-and-api-resources">Chapter 011 — Kubernetes API and API Resources</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 03 — Kubernetes API and Resource Administration · <strong>Level:</strong> Intermediate · <strong>Status:</strong> Draft — lab execution pending</p>
+<h2 id="1-objectives-and-scope">1. Objectives and scope</h2>
+<p>After this chapter, you should be able to:</p>
+<ol>
+<li>Explain the Kubernetes API server, resource endpoints, API groups, versions, kinds, and objects.</li>
+<li>Distinguish namespaced from cluster-scoped resources, and built-in APIs from CustomResourceDefinitions (CRDs).</li>
+<li>Discover supported resources and inspect server-provided schemas without relying on stale YAML examples.</li>
+<li>Use kubectl discovery, explain, get, raw API requests, and dry-run validation.</li>
+<li>Interpret common API responses and troubleshoot discovery, authentication, authorization, and schema failures.</li>
+<li>Safely examine API resource lifecycle, including metadata, resourceVersion, generation, and status.</li>
+<li>Produce an evidence-based API inventory for an SRE incident or platform change review.</li>
+</ol>
+<p><strong>Lab environment:</strong> Windows PowerShell, Docker Desktop, kind, and kubectl. All write operations target a disposable cluster named <code>k8s-admin-ch011</code>.</p>
+<h2 id="2-how-the-kubernetes-api-works">2. How the Kubernetes API works</h2>
+<p>Suppose an operator can list Deployments but cannot scale one. Both commands reach the same API server, yet each requests a different operation. Work through three questions in order.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Evidence</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Does the server offer this resource?</td>
+<td>Discovery documents and <code>kubectl api-resources</code></td>
+<td>Supported endpoints, scope and verbs</td>
+</tr>
+<tr>
+<td>May this identity perform the operation?</td>
+<td><code>kubectl auth can-i</code></td>
+<td>Authorization for a specific verb, resource, subresource and scope</td>
+</tr>
+<tr>
+<td>Did the workload reach the requested state?</td>
+<td>Object status, conditions, events and application tests</td>
+<td>Controller progress and workload behavior</td>
+</tr>
+</tbody>
+</table></div>
+<p>The API server authenticates the caller and evaluates authorization. Ordinary reads skip admission. A write can still fail admission or validation after authorization succeeds. For a Deployment, the API server persists accepted changes in etcd. Controllers watch the API and reconcile asynchronously. An accepted scale request can leave a Pod Pending if no node has enough capacity.</p>
+<h3 id="api-paths">API paths</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Resource family</th>
+<th>Typical path</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Core API group</td>
+<td><code>/api/v1</code></td>
+<td>Pods, Services, ConfigMaps, Namespaces</td>
+</tr>
+<tr>
+<td>Named API group</td>
+<td><code>/apis/&lt;group&gt;/&lt;version&gt;</code></td>
+<td>Deployments under <code>apps/v1</code>, Jobs under <code>batch/v1</code></td>
+</tr>
+<tr>
+<td>API discovery</td>
+<td><code>/api</code>, <code>/apis</code></td>
+<td>Supported API groups and versions</td>
+</tr>
+<tr>
+<td>OpenAPI schema</td>
+<td><code>/openapi/v3</code></td>
+<td>Server-published schema documents</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>API version is not the same as Kubernetes server version.</strong> A cluster running a particular Kubernetes release can serve several resource API versions.</p>
+<h2 id="3-api-resource-identity">3. API resource identity</h2>
+<h3 id="gvk-versus-gvr">GVK versus GVR</h3>
+<ul>
+<li><strong>Group / Version / Kind (GVK):</strong> identifies the type in YAML or JSON, such as <code>apps/v1, Deployment</code>.</li>
+<li><strong>Group / Version / Resource (GVR):</strong> identifies a REST collection endpoint, such as <code>apps/v1, deployments</code>.</li>
+<li><strong>Object identity:</strong> namespace (for namespaced resources) plus object name, within the resource type.</li>
+<li><strong>UID:</strong> immutable identity for a specific object instance; a deleted/recreated object with the same name gets a new UID.</li>
+</ul>
+<p>Use this abbreviated Deployment for reading only. Lab B supplies the manifest to apply.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch011
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - containerPort: 80
+</code></pre>
+<p>The REST collection path is:</p>
+<pre><code class="language-text">/apis/apps/v1/namespaces/ch011/deployments
+</code></pre>
+<p>For a named object, append <code>/web</code>. Its scale subresource is <code>/apis/apps/v1/namespaces/ch011/deployments/web/scale</code>. For core Pods, the namespace collection is <code>/api/v1/namespaces/ch011/pods</code>. A request to <code>/api/v1/pods</code> lists across namespaces. Changing API version alone does not create a different underlying object.</p>
+<h3 id="scope">Scope</h3>
+<p><strong>Namespaced:</strong> Pods, Deployments, ConfigMaps, Services, Secrets, Roles.</p>
+<p><strong>Cluster-scoped:</strong> Nodes, Namespaces, PersistentVolumes, ClusterRoles, CustomResourceDefinitions.</p>
+<p>A namespace is itself cluster-scoped even though it groups namespaced objects. Use discovery rather than assuming a third-party custom resource's scope.</p>
+<h2 id="4-object-metadata-and-concurrency">4. Object metadata and concurrency</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Operational implication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metadata.name</code></td>
+<td>Name within resource scope</td>
+<td>May be reused after deletion</td>
+</tr>
+<tr>
+<td><code>metadata.uid</code></td>
+<td>Identity of one object instance</td>
+<td>Useful for incident correlation</td>
+</tr>
+<tr>
+<td><code>metadata.resourceVersion</code></td>
+<td>Opaque version used for optimistic concurrency and watches</td>
+<td>Never treat as a numeric timestamp</td>
+</tr>
+<tr>
+<td><code>metadata.generation</code></td>
+<td>Desired-state generation for resources supporting it</td>
+<td>Compare with observedGeneration where provided</td>
+</tr>
+<tr>
+<td><code>metadata.creationTimestamp</code></td>
+<td>Object creation time</td>
+<td>Not an update timestamp</td>
+</tr>
+<tr>
+<td><code>metadata.labels</code></td>
+<td>Selector-friendly metadata</td>
+<td>Affects matching and scheduling</td>
+</tr>
+<tr>
+<td><code>metadata.annotations</code></td>
+<td>Non-selector metadata</td>
+<td>Avoid placing secrets here</td>
+</tr>
+<tr>
+<td><code>metadata.ownerReferences</code></td>
+<td>Ownership relationships</td>
+<td>Affects garbage collection</td>
+</tr>
+<tr>
+<td><code>metadata.finalizers</code></td>
+<td>Deletion completion gates</td>
+<td>Can leave objects terminating</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>spec</strong> is usually desired state, while <strong>status</strong> is observed state. Not every Kubernetes object has both. Controllers often update the status subresource separately.</p>
+<h3 id="api-operations">API operations</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>HTTP method</th>
+<th>Typical operation</th>
+<th>Safety</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td>Read object or collection</td>
+<td>Read-only</td>
+</tr>
+<tr>
+<td>POST</td>
+<td>Create object</td>
+<td>Mutating</td>
+</tr>
+<tr>
+<td>PUT</td>
+<td>Replace object</td>
+<td>Mutating; risk of overwriting fields</td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td>Modify selected fields or apply configuration</td>
+<td>Mutating; review field ownership</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td>Delete object</td>
+<td>Destructive</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Concurrency example.</strong> Two clients read the same object. One updates it, then the other sends a replacement with the old resourceVersion. On a 409 Conflict, fetch the latest state and recompute the intended update. Replaying the stale replacement can repeat the conflict.</p>
+<p><strong>Watch example.</strong> A controller lists a collection, retains the list’s resourceVersion and watches for later changes. If the server returns 410 Gone because history expired, discard stale cached state, relist and resume from the new list version. A watch delivers observations. The controller decides how to respond.</p>
+<h2 id="5-api-discovery-and-schema-validation">5. API discovery and schema validation</h2>
+<p>Discovery lists the resource types a server offers. OpenAPI describes their fields. The discovery entry for <code>deployments</code> can list <code>update</code> even when the current caller lacks that permission. Lab A inspects discovery and schema together. Lab C checks the caller separately.</p>
+<p>Common pitfalls:</p>
+<ul>
+<li>Assuming <code>kind: Deployment</code> belongs to <code>v1</code> rather than <code>apps/v1</code>.</li>
+<li>Confusing the singular Kind <code>Pod</code> with plural REST resource <code>pods</code>.</li>
+<li>Using an API version removed from the target cluster.</li>
+<li>Treating a CRD schema as interchangeable with a built-in resource schema.</li>
+<li>Assuming <code>kubectl explain</code> documents every possible admission policy or webhook validation.</li>
+</ul>
+<h2 id="6-lab-prerequisites-and-safety-gate">6. Lab prerequisites and safety gate</h2>
+<p>Use a private folder outside Git, one Windows PowerShell session and a local Docker Desktop engine running Linux containers. Run blocks separately and stop on unexpected errors. Lab E needs an approved GNU-compatible diff executable on PATH or a configured <code>KUBECTL_EXTERNAL_DIFF</code>. The PowerShell alias alone is insufficient.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Confirm the engine is local. The following steps create a fresh directory and isolate kind credentials from the first write.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch011') { throw 'Check existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch011 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+kind create cluster --name k8s-admin-ch011 --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Check kind creation errors' }
+function Invoke-Ch011Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch011Kubectl wait --for=condition=Ready node/k8s-admin-ch011-control-plane --timeout=180s
+Invoke-Ch011Kubectl get nodes -o wide
+</code></pre>
+<p>Confirm context <code>kind-k8s-admin-ch011</code> and one Ready control-plane node. Keep the kubeconfig private. Expected failures and diff use direct calls with the same target so you can inspect exit codes.</p>
+<h2 id="7-lab-a--explore-the-api-server">7. Lab A — Explore the API server</h2>
+<h3 id="step-a1--confirm-version-and-discovery">Step A1 — Confirm version and discovery</h3>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl version
+Invoke-Ch011Kubectl api-versions
+Invoke-Ch011Kubectl get --raw /api
+Invoke-Ch011Kubectl get --raw /apis
+Invoke-Ch011Kubectl get --raw /api/v1
+</code></pre>
+<p><strong>Expected:</strong> JSON describing supported versions, API groups, and core resources. Output can be long.</p>
+<h3 id="step-a2--inspect-a-named-group">Step A2 — Inspect a named group</h3>
+<pre><code class="language-powershell">$apps = Invoke-Ch011Kubectl get --raw /apis/apps/v1 | ConvertFrom-Json
+$apps.resources | Where-Object { $_.name -like 'deployments*' } |
+    Select-Object name,kind,namespaced,verbs
+Invoke-Ch011Kubectl api-resources --api-group=apps -o wide
+Invoke-Ch011Kubectl explain deployment.spec.replicas --api-version=apps/v1
+</code></pre>
+<p><strong>Expected:</strong> <code>deployments</code>, <code>replicasets</code>, and related API resources; replicas schema description.</p>
+<h3 id="step-a3--check-schema-availability">Step A3 — Check schema availability</h3>
+<pre><code class="language-powershell">$index = Invoke-Ch011Kubectl get --raw /openapi/v3 | ConvertFrom-Json
+$index.paths.'apis/apps/v1'.serverRelativeURL
+</code></pre>
+<p>Expect a relative URL for the apps/v1 schema, often with a hash query parameter. The first response is an index. If the entry is missing, check the served version and schema access separately.</p>
+<h2 id="8-lab-b--create-objects-declaratively-and-inspect-api-identity">8. Lab B — Create objects declaratively and inspect API identity</h2>
+<h3 id="step-b1--create-a-namespace-and-deployment">Step B1 — Create a namespace and Deployment</h3>
+<p>A dry run of a Namespace does not persist it for a subsequent Deployment request. Create the namespace and wait for it to become Active before validating dependent resources.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch011
+  labels:
+    tutorial: api-resources
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch011-namespace.yaml
+
+Invoke-Ch011Kubectl apply --dry-run=server -f .\ch011-namespace.yaml
+Invoke-Ch011Kubectl apply -f .\ch011-namespace.yaml
+Invoke-Ch011Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch011 --timeout=60s
+
+@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch011
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch011-objects.yaml
+
+Invoke-Ch011Kubectl apply --dry-run=server -f .\ch011-objects.yaml
+Invoke-Ch011Kubectl apply -f .\ch011-objects.yaml
+Invoke-Ch011Kubectl -n ch011 rollout status deployment/web --timeout=180s
+</code></pre>
+<p><strong>Expected:</strong> namespace and Deployment created; two Ready replicas. The server-side dry run validates admission and schema but does not guarantee a later live operation will succeed under changing conditions.</p>
+<h3 id="step-b2--inspect-metadata-desired-state-and-observed-state">Step B2 — Inspect metadata, desired state, and observed state</h3>
+<pre><code class="language-powershell">$baseline = Invoke-Ch011Kubectl -n ch011 get deployment web -o json | ConvertFrom-Json
+Invoke-Ch011Kubectl -n ch011 get deployment web -o yaml
+Invoke-Ch011Kubectl -n ch011 get deployment web -o jsonpath='{.metadata.uid}'
+Invoke-Ch011Kubectl -n ch011 get deployment web -o jsonpath='{.metadata.resourceVersion}'
+Invoke-Ch011Kubectl -n ch011 get deployment web -o jsonpath='{.metadata.generation}'
+Invoke-Ch011Kubectl -n ch011 get deployment web -o jsonpath='{.status.observedGeneration}'
+</code></pre>
+<p><strong>Expected:</strong> UID, resourceVersion, generation, and observedGeneration. The controller should eventually observe the current generation; allow time for reconciliation.</p>
+<h3 id="step-b3--read-the-rest-endpoint-directly">Step B3 — Read the REST endpoint directly</h3>
+<pre><code class="language-powershell">$rawWeb = Invoke-Ch011Kubectl get --raw /apis/apps/v1/namespaces/ch011/deployments/web | ConvertFrom-Json
+if (!$rawWeb.metadata.uid -or $rawWeb.metadata.uid -ne $baseline.metadata.uid) { throw 'Check object identity' }
+Invoke-Ch011Kubectl get --raw /apis/apps/v1/namespaces/ch011/deployments/web/scale
+Invoke-Ch011Kubectl get --raw /api/v1/namespaces/ch011/pods
+</code></pre>
+<p>The named Deployment must have the same UID through both clients. Compare the Scale response with the full Deployment. The Pod collection contains an <code>items</code> array. These raw requests still use the lab credentials and authorization checks.</p>
+<h2 id="9-lab-c--distinguish-scope-and-authorization">9. Lab C — Distinguish scope and authorization</h2>
+<h3 id="step-c1--inspect-namespaced-resources">Step C1 — Inspect namespaced resources</h3>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl api-resources --namespaced=true -o wide
+Invoke-Ch011Kubectl -n ch011 get pods
+Invoke-Ch011Kubectl -n ch011 get deployments.apps
+</code></pre>
+<h3 id="step-c2--inspect-cluster-scoped-resources">Step C2 — Inspect cluster-scoped resources</h3>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl api-resources --namespaced=false -o wide
+Invoke-Ch011Kubectl get nodes
+Invoke-Ch011Kubectl get namespaces
+</code></pre>
+<h3 id="step-c3--check-permissions">Step C3 — Check permissions</h3>
+<pre><code class="language-powershell">kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth can-i list pods -n ch011
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth can-i list nodes
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth can-i get deployments.apps/web -n ch011
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth can-i get deployments.apps/web --subresource=scale -n ch011
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth can-i update deployments.apps/web --subresource=scale -n ch011
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 auth whoami
+</code></pre>
+<p>The kind admin normally receives yes for these checks. A negative authorization result can return a nonzero exit code. Distinguish an explicit no from a connection failure. If SelfSubjectReview is unavailable, record the identity check as unverified. Do not infer production permissions from a local admin.</p>
+<p><strong>Interpretation.</strong> Listing all Nodes requires <code>list</code>. Fetching a specific Deployment requires <code>get</code>. Its scale subresource has separate rules. A positive authorization check for one verb cannot guarantee that every request made by a multi-step command will succeed.</p>
+<h2 id="10-lab-d--validation-failures-and-safe-api-troubleshooting">10. Lab D — Validation failures and safe API troubleshooting</h2>
+<h3 id="step-d1--intentionally-use-an-invalid-api-version">Step D1 — Intentionally use an invalid API version</h3>
+<pre><code class="language-powershell">@'
+apiVersion: apps/v99
+kind: Deployment
+metadata:
+  name: invalid
+  namespace: ch011
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invalid
+  template:
+    metadata:
+      labels:
+        app: invalid
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\invalid-api-version.yaml
+
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 apply --dry-run=server -f .\invalid-api-version.yaml
+if ($LASTEXITCODE -eq 0) { throw 'Expected rejection. Inspect the target and input.' }
+</code></pre>
+<p>Expect a missing mapping for <code>Deployment</code> in <code>apps/v99</code>. kubectl can fail during discovery before sending a write to the API server. A timeout or permission error does not demonstrate this failure.</p>
+<h3 id="step-d2--intentionally-use-an-invalid-schema-field">Step D2 — Intentionally use an invalid schema field</h3>
+<pre><code class="language-powershell">@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invalid-field
+  namespace: ch011
+spec:
+  replicas: 1
+  totallyNotAValidField: true
+  selector:
+    matchLabels:
+      app: invalid-field
+  template:
+    metadata:
+      labels:
+        app: invalid-field
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\invalid-field.yaml
+
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 apply --dry-run=server --validate=strict -f .\invalid-field.yaml
+if ($LASTEXITCODE -eq 0) { throw 'Expected rejection. Inspect the target and input.' }
+</code></pre>
+<p>Look for <code>spec.totallyNotAValidField</code> in the strict validation error. The YAML parses, and <code>apps/v1</code> is served. The failure concerns a field in a known type. Record whether the client or server reported it.</p>
+<h3 id="step-d3--query-a-nonexistent-resource">Step D3 — Query a nonexistent resource</h3>
+<pre><code class="language-powershell">&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 -n ch011 get deployment does-not-exist
+if ($LASTEXITCODE -eq 0) { throw 'Expected rejection. Inspect the target and input.' }
+</code></pre>
+<p>Expect a server response identifying the missing Deployment by name. Verify that the dry runs left only the original web Deployment.</p>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl -n ch011 get deployments.apps -o name
+</code></pre>
+<p>Record the three failure categories separately. A nonzero exit alone does not establish any of them.</p>
+<h2 id="11-lab-e--inspect-reconciliation-and-version-changes">11. Lab E — Inspect reconciliation and version changes</h2>
+<h3 id="step-e1--scale-the-deployment">Step E1 — Scale the Deployment</h3>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl -n ch011 scale deployment/web --current-replicas=2 --replicas=3
+Invoke-Ch011Kubectl -n ch011 rollout status deployment/web --timeout=180s
+$scaled = Invoke-Ch011Kubectl -n ch011 get deployment web -o json | ConvertFrom-Json
+$baseline,$scaled | ForEach-Object {
+    [pscustomobject]@{
+        UID = $_.metadata.uid
+        ResourceVersion = $_.metadata.resourceVersion
+        Generation = $_.metadata.generation
+        Observed = $_.status.observedGeneration
+        Desired = $_.spec.replicas
+        Ready = $_.status.readyReplicas
+    }
+} | Format-Table
+</code></pre>
+<p>The precondition checks the current desired count. If it fails, inspect competing writers. Expect the same UID, a changed resourceVersion, a higher generation and three ready replicas. When observedGeneration catches up, the controller has processed the generation. That alone cannot establish readiness. Scaling does not change the Pod template or create a new rollout revision.</p>
+<h3 id="step-e2--inspect-and-restore-declarative-drift">Step E2 — Inspect and restore declarative drift</h3>
+<p>The saved manifest still asks for two replicas. Review the proposed change before restoring it.</p>
+<pre><code class="language-powershell">&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch011 diff -f .\ch011-objects.yaml
+$diffCode = $LASTEXITCODE
+if ($diffCode -eq 0) { throw 'No drift detected. Check the live and saved counts.' }
+if ($diffCode -ne 1) { throw 'Diff failed. Inspect the executable and API errors.' }
+</code></pre>
+<p>A return code of 1 means differences were found. Confirm that the proposed change restores three replicas to two. Stop for unexpected edits. On a real autoscaled Deployment, coordinate replica ownership with the autoscaler before applying any fixed count.</p>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl apply -f .\ch011-objects.yaml
+Invoke-Ch011Kubectl -n ch011 rollout status deployment/web --timeout=180s
+$restored = Invoke-Ch011Kubectl -n ch011 get deployment web -o json | ConvertFrom-Json
+if ($restored.metadata.uid -ne $baseline.metadata.uid -or $restored.spec.replicas -ne 2 -or $restored.status.readyReplicas -ne 2) {
+    throw 'Check identity and readiness before accepting recovery'
+}
+</code></pre>
+<h3 id="step-e3--capture-an-api-inventory">Step E3 — Capture an API inventory</h3>
+<p>Export a concise list of the preferred resources advertised by this server. Save all served group versions separately. Protect these files because installed extensions can reveal platform details.</p>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl api-resources -o wide | Set-Content -Encoding utf8 -ErrorAction Stop .\api-resources.txt
+Invoke-Ch011Kubectl api-versions | Set-Content -Encoding utf8 -ErrorAction Stop .\api-versions.txt
+Get-Date -Format o
+Invoke-Ch011Kubectl version
+</code></pre>
+<p>Record the timestamp, server version, scope, verbs, error category and observed replica counts with the inventory. Treat partial discovery failures as incomplete evidence. These files show API availability. Audit records and client manifests are needed to determine which versions are actually used.</p>
+<h2 id="12-crds-api-aggregation-and-api-evolution">12. CRDs, API aggregation, and API evolution</h2>
+<h3 id="built-in-apis">Built-in APIs</h3>
+<p>Kubernetes ships built-in resources such as Pods, Deployments, and Services. The API server handles their schema and storage according to the Kubernetes release.</p>
+<h3 id="customresourcedefinitions">CustomResourceDefinitions</h3>
+<p>A CRD extends the Kubernetes API with new resource kinds. Once installed, custom resources can be discovered with <code>kubectl api-resources</code> and described with <code>kubectl explain</code> when schemas are available. A CRD alone does not guarantee a controller is reconciling its resources.</p>
+<h3 id="aggregated-apis">Aggregated APIs</h3>
+<p>API aggregation allows additional API servers to serve registered API groups. The metrics API used by <code>kubectl top</code> is a familiar example when metrics-server is installed.</p>
+<h3 id="deprecation-and-removal">Deprecation and removal</h3>
+<p>Before upgrading a cluster, inventory APIs actually in use, inspect release-specific deprecation notices, and migrate manifests/controllers to supported API versions. A deprecated API may continue to work temporarily; a removed API will fail discovery or requests after an upgrade.</p>
+<h2 id="13-troubleshooting-decision-matrix">13. Troubleshooting decision matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Meaning</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>the server doesn't have a resource type</code></td>
+<td>Unknown GVR or discovery issue</td>
+<td><code>api-resources</code>, API groups, CRD presence</td>
+</tr>
+<tr>
+<td><code>no matches for kind</code></td>
+<td>GVK not recognized</td>
+<td><code>apiVersion</code>, Kind, CRD installation</td>
+</tr>
+<tr>
+<td><code>Unauthorized</code> / 401</td>
+<td>Authentication failed</td>
+<td>Credential/exec plugin/session</td>
+</tr>
+<tr>
+<td><code>Forbidden</code> / 403</td>
+<td>Authorization or policy rejection</td>
+<td>RBAC, <code>auth can-i</code>, admission distinctions</td>
+</tr>
+<tr>
+<td><code>NotFound</code> / 404</td>
+<td>Resource or object missing</td>
+<td>Namespace, name, GVR</td>
+</tr>
+<tr>
+<td><code>Conflict</code> / 409</td>
+<td>Already exists, stale write or field conflict</td>
+<td>resourceVersion, field managers, retry safely</td>
+</tr>
+<tr>
+<td><code>Unprocessable Entity</code> / 422</td>
+<td>Schema or semantic validation failure</td>
+<td>Object spec, API version</td>
+</tr>
+<tr>
+<td>Timeout / connection refused</td>
+<td>API endpoint unreachable</td>
+<td>Context, DNS, network, API server health</td>
+</tr>
+<tr>
+<td>Discovery failure</td>
+<td>API group unavailable or stale cache</td>
+<td><code>api-resources</code>, aggregated APIs, APIService health</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="sre-triage-commands">SRE triage commands</h3>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl config current-context
+Invoke-Ch011Kubectl cluster-info
+Invoke-Ch011Kubectl api-resources
+Invoke-Ch011Kubectl get apiservices
+Invoke-Ch011Kubectl get crds
+Invoke-Ch011Kubectl get events -A --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p><strong>Do not paste raw kubeconfig or bearer tokens into incident records.</strong> Capture timestamps, HTTP status, group/version/resource, namespace, request intent, and sanitized response.</p>
+<h2 id="14-production-administration-guardrails">14. Production administration guardrails</h2>
+<ul>
+<li>Use explicit <code>--context</code> and <code>--namespace</code> for changes.</li>
+<li>Prefer declarative manifests with schema validation and Git review.</li>
+<li>Use least-privilege identities; audit mutating requests.</li>
+<li>Avoid blind <code>kubectl replace --force</code> or finalizer removal.</li>
+<li>Treat <code>resourceVersion</code> as an opaque concurrency token.</li>
+<li>Plan for API removals and CRD conversion webhook dependencies during upgrades.</li>
+<li>Confirm controllers are healthy before assuming a successful API write achieved the desired runtime state.</li>
+<li>Never store credentials in object annotations or committed kubeconfig files.</li>
+</ul>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Save reviewed evidence before deletion. Check the Docker context, single node name and lab namespace label.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch011)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne 'k8s-admin-ch011-control-plane') {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch011Kubectl get nodes
+Invoke-Ch011Kubectl get namespace ch011 --show-labels
+</code></pre>
+<p>Only proceed if the namespace has <code>tutorial=api-resources</code> and the entire cluster belongs to this exercise. Deletion removes all workloads on it.</p>
+<pre><code class="language-powershell">Invoke-Ch011Kubectl delete namespace ch011 --timeout=120s
+kind delete cluster --name k8s-admin-ch011 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch011') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the manifests and sanitized inventory for comparison. If the private kubeconfig remains, confirm its path within this lab directory and remove only that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
+<ul>
+<li>☐ Created and verified disposable kind cluster.</li>
+<li>☐ Discovered core and named API groups.</li>
+<li>☐ Distinguished GVK, GVR, Kind, and resource scope.</li>
+<li>☐ Used <code>kubectl explain</code> and server API discovery.</li>
+<li>☐ Created namespaced and cluster-scoped resources appropriately.</li>
+<li>☐ Inspected metadata UID, resourceVersion, generation, and status.</li>
+<li>☐ Queried REST endpoints with <code>kubectl get --raw</code>.</li>
+<li>☐ Reproduced invalid API version and strict schema failures.</li>
+<li>☐ Checked authorization using <code>kubectl auth can-i</code>.</li>
+<li>☐ Compared UID, generation and replica counts across scaling and recovery.</li>
+<li>☐ Saved the discovery inventory and noted any missing evidence.</li>
+<li>☐ Documented production API troubleshooting and upgrade risks.</li>
+<li>☐ Cleaned up disposable resources.</li>
+</ul>
+<h2 id="17-knowledge-check">17. Knowledge check</h2>
+<ol>
+<li>What is the difference between GVK and GVR?</li>
+<li>Why is <code>apiVersion: apps/v1</code> used for Deployments?</li>
+<li>Why does <code>kubectl api-resources</code> matter during a Kubernetes upgrade?</li>
+<li>What is the difference between <code>metadata.uid</code> and <code>metadata.resourceVersion</code>?</li>
+<li>How do generation and observedGeneration help during troubleshooting?</li>
+<li>Why does a successful API write not guarantee a healthy workload?</li>
+<li>How would you distinguish 401, 403, 404, 409, and 422 responses?</li>
+<li>Why does installing a CRD not necessarily create a functioning operator?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>GVK identifies the representation in a manifest. GVR identifies the resource used to construct a REST endpoint.</li>
+<li>Deployments are served by the apps group at version v1. The core v1 group does not serve them.</li>
+<li>Discovery shows what the target serves. Compare that with the versions real clients request before upgrading.</li>
+<li>A UID identifies one lifetime. The resourceVersion can change many times within it.</li>
+<li>A gap can indicate that the controller has yet to process a change. Once the values match, check conditions and ready replicas separately.</li>
+<li>The API accepts desired state before scheduling, image pulls and readiness checks finish.</li>
+<li>Start with authentication for 401, authorization or policy for 403, the requested path and object for 404, competing writes or duplicate creation for 409, and field constraints for 422. Read the response details before retrying.</li>
+<li>A CRD registers a resource and defines its schema. An operator also needs a functioning controller with access to watch and reconcile those objects.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">Discovery and OpenAPI</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">API operations and concurrency</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/authorization/">Authorization verbs</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">Admission and namespace lifecycle</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">Diff exit codes</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">Apply validation</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/">Custom resources</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/apiserver-aggregation/">Aggregation layer</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment lifecycle</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">API deprecation guide</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_api-resources/">Resource discovery options</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_scale/">Scaling preconditions</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind kubeconfig isolation</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">Authorization checks and subresources</a></li>
+</ul>
+<h2 id="18-chapter-status-and-next-chapter">18. Chapter status and next chapter</h2>
+<p><strong>Draft written; labs have not been independently executed or validated.</strong> Mark <strong>Lab Validated</strong> after completing acceptance tests and <strong>Complete</strong> after technical review.</p>
+<hr/>
+<p><a href="010-cluster-installation-and-verification-project.html">← Previous · 010</a> · <a href="../index.html">Chapter index</a> · <a href="012-namespaces-labels-and-annotations.html">Next · Chapter 012 — Namespaces, Labels and Annotations →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/011-kubernetes-api-and-api-resources.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,524 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 044 — Admission Policies and Image Security · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-admission-and-supply-chain-architecture">2. Admission and supply-chain architecture</a><a href="#3-lab-prerequisites-and-isolation">3. Lab prerequisites and isolation</a><a href="#4-lab-1--establish-the-baseline-and-resolve-an-image">4. Lab 1 — Establish the baseline and resolve an image</a><a href="#5-lab-2--define-a-narrow-policy-and-warning-binding">5. Lab 2 — Define a narrow policy and warning binding</a><a href="#6-lab-3--verify-warning-denial-and-namespace-scope">6. Lab 3 — Verify warning, denial and namespace scope</a><a href="#7-lab-4--test-a-matched-reference-and-a-mismatched-init-container">7. Lab 4 — Test a matched reference and a mismatched init container</a><a href="#8-lab-5--trace-a-controller-created-pod-rejection">8. Lab 5 — Trace a controller-created Pod rejection</a><a href="#9-lab-6--correct-the-template-and-verify-recovery">9. Lab 6 — Correct the template and verify recovery</a><a href="#10-lab-7--incident-acceptance-exercise">10. Lab 7 — Incident acceptance exercise</a><a href="#11-image-security-and-software-supply-chain">11. Image security and software supply chain</a><a href="#12-production-operational-safeguards">12. Production operational safeguards</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-production-incident-runbook">14. Production incident runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 09 — Security Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-044--admission-policies-and-image-security">Chapter 044 — Admission Policies and Image Security</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 09 — Kubernetes Security</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 041–043; PowerShell 7.3+, Docker Desktop with Buildx, kind, kubectl and an isolated cluster serving the stable Kubernetes 1.30+ policy API</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>An application Deployment exists, but its ReplicaSet cannot create Pods because the image uses a mutable tag. The platform team also needs the same image rule to apply when someone submits a Pod directly. The SRE must determine which admission layer denied the request, test the policy safely, apply a compliant manifest and ensure existing workloads remain available.</p>
+<p>This chapter demonstrates Kubernetes native <strong>ValidatingAdmissionPolicy (VAP)</strong> using CEL, Pod Security Admission, image provenance controls and the operational boundaries of admission enforcement.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Trace Kubernetes API requests through authentication, authorization, mutation and validation.</li>
+<li>Understand ValidatingAdmissionPolicy and ValidatingAdmissionPolicyBinding.</li>
+<li>Write CEL expressions that reject unapproved image references.</li>
+<li>Test enforcement safely with namespace scoping and dry-run.</li>
+<li>Distinguish direct Pods from Deployment Pod templates and controller-created Pods.</li>
+<li>Explain image digests, scanning, signatures and policy engines.</li>
+<li>Complete seven labs and a production admission-incident acceptance exercise.</li>
+</ol>
+<h2 id="2-admission-and-supply-chain-architecture">2. Admission and supply-chain architecture</h2>
+<p>After authentication and authorization, mutating admission can change the proposed object. Validating admission evaluates the resulting request before persistence. A policy written in Common Expression Language (CEL) runs inside the API server. A binding selects where the policy applies and how to handle validation failures. Both objects are cluster-scoped.</p>
+<p>A Deployment submission and the later Pod creation are separate requests. The Pod rule below covers both direct and controller-created Pods. It does not evaluate Deployment templates at submission, continuously rescan running containers or fetch registry metadata.</p>
+<h3 id="security-control-comparison">Security control comparison</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>What it checks</th>
+<th>What it does not guarantee</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Registry allowlist</td>
+<td>Registry named in the reference</td>
+<td>Registry contents are safe</td>
+</tr>
+<tr>
+<td>Digest pinning</td>
+<td>Immutable content reference</td>
+<td>Content is trusted or vulnerability-free</td>
+</tr>
+<tr>
+<td>Vulnerability scanner</td>
+<td>Known vulnerability findings</td>
+<td>Runtime behavior or full provenance</td>
+</tr>
+<tr>
+<td>Signature/attestation verification</td>
+<td>Signed artifact and identity policy</td>
+<td>Application correctness</td>
+</tr>
+<tr>
+<td>Pod Security Admission</td>
+<td>Pod security settings</td>
+<td>Image provenance</td>
+</tr>
+<tr>
+<td>Runtime security</td>
+<td>Observed container activity</td>
+<td>Prevention of all malicious code</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="3-lab-prerequisites-and-isolation">3. Lab prerequisites and isolation</h2>
+<p>Use only a fresh kind cluster. The operator must be allowed to manage cluster-scoped admission policies and bindings. Never run these changes against a shared cluster. The lab uses one minimal Linux pause image to test admission, not application health. No registry credentials are required for this public image.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to <code>registry.k8s.io</code>. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+docker buildx version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch044') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch044 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch044 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch044Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch044 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch044Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch044Kubectl get nodes -o wide
+Invoke-Ch044Kubectl version
+$clusterUid = Invoke-Ch044Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+</code></pre>
+<p>Verify <code>kind-k8s-admin-ch044</code>, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.</p>
+<pre><code class="language-powershell">$node = 'k8s-admin-ch044-control-plane'
+$inventory = Invoke-Ch044Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch044Kubectl create namespace ch044
+$nsUid = Invoke-Ch044Kubectl get namespace ch044 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+</code></pre>
+<h2 id="4-lab-1--establish-the-baseline-and-resolve-an-image">4. Lab 1 — Establish the baseline and resolve an image</h2>
+<pre><code class="language-powershell">$policyType = 'validatingadmissionpolicies.admissionregistration.k8s.io'
+$bindingType = 'validatingadmissionpolicybindings.admissionregistration.k8s.io'
+$policyName = 'ch044-image-policy'
+$bindingName = 'ch044-image-policy-binding'
+Invoke-Ch044Kubectl api-resources --api-group=admissionregistration.k8s.io
+foreach ($resource in @($policyType, $bindingType)) {
+    Invoke-Ch044Kubectl get $resource
+    foreach ($verb in @('create','get','patch','delete')) {
+        Invoke-Ch044Kubectl auth can-i $verb $resource
+    }
+}
+Invoke-Ch044Kubectl get namespace ch044 --show-labels
+</code></pre>
+<p>Confirm both resources are served at admissionregistration.k8s.io/v1, the two lab names are unused and the immutable namespace label kubernetes.io/metadata.name equals ch044. Discovery alone cannot prove that the admission plugin is enforcing requests.</p>
+<p>Resolve the top-level digest once. The tag is a discovery input only. Do not substitute a sample hash, a local image ID or a platform descriptor from a different image.</p>
+<pre><code class="language-powershell">$tag = 'registry.k8s.io/pause:3.10'
+$inspection = @(docker buildx imagetools inspect $tag)
+if ($LASTEXITCODE -ne 0) { throw 'Check Buildx and registry access' }
+$inspection
+$digests = @($inspection | Where-Object { $_ -cmatch '^Digest:\s+sha256:[0-9a-f]{64}\s*$' })
+if ($digests.Count -ne 1) { throw 'Expected one top-level SHA-256 digest' }
+$digest = ($digests[0] -split '\s+')[1]
+$approved = "registry.k8s.io/pause@$digest"
+$approved
+</code></pre>
+<p>Review the registry, repository and Linux platform support in the inspection output. Record the digest and UTC time. For this exercise, use the reviewed reference as the sole allowed value. In production, obtain that value from an independently approved and verified release record. Looking up a tag cannot establish who signed an artifact.</p>
+<p>Save <code>ch044-candidate.yaml</code>. The explicit Linux security settings reduce interference from unrelated Pod Security Admission checks.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: image-check
+  namespace: ch044
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch044Kubectl create --dry-run=server --validate=strict -f .\ch044-candidate.yaml
+</code></pre>
+<p>Expect success before binding the rule. Stop if another control already rejects the candidate. Never create this direct tag-based Pod for real.</p>
+<h2 id="5-lab-2--define-a-narrow-policy-and-warning-binding">5. Lab 2 — Define a narrow policy and warning binding</h2>
+<p>Save <code>ch044-policy-template.yaml</code>. The placeholder below is a CEL string literal. The script replaces it with the full reviewed reference before creating the policy.</p>
+<pre><code class="language-yaml">apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ch044-image-policy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["pods/ephemeralcontainers"]
+        scope: Namespaced
+  variables:
+    - name: approved
+      expression: "'APPROVED_REFERENCE'"
+  validations:
+    - expression: "object.spec.containers.all(c, c.image == variables.approved)"
+      message: "CH044 regular image must match the reviewed reference"
+    - expression: "!has(object.spec.initContainers) || object.spec.initContainers.all(c, c.image == variables.approved)"
+      message: "CH044 init image must match the reviewed reference"
+    - expression: "!has(object.spec.ephemeralContainers) || object.spec.ephemeralContainers.all(c, c.image == variables.approved)"
+      message: "CH044 ephemeral image must match the reviewed reference"
+</code></pre>
+<p>Each all expression checks every entry. The presence guards handle omitted optional lists. Ephemeral containers are added through a separate subresource, so matching pods alone is insufficient. This intentionally strict rule also rejects tag-plus-digest aliases and any injected sidecar with a different reference. Consider the impact on debugging, sidecars and updates to older Pods before using a similar rule.</p>
+<p>Save <code>ch044-binding.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ch044-image-policy-binding
+spec:
+  policyName: ch044-image-policy
+  validationActions: ["Warn", "Audit"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ch044
+</code></pre>
+<pre><code class="language-powershell">$template = Get-Content .\ch044-policy-template.yaml -Raw -ErrorAction Stop
+if ([regex]::Matches($template, 'APPROVED_REFERENCE').Count -ne 1 -or
+    $approved -cnotmatch '^registry[.]k8s[.]io/pause@sha256:[0-9a-f]{64}$') { throw 'Check template and reference' }
+$template.Replace('APPROVED_REFERENCE', $approved) | Set-Content .\ch044-policy.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch044Kubectl create --dry-run=server --validate=strict -f .\ch044-policy.yaml
+Invoke-Ch044Kubectl create -f .\ch044-policy.yaml
+$limit = (Get-Date).AddSeconds(90)
+do {
+    $policy = Invoke-Ch044Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+    $checked = $policy.status.observedGeneration -eq $policy.metadata.generation -and $null -ne $policy.status.typeChecking
+    if ($checked) { break }
+    Start-Sleep -Seconds 3
+} while ((Get-Date) -lt $limit)
+if (!$checked) { throw 'Type checking has not completed. Inspect policy status' }
+if ($policy.status.typeChecking.expressionWarnings) {
+    $policy.status.typeChecking.expressionWarnings
+    throw 'Review CEL warnings before binding'
+}
+$policyUid = $policy.metadata.uid
+Invoke-Ch044Kubectl create -f .\ch044-binding.yaml
+$bindingUid = Invoke-Ch044Kubectl get $bindingType $bindingName -o jsonpath='{.metadata.uid}'
+if (!$policyUid -or !$bindingUid) { throw 'Missing admission resource identity' }
+</code></pre>
+<p>Type checking provides diagnostics. A clean status cannot prove the expected decisions. A false validation follows the binding's actions. With failurePolicy Fail, evaluation errors also follow those actions. Ignore can skip evaluation errors but does not turn a false rule into a pass.</p>
+<h2 id="6-lab-3--verify-warning-denial-and-namespace-scope">6. Lab 3 — Verify warning, denial and namespace scope</h2>
+<pre><code class="language-powershell">Invoke-Ch044Kubectl create --dry-run=server -f .\ch044-candidate.yaml
+</code></pre>
+<p>Expect a successful dry run and the CH044 regular image warning. Allow time for policy propagation and repeat the dry run if necessary. Stop if the warning never appears. Audit requests an audit annotation. Confirm capture only if you have access to an appropriate audit backend. Warn and Deny cannot share one binding's validationActions.</p>
+<p>Promote the same binding only after the warning is confirmed. This occurs before any Deployment is created.</p>
+<pre><code class="language-powershell">$PSNativeCommandArgumentPassing = 'Standard'
+Invoke-Ch044Kubectl patch $bindingType $bindingName --type=merge -p '{"spec":{"validationActions":["Deny","Audit"]}}'
+Invoke-Ch044Kubectl get $bindingType $bindingName -o yaml
+function Test-Ch044Denial($file, $reason) {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch044 create --dry-run=server -f $file 2&gt;&amp;1
+    $code = $LASTEXITCODE
+    $message = $output -join ' '
+    $message
+    if ($code -eq 0 -or !$message.Contains($policyName) -or !$message.Contains($bindingName) -or
+        !$message.Contains($reason)) { throw 'The expected policy denial was not confirmed' }
+}
+Test-Ch044Denial .\ch044-candidate.yaml 'CH044 regular image'
+</code></pre>
+<p>A successful dry run during propagation is inconclusive. Inspect the live binding and repeat the check before continuing. An unrelated denial, a malformed manifest or a transport error cannot satisfy this test.</p>
+<pre><code class="language-powershell">$candidate = Get-Content .\ch044-candidate.yaml -Raw -ErrorAction Stop
+$candidate.Replace('namespace: ch044','namespace: default') | Set-Content .\control.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch044Kubectl create --dry-run=server -f .\control.yaml
+</code></pre>
+<p>The same request in the fresh cluster's default namespace should pass this binding's scope check. This is a dry run only. Never persist the control.</p>
+<h2 id="7-lab-4--test-a-matched-reference-and-a-mismatched-init-container">7. Lab 4 — Test a matched reference and a mismatched init container</h2>
+<p>Generate a positive Pod and two additional negative cases. Use distinct names to avoid confusing an AlreadyExists error with policy rejection. The unapproved registry example is for server dry run only.</p>
+<pre><code class="language-powershell">if ([regex]::Matches($candidate, [regex]::Escape($tag)).Count -ne 1) { throw 'Check candidate image' }
+$ok = $candidate.Replace('name: image-check','name: approved-image').Replace($tag, $approved)
+$ok | Set-Content .\ch044-approved.yaml -Encoding utf8 -ErrorAction Stop
+$ok.Replace('name: approved-image','name: wrong-origin').Replace('registry.k8s.io/', 'example.invalid/') |
+    Set-Content .\wrong-origin.yaml -Encoding utf8 -ErrorAction Stop
+$initTest = Invoke-Ch044Kubectl create --dry-run=client -f .\ch044-approved.yaml -o json | ConvertFrom-Json
+$initTest.metadata.name = 'wrong-init'
+$init = @{ name = 'setup'; image = $tag; securityContext = $initTest.spec.containers[0].securityContext }
+$initTest.spec | Add-Member -NotePropertyName initContainers -NotePropertyValue @($init)
+$initTest | ConvertTo-Json -Depth 40 | Set-Content .\wrong-init.json -Encoding utf8 -ErrorAction Stop
+Test-Ch044Denial .\wrong-origin.yaml 'CH044 regular image'
+Test-Ch044Denial .\wrong-init.json 'CH044 init image'
+Invoke-Ch044Kubectl create --dry-run=server --validate=strict -f .\ch044-approved.yaml -o yaml
+</code></pre>
+<p>Confirm the allowed image equals the reviewed reference and no unexpected containers were injected. Only then persist the approved Pod.</p>
+<pre><code class="language-powershell">Invoke-Ch044Kubectl create -f .\ch044-approved.yaml
+Invoke-Ch044Kubectl -n ch044 wait --for=condition=Ready pod/approved-image --timeout=180s
+Invoke-Ch044Kubectl -n ch044 get pod approved-image -o jsonpath='{.spec.containers[0].image}'
+Invoke-Ch044Kubectl -n ch044 get pod approved-image -o jsonpath='{.status.containerStatuses[0].imageID}'
+</code></pre>
+<p>The requested image may identify a multi-platform index. The runtime can report an identifier for a selected platform or other runtime-specific representation. Investigate differences using the registry inspection and node architecture. An admitted Pod can still fail scheduling or image retrieval. This lab does not submit a live ephemeral container update. Record that path as untested.</p>
+<h2 id="8-lab-5--trace-a-controller-created-pod-rejection">8. Lab 5 — Trace a controller-created Pod rejection</h2>
+<p>Generate a Deployment from the same tag-based Pod specification. Its label is distinct from the approved standalone Pod. The API server receives the Deployment first. The ReplicaSet controller later submits a separate Pod request.</p>
+<pre><code class="language-powershell">$inputPod = Invoke-Ch044Kubectl create --dry-run=client -f .\ch044-candidate.yaml -o json | ConvertFrom-Json
+$selector = @{ app = 'ch044-rollout' }
+$deployment = @{
+    apiVersion = 'apps/v1'
+    kind = 'Deployment'
+    metadata = @{ name = 'ch044-rollout'; namespace = 'ch044' }
+    spec = @{
+        replicas = 1
+        selector = @{ matchLabels = $selector }
+        template = @{ metadata = @{ labels = $selector }; spec = $inputPod.spec }
+    }
+}
+$deployment | ConvertTo-Json -Depth 40 | Set-Content .\rollout.json -Encoding utf8 -ErrorAction Stop
+Test-Ch044Denial .\ch044-candidate.yaml 'CH044 regular image'
+Invoke-Ch044Kubectl apply --dry-run=server --validate=strict -f .\rollout.json
+</code></pre>
+<p>Proceed only after confirming the direct Pod denial and successful Deployment dry run. If a separate policy rejects the Deployment, record the earlier rejection and leave the policy intact.</p>
+<pre><code class="language-powershell">Invoke-Ch044Kubectl apply -f .\rollout.json
+Invoke-Ch044Kubectl -n ch044 get deployment,replicaset,pods -l app=ch044-rollout
+Invoke-Ch044Kubectl -n ch044 describe replicasets -l app=ch044-rollout
+Invoke-Ch044Kubectl -n ch044 get events --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p>Repeat the read-only checks for up to 90 seconds. Capture a FailedCreate event naming the policy, binding and regular image message. Expect no Pod for this selector. If a candidate Pod appears, stop the experiment, remove the lab Deployment and investigate admission scope. Leave Deny in place throughout recovery. Switching to Warn here could allow the next controller retry to create the rejected workload.</p>
+<h2 id="9-lab-6--correct-the-template-and-verify-recovery">9. Lab 6 — Correct the template and verify recovery</h2>
+<p>Replace the image in the reviewed input, keeping the binding unchanged. Compare the repaired template with the original and verify that the approved digest is the only intended change.</p>
+<pre><code class="language-powershell">$deployment.spec.template.spec.containers[0].image = $approved
+$deployment | ConvertTo-Json -Depth 40 | Set-Content .\rollout-fixed.json -Encoding utf8 -ErrorAction Stop
+Invoke-Ch044Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.json -o yaml
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch044Kubectl apply -f .\rollout-fixed.json
+Invoke-Ch044Kubectl -n ch044 rollout status deployment/ch044-rollout --timeout=180s
+$live = Invoke-Ch044Kubectl -n ch044 get deployment ch044-rollout -o json | ConvertFrom-Json
+if ($live.spec.template.spec.containers[0].image -cne $approved -or $live.status.readyReplicas -ne 1) {
+    throw 'Check image and replacement readiness'
+}
+Invoke-Ch044Kubectl -n ch044 get replicasets,pods -l app=ch044-rollout -o wide
+Test-Ch044Denial .\ch044-candidate.yaml 'CH044 regular image'
+</code></pre>
+<p>The controller should create a new ReplicaSet and one Ready Pod. The original input should still be denied. During a real recovery, use the approved build of the actual application and validate service transactions. A pause container cannot establish business recovery.</p>
+<h2 id="10-lab-7--incident-acceptance-exercise">10. Lab 7 — Incident acceptance exercise</h2>
+<p>Prepare a short handover with UTC timestamps, namespace, policy and binding identifiers, before-and-after references, observed impact and decision owner. Use the evidence below to explain why a successful Deployment submission did not initially produce a Pod.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scope</td>
+<td>Same candidate denied in ch044 and accepted by dry run in default</td>
+</tr>
+<tr>
+<td>Rollout mode</td>
+<td>Warning before promotion, then denial from the named binding</td>
+</tr>
+<tr>
+<td>Positive case</td>
+<td>Registry inspection, accepted reference and observed runtime status</td>
+</tr>
+<tr>
+<td>Negative cases</td>
+<td>Tag-only reference, wrong registry and disallowed init image each rejected for the expected reason</td>
+</tr>
+<tr>
+<td>Controller</td>
+<td>Deployment accepted and ReplicaSet FailedCreate recorded</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>New Ready Pod and repeat denial of the old candidate</td>
+</tr>
+<tr>
+<td>Limits</td>
+<td>Record untested update routes, audit capture and signature checks separately</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td>No retrying controllers left when the binding is removed</td>
+</tr>
+</tbody>
+</table></div>
+<p>For production, validate templates earlier in CI or through dedicated rules for each resource schema. For example, Deployments and Jobs use spec.template.spec while CronJobs use spec.jobTemplate.spec.template.spec. Keep Pod admission coverage for direct requests and mutations. Test a staged policy change against existing workloads, especially sidecars, debugging tools and replacement Pods.</p>
+<h2 id="11-image-security-and-software-supply-chain">11. Image security and software supply chain</h2>
+<h3 id="immutable-images">Immutable images</h3>
+<p>Use digest-pinned references in production deployments where feasible. Tags can be overwritten. Digests identify specific image content. A digest alone does not establish whether the artifact was built securely.</p>
+<h3 id="vulnerability-scanning">Vulnerability scanning</h3>
+<p>Scan images in CI and registries for known vulnerabilities, apply severity and exploitability policies, and rescan deployed images as new advisories appear. Exceptions need owners, expiry dates and compensating controls.</p>
+<h3 id="signatures-and-attestations">Signatures and attestations</h3>
+<p>Use image-signature verification and provenance attestations where supported. Tools and policy engines may integrate Sigstore/cosign, Notary or cloud-native signing services. Verify the signer identity, trust roots, digest binding and policy behavior. Do not accept any valid signature indiscriminately.</p>
+<h3 id="admission-engines">Admission engines</h3>
+<p>Native VAP supports CEL validation. Kyverno and OPA Gatekeeper can provide richer policy ecosystems, with additional operational dependencies. Image-signature verification generally requires a dedicated verifier or suitable policy engine. The basic CEL example here only checks an image-reference string.</p>
+<h2 id="12-production-operational-safeguards">12. Production operational safeguards</h2>
+<ul>
+<li>Introduce policies with audit/warn, impact inventory and canary namespaces.</li>
+<li>Use namespace scoping and explicit exclusions for system components.</li>
+<li>Validate direct Pods and workload-controller Pod templates.</li>
+<li>Cover all container categories, including init and ephemeral containers.</li>
+<li>Avoid broad policy exemptions and unrestricted registries.</li>
+<li>Pin approved images to digests and verify signatures/attestations where required.</li>
+<li>For external webhooks, monitor latency and availability and test failurePolicy behavior. Native VAP does not depend on a separate webhook service.</li>
+<li>Monitor API admission errors and controller <code>FailedCreate</code> events.</li>
+<li>Document emergency policy rollback with approval and compensating controls.</li>
+<li>Test Kubernetes version upgrades for CEL syntax and admission API compatibility.</li>
+</ul>
+<h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Policy not found</td>
+<td>API version/plugin unsupported</td>
+<td>api-resources, server version</td>
+</tr>
+<tr>
+<td>Policy exists but no denial</td>
+<td>Binding selector mismatch</td>
+<td>namespace labels, binding</td>
+</tr>
+<tr>
+<td>CEL validation fails</td>
+<td>Expression/type error</td>
+<td>API validation response</td>
+</tr>
+<tr>
+<td>Deployment accepted but no Pods</td>
+<td>Pod CREATE denied</td>
+<td>ReplicaSet events</td>
+</tr>
+<tr>
+<td>ImagePullBackOff</td>
+<td>Registry/auth/digest issue after admission</td>
+<td>Pod events, registry</td>
+</tr>
+<tr>
+<td>Webhook timeout</td>
+<td>External admission service unavailable</td>
+<td>Webhook health, failurePolicy</td>
+</tr>
+<tr>
+<td>Unexpected exemption</td>
+<td>Namespace/object selector or match rules</td>
+<td>Policy/binding match</td>
+</tr>
+<tr>
+<td>Approved image denied</td>
+<td>Incorrect image string rule</td>
+<td>Rendered manifest, policy expression</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="14-production-incident-runbook">14. Production incident runbook</h2>
+<ol>
+<li>Confirm affected cluster, namespace, workload, change window and user impact.</li>
+<li>Capture API admission error, controller events and relevant policy/binding versions.</li>
+<li>Determine whether failure is policy evaluation, scheduling, image pull or runtime.</li>
+<li>Check namespace/object selectors and all applicable admission policies.</li>
+<li>Compare the proposed image with approved registry, digest, signature and vulnerability policy.</li>
+<li>Prefer correcting the workload manifest or image reference.</li>
+<li>If a policy itself is faulty, use approved staged rollback or narrowly scoped exception with expiry and audit trail.</li>
+<li>Validate Pods created and Ready, application SLIs recovered, and policy enforcement restored.</li>
+<li>Record incident timeline, blast radius, corrective actions and CI prevention.</li>
+</ol>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Save sanitized evidence outside the cluster. Retain only object names, review outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch044)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch044Kubectl get nodes
+$currentUid = Invoke-Ch044Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch044Kubectl get namespace ch044 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch044Kubectl get pods -A
+Invoke-Ch044Kubectl -n ch044 get deployments,replicasets,pods
+$liveBinding = Invoke-Ch044Kubectl get $bindingType $bindingName -o json | ConvertFrom-Json
+$livePolicy = Invoke-Ch044Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+if (!$bindingUid -or !$policyUid -or $liveBinding.metadata.uid -ne $bindingUid -or
+    $livePolicy.metadata.uid -ne $policyUid -or $liveBinding.spec.policyName -ne $policyName) {
+    throw 'Review admission object identities'
+}
+</code></pre>
+<p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">Invoke-Ch044Kubectl -n ch044 delete deployment ch044-rollout --cascade=foreground --wait=true --timeout=180s
+Invoke-Ch044Kubectl -n ch044 delete pod approved-image --timeout=120s
+$remainingWork = @(Invoke-Ch044Kubectl -n ch044 get deployments,replicasets,pods -o name)
+if ($remainingWork.Count) { throw 'Check remaining workloads before unbinding' }
+Invoke-Ch044Kubectl delete $bindingType $bindingName
+Invoke-Ch044Kubectl delete $policyType $policyName
+Invoke-Ch044Kubectl get $bindingType $bindingName --ignore-not-found -o name
+Invoke-Ch044Kubectl get $policyType $policyName --ignore-not-found -o name
+</code></pre>
+<p>Expect no names from the final two queries. If a lab stopped early, reconcile the inventory against the objects actually created. Never delete a same-named policy of uncertain ownership. Delete only the verified disposable cluster.</p>
+<pre><code class="language-powershell">kind delete cluster --name k8s-admin-ch044 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch044') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
+<ul>
+<li>☐ Admission request flow explained.</li>
+<li>☐ VAP API availability verified.</li>
+<li>☐ Cluster-scoped binding limited to the named lab namespace.</li>
+<li>☐ Unapproved image rejected.</li>
+<li>☐ Real digest obtained and validated without inventing a hash.</li>
+<li>☐ Controller Pod-creation failure diagnosed.</li>
+<li>☐ Warn tested before Deny and Deny verified after recovery.</li>
+<li>☐ Image scanning and signature verification distinguished from string matching.</li>
+<li>☐ Production incident runbook documented.</li>
+<li>☐ Cluster-scoped lab policy safely removed.</li>
+<li>☐ Runtime execution and independent review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft; runtime validation and technical review pending.</p>
+<h2 id="17-references">17. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">ValidatingAdmissionPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">Admission Controllers</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes Images</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">Namespace name label</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">Docker Buildx image inspection</a></li>
+<li><a href="https://docs.sigstore.dev/">Sigstore</a></li>
+<li><a href="https://kyverno.io/docs/">Kyverno</a></li>
+<li><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/">OPA Gatekeeper</a></li>
+</ul>
+<hr/>
+<p><a href="043-pod-security-standards-and-security-contexts.html">← Previous · 043</a> · <a href="../index.html">Chapter index</a> · <a href="045-kubernetes-security-hardening-project.html">Next · Chapter 045 — Kubernetes Security Hardening Project →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/044-admission-policies-and-image-security.md">Markdown source</a></footer></main></div></body></html>

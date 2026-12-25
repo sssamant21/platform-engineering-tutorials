@@ -1,0 +1,710 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 030 — Kubernetes NetworkPolicies and Network Security · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-security-architecture-and-limits">2. Security architecture and limits</a><a href="#3-lab-prerequisites-and-safeguards">3. Lab prerequisites and safeguards</a><a href="#4-lab-1--deploy-and-verify-the-baseline">4. Lab 1 — Deploy and verify the baseline</a><a href="#5-lab-2--namespace-default-deny-ingress-and-egress">5. Lab 2 — Namespace default-deny ingress and egress</a><a href="#6-lab-3--restore-dns-egress-safely">6. Lab 3 — Restore DNS egress safely</a><a href="#7-lab-4--allow-approved-client-traffic">7. Lab 4 — Allow approved client traffic</a><a href="#8-lab-5--same-namespace-access-and-selector-semantics">8. Lab 5 — Same-namespace access and selector semantics</a><a href="#9-lab-6--isolate-each-direction-and-restore-access">9. Lab 6 — Isolate each direction and restore access</a><a href="#10-lab-7--part-06-networking-acceptance-project">10. Lab 7 — Part 06 networking acceptance project</a><a href="#11-production-hardening">11. Production hardening</a><a href="#12-incident-response-runbook">12. Incident response runbook</a><a href="#13-cleanup">13. Cleanup</a><a href="#14-acceptance-checklist">14. Acceptance checklist</a><a href="#15-further-reading">15. Further reading</a></aside><main><div class="kicker">Part 06 — Kubernetes Networking</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-030--kubernetes-networkpolicies-and-network-security">Chapter 030 — Kubernetes NetworkPolicies and Network Security</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking (final capstone)</strong><br/>
+<strong>Status:</strong> Draft — first content review complete, live validation pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 026–029; PowerShell 7.3+, Docker Desktop in Linux mode, kind, kubectl and Helm 3.13+</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>An internal API must accept connections from an approved frontend but reject other workloads. The API also requires DNS and access to a database. A default-deny policy is deployed; suddenly DNS resolution fails and the application cannot connect to its database. Operators need to distinguish policy denial from DNS, Service, EndpointSlice, CNI, or application failure, and recover without broadly reopening traffic.</p>
+<p>The labs use an NGINX stand-in for the API and exercise client-to-API traffic and DNS. The database leg is a design exercise in section 11. No database is deployed.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Explain NetworkPolicy's L3/L4 semantics and the difference between ingress and egress isolation.</li>
+<li>Verify that the installed CNI actually enforces NetworkPolicy.</li>
+<li>Implement namespace-wide default deny, allowlisted ingress, egress, and DNS exceptions.</li>
+<li>Understand Pod and namespace selectors, additive policies, ports, and IPBlock caveats.</li>
+<li>Reproduce and diagnose cross-namespace and DNS failures.</li>
+<li>Validate enforcement using allowed and denied probes, not just API acceptance.</li>
+<li>Produce a rollback plan, security acceptance report, and monitoring checklist.</li>
+</ol>
+<h2 id="2-security-architecture-and-limits">2. Security architecture and limits</h2>
+<p>For each new Pod-to-Pod TCP connection, evaluate two independent questions.</p>
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow6.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+  A[New connection] --&gt; B{Source egress permits it?}
+  B --&gt;|No| C[Blocked]
+  B --&gt;|Yes| D{Destination ingress permits it?}
+  D --&gt;|No| C
+  D --&gt;|Yes| E[Allowed by standard policy]
+  E --&gt; F[Check routing and listener]
+</code></pre></details>
+<p>This is a decision model. A DNS lookup is a separate connection with a different destination and port. A successful lookup says nothing about access to TCP 80.</p>
+<p>NetworkPolicy is a <strong>namespaced, declarative</strong> API. Policies select Pods in their own namespace. If any ingress policy selects a Pod, ingress becomes isolated and only explicitly allowed ingress traffic is permitted. Egress isolation works independently. Multiple policies are <strong>additive</strong>: they allow a union of traffic and do not create ordered deny rules. For Pod-to-Pod traffic, both source egress and destination ingress must allow the connection when each side is isolated.</p>
+<p>For ordinary traffic between separate Pods, a direction with no selecting policy is open under standard NetworkPolicy. A selected direction with no matching allow rule is closed. Replies to permitted connections are implicitly allowed. You do not need an extra policy for the client's ephemeral return port. Existing connections can behave differently across implementations after policy changes, so use fresh connections.</p>
+<p>A policy with <code>podSelector: {}</code> selects every Pod in its namespace. With <code>policyTypes: [Ingress]</code>, an omitted ingress list or <code>ingress: []</code> grants nothing, whereas <code>ingress: [{}]</code> allows every source and port. Another policy cannot subtract that permission. Traffic from a Pod's own node is a special case. A passing kubelet readiness probe cannot establish reachability from another Pod.</p>
+<p>NetworkPolicy does <strong>not</strong> itself provide application-layer HTTP authorization, TLS, identity-based service authorization, or a general-purpose firewall for all host/node traffic. Standard NetworkPolicy supports TCP, UDP, and SCTP where supported; it cannot reliably express FQDN allowlists or HTTP paths. Some CNIs offer additional proprietary policy APIs.</p>
+<p><strong>Important:</strong> NetworkPolicy enforcement depends on the CNI. The Kubernetes API may accept resources even when no implementation enforces them. NetworkPolicy behavior around NAT, external load balancers, hostNetwork Pods, and node-originated traffic can vary. Validate actual packet paths in the target platform.</p>
+<h2 id="3-lab-prerequisites-and-safeguards">3. Lab prerequisites and safeguards</h2>
+<p>All labs are intended for a disposable cluster. <strong>Do not run default-deny policies in production without an inventory, tested allow rules, and a rollback window.</strong></p>
+<p>This example follows the Cilium kind installation guide with kube-proxy retained. Verify that the kind node image and host kernel meet Cilium's requirements. Use a fresh cluster. The default CNI is disabled at creation, so nodes may be NotReady until the networking plugin starts. Never install a second CNI over an existing one for this exercise.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to <code>busybox:1.36.1</code> and <code>nginx:stable</code>. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.</p>
+<pre><code class="language-powershell">helm version
+docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch030') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch030 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch030 --config .\kind-config.yaml --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch030Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch030 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+
+Invoke-Ch030Kubectl get nodes -o wide
+Invoke-Ch030Kubectl version
+$clusterUid = Invoke-Ch030Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+</code></pre>
+<p>Verify <code>kind-k8s-admin-ch030</code>, one control plane and two workers. Use the default IPv4 kind address ranges and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.</p>
+<pre><code class="language-powershell">$expected = @('k8s-admin-ch030-control-plane','k8s-admin-ch030-worker','k8s-admin-ch030-worker2')
+$inventory = Invoke-Ch030Kubectl get nodes -o json | ConvertFrom-Json
+if (Compare-Object $expected $inventory.items.metadata.name) { throw 'Unexpected nodes' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+</code></pre>
+<p>Install the pinned chart only after the topology and cluster checks above.</p>
+<pre><code class="language-powershell">helm install cilium oci://quay.io/cilium/charts/cilium --version 1.20.6 `
+  --kubeconfig $labConfig --kube-context kind-k8s-admin-ch030 `
+  --namespace kube-system --set image.pullPolicy=IfNotPresent --set ipam.mode=kubernetes
+if ($LASTEXITCODE -ne 0) { throw 'Inspect Cilium installation' }
+Invoke-Ch030Kubectl -n kube-system rollout status daemonset/cilium --timeout=300s
+Invoke-Ch030Kubectl -n kube-system rollout status deployment/cilium-operator --timeout=300s
+Invoke-Ch030Kubectl wait --for=condition=Ready nodes --all --timeout=300s
+Invoke-Ch030Kubectl -n kube-system rollout status deployment/coredns --timeout=180s
+Invoke-Ch030Kubectl -n kube-system get pods -o wide
+Invoke-Ch030Kubectl get networkpolicies -A
+Invoke-Ch030Kubectl get ciliumnetworkpolicies.cilium.io -A
+Invoke-Ch030Kubectl get ciliumclusterwidenetworkpolicies.cilium.io
+</code></pre>
+<p>Record versions, node placement and any existing policies. Stop if other policies affect these clients or DNS. A ready agent proves neither ingress nor egress enforcement. Start the evidence table in section 10 now. Run probes from all three clients before changing any rule.</p>
+<p>Lab design uses two namespaces and three client Pods.</p>
+<ul>
+<li><code>ch030-app</code>: <code>api</code> and <code>client-internal</code>.</li>
+<li><code>ch030-client</code>: <code>client-allowed</code> and <code>client-blocked</code>.</li>
+<li>The API is an NGINX deployment and ClusterIP Service on TCP 80.</li>
+<li>Client Pods use <code>busybox:1.36.1</code> and run <code>sleep 36000</code>.</li>
+</ul>
+<h2 id="4-lab-1--deploy-and-verify-the-baseline">4. Lab 1 — Deploy and verify the baseline</h2>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch030-app
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch030-client
+  labels:
+    access-group: approved
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: ch030-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: ch030-app
+spec:
+  selector:
+    app: api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-internal
+  namespace: ch030-app
+  labels:
+    role: internal
+spec:
+  containers:
+    - name: busybox
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 36000"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-allowed
+  namespace: ch030-client
+  labels:
+    role: allowed
+spec:
+  containers:
+    - name: busybox
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 36000"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-blocked
+  namespace: ch030-client
+  labels:
+    role: blocked
+spec:
+  containers:
+    - name: busybox
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 36000"]
+'@ | Set-Content -Encoding ascii .\ch030-baseline.yaml
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl create -f .\ch030-baseline.yaml
+$nsIds = @{}
+foreach ($ns in 'ch030-app','ch030-client') {
+    $nsIds[$ns] = Invoke-Ch030Kubectl get namespace $ns -o jsonpath='{.metadata.uid}'
+    if (!$nsIds[$ns]) { throw 'Missing namespace UID' }
+}
+Invoke-Ch030Kubectl -n ch030-app rollout status deployment/api --timeout=180s
+$clients = [ordered]@{'client-allowed'='ch030-client'; 'client-blocked'='ch030-client'; 'client-internal'='ch030-app'}
+foreach ($client in $clients.Keys) {
+    Invoke-Ch030Kubectl -n ($clients[$client]) wait --for=condition=Ready "pod/$client" --timeout=180s
+    Invoke-Ch030Kubectl -n ($clients[$client]) exec $client '--' cat /etc/resolv.conf
+}
+Invoke-Ch030Kubectl -n ch030-app get pods,svc,endpointslices -o wide
+Invoke-Ch030Kubectl -n ch030-client get pods -o wide --show-labels
+$vip = Invoke-Ch030Kubectl -n ch030-app get service api -o jsonpath='{.spec.clusterIP}'
+$api = (Invoke-Ch030Kubectl -n ch030-app get pods -l app=api -o json | ConvertFrom-Json).items[0]
+$direct = $api.status.podIP
+if (!$vip -or !$direct -or !$api.metadata.uid) { throw 'Missing API identity' }
+</code></pre>
+<p>Define the probes once. Each HTTP test opens a new connection to a numeric address. The remote shell prints the tool's result separately so a failed kubectl exec stops the lab. A timeout or refusal is evidence of failed connectivity. Only the controlled policy changes and recovery can link that failure to policy.</p>
+<pre><code class="language-powershell">function Test-Ch030Path {
+    param([string]$Client, [string]$Target, [bool]$ExpectOpen)
+    $namespace = $clients[$Client]
+    foreach ($attempt in 1..4) {
+        if ($Target -eq 'DNS') {
+            $lines = Invoke-Ch030Kubectl -n $namespace exec $Client '--' sh -c 'nslookup -type=a api.ch030-app.svc.cluster.local. 2&gt;&amp;1; echo result=$?'
+            $ok = ($lines -match '^result=0$') -and ($lines -match ('^Address.*\s' + [regex]::Escape($vip) + '\s*$'))
+        } else {
+            $lines = Invoke-Ch030Kubectl -n $namespace exec $Client '--' sh -c 'wget -T 3 -S -O /dev/null http://$1/ 2&gt;&amp;1; echo result=$?' probe $Target
+            $ok = ($lines -match '^result=0$') -and ($lines -match 'HTTP/\S+ 200\b')
+        }
+        $failed = ($lines -match '^result=[1-9][0-9]*$') -and ($lines -match 'timed out|refused|no servers could be reached')
+        $record = "$([DateTime]::UtcNow.ToString("o")) $Client $Target attempt=$attempt " + ($lines -join ' ')
+        $record | Tee-Object -FilePath .\evidence\probes.txt -Append | Out-Host
+        if (($ExpectOpen -and $ok) -or (!$ExpectOpen -and $failed)) { return }
+        Start-Sleep 2
+    }
+    throw "Inspect unexpected result for $Client to $Target"
+}
+function Test-Ch030Matrix {
+    param([string]$Phase, [bool]$DnsOpen, [string[]]$Allowed)
+    $Phase | Tee-Object -FilePath .\evidence\probes.txt -Append | Out-Host
+    $slices = (Invoke-Ch030Kubectl -n ch030-app get endpointslices -l kubernetes.io/service-name=api -o json | ConvertFrom-Json).items
+    $ready = @($slices.endpoints | Where-Object { $_.conditions.ready -eq $true })
+    if ($ready.Count -ne 1 -or $ready[0].targetRef.uid -ne $api.metadata.uid -or
+        $ready[0].addresses[0] -ne $direct) { throw 'Backend changed or unready. Recheck baseline.' }
+    foreach ($client in $clients.Keys) {
+        Test-Ch030Path $client DNS $DnsOpen
+        foreach ($address in $direct,$vip) {
+            Test-Ch030Path $client $address ($Allowed -contains $client)
+        }
+    }
+}
+$allClients = @($clients.Keys)
+$both = @('client-allowed','client-internal')
+Test-Ch030Matrix baseline $true $allClients
+</code></pre>
+<p>Require the API A record and HTTP 200 on both paths for every client. If the EndpointSlice is still converging, inspect it and repeat the baseline. Record any retries. Repeat each phase after convergence and investigate inconsistent results. The helper assumes the supplied BusyBox output format and IPv4. An unfamiliar message, HTTP error or NXDOMAIN is not a policy denial.</p>
+<h2 id="5-lab-2--namespace-default-deny-ingress-and-egress">5. Lab 2 — Namespace default-deny ingress and egress</h2>
+<pre><code class="language-powershell">@'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: ch030-app
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: ch030-client
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+'@ | Set-Content -Encoding ascii .\ch030-default-deny.yaml
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl apply -f .\ch030-default-deny.yaml
+Invoke-Ch030Kubectl get networkpolicy -A
+Test-Ch030Matrix isolated $false @()
+</code></pre>
+<p>Expect DNS and both numeric HTTP paths to fail for all clients on this cluster. If only DNS fails, the application path has not been shown to be isolated. If DNS still works, inspect the resolver path and node-local exceptions. Investigate unexpected successes, existing allows and agent health before continuing. This phase alone cannot determine which direction blocked the request.</p>
+<h2 id="6-lab-3--restore-dns-egress-safely">6. Lab 3 — Restore DNS egress safely</h2>
+<p>Discover the actual DNS Service, endpoints and labels:</p>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl -n kube-system get svc kube-dns -o wide
+Invoke-Ch030Kubectl get namespace kube-system --show-labels
+Invoke-Ch030Kubectl -n kube-system get pods --show-labels
+Invoke-Ch030Kubectl -n kube-system get endpointslices -l kubernetes.io/service-name=kube-dns
+</code></pre>
+<p>The example below assumes CoreDNS Pods have label <code>k8s-app: kube-dns</code> and reside in namespace <code>kube-system</code>. <strong>Verify and adjust labels first.</strong> Namespace label <code>kubernetes.io/metadata.name</code> is normally set by Kubernetes, but verify it too.</p>
+<pre><code class="language-powershell">@'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: ch030-client
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: ch030-app
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+'@ | Set-Content -Encoding ascii .\ch030-dns-egress.yaml
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl apply -f .\ch030-dns-egress.yaml
+Test-Ch030Matrix dns-only $true @()
+</code></pre>
+<p><strong>Expected:</strong> DNS lookup succeeds, but HTTP still fails because API ingress and client egress are denied. If DNS does not recover, inspect CNI service NAT behavior, actual DNS endpoint labels, node-local DNS configuration, and whether the DNS Pods themselves have restrictive ingress policies. A NodeLocal DNSCache setup may need a different exception.</p>
+<h2 id="7-lab-4--allow-approved-client-traffic">7. Lab 4 — Allow approved client traffic</h2>
+<pre><code class="language-powershell">@'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-approved-api-ingress
+  namespace: ch030-app
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              access-group: approved
+          podSelector:
+            matchLabels:
+              role: allowed
+      ports:
+        - protocol: TCP
+          port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-approved-api-egress
+  namespace: ch030-client
+spec:
+  podSelector:
+    matchLabels:
+      role: allowed
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ch030-app
+          podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - protocol: TCP
+          port: 80
+'@ | Set-Content -Encoding ascii .\ch030-allow-api.yaml
+</code></pre>
+<p>The namespaceSelector and podSelector under <strong>one</strong> <code>from</code> item are ANDed. Separate list items would be ORed and could accidentally broaden access.</p>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl apply -f .\ch030-allow-api.yaml
+Test-Ch030Matrix approved $true @('client-allowed')
+</code></pre>
+<p>Only the approved client should succeed. The blocked client shares its namespace but lacks the required role. At this point the blocked client also lacks an egress allow. Its failure alone cannot prove that the API's ingress rule is correct.</p>
+<h2 id="8-lab-5--same-namespace-access-and-selector-semantics">8. Lab 5 — Same-namespace access and selector semantics</h2>
+<p>The <code>client-internal</code> Pod in <code>ch030-app</code> is blocked by default-deny egress, and the API has no matching ingress allow. Add both sides.</p>
+<pre><code class="language-powershell">@'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internal-api-ingress
+  namespace: ch030-app
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              role: internal
+      ports:
+        - protocol: TCP
+          port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internal-api-egress
+  namespace: ch030-app
+spec:
+  podSelector:
+    matchLabels:
+      role: internal
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - protocol: TCP
+          port: 80
+'@ | Set-Content -Encoding ascii .\ch030-internal.yaml
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl apply -f .\ch030-internal.yaml
+Test-Ch030Matrix internal $true $both
+</code></pre>
+<p>The bare peer Pod selector selects Pods in the policy's own namespace. The internal client now provides a working control while you change permissions for the cross-namespace client.</p>
+<h2 id="9-lab-6--isolate-each-direction-and-restore-access">9. Lab 6 — Isolate each direction and restore access</h2>
+<p>Remove one allow at a time while retaining both default-deny policies. DNS should continue working for everyone. The internal client should keep reaching both addresses. The blocked client should remain blocked. Use the same session and unchanged manifests.</p>
+<pre><code class="language-powershell">foreach ($direction in 'ingress','egress') {
+    $where = if ($direction -eq 'ingress') { 'ch030-app' } else { 'ch030-client' }
+    $rule = "allow-approved-api-$direction"
+    Test-Ch030Matrix "before-$direction" $true $both
+    try {
+        Invoke-Ch030Kubectl -n $where delete networkpolicy $rule
+        Invoke-Ch030Kubectl -n ch030-app get networkpolicy -o yaml
+        Invoke-Ch030Kubectl -n ch030-client get networkpolicy -o yaml
+        Test-Ch030Matrix "without-$direction" $true @('client-internal')
+    } finally {
+        Invoke-Ch030Kubectl apply -f .\ch030-allow-api.yaml
+    }
+    Test-Ch030Matrix "restored-$direction" $true $both
+}
+</code></pre>
+<p>Next, change only the source namespace label while preserving the Pod role and the client's egress permission. This tests the namespace half of the combined ingress peer selector.</p>
+<pre><code class="language-powershell">try {
+    Invoke-Ch030Kubectl label namespace ch030-client access-group=paused --overwrite
+    Test-Ch030Matrix namespace-paused $true @('client-internal')
+} finally {
+    Invoke-Ch030Kubectl label namespace ch030-client access-group=approved --overwrite
+}
+Test-Ch030Matrix namespace-restored $true $both
+</code></pre>
+<p>If interrupted, inspect the two namespaces, restore the approved label and reapply the approved pair before repeating recovery checks. A failed assertion can skip the commands following a finally block. Never remove the default denies to recover one path.</p>
+<h3 id="triage-by-symptom">Triage by symptom</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Next check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DNS fails while numeric HTTP succeeds</td>
+<td>Resolver, DNS peers, UDP and TCP 53, node-local cache</td>
+</tr>
+<tr>
+<td>No ready endpoint</td>
+<td>Pod readiness, selector and EndpointSlice updates</td>
+</tr>
+<tr>
+<td>Only VIP fails</td>
+<td>Service translation, target port and CNI handling of NAT</td>
+</tr>
+<tr>
+<td>Both numeric paths fail for one client</td>
+<td>Compare source egress, destination ingress and workload labels with a working client</td>
+</tr>
+<tr>
+<td>Both numeric paths fail for every client unexpectedly</td>
+<td>Listener, backend health, routes, agent state and shared policies</td>
+</tr>
+<tr>
+<td>Unexpected access persists</td>
+<td>Other selecting allows, nonstandard policy resources, labels and enforcement mode</td>
+</tr>
+</tbody>
+</table></div>
+<p>Kubernetes has no standard per-packet NetworkPolicy denial event. When available, correlate CNI verdicts with the probe timestamp, source, destination and port. Protect flow metadata. A blocked path without a policy verdict is an observation, not a packet-level diagnosis.</p>
+<h2 id="10-lab-7--part-06-networking-acceptance-project">10. Lab 7 — Part 06 networking acceptance project</h2>
+<p>Run the final matrix and verify application access by name from both intended clients.</p>
+<pre><code class="language-powershell">Test-Ch030Matrix final $true $both
+foreach ($client in $both) {
+    Invoke-Ch030Kubectl -n ($clients[$client]) exec $client '--' wget -T 4 -S -O /dev/null http://api.ch030-app.svc.cluster.local/
+}
+Invoke-Ch030Kubectl get nodes -o wide
+Invoke-Ch030Kubectl get namespace ch030-client ch030-app kube-system --show-labels
+Invoke-Ch030Kubectl -n ch030-app get pods,svc,endpointslices,networkpolicies -o wide
+Invoke-Ch030Kubectl -n ch030-client get pods,networkpolicies -o wide
+</code></pre>
+<p>Use this as the expected matrix. Each client column covers <strong>both</strong> numeric HTTP paths. Record actual results separately for each address. DNS refers to the three clients, not the NGINX container.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>DNS</th>
+<th>Allowed</th>
+<th>Blocked</th>
+<th>Internal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td>Yes</td>
+<td>200</td>
+<td>200</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Isolated</td>
+<td>No</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>Denied</td>
+</tr>
+<tr>
+<td>DNS only</td>
+<td>Yes</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>Denied</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>Yes</td>
+<td>200</td>
+<td>Denied</td>
+<td>Denied</td>
+</tr>
+<tr>
+<td>Internal</td>
+<td>Yes</td>
+<td>200</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Without approved ingress</td>
+<td>Yes</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Ingress restored</td>
+<td>Yes</td>
+<td>200</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Without approved egress</td>
+<td>Yes</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Egress restored</td>
+<td>Yes</td>
+<td>200</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Namespace paused</td>
+<td>Yes</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Namespace restored</td>
+<td>Yes</td>
+<td>200</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Final</td>
+<td>Yes</td>
+<td>200</td>
+<td>Denied</td>
+<td>200</td>
+</tr>
+</tbody>
+</table></div>
+<p>For each row record UTC time, source Pod and node, destination, expected and observed results, retry history, policy changes and sanitized evidence. Mark Pass, Fail, Blocked or Not Run. A persistent timeout with no working baseline is inconclusive. For the Part 06 report, link the independent evidence for cross-node networking, Service routing, DNS, Ingress and Gateway from Chapters 026–029. Carry forward any untested paths. This chapter cannot certify external routing or TLS.</p>
+<h2 id="11-production-hardening">11. Production hardening</h2>
+<h3 id="policy-design">Policy design</h3>
+<ul>
+<li>Start with application traffic inventory: clients, backends, ports, DNS, observability, identity and external dependencies.</li>
+<li>Introduce default deny incrementally per namespace with prevalidated allow policies.</li>
+<li>Use stable, governance-controlled namespace and Pod labels; protect labels from unauthorized changes through RBAC and admission policies.</li>
+<li>Specify ingress and egress separately and validate both.</li>
+<li>Prefer scoped namespace+Pod selectors to broad namespace-wide access.</li>
+<li>Review <code>ipBlock</code> CIDRs carefully; their interaction with Service NAT and Pod IP ranges is implementation-dependent.</li>
+<li>Keep external egress controls at the appropriate cloud firewall, NAT, proxy, or CNI layer; standard NetworkPolicy cannot match domain names.</li>
+<li>Test probes, webhooks, metrics scraping, service mesh sidecars, and infrastructure agents before enforcing isolation.</li>
+</ul>
+<h3 id="database-design-exercise">Database design exercise</h3>
+<p>Suppose the API now needs PostgreSQL on TCP 5432. First inventory the actual writer Service, selected endpoint labels and target port. Permit egress only from API Pods to the database namespace and writer Pods on the target port. For an ingress-isolated database, allow that same port from the application namespace and API Pods. Test a new connection from the API and a denied attempt from an unrelated Pod. Repeat after a controlled leader switch. NetworkPolicy does not identify the current writer, authenticate database users or encrypt sessions. Keep application credentials, TLS and role-aware routing separate. The supplied policies intentionally leave the database path closed.</p>
+<h3 id="operational-controls">Operational controls</h3>
+<ul>
+<li>Version-control policies with peer review and rollback commits.</li>
+<li>Use staging canaries and record allowed/denied traffic before rollout.</li>
+<li>Audit namespace labels, policy additions, and controller/CNI upgrades.</li>
+<li>Alert on sustained CNI health degradation, policy programming failures, DNS failure rates, and sudden service connection errors.</li>
+<li>Track security exceptions with owner, expiry, and justification.</li>
+<li>Revalidate policies after CNI upgrades, Service datapath changes, or network architecture changes.</li>
+</ul>
+<h2 id="12-incident-response-runbook">12. Incident response runbook</h2>
+<ol>
+<li><strong>Scope:</strong> identify source Pod, destination, namespace, protocol, port, time window and affected tenants.</li>
+<li><strong>Baseline:</strong> confirm Pods, readiness, Service, EndpointSlice and DNS before changing policies.</li>
+<li><strong>Inspect:</strong> list all selecting policies in both namespaces; remember allow rules are additive.</li>
+<li><strong>Verify enforcement:</strong> inspect CNI status and flow telemetry, and compare a known-good with a denied test Pod.</li>
+<li><strong>Recover narrowly:</strong> restore a specific previously approved rule or revert the exact change; avoid global allow-all.</li>
+<li><strong>Validate:</strong> rerun both positive and negative connectivity tests to ensure security remains effective.</li>
+<li><strong>Document:</strong> capture timeline, policy diff, CNI evidence, root cause, remediation and preventive action.</li>
+</ol>
+<h2 id="13-cleanup">13. Cleanup</h2>
+<p>Save the evidence before cleanup. Verify the local engine, three nodes and original kube-system namespace UID.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch030)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 3 -or (Compare-Object $expected $nodes)) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch030Kubectl get nodes
+$currentUid = Invoke-Ch030Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+foreach ($ns in 'ch030-app','ch030-client') {
+    $currentNs = Invoke-Ch030Kubectl get namespace $ns -o jsonpath='{.metadata.uid}'
+    if (!$nsIds[$ns] -or $currentNs -ne $nsIds[$ns]) { throw 'Namespace identity changed' }
+}
+Invoke-Ch030Kubectl get pods -A
+</code></pre>
+<p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">Invoke-Ch030Kubectl delete namespace ch030-app ch030-client --timeout=180s
+kind delete cluster --name k8s-admin-ch030 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch030') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="14-acceptance-checklist">14. Acceptance checklist</h2>
+<ul>
+<li>☐ NetworkPolicy-capable CNI verified by live enforcement test.</li>
+<li>☐ Baseline connectivity established before applying restrictions.</li>
+<li>☐ Default-deny ingress and egress demonstrated.</li>
+<li>☐ DNS exception restored name resolution without reopening HTTP access.</li>
+<li>☐ Approved client allowed and blocked client denied.</li>
+<li>☐ Same-namespace client allowed with both ingress and egress rules.</li>
+<li>☐ Failure injection and targeted rollback executed.</li>
+<li>☐ EndpointSlice, DNS, CNI and policy failure domains distinguished.</li>
+<li>☐ Production monitoring, access controls, exception process and rollback documented.</li>
+<li>☐ Lab resources removed safely.</li>
+</ul>
+<h3 id="knowledge-check-and-answers">Knowledge check and answers</h3>
+<ol>
+<li><strong>Does a second deny-all policy revoke a broad allow?</strong> No. Standard allows accumulate within a direction. Narrow the policy that grants access.</li>
+<li><strong>Why did DNS recover before HTTP?</strong> The resolver exception covers port 53 to matching DNS Pods. TCP 80 to the API needs separate permissions.</li>
+<li><strong>Why test the Pod IP too?</strong> It bypasses Service translation while retaining workload policy enforcement.</li>
+<li><strong>Why does removing the ingress allow isolate ingress here?</strong> Client egress stays allowed, default-deny ingress remains, and the working internal client checks backend availability.</li>
+<li><strong>What remains untested?</strong> These probes do not explicitly exercise TCP DNS fallback, database traffic, external clients or every possible node placement.</li>
+</ol>
+<p><strong>Status:</strong> Draft. First content review complete. Live installation, enforcement, recovery and cleanup remain unverified.</p>
+<h2 id="15-further-reading">15. Further reading</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes Network Policies</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">Kubernetes DNS for Services and Pods</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></li>
+<li><a href="https://docs.cilium.io/en/stable/installation/kind/">Cilium installation on kind</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/configuration/">kind networking configuration</a></li>
+<li><a href="https://docs.tigera.io/calico/latest/">Calico documentation</a></li>
+</ul>
+<p><strong>Part 06 checkpoint:</strong> Chapters 026–030 received a first content review. Runtime validation remains pending.</p>
+<hr/>
+<p><a href="029-ingress-controllers-and-gateway-api.html">← Previous · 029</a> · <a href="../index.html">Chapter index</a> · <a href="031-kubernetes-volumes-pvs-and-pvcs.html">Next · Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/030-kubernetes-networkpolicies-and-network-security.md">Markdown source</a></footer></main></div></body></html>

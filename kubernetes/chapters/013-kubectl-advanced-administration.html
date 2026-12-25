@@ -1,0 +1,622 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 013 — kubectl Advanced Administration · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-how-kubectl-interacts-with-the-cluster">2. How kubectl interacts with the cluster</a><a href="#3-contexts-and-kubeconfig-administration">3. Contexts and kubeconfig administration</a><a href="#4-output-formats-selectors-and-filtering">4. Output formats, selectors and filtering</a><a href="#5-imperative-versus-declarative-operations">5. Imperative versus declarative operations</a><a href="#6-server-side-apply-and-field-management">6. Server-side apply and field management</a><a href="#7-troubleshooting-command-patterns">7. Troubleshooting command patterns</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--build-an-application-and-inspect-objects">9. Lab A — Build an application and inspect objects</a><a href="#10-lab-b--diff-patch-and-field-ownership">10. Lab B — Diff, patch, and field ownership</a><a href="#11-lab-c--rollout-status-and-rollback">11. Lab C — Rollout, status, and rollback</a><a href="#12-lab-d--logs-exec-and-port-forward">12. Lab D — Logs, exec, and port-forward</a><a href="#13-lab-e--wait-json-and-powershell-automation">13. Lab E — Wait, JSON, and PowerShell automation</a><a href="#14-lab-f--safe-disruption-and-recovery">14. Lab F — Safe disruption and recovery</a><a href="#15-advanced-command-patterns-and-guardrails">15. Advanced command patterns and guardrails</a><a href="#16-troubleshooting-decision-matrix">16. Troubleshooting decision matrix</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-knowledge-check">19. Knowledge check</a><a href="#20-chapter-status-and-next-chapter">20. Chapter status and next chapter</a></aside><main><div class="kicker">Part 03 — Kubernetes API and Resource Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-013--kubectl-advanced-administration">Chapter 013 — kubectl Advanced Administration</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 03 — Kubernetes API and Resource Administration · <strong>Level:</strong> Intermediate–Advanced · <strong>Status:</strong> Draft — lab execution pending</p>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>This chapter develops practical kubectl skills for day-to-day SRE and platform operations. By the end, you should be able to:</p>
+<ol>
+<li>Operate safely across clusters, namespaces, and multiple kubeconfig files.</li>
+<li>Use advanced output formats, selectors, JSONPath, custom columns, and sorting.</li>
+<li>Inspect rollout history, events, logs, resource utilization, and live resource state.</li>
+<li>Distinguish imperative commands, client/server dry runs, apply, patch, edit, replace, and diff.</li>
+<li>Use server-side apply and understand managed fields and field ownership.</li>
+<li>Diagnose workloads with describe, logs, exec and port-forward. Explain when an ephemeral container is appropriate.</li>
+<li>Perform controlled scaling, waits, rollout and rollback. Evaluate drain risks using the Chapter 010 exercise.</li>
+<li>Build a reproducible evidence-collection workflow without leaking credentials.</li>
+</ol>
+<h2 id="2-how-kubectl-interacts-with-the-cluster">2. How kubectl interacts with the cluster</h2>
+<p>Suppose two Pods report Running but users cannot reach the application. Before changing the Deployment, separate three questions.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Evidence</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which cluster and namespace am I querying?</td>
+<td>Kubeconfig file, context, server and namespace</td>
+<td>A valid response from the wrong cluster can mislead an investigation.</td>
+</tr>
+<tr>
+<td>Which objects match?</td>
+<td>Label and field selectors, Pod UIDs and readiness</td>
+<td>Running is a lifecycle phase. It does not establish readiness.</td>
+</tr>
+<tr>
+<td>Can the application answer?</td>
+<td>Probe results, logs and a targeted HTTP request</td>
+<td>A response from one Pod covers only that request path.</td>
+</tr>
+</tbody>
+</table></div>
+<p>kubectl uses the API server for cluster operations. Ordinary reads skip admission. Writes can fail admission even when authorization succeeds. Streaming operations such as exec and port-forward also depend on the path from the API server to the node.</p>
+<h3 id="safety-tiers">Safety tiers</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Commands</th>
+<th>Operational posture</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Read-only</td>
+<td><code>get</code>, <code>describe</code>, <code>api-resources</code>, <code>auth can-i</code>, <code>logs</code>, <code>top</code></td>
+<td>Usually safe; watch output volume and sensitive data</td>
+</tr>
+<tr>
+<td>Validation</td>
+<td><code>diff</code>, <code>apply --dry-run=server</code>, <code>create --dry-run=client</code></td>
+<td>Validate before writes; admission behavior can vary</td>
+</tr>
+<tr>
+<td>Mutating</td>
+<td><code>apply</code>, <code>patch</code>, <code>scale</code>, <code>annotate</code>, <code>label</code>, <code>rollout restart</code></td>
+<td>Review scope, impact, and rollback</td>
+</tr>
+<tr>
+<td>Potentially disruptive</td>
+<td><code>delete</code>, <code>drain</code>, <code>replace --force</code>, <code>exec</code> with mutations, debug privileged nodes</td>
+<td>Change control and explicit authorization required</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rule:</strong> Always verify the cluster context and namespace before mutating resources.</p>
+<h2 id="3-contexts-and-kubeconfig-administration">3. Contexts and kubeconfig administration</h2>
+<p>A context combines a cluster, credential entry and optional default namespace. On Windows, <code>KUBECONFIG</code> can list files separated by semicolons. Duplicate entries can resolve differently when the order changes. Chapter 006 demonstrates that merge behavior.</p>
+<p>In this chapter the helper in section 8 passes one explicit <code>--kubeconfig</code> and one <code>--context</code>. Each namespaced command supplies <code>-n ch013</code>. Avoid printing the full configuration. Even a redacted view can disclose private endpoints and credential helper arguments.</p>
+<h2 id="4-output-formats-selectors-and-filtering">4. Output formats, selectors and filtering</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Choose</th>
+<th>Example from Lab A</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Check placement</td>
+<td>Wide output</td>
+<td>Compare Pod IPs and nodes</td>
+</tr>
+<tr>
+<td>Read a single field</td>
+<td>JSONPath</td>
+<td>Extract the desired replica count</td>
+</tr>
+<tr>
+<td>Compare several fields</td>
+<td>Custom columns</td>
+<td>Show name, node and phase together</td>
+</tr>
+<tr>
+<td>Count, validate or export</td>
+<td>JSON and PowerShell objects</td>
+<td>Compare UIDs and readiness before and after deletion</td>
+</tr>
+<tr>
+<td>Review the complete object privately</td>
+<td>YAML</td>
+<td>Inspect the Pod template and rollout strategy</td>
+</tr>
+</tbody>
+</table></div>
+<p>A label selector such as <code>app=web</code> filters by metadata. A field selector such as <code>status.phase=Running</code> filters by supported API fields for that resource type. JSONPath formats the response after retrieval. Prefer simple JSONPath expressions on Windows. PowerShell object pipelines avoid passing nested quotes through the native command boundary.</p>
+<h2 id="5-imperative-versus-declarative-operations">5. Imperative versus declarative operations</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Behavior</th>
+<th>Common use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubectl create</code></td>
+<td>Create object; fails if already exists</td>
+<td>Quick labs, initial creation</td>
+</tr>
+<tr>
+<td><code>kubectl apply -f</code></td>
+<td>Reconcile declared configuration</td>
+<td>Repeatable management</td>
+</tr>
+<tr>
+<td><code>kubectl apply --server-side</code></td>
+<td>Server-side apply with managed fields</td>
+<td>Multi-manager ownership</td>
+</tr>
+<tr>
+<td><code>kubectl patch</code></td>
+<td>Modify selected fields</td>
+<td>Scoped emergency change</td>
+</tr>
+<tr>
+<td><code>kubectl edit</code></td>
+<td>Open editor and update object</td>
+<td>Manual change; audit carefully</td>
+</tr>
+<tr>
+<td><code>kubectl replace</code></td>
+<td>Replace entire resource representation</td>
+<td>Specialized use; overwrite risk</td>
+</tr>
+<tr>
+<td><code>kubectl diff -f</code></td>
+<td>Show proposed differences</td>
+<td>Change review</td>
+</tr>
+<tr>
+<td><code>kubectl delete</code></td>
+<td>Request deletion</td>
+<td>Cleanup, controlled replacement</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>kubectl replace --force</code> deletes and recreates resources; it is not an ordinary update and can cause disruption or new object UIDs.</p>
+<h3 id="dry-run-modes">Dry-run modes</h3>
+<ul>
+<li><code>--dry-run=client</code>: build or validate locally without submitting a live mutation; cannot reproduce all server validation/admission.</li>
+<li><code>--dry-run=server</code>: send a dry-run request to the API server, running supported validation and admission without persisting the object.</li>
+<li>Neither mode guarantees the later live request will succeed if cluster state changes.</li>
+</ul>
+<h2 id="6-server-side-apply-and-field-management">6. Server-side apply and field management</h2>
+<p>Kubernetes tracks field ownership in <code>metadata.managedFields</code>. Server-side apply allows different field managers to own distinct fields. A conflict can occur when a manager tries to change a field owned by another manager.</p>
+<p>Lab B uses a separate ConfigMap for server-side apply so the field ownership demonstration does not compete with the client-side Deployment manifest. Use <code>--show-managed-fields</code> with JSON or YAML to inspect the records that kubectl normally hides.</p>
+<p>Do not use <code>--force-conflicts</code> casually. It can take ownership away from another controller or GitOps reconciler. Review managed fields and change intent before resolving conflicts.</p>
+<h2 id="7-troubleshooting-command-patterns">7. Troubleshooting command patterns</h2>
+<p>Start with one affected namespace and a narrow workload selector. Check the Deployment, ReplicaSets and Pods, then correlate events and logs with the Pod UID and observation time. Event creation timestamps can precede later repetitions of the same event.</p>
+<ul>
+<li><strong>Logs.</strong> A Deployment target can select a single Pod. Use a selector with bounded output and source prefixes when comparing replicas. Use <code>--previous</code> only for a prior instance of a container in the same Pod when logs remain available.</li>
+<li><strong>Exec.</strong> The requested executable must exist in the container. A minimal image might have neither a shell nor diagnostic utilities. Avoid commands that change workload state.</li>
+<li><strong>Port-forward.</strong> A Service target selects one backing Pod. The tunnel ends when that Pod terminates. It bypasses the ClusterIP path.</li>
+<li><strong>Metrics.</strong> <code>kubectl top</code> needs the resource metrics API. A working application can run in a cluster without that API.</li>
+</ul>
+<h2 id="8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</h2>
+<p>Use Windows PowerShell with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session except for the second HTTP terminal. Keep the working folder private and outside Git. Lab B needs a trusted GNU-compatible diff executable on PATH or a configured <code>KUBECTL_EXTERNAL_DIFF</code>. The PowerShell alias alone is insufficient.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch013') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch013 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+kind create cluster --name k8s-admin-ch013 --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch013Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch013Kubectl wait --for=condition=Ready node/k8s-admin-ch013-control-plane --timeout=180s
+Invoke-Ch013Kubectl get nodes
+</code></pre>
+<p>Verify the context is <code>kind-k8s-admin-ch013</code> and the only node is the expected Ready control-plane node. This single node has no alternate destination for a drain. Use Chapter 010 for that exercise.</p>
+<h2 id="9-lab-a--build-an-application-and-inspect-objects">9. Lab A — Build an application and inspect objects</h2>
+<h3 id="step-a1--create-the-namespace-and-workload-manifests">Step A1 — Create the namespace and workload manifests</h3>
+<p>Persist the namespace before validating its contents. A server dry run does not create dependencies for a later request.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch013
+  labels:
+    environment: lab
+    team: platform
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch013-namespace.yaml
+
+Invoke-Ch013Kubectl apply --dry-run=server -f .\ch013-namespace.yaml
+Invoke-Ch013Kubectl apply -f .\ch013-namespace.yaml
+Invoke-Ch013Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch013 --timeout=60s
+
+@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch013
+  labels:
+    app: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        environment: lab
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch013
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 80
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch013-app.yaml
+
+Invoke-Ch013Kubectl apply --dry-run=server -f .\ch013-app.yaml
+Invoke-Ch013Kubectl apply -f .\ch013-app.yaml
+Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
+</code></pre>
+<p><strong>Expected:</strong> two Ready Pods and one ClusterIP Service.</p>
+<h3 id="step-a2--advanced-filtering">Step A2 — Advanced filtering</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 get pods -o wide
+Invoke-Ch013Kubectl -n ch013 get pods -l app=web -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,IP:.status.podIP'
+Invoke-Ch013Kubectl -n ch013 get pods --sort-by=.metadata.creationTimestamp
+Invoke-Ch013Kubectl -n ch013 get pods -l 'environment in (lab,test)' --field-selector=status.phase=Running
+Invoke-Ch013Kubectl -n ch013 get deployment web -o jsonpath='{.spec.replicas}'
+</code></pre>
+<p><strong>Expected:</strong> both Pods appear; output formatting changes but resource state does not.</p>
+<h2 id="10-lab-b--diff-patch-and-field-ownership">10. Lab B — Diff, patch, and field ownership</h2>
+<h3 id="step-b1--preview-a-declarative-change">Step B1 — Preview a declarative change</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 scale deployment/web --current-replicas=2 --replicas=3
+Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 diff -f .\ch013-app.yaml
+$code = $LASTEXITCODE
+if ($code -eq 0) { throw 'No drift found. Check the live and saved replica counts.' }
+if ($code -ne 1) { throw 'Diff failed. Check the executable and API access.' }
+</code></pre>
+<p>Expect a proposed change from three live replicas to two declared replicas. Exit code 1 means differences were found. Review the diff for unrelated changes before applying.</p>
+<h3 id="step-b2--restore-declared-state">Step B2 — Restore declared state</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl apply -f .\ch013-app.yaml
+Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
+Invoke-Ch013Kubectl -n ch013 get deployment web
+</code></pre>
+<p><strong>Expected:</strong> two desired/Ready replicas. If apply ownership prevents a change, inspect managed fields and resolve deliberately rather than forcing ownership.</p>
+<h3 id="step-b3--patch-metadata-safely">Step B3 — Patch metadata safely</h3>
+<p>Use a patch file so PowerShell preserves JSON quotes. Record the current revision and compare it with the history at the start of C1.</p>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
+'{"metadata":{"annotations":{"example.com/change-ticket":"CH013"}}}' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\metadata.json
+Invoke-Ch013Kubectl -n ch013 patch deployment web --type=merge --patch-file .\metadata.json
+Invoke-Ch013Kubectl -n ch013 get deployment web -o jsonpath='{.metadata.annotations.example\.com/change-ticket}'
+</code></pre>
+<p><strong>Expected:</strong> annotation <code>CH013</code>. Changing Deployment metadata outside the Pod template does not trigger a rollout.</p>
+<h3 id="step-b4--inspect-field-managers">Step B4 — Inspect field managers</h3>
+<pre><code class="language-powershell">$deployment = Invoke-Ch013Kubectl -n ch013 get deployment web -o json --show-managed-fields | ConvertFrom-Json -ErrorAction Stop
+$deployment.metadata.managedFields | Select-Object manager,operation,apiVersion,time
+</code></pre>
+<p><strong>Expected:</strong> entries for the tools/controllers that have managed fields on the Deployment. Do not assume exact manager names across Kubernetes releases.</p>
+<h3 id="step-b5--identify-a-server-side-apply-manager">Step B5 — Identify a server-side apply manager</h3>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ownership-demo
+  namespace: ch013
+data:
+  mode: "training"
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ownership.yaml
+Invoke-Ch013Kubectl apply --server-side --field-manager=platform-lab -f .\ownership.yaml
+$cm = Invoke-Ch013Kubectl -n ch013 get configmap ownership-demo -o json --show-managed-fields | ConvertFrom-Json -ErrorAction Stop
+$cm.metadata.managedFields | Where-Object { $_.manager -eq 'platform-lab' } |
+    Select-Object manager,operation,fieldsV1
+</code></pre>
+<p>Look for operation <code>Apply</code> and the field path for <code>data.mode</code> in <code>fieldsV1</code>. A manager name describes a writing client and does not authenticate its user. Compare this record with the Deployment entries from B4.</p>
+<h2 id="11-lab-c--rollout-status-and-rollback">11. Lab C — Rollout, status, and rollback</h2>
+<h3 id="step-c1--trigger-a-new-revision">Step C1 — Trigger a new revision</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
+'{"spec":{"template":{"metadata":{"annotations":{"example.com/revision":"2"}}}}}' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\template.json
+Invoke-Ch013Kubectl -n ch013 patch deployment web --type=merge --patch-file .\template.json
+Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
+Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
+</code></pre>
+<p>Expect a new revision and two Ready replicas. Unlike B3, the patch changed the Pod template. Confirm the template annotation is now present before undoing it.</p>
+<pre><code class="language-powershell">$changed = Invoke-Ch013Kubectl -n ch013 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
+$changed.spec.template.metadata.annotations.'example.com/revision'
+</code></pre>
+<h3 id="step-c2--roll-back">Step C2 — Roll back</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 rollout undo deployment/web
+Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
+Invoke-Ch013Kubectl -n ch013 get deployment web
+</code></pre>
+<p>Check that the template annotation disappeared and the top-level change ticket survived. Rollback restores the previous Pod template. It does not revert independent metadata edits or scaling.</p>
+<pre><code class="language-powershell">$restored = Invoke-Ch013Kubectl -n ch013 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
+if ($restored.spec.template.metadata.annotations.'example.com/revision' -or
+    $restored.metadata.annotations.'example.com/change-ticket' -ne 'CH013' -or
+    $restored.status.readyReplicas -ne 2) { throw 'Inspect the restored template and status' }
+Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
+</code></pre>
+<h2 id="12-lab-d--logs-exec-and-port-forward">12. Lab D — Logs, exec, and port-forward</h2>
+<h3 id="step-d1--inspect-logs-and-events">Step D1 — Inspect logs and events</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 logs -l app=web -c nginx --prefix=true --tail=30 --timestamps
+Invoke-Ch013Kubectl -n ch013 get events --sort-by=.metadata.creationTimestamp
+$pod = Invoke-Ch013Kubectl -n ch013 get pods -l app=web -o jsonpath='{.items[0].metadata.name}'
+Invoke-Ch013Kubectl -n ch013 describe pod $pod
+</code></pre>
+<p><strong>Expected:</strong> container logs and descriptive Pod information. NGINX may emit few request logs until traffic is generated.</p>
+<h3 id="step-d2--inspect-a-running-container">Step D2 — Inspect a running container</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 exec $pod -c nginx '--' sh -c 'hostname; cat /etc/resolv.conf'
+</code></pre>
+<p><strong>Expected:</strong> hostname and DNS resolver configuration.</p>
+<h3 id="step-d3--forward-a-service-port">Step D3 — Forward a Service port</h3>
+<p>In <strong>PowerShell terminal 1</strong>:</p>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 port-forward --address 127.0.0.1 service/web 18013:80
+</code></pre>
+<p>In <strong>PowerShell terminal 2</strong>:</p>
+<pre><code class="language-powershell">(Invoke-WebRequest http://127.0.0.1:18013 -UseBasicParsing).StatusCode
+</code></pre>
+<p>Expect HTTP 200. Stop forwarding with Ctrl+C in terminal 1. Repeat the selector-based log query in D1 and identify the Pod that handled the request. This test covers a single backend.</p>
+<h3 id="step-d4--check-resource-metrics-when-available">Step D4 — Check resource metrics when available</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl get apiservice v1beta1.metrics.k8s.io --ignore-not-found -o name
+</code></pre>
+<p>If the API is missing, record the metrics check as unavailable and continue. If present, check recent usage. Missing samples during startup can be temporary.</p>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl top nodes
+Invoke-Ch013Kubectl -n ch013 top pods
+</code></pre>
+<p>These are recent usage estimates. Compare with configured requests and limits separately.</p>
+<h2 id="13-lab-e--wait-json-and-powershell-automation">13. Lab E — Wait, JSON, and PowerShell automation</h2>
+<h3 id="step-e1--wait-for-readiness">Step E1 — Wait for readiness</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 wait --for=condition=Available deployment/web --timeout=180s
+Invoke-Ch013Kubectl -n ch013 wait --for=condition=Ready pod -l app=web --timeout=180s
+</code></pre>
+<p>Available means the Deployment meets its minimum availability requirement. The second command waits for the selected Pods. Verify the expected count separately because neither command guarantees that your selector picked exactly two Pods.</p>
+<h3 id="step-e2--build-a-read-only-inventory">Step E2 — Build a read-only inventory</h3>
+<pre><code class="language-powershell">$inventory = Invoke-Ch013Kubectl -n ch013 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop
+if ($inventory.items.Count -ne 2) { throw 'Check the rollout and selector' }
+$rows = $inventory.items | ForEach-Object {
+    $ready = $_.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    [pscustomobject]@{
+        CapturedUTC = [DateTime]::UtcNow.ToString('o')
+        UID = $_.metadata.uid
+        Ready = $ready.status
+        Namespace = $_.metadata.namespace
+        Pod       = $_.metadata.name
+        Node      = $_.spec.nodeName
+        Phase     = $_.status.phase
+        PodIP     = $_.status.podIP
+    }
+}
+$rows | Format-Table -AutoSize
+$rows | Export-Csv -NoTypeInformation -Encoding UTF8 -Path .\ch013-pods.csv -ErrorAction Stop
+if (@($rows | Where-Object { $_.Ready -ne 'True' }).Count) { throw 'Inspect Pod readiness' }
+</code></pre>
+<p>Keep the CSV private. It contains internal node names and Pod addresses. Review it before sharing any excerpt. Export the objects before formatting them for display in automation.</p>
+<h3 id="step-e3--inspect-api-permissions">Step E3 — Inspect API permissions</h3>
+<pre><code class="language-powershell">kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 auth can-i list pods -n ch013
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 auth can-i get pods --subresource=log -n ch013
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 auth can-i create pods --subresource=exec -n ch013
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 auth can-i create pods --subresource=portforward -n ch013
+kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch013 auth can-i patch deployments.apps/web -n ch013
+</code></pre>
+<p>Each result applies only to that verb and resource. Streaming clients can use different HTTP methods depending on transport and version. Check the verb in the actual rejection if a session fails. Broad kind-admin permissions do not imply production users should have the same access.</p>
+<h2 id="14-lab-f--safe-disruption-and-recovery">14. Lab F — Safe disruption and recovery</h2>
+<h3 id="step-f1--delete-one-managed-pod">Step F1 — Delete one managed Pod</h3>
+<p>Take a fresh snapshot immediately before deletion. Compare UIDs to confirm exactly one replacement and one surviving replica.</p>
+<pre><code class="language-powershell">$before = (Invoke-Ch013Kubectl -n ch013 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
+if ($before.Count -ne 2) { throw 'Wait for two stable Pods' }
+$pod = $before[0].metadata.name
+Invoke-Ch013Kubectl -n ch013 delete pod $pod --timeout=90s
+$recovered = $false
+for ($i = 0; $i -lt 36; $i++) {
+    $after = (Invoke-Ch013Kubectl --request-timeout=10s -n ch013 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
+    $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
+    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+        $recovered = $true
+        break
+    }
+    Start-Sleep -Seconds 5
+}
+if (!$recovered) { throw 'Inspect scheduling, events and concurrent rollouts' }
+$after.metadata | Select-Object name,uid
+</code></pre>
+<p>One UID should be new. This single-container exercise checks NGINX readiness after replacement. Deleting a Pod can interrupt active requests.</p>
+<h3 id="step-f2--inspect-events-after-recovery">Step F2 — Inspect events after recovery</h3>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch013Kubectl -n ch013 describe deployment web
+</code></pre>
+<p><strong>Expected:</strong> evidence of scheduling, container startup, and reconciliation.</p>
+<h2 id="15-advanced-command-patterns-and-guardrails">15. Advanced command patterns and guardrails</h2>
+<h3 id="kubectl-debug"><code>kubectl debug</code></h3>
+<p>Use only on approved test workloads. Ephemeral containers may require elevated privileges, access to process namespaces, or special security settings. A debug container can remain attached to the Pod until the Pod is deleted; it is not a harmless temporary shell in every environment.</p>
+<h3 id="kubectl-drain"><code>kubectl drain</code></h3>
+<p>Use for planned node maintenance after evaluating PodDisruptionBudgets, local data, DaemonSets, capacity, and topology constraints. Drain can leave workloads Pending if no replacement capacity exists. The dedicated drain exercise is covered in Chapter 010.</p>
+<h3 id="kubectl-replace---force"><code>kubectl replace --force</code></h3>
+<p>Avoid in routine production operations. It deletes and recreates objects, potentially causing downtime, new UIDs, and loss of unmanaged fields or attached state.</p>
+<h3 id="kubectl-apply---prune"><code>kubectl apply --prune</code></h3>
+<p>Treat pruning as destructive. Ensure selectors, ownership, and allowlists are reviewed before removing resources that are absent from a manifest set.</p>
+<h3 id="kubectl-get---raw"><code>kubectl get --raw</code></h3>
+<p>Useful for API diagnostics, but raw endpoints can expose sensitive information depending on permissions. Record sanitized responses and avoid collecting Secrets or credentials.</p>
+<h2 id="16-troubleshooting-decision-matrix">16. Troubleshooting decision matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First command</th>
+<th>Likely cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong cluster</td>
+<td><code>kubectl --kubeconfig $labConfig config current-context</code></td>
+<td>Context or kubeconfig precedence</td>
+</tr>
+<tr>
+<td><code>Forbidden</code></td>
+<td><code>kubectl auth can-i</code></td>
+<td>RBAC or policy</td>
+</tr>
+<tr>
+<td><code>NotFound</code></td>
+<td><code>Invoke-Ch013Kubectl get pods -A</code></td>
+<td>Wrong namespace/name</td>
+</tr>
+<tr>
+<td>No matching Pods</td>
+<td><code>kubectl get pods --show-labels</code></td>
+<td>Selector mismatch</td>
+</tr>
+<tr>
+<td><code>ImagePullBackOff</code></td>
+<td><code>kubectl describe pod</code></td>
+<td>Image, registry, auth, DNS</td>
+</tr>
+<tr>
+<td><code>CrashLoopBackOff</code></td>
+<td><code>Invoke-Ch013Kubectl -n ch013 logs $pod -c nginx --previous</code></td>
+<td>Repeated container exit</td>
+</tr>
+<tr>
+<td>Rollout stalled</td>
+<td><code>kubectl describe deployment</code></td>
+<td>Readiness, scheduling, capacity</td>
+</tr>
+<tr>
+<td>No metrics</td>
+<td><code>kubectl get apiservices</code></td>
+<td>metrics-server/API unavailable</td>
+</tr>
+<tr>
+<td>Port-forward fails</td>
+<td>Pod/Service endpoints and local port</td>
+<td>No ready backend, port conflict</td>
+</tr>
+<tr>
+<td>Apply conflict</td>
+<td><code>metadata.managedFields</code></td>
+<td>Field ownership conflict</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="sre-evidence-checklist">SRE evidence checklist</h3>
+<p>Capture context, namespace, timestamp, resource UID, image digest/tag, node, events, relevant logs, rollout history, managed fields, and the exact change applied. Redact tokens, kubeconfigs, Secret contents, and patient/customer data.</p>
+<h2 id="17-cleanup-and-rollback">17. Cleanup and rollback</h2>
+<p>Stop any tunnel. Verify that the Docker context and only node match the lab. Inspect the namespace before removing it.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch013)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne 'k8s-admin-ch013-control-plane') {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch013Kubectl get nodes
+Invoke-Ch013Kubectl -n ch013 get 'deployments,services,pods,configmaps'
+</code></pre>
+<p>Only proceed if the entire cluster belongs to this exercise. Deletion removes every workload and all cluster-local data.</p>
+<pre><code class="language-powershell">Invoke-Ch013Kubectl delete namespace ch013 --timeout=120s
+kind delete cluster --name k8s-admin-ch013 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch013') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>If the private kubeconfig remains, verify its path inside the lab directory and remove only that file with <code>Remove-Item -LiteralPath $labConfig</code>. Keep the manifests and protect the inventory.</p>
+<h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
+<ul>
+<li>☐ Created and verified disposable kind cluster and context.</li>
+<li>☐ Deployed a two-replica application and Service.</li>
+<li>☐ Used custom columns, JSONPath, label and field selectors.</li>
+<li>☐ Previewed declarative drift using <code>kubectl diff</code>.</li>
+<li>☐ Restored desired state and verified the ConfigMap apply manager.</li>
+<li>☐ Patched metadata without changing Pod template.</li>
+<li>☐ Triggered a rollout and completed a rollback.</li>
+<li>☐ Inspected logs, events, and Pod details.</li>
+<li>☐ Used exec and port-forward safely.</li>
+<li>☐ Waited for readiness and generated a PowerShell inventory.</li>
+<li>☐ Verified RBAC authorization with <code>auth can-i</code>.</li>
+<li>☐ Observed ReplicaSet recovery after Pod deletion.</li>
+<li>☐ Cleaned up disposable resources.</li>
+</ul>
+<h2 id="19-knowledge-check">19. Knowledge check</h2>
+<ol>
+<li>Why should production scripts use explicit contexts and namespaces?</li>
+<li>When would you choose JSONPath over custom columns or PowerShell JSON processing?</li>
+<li>What is the difference between <code>apply</code>, <code>patch</code>, and <code>replace</code>?</li>
+<li>What does server-side apply field ownership protect?</li>
+<li>Why is <code>--force-conflicts</code> potentially dangerous?</li>
+<li>Why can <code>kubectl diff</code> exit nonzero without an operational failure?</li>
+<li>When does <code>kubectl logs --previous</code> help?</li>
+<li>Why might <code>kubectl top</code> fail in an otherwise healthy cluster?</li>
+<li>Why is <code>replace --force</code> different from a normal update?</li>
+<li>What should be captured before restarting or deleting a production Pod?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>Explicit file, context and namespace selection avoid inheriting an unexpected target from a previous task.</li>
+<li>JSONPath extracts a small field. Custom columns compare objects. PowerShell objects support checks, transformations and CSV export.</li>
+<li>Apply reconciles declared fields, patch changes selected fields and replace submits a full replacement representation.</li>
+<li>Server-side apply detects competing changes to managed fields and identifies the responsible managers.</li>
+<li>Forcing conflicts can overwrite another controller’s intent and transfer field ownership.</li>
+<li>A diff returns 1 for changes, 0 for no change and more than 1 for an error.</li>
+<li>Previous logs help when a container restarted inside the same Pod and its old logs are retained.</li>
+<li>The resource metrics API may be missing, unhealthy or still collecting samples.</li>
+<li>Forced replacement deletes the original object. The new object has a different UID and may interrupt traffic.</li>
+<li>Capture the target, timestamp, UID, events, status, image identity, relevant logs and current revision. Record the intended recovery and redact sensitive data.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/">Output formats and managed fields</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">Logs and prefixes</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">Diff exit status</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">Patch files</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">Port-forwarding</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">Wait conditions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">Authorization checks</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_scale/">Scale preconditions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">Resource metrics</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_debug/">Debug containers</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">Rollout undo</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">Server-side apply</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment rollouts</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/">Field selectors</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">API dry runs</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/jsonpath/">JSONPath on Windows</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind kubeconfig isolation</a></li>
+</ul>
+<h2 id="20-chapter-status-and-next-chapter">20. Chapter status and next chapter</h2>
+<p><strong>Draft written; hands-on execution has not been independently verified.</strong> Promote to <strong>Lab Validated</strong> after acceptance checks and to <strong>Complete</strong> after technical review.</p>
+<hr/>
+<p><a href="012-namespaces-labels-and-annotations.html">← Previous · 012</a> · <a href="../index.html">Chapter index</a> · <a href="014-resource-lifecycle-finalizers-and-garbage-collection.html">Next · Chapter 014 — Resource Lifecycle, Finalizers and Garbage Collection →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/013-kubectl-advanced-administration.md">Markdown source</a></footer></main></div></body></html>

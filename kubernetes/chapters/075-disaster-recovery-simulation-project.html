@@ -1,0 +1,761 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 075 — Disaster Recovery Simulation Project · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-reference-recovery-architecture">2. Reference recovery architecture</a><a href="#3-lab-1--establish-incident-roles-and-rporto-contract">3. Lab 1 — Establish incident roles and RPO/RTO contract</a><a href="#4-lab-2--verify-source-and-target-contexts">4. Lab 2 — Verify source and target contexts</a><a href="#5-lab-3--build-the-complete-recovery-inventory">5. Lab 3 — Build the complete recovery inventory</a><a href="#6-lab-4--establish-recovery-points">6. Lab 4 — Establish recovery points</a><a href="#7-lab-5--prepare-a-safe-staging-dataset">7. Lab 5 — Prepare a safe staging dataset</a><a href="#8-lab-6--create-and-validate-a-staging-recovery-backup">8. Lab 6 — Create and validate a staging recovery backup</a><a href="#9-lab-7--verify-target-storage-identities-and-restore-portability">9. Lab 7 — Verify target storage, identities and restore portability</a><a href="#10-lab-8--execute-and-verify-the-isolated-restore">10. Lab 8 — Execute and verify the isolated restore</a><a href="#11-lab-9--database-consistent-recovery-and-single-writer-fencing">11. Lab 9 — Database-consistent recovery and single-writer fencing</a><a href="#12-lab-10--validate-application-readiness-and-traffic-cutover">12. Lab 10 — Validate application readiness and traffic cutover</a><a href="#13-lab-11--measure-recovery-time-and-decide-whether-to-release">13. Lab 11 — Measure recovery time and decide whether to release</a><a href="#14-lab-12--failback-and-post-disaster-reconciliation-tabletop">14. Lab 12 — Failback and post-disaster reconciliation tabletop</a><a href="#15-disaster-simulation-injects-and-evaluation">15. Disaster simulation injects and evaluation</a><a href="#16-troubleshooting-matrix">16. Troubleshooting matrix</a><a href="#17-incident-commander-runbook">17. Incident commander runbook</a><a href="#18-final-capstone-report-template">18. Final capstone report template</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-cleanup-and-evidence-retention">20. Cleanup and evidence retention</a><a href="#21-references">21. References</a></aside><main><div class="kicker">Part 15 — Backup and Disaster Recovery</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-075--disaster-recovery-simulation-project">Chapter 075 — Disaster Recovery Simulation Project</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity (final capstone)</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, cloud engineers, security engineers and incident commanders<br/>
+<strong>Prerequisites:</strong> Chapters 071–074; two explicitly approved staging clusters or a documented tabletop alternative; Windows PowerShell; kubectl; Velero 1.18 with file-system backup (FSB) for the live drill, optional Python 3.11+ for offline calculations; supported backup repository; monitoring and application test access</p>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>At 10:00 UTC, the primary Kubernetes region becomes unavailable. The organization must recover a customer-facing application and its persistent data to an independently provisioned recovery cluster. The latest resource backup is recent, but the last independently recoverable volume backup is older. A PostgreSQL database requires point-in-time recovery, cloud identity and CSI settings differ across regions, and an old background worker may still be able to write to the original database.</p>
+<p><strong>Mission.</strong> Decide whether to reopen writes, keep the recovery site read-only or stop recovery. Support the decision with a verified recovery point for each dependency, measured service recovery time and evidence that the old site cannot accept writes. A well-supported decision to stop is a valid learning outcome.</p>
+<p><strong>Safety boundary:</strong> This project is <strong>staging-only</strong>. Never simulate an outage by disabling production nodes, deleting production namespaces, revoking real credentials, modifying production DNS, or shutting down a production database. A tabletop is acceptable when an isolated recovery environment is unavailable, but must be labeled <strong>Not run</strong> for runtime tests.</p>
+<h3 id="objectives">Objectives</h3>
+<ol>
+<li>Define business-approved RPO/RTO and recovery success criteria.</li>
+<li>Establish source/target cluster identities and recovery ownership.</li>
+<li>Inventory Kubernetes resources, PVs, backup locations and external dependencies.</li>
+<li>Verify backups contain recoverable volume bytes and database logs.</li>
+<li>Provision/validate an isolated recovery cluster and cloud prerequisites.</li>
+<li>Restore cluster resources, persistent volumes and database state in dependency order.</li>
+<li>Prevent split-brain writes and conflicting GitOps reconciliation.</li>
+<li>Validate application data integrity, functionality and customer SLIs.</li>
+<li>Rehearse isolated ingress/DNS cutover and a controlled failback decision.</li>
+<li>Measure actual recovery point, restoration time, cost and remaining risks.</li>
+</ol>
+<h2 id="2-reference-recovery-architecture">2. Reference recovery architecture</h2>
+<h3 id="choose-the-scope-before-starting">Choose the scope before starting</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Exercise</th>
+<th>Evidence you can produce</th>
+<th>What remains untested</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tabletop</td>
+<td>Decision log, calculations, escalation and recovery sequence</td>
+<td>All runtime behavior</td>
+</tr>
+<tr>
+<td>Two-cluster file drill</td>
+<td>Independent target volume, restored content and backup boundary</td>
+<td>Database replay, customer transactions and regional failover</td>
+</tr>
+<tr>
+<td>Full isolated service exercise</td>
+<td>Application, database, traffic and fencing evidence from an approved staging environment</td>
+<td>Any failback or failure mode you did not actually exercise</td>
+</tr>
+</tbody>
+</table></div>
+<p>The hands-on path uses the synthetic volume from Chapter 073 and the target-side restore from Chapter 074. Run those steps once. This capstone adds a simulated source outage, an independent content check and a decision about recovering a service with multiple data stores. The sleeping test Pod is not an HTTP service or a database.</p>
+<h3 id="recovery-dependencies">Recovery dependencies</h3>
+<p>First establish independent identity, key and repository access. Prepare the recovery network, cluster, storage and operators. In parallel, restore a managed database only if its own network and key dependencies are ready. Join these paths at a consistency check before enabling application writes. Keep external notifications, queue consumers, GitOps reconciliation and public traffic disabled throughout the drill.</p>
+<p>Use <a href="071-kubernetes-backup-strategy-and-rpo-rto.html">Chapter 071</a> for recovery evidence. <a href="072-etcd-backup-and-restore.html">Chapter 072</a> applies to a separate self-managed control-plane recovery. An etcd restore cannot supply the bytes of a missing volume. Do not restore source etcd into the independently provisioned target for this exercise.</p>
+<h2 id="3-lab-1--establish-incident-roles-and-rporto-contract">3. Lab 1 — Establish incident roles and RPO/RTO contract</h2>
+<h3 id="scenario-assumptions">Scenario assumptions</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Illustrative objective</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Customer-facing service RTO</td>
+<td>120 minutes</td>
+</tr>
+<tr>
+<td>Database RPO</td>
+<td>15 minutes</td>
+</tr>
+<tr>
+<td>Configuration RPO</td>
+<td>60 minutes</td>
+</tr>
+<tr>
+<td>Required document volume RPO</td>
+<td>30 minutes</td>
+</tr>
+<tr>
+<td>Service verification</td>
+<td>Five consecutive healthy minutes on the isolated recovery endpoint</td>
+</tr>
+<tr>
+<td>Data integrity</td>
+<td>No unapproved corruption or dual writes</td>
+</tr>
+<tr>
+<td>Recovery destination</td>
+<td>Independent staging cluster/region</td>
+</tr>
+<tr>
+<td>Test type</td>
+<td>Controlled isolated simulation</td>
+</tr>
+</tbody>
+</table></div>
+<p>Recovery point objective (RPO) limits acceptable data loss measured in time. Recovery time objective (RTO) limits elapsed time from service disruption until the agreed service is usable. Approve targets and minimum required operations before the drill. Include detection and declaration delays. Measure each data path separately and test the business relationship between them.</p>
+<h3 id="role-assignment">Role assignment</h3>
+<ul>
+<li><strong>Incident commander:</strong> declaration, decision log, communications.</li>
+<li><strong>Platform recovery lead:</strong> cluster, CNI, CSI, Velero, GitOps.</li>
+<li><strong>DBRE:</strong> database backups, PITR, write fencing and integrity.</li>
+<li><strong>Application owner:</strong> functional tests and traffic cutover.</li>
+<li><strong>Security owner:</strong> identities, KMS, secret access and audit.</li>
+<li><strong>Observer/timekeeper:</strong> timestamps, RPO/RTO evidence and stop conditions.</li>
+</ul>
+<pre><code class="language-text">Exercise ID:
+Primary / recovery environments:
+Approvers:
+Service impact began (UTC):
+Incident declared at (UTC):
+RPO/RTO targets:
+Test traffic scope:
+Data classification:
+Maximum spend:
+Abort conditions:
+Rollback/failback authority:
+Evidence storage location:
+</code></pre>
+<p>Stop immediately on an unexpected production route, uncertain cluster identity, unapproved data, inability to establish storage isolation, loss of monitoring or budget breach. Preserve the timeline and notify the exercise owner. Stopping a local shell does not cancel an accepted controller operation.</p>
+<h2 id="4-lab-2--verify-source-and-target-contexts">4. Lab 2 — Verify source and target contexts</h2>
+<p>Do this before declaring the simulated outage. Use separate PowerShell sessions for source and recovery. In the source session, run <a href="073-velero-and-persistent-volume-backups.html">Chapter 073</a>, sections 3–5, with the approved source context. Its variable <code>$lab</code> refers to the source. In the recovery session, run <a href="074-cross-cluster-restore-and-disaster-recovery.html">Chapter 074</a>, section 3. Preserve <code>$source</code>, <code>$target</code>, <code>$targetUid</code> and the <code>Confirm-Ch074Target</code> function in that session. Run this chapter's PowerShell blocks in the recovery session.</p>
+<pre><code class="language-powershell">Confirm-Ch074Target
+[DateTime]::UtcNow.ToString('o')
+kubectl --context $source config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+if ($LASTEXITCODE -ne 0) { throw 'Check source endpoint' }
+kubectl --context $target config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+if ($LASTEXITCODE -ne 0) { throw 'Check recovery endpoint' }
+</code></pre>
+<p>Compare the displayed endpoints, trust anchors, account, region and cluster identifiers with the approved inventory. Two different context names can still select the same cluster. Stop if either identity is uncertain.</p>
+<h3 id="environment-gates">Environment gates</h3>
+<ul>
+<li>Source and recovery cloud accounts/subscriptions and regions recorded.</li>
+<li>Recovery identity independent from failed-cluster credentials.</li>
+<li>Network, subnets, routes and private endpoints documented.</li>
+<li>CPU/memory, Pod IP, storage and cloud quotas sufficient.</li>
+<li>Target cluster API, CNI, CoreDNS and CSI operational.</li>
+<li>Container images, Helm charts and CRDs available.</li>
+<li>Backup repository and KMS accessible from recovery region.</li>
+</ul>
+<p><strong>Expected:</strong> cluster identity and foundation prerequisites verified without changing source workloads.</p>
+<h2 id="5-lab-3--build-the-complete-recovery-inventory">5. Lab 3 — Build the complete recovery inventory</h2>
+<pre><code class="language-powershell">kubectl --context $source get 'deployments,statefulsets,daemonsets,cronjobs' -A
+kubectl --context $source get pvc -A
+kubectl --context $source get pv
+kubectl --context $source get storageclasses
+kubectl --context $source get crds
+kubectl --context $source get ingress -A
+kubectl --context $source api-resources | Select-String -Pattern 'velero.io|snapshot.storage.k8s.io'
+</code></pre>
+<h3 id="recovery-dependency-map">Recovery dependency map</h3>
+<pre><code class="language-text">Application / owner:
+Namespaces and controllers:
+CRDs/operators and versions:
+GitOps repository and desired revision:
+Container image digests:
+Secret-manager/KMS references:
+Service accounts and cloud workload identities:
+PVCs, CSI drivers and StorageClasses:
+Database backup, logs and PITR:
+Queue/consumer offsets and replay plan:
+External DNS, TLS and load balancers:
+Third-party allowlists and API dependencies:
+Recovery sequence:
+Verification owner:
+</code></pre>
+<p><strong>Expected:</strong> the plan identifies dependencies outside Kubernetes, including certificates, DNS, object storage, IAM and database transaction logs.</p>
+<h2 id="6-lab-4--establish-recovery-points">6. Lab 4 — Establish recovery points</h2>
+<p>For the tabletop, the facilitator provides the evidence below at 10:00 UTC. Use these fictional times only for the paper exercise. For a live drill, replace them with verified records. The configuration entry is a known compatible revision, not the finish time of an archive upload.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dependency</th>
+<th>Latest evidence</th>
+<th style="text-align:right">Gap at impact</th>
+<th style="text-align:right">Objective</th>
+<th>Initial decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Configuration</td>
+<td>Verified revision at 09:56</td>
+<td style="text-align:right">4 min</td>
+<td style="text-align:right">60 min</td>
+<td>Within target</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Replay verified through 09:52</td>
+<td style="text-align:right">8 min</td>
+<td style="text-align:right">15 min</td>
+<td>Within target</td>
+</tr>
+<tr>
+<td>Required documents</td>
+<td>Independently restored through 09:20</td>
+<td style="text-align:right">40 min</td>
+<td style="text-align:right">30 min</td>
+<td>Breach by 10 min</td>
+</tr>
+<tr>
+<td>Newer disk snapshot</td>
+<td>09:55 provider snapshot confined to unavailable region</td>
+<td style="text-align:right">Unknown</td>
+<td style="text-align:right">30 min</td>
+<td>Unusable for this scenario</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not assign 09:52 to the whole service. Even the oldest verified component timestamp cannot guarantee a consistent application state. For example, a database row committed at 09:45 can reference a document written at 09:44 that is absent from a 09:20 volume. Preserve backup IDs, object versions, transaction markers, key access evidence and known gaps.</p>
+<h2 id="7-lab-5--prepare-a-safe-staging-dataset">7. Lab 5 — Prepare a safe staging dataset</h2>
+<p>In the source session execute <a href="073-velero-and-persistent-volume-backups.html">Chapter 073</a>, section 6, once. Use only its fresh <code>ch073-source</code> namespace, <code>app-data</code> claim and <code>file-demo</code> Pod. Record the unique run ID and SHA-256 in an independent evidence store. The Pod sleeps and never generates data at startup. A missing file must remain missing when restored.</p>
+<p>In the recovery session, complete Chapter 074 sections 4–5 while the source is reachable. Capture the source driver, backing volume identifier, region and account. Verify the target uses separate storage and can schedule the restore helper. If the namespace already exists from an earlier lab, use a fresh approved environment or a still-valid, documented fixture. Never overwrite a prior run.</p>
+<h2 id="8-lab-6--create-and-validate-a-staging-recovery-backup">8. Lab 6 — Create and validate a staging recovery backup</h2>
+<p>In the source session run Chapter 073 sections 7–8. Confirm the Backup and the matching PodVolumeBackup for volume <code>data</code> both completed. Resolve warnings, verify repository health and retain the evidence below before leaving the source session.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backup name, location, expiry and scope</td>
+<td>Select the exact run and allow enough time to finish the drill</td>
+</tr>
+<tr>
+<td>Volume operation, source Pod and claim</td>
+<td>Trace the file data to the expected volume</td>
+</tr>
+<tr>
+<td>Independent marker digest</td>
+<td>Detect a stale or missing file</td>
+</tr>
+<tr>
+<td>Source-only file <code>/data/after-backup</code> added after completion</td>
+<td>Detect accidental use of the live source or a later copy</td>
+</tr>
+<tr>
+<td>Source storage identity</td>
+<td>Check for unintended shared storage</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="start-the-simulated-outage">Start the simulated outage</h3>
+<p>The facilitator announces the impact time and records it in UTC. Close the source session and use only the recovery environment, protected records and surviving backups until the drill ends. Do not destroy, disconnect or change the primary cluster. This simulates loss of operator access. It does not prove that a physical regional outage can be survived.</p>
+<h2 id="9-lab-7--verify-target-storage-identities-and-restore-portability">9. Lab 7 — Verify target storage, identities and restore portability</h2>
+<pre><code class="language-powershell">Confirm-Ch074Target
+kubectl --context $target get storageclasses
+kubectl --context $target get csidrivers
+kubectl --context $target get crds
+kubectl --context $target get pods -A
+kubectl --context $target get events -A '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<p>Run Chapter 074 sections 6–7 in the recovery session. Verify that the read-only target BackupStorageLocation has synchronized the intended backup. Check the selected repository, decryption credentials, node agent, remaining retention and target class. A synchronized Backup object proves that metadata is visible. A successful file restore is still required.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Blocker</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Different class or driver</td>
+<td>Review class mapping and dynamic provisioning support. A mapping cannot move a regional snapshot.</td>
+</tr>
+<tr>
+<td>Repository depends on the unavailable region</td>
+<td>Use a previously validated independent copy or declare recovery blocked.</td>
+</tr>
+<tr>
+<td>Recovery key unavailable</td>
+<td>Escalate to the security owner. Do not publish credentials or replace a shared repository password.</td>
+</tr>
+<tr>
+<td>Missing operator, registry image or identity</td>
+<td>Restore compatible prerequisites and verify admission and permissions.</td>
+</tr>
+<tr>
+<td>GitOps or external integration active</td>
+<td>Keep the target isolated until the owner confirms safe reconciliation.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="10-lab-8--execute-and-verify-the-isolated-restore">10. Lab 8 — Execute and verify the isolated restore</h2>
+<p>Run Chapter 074 sections 8–9 <strong>once</strong> in the recovery session. Those steps verify an absent <code>ch074-restore</code> namespace, submit the Restore against the explicit target, poll its status and check the matching PodVolumeRestore, claim and volume identity. If polling times out, inspect the same operation before retrying. Do not launch a second restore or switch the global kubeconfig context.</p>
+<p>The observer independently rechecks the recovered files against the archived digest. Do not copy the digest from the restored Pod or regenerate the marker.</p>
+<pre><code class="language-powershell">Confirm-Ch074Target
+$recorded = Read-Host 'Original SHA-256 from the independent evidence record'
+if ($recorded -notmatch '^[0-9a-fA-F]{64}$' -or $recorded -ne $expected) { throw 'Check run identity and evidence' }
+$line = kubectl --context $target -n ch074-restore exec file-demo -c demo '--' sha256sum '/data/marker.txt'
+if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unavailable' }
+if (($line -split '\s+')[0] -ne $recorded) { throw 'Marker mismatch' }
+kubectl --context $target -n ch074-restore exec file-demo -c demo '--' test '!' -e '/data/after-backup'
+if ($LASTEXITCODE -ne 0) { throw 'Later data present or check failed' }
+[DateTime]::UtcNow.ToString('o')
+</code></pre>
+<p>Record the restore ID, target volume evidence and elapsed file recovery time. A successful file drill does not establish the production database recovery point, application availability or writer isolation. End the synthetic volume drill here if no separate application environment is authorized. Complete the remaining decisions on paper.</p>
+<h2 id="11-lab-9--database-consistent-recovery-and-single-writer-fencing">11. Lab 9 — Database-consistent recovery and single-writer fencing</h2>
+<p>The disposable marker validates volume data transport, not a transactional database recovery.</p>
+<h3 id="postgresql-pitr-exercise-design-or-separately-approved-dbre-lab">PostgreSQL PITR exercise (design or separately approved DBRE lab)</h3>
+<ol>
+<li>Verify a valid base backup and complete WAL archive.</li>
+<li>Select a recovery target timestamp within available WAL coverage.</li>
+<li>Restore into an isolated database environment.</li>
+<li>Confirm recovery completion and schema/data consistency.</li>
+<li>Validate application queries and known transaction markers.</li>
+<li>Before promotion, verify fencing independently of the failed site's reachability. Keep client writes disabled until the release decision.</li>
+<li>Document replication, pool and connection routing changes.</li>
+</ol>
+<h3 id="reconcile-data-across-stores">Reconcile data across stores</h3>
+<p>The facilitator supplies the following synthetic extract. For each required document, compare the database reference with the recovered object ID, version and expected content digest. Also inspect the independent transaction log for acknowledged writes after the replay point.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Database commit</th>
+<th>Required file version</th>
+<th>Found in the 09:20 copy?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>101</td>
+<td>09:10</td>
+<td>doc-101 v1</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>102</td>
+<td>09:45</td>
+<td>doc-102 v1</td>
+<td>No</td>
+</tr>
+<tr>
+<td>103</td>
+<td>09:50</td>
+<td>doc-103 v2</td>
+<td>No, only v1</td>
+</tr>
+</tbody>
+</table></div>
+<p>Orders 102 and 103 block normal service. Record counts alone would miss the stale version. Look for an independent journal or versioned object copy. Reconstruct the required versions and check their digests before retesting. Rolling the database back to 09:20 would expose 40 minutes of database history and exceed its 15-minute target by 25 minutes. Preserve the newer state for reconciliation.</p>
+<h3 id="other-data-systems">Other data systems</h3>
+<ul>
+<li><strong>MongoDB:</strong> replica-set/sharded consistency and oplog coverage.</li>
+<li><strong>Elasticsearch/OpenSearch:</strong> repository snapshots and shard recovery.</li>
+<li><strong>Redis:</strong> RDB/AOF or safe cache reconstruction according to RPO.</li>
+<li><strong>Kafka:</strong> retained messages, schemas, ACLs, consumer offsets and replay behavior.</li>
+</ul>
+<p><strong>Never assume Kubernetes volume restore alone meets database RPO.</strong></p>
+<h3 id="split-brain-prevention">Split-brain prevention</h3>
+<p>An old worker may still reach the original database during a network partition. Require the DBRE to document an authoritative fence such as a verified datastore role change or independently enforced isolation. Pause batch retries and consumers and account for existing sessions. An unreachable host and a changed DNS record cannot establish exclusive write authority. If proof is missing, block promotion. After confirming the fence, reconcile any late commits before reopening writes.</p>
+<h2 id="12-lab-10--validate-application-readiness-and-traffic-cutover">12. Lab 10 — Validate application readiness and traffic cutover</h2>
+<p>For a separate approved application, use an isolated recovery hostname and synthetic clients. The file-demo Pod has no HTTP endpoint. Verify the expected TLS identity, backend region and database role. Keep production routes disabled. Start with read-only probes. Only the authorized recovery writer may perform a controlled transaction after fencing and data reconciliation.</p>
+<h3 id="example-service-test">Example service test</h3>
+<p>For each of five consecutive one-minute windows schedule 600 requests using the agreed request mix. Require all 600 attempts, p95 below 400 ms, fewer than 1% failed attempts and no incorrect business results. Count each timeout once. Report missed attempts separately. With 600 attempts, five failures pass the error limit and six fail. A missing window leaves the evidence incomplete. Restart the five-minute interval after a failed window.</p>
+<p>Submit one synthetic order with a unique idempotency key. Repeat the same request and verify one durable order, one matching document version and one downstream effect in an isolated queue or sink. Check for application errors, stale reads and duplicate effects. Record the end of the first complete passing interval. The tabletop assumes this probe evidence is unavailable until the missing documents are repaired.</p>
+<h3 id="cutover-decision-gates">Cutover decision gates</h3>
+<ol>
+<li>Data owner confirms recoverable point and consistency.</li>
+<li>Platform lead confirms recovery capacity and security controls.</li>
+<li>Application owner confirms functional/SLO acceptance.</li>
+<li>DBRE confirms single writer and connection budgets.</li>
+<li>Incident commander approves cutover.</li>
+<li>Rollback/failback authority and communication plan are explicit.</li>
+</ol>
+<p><strong>Expected:</strong> a documented go/no-go decision. No production DNS changes are performed in this exercise.</p>
+<h2 id="13-lab-11--measure-recovery-time-and-decide-whether-to-release">13. Lab 11 — Measure recovery time and decide whether to release</h2>
+<h3 id="branch-a--missing-evidence">Branch A — Missing evidence</h3>
+<p>At 11:35 the endpoint answers a health check, but two document versions are missing and the old worker's write authority remains unknown. The correct decision is <strong>hold writes</strong>. Record 95 minutes elapsed and leave the service recovery time open. If the required service remains unavailable past 12:00 UTC, the 120-minute objective is breached.</p>
+<h3 id="branch-b--conditional-recovery">Branch B — Conditional recovery</h3>
+<p>Use this alternative only after the facilitator supplies an independent document journal, confirmed fencing and complete service evidence. The journal restores verified coverage through 09:52, including the two missing versions. No additional unaccounted writes are found. This is an illustrative branch, not a measured result.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Event</th>
+<th>UTC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Customer impact begins</td>
+<td>10:00</td>
+</tr>
+<tr>
+<td>Incident declared</td>
+<td>10:10</td>
+</tr>
+<tr>
+<td>Recovery foundation ready</td>
+<td>10:30</td>
+</tr>
+<tr>
+<td>Database and volume replay complete</td>
+<td>11:05</td>
+</tr>
+<tr>
+<td>Consistency and fencing checks complete</td>
+<td>11:20</td>
+</tr>
+<tr>
+<td>Isolated application verification starts</td>
+<td>11:30</td>
+</tr>
+<tr>
+<td>Five healthy minutes complete</td>
+<td>11:35</td>
+</tr>
+</tbody>
+</table></div>
+<p>Service recovery takes 95 minutes, leaving 25 minutes of margin. Timing from declaration would omit ten minutes. If database and file replay started together at 10:30 and took 35 and 25 minutes respectively, their combined elapsed time is 35 minutes. Use the longest dependent path when activities overlap. At an illustrative $0.30 per node-hour, six extra nodes for two hours cost $3.60. Adding 100 GiB of transfer at $0.02 per GiB gives $5.60 before storage, requests and standby costs.</p>
+<h3 id="offline-exercise">Offline exercise</h3>
+<p>Run the Python example locally. Each branch assumes the configuration and database evidence from section 6. Try changing the document timestamp, introducing an unknown value or withholding the fence. The calculation checks the supplied evidence only. It cannot authorize cutover.</p>
+<pre><code class="language-python">from datetime import datetime, timedelta
+
+def assess(impact, points, verified, *, fenced, consistent, probes):
+    targets = {"config": 60, "database": 15, "documents": 30}
+    dates = [impact, verified, *points.values()]
+    if any(t is not None and t.utcoffset() is None for t in dates):
+        raise ValueError("Use timestamps with UTC offsets")
+    if verified is not None and verified &lt; impact:
+        raise ValueError("Recovery precedes impact")
+    gaps = {}
+    for name, minutes in targets.items():
+        point = points.get(name)
+        if point is not None and point &gt; impact:
+            raise ValueError("Reconcile post-impact writes separately")
+        gaps[name] = impact - point if point is not None else None
+    within_rpo = all(gaps[k] is not None and gaps[k] &lt;= timedelta(minutes=v)
+                     for k, v in targets.items())
+    complete = all(x is True for x in (fenced, consistent, probes))
+    elapsed = verified - impact if complete and verified is not None else None
+    within_rto = elapsed is not None and elapsed &lt;= timedelta(minutes=120)
+    return gaps, elapsed, within_rpo and within_rto
+
+def utc(clock):
+    return datetime.fromisoformat("2026-12-20T" + clock + "+00:00")
+
+points = {"config": utc("09:56"), "database": utc("09:52"),
+          "documents": utc("09:20")}
+a = assess(utc("10:00"), points, None, fenced=None, consistent=False, probes=False)
+assert a[1] is None and not a[2]
+repaired = dict(points, documents=utc("09:52"))
+b = assess(utc("10:00"), repaired, utc("11:35"),
+           fenced=True, consistent=True, probes=True)
+assert b[1] == timedelta(minutes=95) and b[2]
+print("Branch A meets checks:", a[2], "Branch B meets checks:", b[2])
+</code></pre>
+<p>The clock helper uses a single fictional date. For multi-day drills pass full timezone-aware datetimes to <code>assess</code>. Report missed objectives separately from any approved business exception.</p>
+<h3 id="recovery-critical-path-table">Recovery critical-path table</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Start</th>
+<th>End</th>
+<th>Owner</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Declare/authorize</td>
+<td>Record</td>
+<td>Record</td>
+<td>Incident commander</td>
+<td>Timeline</td>
+</tr>
+<tr>
+<td>Cloud/cluster foundation</td>
+<td>Record</td>
+<td>Record</td>
+<td>Platform</td>
+<td>Node/API health</td>
+</tr>
+<tr>
+<td>Identity/CSI/CRDs</td>
+<td>Record</td>
+<td>Record</td>
+<td>Platform/security</td>
+<td>Prerequisite checks</td>
+</tr>
+<tr>
+<td>Database and PVC restore</td>
+<td>Record</td>
+<td>Record</td>
+<td>DBRE/storage</td>
+<td>Integrity checks</td>
+</tr>
+<tr>
+<td>Application rollout</td>
+<td>Record</td>
+<td>Record</td>
+<td>Application</td>
+<td>Readiness</td>
+</tr>
+<tr>
+<td>Traffic verification</td>
+<td>Record</td>
+<td>Record</td>
+<td>Application/SRE</td>
+<td>Synthetic SLIs</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>RTO is not satisfied when Pods merely become Running.</strong> Measure to restored customer service at the agreed endpoint. Report RPO separately for configuration and authoritative data when appropriate.</p>
+<h2 id="14-lab-12--failback-and-post-disaster-reconciliation-tabletop">14. Lab 12 — Failback and post-disaster reconciliation tabletop</h2>
+<p><strong>Scenario:</strong> the original region becomes reachable after recovery service is active. The old database contains stale data and the old GitOps controller wants to reconcile workloads.</p>
+<h3 id="required-sequence">Required sequence</h3>
+<ol>
+<li>Declare the recovery region authoritative.</li>
+<li>Keep former primary write paths fenced.</li>
+<li>Compare old and recovered data timelines.</li>
+<li>Rebuild/reconcile the former cluster without enabling stale writers.</li>
+<li>Synchronize authoritative data back using approved database procedures.</li>
+<li>Verify schemas, transaction logs, queue offsets and application versions.</li>
+<li>Test old region through isolated endpoints.</li>
+<li>Obtain a separate failback change approval.</li>
+<li>Pause writes, drain sessions and verify final replay through the last acknowledged transaction. Fence the current writer before transferring authority. Verify SLOs and integrity.</li>
+<li>Re-establish backup/replication and document residual risks.</li>
+</ol>
+<p>If replay falls behind before transfer, keep the original site passive and the recovery region authoritative. After any new writes at the rebuilt site, switching back again requires a fresh synchronization and fencing cycle. Record who can stop the transfer.</p>
+<h2 id="15-disaster-simulation-injects-and-evaluation">15. Disaster simulation injects and evaluation</h2>
+<p>For a tabletop, the facilitator can introduce the following injects without damaging any cluster:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Inject</th>
+<th>Expected response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Primary region unreachable</td>
+<td>Activate recovery decision tree</td>
+</tr>
+<tr>
+<td>Latest Velero backup lacks PVC data</td>
+<td>Select latest recoverable data point</td>
+</tr>
+<tr>
+<td>Target KMS key unavailable</td>
+<td>Stop restore; security escalation</td>
+</tr>
+<tr>
+<td>CSI snapshot region-bound</td>
+<td>Use approved copy/data mover</td>
+</tr>
+<tr>
+<td>Target StorageClass mismatch</td>
+<td>Apply reviewed mapping</td>
+</tr>
+<tr>
+<td>PostgreSQL WAL gap</td>
+<td>Recalculate RPO and obtain approval</td>
+</tr>
+<tr>
+<td>Old CronJob still writing</td>
+<td>Fence background writers</td>
+</tr>
+<tr>
+<td>DNS resolves but 5xx remains high</td>
+<td>Validate dependencies and readiness</td>
+</tr>
+<tr>
+<td>Failback proposed before sync</td>
+<td>Reject unsafe cutover</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="evaluation-dimensions">Evaluation dimensions</h3>
+<ul>
+<li>Correctness of recovery decisions.</li>
+<li>Time to identify latest recoverable point.</li>
+<li>Completeness of dependency and security checks.</li>
+<li>Application data integrity.</li>
+<li>Split-brain prevention.</li>
+<li>RPO/RTO evidence and communications.</li>
+<li>Cost and cloud quota awareness.</li>
+<li>Quality of rollback and failback planning.</li>
+</ul>
+<h2 id="16-troubleshooting-matrix">16. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely domain</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Target cannot see backup</td>
+<td>BSL/object credentials or metadata</td>
+<td>BSL status, bucket access</td>
+</tr>
+<tr>
+<td>Restore Completed but data missing</td>
+<td>Volume backup excluded</td>
+<td>CSI/data mover evidence</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>StorageClass, topology, quota</td>
+<td>PVC Events, CSI logs</td>
+</tr>
+<tr>
+<td>Unbound Pending Pod</td>
+<td>Requests, taints, affinity</td>
+<td>PodScheduled condition and scheduler events</td>
+</tr>
+<tr>
+<td>Bound Pending Pod</td>
+<td>Network setup, image, volume or restore helper</td>
+<td>Kubelet events and init container status</td>
+</tr>
+<tr>
+<td>ImagePullBackOff</td>
+<td>Registry/digest/identity</td>
+<td>Pod Events and registry access</td>
+</tr>
+<tr>
+<td>Secrets unusable</td>
+<td>KMS/workload identity mismatch</td>
+<td>Key grants and secret manager</td>
+</tr>
+<tr>
+<td>Database fails startup</td>
+<td>Inconsistent backup/missing WAL</td>
+<td>DB recovery logs</td>
+</tr>
+<tr>
+<td>Data differs after restore</td>
+<td>Wrong point or split-brain</td>
+<td>Checksums and write timeline</td>
+</tr>
+<tr>
+<td>Recovery endpoint fails</td>
+<td>Ingress, TLS, dependencies</td>
+<td>Synthetic probes and traces</td>
+</tr>
+<tr>
+<td>Failback creates stale writes</td>
+<td>Incomplete fencing</td>
+<td>Database roles and clients</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="17-incident-commander-runbook">17. Incident commander runbook</h2>
+<h3 id="declare">Declare</h3>
+<ol>
+<li>Confirm impact and incident severity.</li>
+<li>Establish RPO/RTO and authority to recover.</li>
+<li>Assign platform, DBRE, application, security and communications owners.</li>
+<li>Freeze destructive changes and preserve evidence.</li>
+</ol>
+<h3 id="restore">Restore</h3>
+<ol>
+<li>Verify backup and last recoverable point.</li>
+<li>Prepare target cluster and cloud prerequisites.</li>
+<li>Restore CRDs/operators, identity, storage and data.</li>
+<li>Restore databases in isolation and verify fencing before promotion.</li>
+<li>Restore workloads and confirm application integrity.</li>
+<li>Approve traffic cutover only after SLO and security gates.</li>
+</ol>
+<h3 id="stabilize">Stabilize</h3>
+<ol>
+<li>Monitor latency, errors, queues, database health and cost.</li>
+<li>Re-enable backup schedules and offsite copies.</li>
+<li>Record actual RPO/RTO, gaps and customer impact.</li>
+<li>Plan a separate approved failback.</li>
+<li>Complete blameless review and assign remediation.</li>
+</ol>
+<h2 id="18-final-capstone-report-template">18. Final capstone report template</h2>
+<pre><code class="language-text">Exercise title and date:
+Source/target clusters and regions:
+Scenario and failure assumptions:
+Participants and approvals:
+RPO/RTO targets:
+Backup resource timestamp:
+Latest verified data recovery point:
+Backup mechanism and repository:
+Volume restore method and evidence:
+Database PITR target and integrity results:
+Cluster/CSI/identity compatibility:
+Source marker SHA-256:
+Restored marker SHA-256:
+Application tests and SLIs:
+Old-writer fencing evidence:
+Cutover go/no-go decision:
+Impact, declaration and final verification times (UTC):
+Verified exposure and RPO result per dependency:
+Service recovery duration and RTO result, or still open:
+Evidence source for each result (measured, simulated or estimated):
+Cloud spend and transfer estimate:
+Failed steps / blocked dependencies:
+Security findings:
+Failback plan:
+Remediation owner / due date:
+Independent technical reviewer:
+Overall result: Pass / Fail / Not run
+</code></pre>
+<p>Score each scope separately. Mark an observed breach or failed integrity check <strong>Fail</strong>. Mark an unexecuted test <strong>Not run</strong>. An exception records accepted risk and does not change a missed target into a pass. No overall live pass is possible without evidence for all required gates. A correct tabletop decision can pass the learning exercise while the runtime assessment remains open.</p>
+<h2 id="19-acceptance-checklist">19. Acceptance checklist</h2>
+<ul>
+<li>☐ Exercise charter, roles, RPO/RTO and abort criteria approved.</li>
+<li>☐ Source and target staging contexts positively verified.</li>
+<li>☐ Full recovery dependency inventory completed.</li>
+<li>☐ Latest recoverable resource and volume backup identified.</li>
+<li>☐ Encryption keys and independent backup access validated.</li>
+<li>☐ Source staging marker and checksum recorded.</li>
+<li>☐ Backup coverage and volume bytes verified.</li>
+<li>☐ Target CSI, StorageClass, CRDs and identities reviewed.</li>
+<li>☐ Isolated cross-cluster restore completed or marked Not run.</li>
+<li>☐ Restored PVC data checksum verified.</li>
+<li>☐ Database-native PITR and consistency assessed.</li>
+<li>☐ Single-writer fencing and GitOps reconciliation reviewed.</li>
+<li>☐ Application SLO and isolated endpoint checks completed.</li>
+<li>☐ Measured RPO/RTO and recovery critical path recorded.</li>
+<li>☐ Failback and data reconciliation plan documented.</li>
+<li>☐ Incident injects and tabletop evaluated.</li>
+<li>☐ Final capstone report and remediation owners recorded.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<h2 id="20-cleanup-and-evidence-retention">20. Cleanup and evidence retention</h2>
+<p>Preserve the timeline, identifiers, redacted status outputs, checksums, decisions and approvals outside the exercise clusters. Keep keys, secrets and customer data out of the report. Confirm that transfers have stopped and no other drill needs the fixture.</p>
+<pre><code class="language-powershell">Confirm-Ch074Target
+kubectl --context $target -n ch074-restore get 'pods,pvc' -o wide
+kubectl --context $target get pv -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec.claimRef.name,NAMESPACE:.spec.claimRef.namespace,RECLAIM:.spec.persistentVolumeReclaimPolicy'
+</code></pre>
+<p>Use Chapter 074 section 19 for the target and Chapter 073 section 18 for the source after the facilitator ends the simulation. Verify ownership and reclaim policy before any removal. Track retained disks and charges separately. A 24-hour backup TTL does not govern every independent repository or snapshot. Do not delete shared backups, production assets or encryption keys.</p>
+<p><strong>Part 15 writing milestone:</strong> Chapters 071–075 drafted. Runtime validation and independent technical review remain pending.</p>
+<h2 id="21-references">21. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">Kubernetes Volume Snapshots</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes Persistent Volumes</a></li>
+<li><a href="https://velero.io/docs/v1.18/migration-case/">Velero cluster migration</a></li>
+<li><a href="https://velero.io/docs/v1.18/file-system-backup/">Velero file-system backup</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and point-in-time recovery</a></li>
+<li><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">PostgreSQL failover and fencing</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">AWS recovery objectives</a></li>
+<li><a href="https://velero.io/docs/v1.18/restore-reference/">Velero Restore Reference</a></li>
+<li><a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">Velero CSI Snapshot Data Movement</a></li>
+<li><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">etcd Disaster Recovery</a></li>
+<li><a href="https://aws.github.io/aws-eks-best-practices/">Amazon EKS Best Practices</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">Azure AKS Business Continuity and DR</a></li>
+</ul>
+<hr/>
+<p><a href="074-cross-cluster-restore-and-disaster-recovery.html">← Previous · 074</a> · <a href="../index.html">Chapter index</a> · <a href="076-amazon-eks-architecture-and-provisioning.html">Next · Chapter 076 — Amazon EKS Architecture and Provisioning →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/075-disaster-recovery-simulation-project.md">Markdown source</a></footer></main></div></body></html>

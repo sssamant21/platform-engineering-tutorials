@@ -1,0 +1,689 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 081 — Azure AKS Architecture and Provisioning · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-aks-architecture-and-shared-responsibility">2. AKS architecture and shared responsibility</a><a href="#3-lab-1--verify-azure-identity-subscription-and-tools">3. Lab 1 — Verify Azure identity, subscription and tools</a><a href="#4-lab-2--inventory-existing-aks-clusters-and-networking">4. Lab 2 — Inventory existing AKS clusters and networking</a><a href="#5-lab-3--design-vnet-subnet-and-pod-ip-capacity">5. Lab 3 — Design VNet, subnet and Pod IP capacity</a><a href="#6-lab-4--private-cluster-and-api-endpoint-design">6. Lab 4 — Private cluster and API endpoint design</a><a href="#7-lab-5--understand-microsoft-entra-azure-rbac-and-managed-identities">7. Lab 5 — Understand Microsoft Entra, Azure RBAC and managed identities</a><a href="#8-lab-6--plan-system-and-user-node-pools">8. Lab 6 — Plan system and user node pools</a><a href="#9-lab-7--prepare-azure-cli-provisioning-configuration">9. Lab 7 — Prepare Azure CLI provisioning configuration</a><a href="#10-lab-8--infrastructure-as-code-governance">10. Lab 8 — Infrastructure as Code governance</a><a href="#11-lab-9--configure-kubectl-and-kubelogin">11. Lab 9 — Configure kubectl and kubelogin</a><a href="#12-lab-10--validate-cluster-networking-and-add-ons">12. Lab 10 — Validate cluster networking and add-ons</a><a href="#13-lab-11--deploy-an-isolated-application-smoke-test">13. Lab 11 — Deploy an isolated application smoke test</a><a href="#14-lab-12--validate-storage-monitoring-and-security-baseline">14. Lab 12 — Validate storage, monitoring and security baseline</a><a href="#15-lab-13--provisioning-failure-tabletop">15. Lab 13 — Provisioning failure tabletop</a><a href="#16-production-provisioning-runbook">16. Production provisioning runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-cost-safeguards">18. Cleanup and cost safeguards</a><a href="#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 17 — Azure AKS Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-081--azure-aks-architecture-and-provisioning">Chapter 081 — Azure AKS Architecture and Provisioning</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 17 — Azure Kubernetes Service</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes platform, Azure cloud and security engineers<br/>
+<strong>Prerequisites:</strong> Chapters 001–015, 021–030, 036–040, 061–070, 076–080; Azure CLI, kubectl, Windows PowerShell, kubelogin, optional Terraform; approved Azure staging subscription</p>
+<h2 id="1-production-scenario-and-mission">1. Production scenario and mission</h2>
+<p>A platform team is migrating a regulated application from self-managed Kubernetes to Azure Kubernetes Service (AKS). The new cluster must provide highly available worker capacity, private network access, Microsoft Entra authentication, managed identities, auditable permissions, CSI storage and repeatable provisioning. A failed provisioning attempt has already exposed three common risks: subnet IP exhaustion, missing identity permissions and inaccessible private API endpoints.</p>
+<p><strong>Mission:</strong> understand AKS architecture, design the Azure landing-zone dependencies, prepare a secure provisioning configuration, validate cluster access and node readiness, and document production acceptance criteria.</p>
+<p><strong>Safety:</strong> AKS cluster creation can incur charges for VM scale sets, disks, public IPs, NAT gateways, load balancers, monitoring and optional cluster tiers. Never run provisioning commands outside an approved staging subscription and budget. All labs distinguish read-only inspection from mutating operations.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Explain AKS control plane, node pools and shared responsibilities.</li>
+<li>Design Azure VNet, subnet, IP allocation and private API access.</li>
+<li>Compare Azure CNI Overlay and VNet-based Pod addressing.</li>
+<li>Understand managed identities, Microsoft Entra and Kubernetes/Azure RBAC.</li>
+<li>Plan system and user node pools and zone distribution.</li>
+<li>Prepare an Azure CLI deployment and review an optional Terraform plan.</li>
+<li>Configure kubeconfig and kubelogin safely.</li>
+<li>Test internal Service routing and assess ingress, DNS and CSI readiness.</li>
+<li>Design Azure Monitor, logging, alerting and upgrade ownership.</li>
+<li>Produce an operational readiness checklist and cost-aware cleanup plan.</li>
+</ol>
+<h2 id="2-aks-architecture-and-shared-responsibility">2. AKS architecture and shared responsibility</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Components</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure management</td>
+<td>Operator, Azure Resource Manager and AKS resource</td>
+<td>Tenant, subscription, role scope and provisioning state</td>
+</tr>
+<tr>
+<td>Kubernetes management</td>
+<td>Private DNS, network route, API server, Entra token and authorization</td>
+<td>Resolved address, TLS connection, authenticated subject and access review</td>
+</tr>
+<tr>
+<td>Application traffic</td>
+<td>Client, internal or external listener, Service and ready backends</td>
+<td>Listener health, EndpointSlices and HTTP response</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>PVC, StorageClass, CSI controller and node plugin</td>
+<td>Binding mode, topology, mount and restore results</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Node pools, monitoring, diagnostic settings and backup repository</td>
+<td>Zone spread, alert delivery, audit events and tested recovery</td>
+</tr>
+</tbody>
+</table></div>
+<p>Microsoft operates the AKS managed control plane; customers own workload security, node pool configuration, networking, identity assignments, application lifecycle, data protection, monitoring, capacity and upgrade coordination. Managed AKS does not automatically guarantee application high availability or database recovery.</p>
+<h3 id="cluster-and-node-resource-groups">Cluster and node resource groups</h3>
+<p>An AKS cluster has a user-managed resource group containing the cluster resource and a <strong>node resource group</strong> containing AKS-managed infrastructure such as VM scale sets and networking resources. Avoid directly editing AKS-managed resources in the node resource group unless Azure documentation explicitly supports the change.</p>
+<h2 id="3-lab-1--verify-azure-identity-subscription-and-tools">3. Lab 1 — Verify Azure identity, subscription and tools</h2>
+<p>Use a fresh PowerShell session in the approved Azure cloud. Authenticate through your organization’s interactive login flow first. This exercise uses a human account with a verified sign-in name. Select the approved subscription in this dedicated CLI session because kubelogin will use it too. Keep account identifiers, logs and configuration files private.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+az version
+if ($LASTEXITCODE -ne 0) { throw 'Azure CLI missing' }
+kubectl version --client
+if ($LASTEXITCODE -ne 0) { throw 'Check kubectl' }
+kubelogin --version
+if ($LASTEXITCODE -ne 0) { throw 'Check AKS kubelogin' }
+$subscription = Read-Host 'Approved subscription GUID'
+$tenant = Read-Host 'Approved tenant GUID'
+$principal = Read-Host 'Approved Azure CLI sign-in name'
+$cloud = Read-Host 'Approved cloud name such as AzureCloud'
+if (!$subscription -or !$tenant -or !$principal -or !$cloud) { throw 'Missing approval details' }
+az account set --subscription $subscription
+if ($LASTEXITCODE -ne 0) { throw 'Cannot select subscription' }
+function Confirm-Ch081Account {
+    $raw = az account show --output json
+    if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Check Azure login' }
+    $acct = $raw | ConvertFrom-Json
+    if ($acct.id -ne $subscription -or $acct.tenantId -ne $tenant -or $acct.environmentName -ne $cloud -or $acct.user.type -ne 'user' -or $acct.user.name -ne $principal -or $acct.state -ne 'Enabled') { throw 'Account mismatch' }
+}
+function Invoke-Ch081Azure {
+    Confirm-Ch081Account
+    az @args --subscription $subscription --output json
+    if ($LASTEXITCODE -ne 0) { throw 'Azure request failed' }
+}
+Confirm-Ch081Account
+</code></pre>
+<p>Stop on any error or mismatch. Record the approved tenant, subscription and identity in the restricted exercise log. Do not export credentials.</p>
+<h2 id="4-lab-2--inventory-existing-aks-clusters-and-networking">4. Lab 2 — Inventory existing AKS clusters and networking</h2>
+<p>Choose an existing staging resource group and an existing approved subnet in the same subscription. The network resource group can differ from the cluster resource group.</p>
+<pre><code class="language-powershell">$location = Read-Host 'Approved region code'
+$resourceGroup = Read-Host 'Existing staging resource group'
+$cluster = Read-Host 'Approved AKS name'
+$networkGroup = Read-Host 'Network resource group'
+$vnet = Read-Host 'Virtual network name'
+$subnet = Read-Host 'Node subnet name'
+if (!$location -or !$resourceGroup -or !$cluster -or !$networkGroup -or !$vnet -or !$subnet) { throw 'Missing target' }
+$expectedId = "/subscriptions/$subscription/resourceGroups/$resourceGroup/providers/Microsoft.ContainerService/managedClusters/$cluster"
+Invoke-Ch081Azure group show --name $resourceGroup
+$inventory = @(Invoke-Ch081Azure aks list --resource-group $resourceGroup | ConvertFrom-Json)
+$existing = @($inventory | Where-Object { $_.id -eq $expectedId })
+Invoke-Ch081Azure aks get-versions --location $location
+</code></pre>
+<p>With an existing target, skip the creation blocks in section 9. For a new deployment, complete design reviews in sections 5–10 before executing any creation step. Return to the existing-cluster checks after creation. A missing list result is not proof of permission to deploy.</p>
+<h3 id="architecture-worksheet">Architecture worksheet</h3>
+<pre><code class="language-text">Subscription and tenant:
+Region / availability zones:
+AKS resource group:
+AKS node resource group:
+VNet ID and CIDR:
+Node subnet IDs and IP headroom:
+Pod network mode and CIDR:
+Service CIDR and DNS service IP:
+API endpoint public/private:
+Private DNS design:
+Outbound egress method:
+System node pool size and zones:
+User node pool requirements:
+Managed identities:
+Entra/RBAC ownership:
+Log Analytics workspace:
+Key Vault/KMS-equivalent requirements:
+Cost owner and tags:
+</code></pre>
+<h2 id="5-lab-3--design-vnet-subnet-and-pod-ip-capacity">5. Lab 3 — Design VNet, subnet and Pod IP capacity</h2>
+<p>AKS networking choices materially affect IP consumption, security and routing.</p>
+<h3 id="networking-options">Networking options</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Design</th>
+<th>Pod addressing</th>
+<th>Operational consideration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure CNI Overlay</td>
+<td>Pods use overlay CIDR distinct from VNet</td>
+<td>Conserves VNet subnet IPs; requires correct routing/egress design</td>
+</tr>
+<tr>
+<td>Azure CNI Pod Subnet</td>
+<td>Pods receive addresses from a dedicated Pod subnet</td>
+<td>Direct VNet IP consumption; subnet sizing matters</td>
+</tr>
+<tr>
+<td>Other supported Azure CNI/dataplane configurations</td>
+<td>Varies by cluster mode</td>
+<td>Validate current support and limitations</td>
+</tr>
+</tbody>
+</table></div>
+<p>Azure CNI Overlay and Azure CNI Pod Subnet are not interchangeable after deployment without migration planning. Confirm compatibility with network policies, ingress, service mesh, private endpoints and on-premises routing.</p>
+<h3 id="ip-planning">IP planning</h3>
+<pre><code class="language-text">Maximum system nodes:
+Maximum user nodes:
+Max Pods per node:
+Node IP requirements:
+Pod IP requirements by network mode:
+Upgrade surge nodes:
+Zone failure headroom:
+Private endpoint IPs:
+Load balancer/frontend IPs:
+Subnet free IP reserve:
+CIDR overlap with VPN/ExpressRoute:
+</code></pre>
+<pre><code class="language-powershell">$net = Invoke-Ch081Azure network vnet show -g $networkGroup -n $vnet | ConvertFrom-Json
+$nodeNet = Invoke-Ch081Azure network vnet subnet show -g $networkGroup --vnet-name $vnet -n $subnet | ConvertFrom-Json
+$nodeSubnetId = $nodeNet.id
+if (!$nodeSubnetId -or $net.location -ne $location) { throw 'Review subnet and region' }
+$net.addressSpace
+$nodeNet | Select-Object -Property @('id','addressPrefix','addressPrefixes','networkSecurityGroup','routeTable','natGateway')
+</code></pre>
+<p><strong>Worked IPv4 example.</strong> A /26 node subnet has 64 addresses. Azure reserves five, leaving 59 before other allocations. Three system nodes, twelve user nodes at maximum scale and three simultaneous surge nodes consume 18 node addresses. Reserving another six for other uses leaves 35. Reconcile the estimate with actual interfaces, private endpoints and internal frontends in that subnet.</p>
+<p>Overlay allocates one /24 Pod block per node regardless of the configured Pod limit. A /20 has only 16 blocks and falls short by two. A /19 supplies 32 blocks, leaving 14. Overlay traffic leaving the cluster normally uses the node IP as its source before any further egress translation. For flat Pod subnet networking, size the separate Pod allocation using its actual allocation mode.</p>
+<p><strong>Expected:</strong> VNet/subnet and Pod CIDRs are approved and do not overlap with connected networks.</p>
+<h2 id="6-lab-4--private-cluster-and-api-endpoint-design">6. Lab 4 — Private cluster and API endpoint design</h2>
+<p>AKS supports private cluster configurations and controlled public API exposure. The choice changes operator connectivity, DNS requirements and CI/CD deployment paths.</p>
+<h3 id="private-api-acceptance">Private API acceptance</h3>
+<ol>
+<li>Private DNS resolution from approved operator networks.</li>
+<li>VPN, ExpressRoute, peered VNet or approved jump-host connectivity.</li>
+<li>NSG, firewall and route-table rules for required traffic.</li>
+<li>Azure CLI and kubelogin access to the API.</li>
+<li>Recovery path if corporate network access is unavailable.</li>
+<li>Documented DNS and identity ownership.</li>
+</ol>
+<p>For the private-cluster path below use AKS-managed private DNS. A public DNS name and public API reachability are separate settings. Confirm DNS forwarding from the actual operator and CI networks. Management API access alone cannot demonstrate Kubernetes API connectivity.</p>
+<pre><code class="language-powershell">function Get-Ch081Cluster {
+    $item = Invoke-Ch081Azure aks show -g $resourceGroup -n $cluster | ConvertFrom-Json
+    if ($item.id -ne $expectedId -or $item.location -ne $location -or $item.provisioningState -ne 'Succeeded' -or !$item.apiServerAccessProfile.enablePrivateCluster -or !$item.privateFqdn) { throw 'Check private AKS target' }
+    return $item
+}
+if ($existing.Count -gt 0) {
+    $aks = Get-Ch081Cluster
+    Resolve-DnsName -Name $aks.privateFqdn
+    if (!(Test-NetConnection -ComputerName $aks.privateFqdn -Port 443 -InformationLevel Quiet)) { throw 'Private API unreachable' }
+}
+</code></pre>
+<p>Define the function even for a planned cluster. Compare the resolved address to the approved private endpoint. TCP success does not establish TLS trust or API permissions.</p>
+<h2 id="7-lab-5--understand-microsoft-entra-azure-rbac-and-managed-identities">7. Lab 5 — Understand Microsoft Entra, Azure RBAC and managed identities</h2>
+<h3 id="permission-layers">Permission layers</h3>
+<ol>
+<li><strong>Azure RBAC:</strong> permission to manage Azure AKS resources, VNet, identities and disks.</li>
+<li><strong>AKS authentication:</strong> Microsoft Entra integration and kubeconfig token acquisition.</li>
+<li><strong>Kubernetes authorization:</strong> Kubernetes RBAC or Azure RBAC for Kubernetes Authorization, depending on cluster setup.</li>
+<li><strong>Workload identity:</strong> federated identity credentials and managed identity for Pod access to Azure APIs.</li>
+</ol>
+<p>An Azure subscription Owner role does not necessarily grant all Kubernetes API permissions under every AKS authorization configuration.</p>
+<p>For an existing target, distinguish the Azure Kubernetes Service Cluster User Role, which can retrieve user credentials, from data-plane roles such as Azure Kubernetes Service RBAC Reader. A kubeconfig alone does not grant Pod access. With Azure RBAC for Kubernetes enabled, Entra subjects use Azure authorization and Kubernetes service accounts still use Kubernetes RBAC.</p>
+<pre><code class="language-powershell">if ($existing.Count -gt 0) {
+    $aks | Select-Object -Property @('identity','identityProfile','aadProfile','disableLocalAccounts','oidcIssuerProfile','securityProfile')
+    Invoke-Ch081Azure role assignment list --scope $expectedId --include-inherited
+}
+</code></pre>
+<p>Review group membership, activation status and effective permissions separately. The control-plane identity manages Azure dependencies such as subnet operations. The kubelet identity can pull images from a registry. An application uses its own federated identity with an exact service account subject, issuer and audience. Enabling the issuer alone grants no application permissions.</p>
+<h3 id="identity-design">Identity design</h3>
+<ul>
+<li>Prefer Microsoft Entra groups over individual access grants.</li>
+<li>Use short-lived credentials and approved Conditional Access.</li>
+<li>Separate cluster administration from application deployment.</li>
+<li>Use workload identity rather than embedding client secrets in Pods.</li>
+<li>Scope managed identities to required Key Vault, Storage or other resources.</li>
+<li>Record break-glass access and audit ownership.</li>
+</ul>
+<h2 id="8-lab-6--plan-system-and-user-node-pools">8. Lab 6 — Plan system and user node pools</h2>
+<p>AKS distinguishes <strong>system node pools</strong> intended for critical system Pods and <strong>user node pools</strong> for application workloads.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Node pool</th>
+<th>Primary responsibility</th>
+<th>Design considerations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>System</td>
+<td>CoreDNS and critical system services</td>
+<td>Regular priority capacity, size and availability</td>
+</tr>
+<tr>
+<td>User/general</td>
+<td>Stateless applications</td>
+<td>Autoscaling, AZ spread, requests</td>
+</tr>
+<tr>
+<td>User/stateful</td>
+<td>Databases and stateful workloads</td>
+<td>Storage topology, graceful disruption</td>
+</tr>
+<tr>
+<td>User/Spot</td>
+<td>Interruption-tolerant batch</td>
+<td>Eviction, retry and cost</td>
+</tr>
+<tr>
+<td>User/GPU</td>
+<td>ML and GPU inference</td>
+<td>GPU drivers, quotas and taints</td>
+</tr>
+</tbody>
+</table></div>
+<p>Plan at least two Linux system nodes and use three for the example. Check the system SKU minimum of four vCPUs and 4 GB of memory, the supported zones and regional quota. System mode alone does not exclude applications. To dedicate the pool, plan a CriticalAddonsOnly=true:NoSchedule taint after providing suitable user capacity. Verify placement and disruption budgets after section 11.</p>
+<pre><code class="language-powershell">if ($existing.Count -gt 0) {
+    Invoke-Ch081Azure aks nodepool list -g $resourceGroup --cluster-name $cluster
+}
+</code></pre>
+<p><strong>Expected:</strong> node pool ownership, min/max bounds, VM size, zone coverage, OS image and upgrade settings are recorded.</p>
+<h2 id="9-lab-7--prepare-azure-cli-provisioning-configuration">9. Lab 7 — Prepare Azure CLI provisioning configuration</h2>
+<p><strong>New private AKS Standard cluster only.</strong> Review this example before execution. It assumes a region and VM SKU supporting zones 1, 2 and 3, a preauthorized user-assigned control-plane identity, AKS-managed private DNS and approved Standard Load Balancer egress. Private API access does not prevent public outbound IP creation. If policy requires a firewall or NAT gateway, redesign the outbound path before provisioning. This is not a complete regulated workload baseline.</p>
+<h3 id="mandatory-preflight">Mandatory preflight</h3>
+<ul>
+<li>Match the subnet ID, region, availability zones, version from section 4, VM family quota and six initial worker VMs plus surge to the approved change.</li>
+<li>Confirm provider registration, permissions to assign the identity, subnet join and management permissions for that identity, private DNS resolution and necessary outbound destinations. Wait for role propagation.</li>
+<li>Verify that the operator can retrieve user credentials and that a separate authorized administrator can assign scoped Kubernetes access through Azure after creation. Local accounts will be disabled.</li>
+<li>Check the sample ranges against all connected networks. The DNS IP must lie within the Service range and cannot be its first address. Replace the example addresses as a set.</li>
+<li>Confirm support for every flag with the installed CLI help. Record cost ceiling, teardown owner, recovery path and expected network policy, diagnostics and backup follow-up work.</li>
+</ul>
+<h3 id="prepare-arguments-without-provisioning">Prepare arguments without provisioning</h3>
+<pre><code class="language-powershell">$identityId = Read-Host 'Approved user-assigned identity resource ID'
+$kubernetesVersion = Read-Host 'Approved supported Kubernetes version'
+$sshKey = Read-Host 'Approved SSH public key file ending in .pub'
+if (!$identityId -or !$kubernetesVersion -or $sshKey -notlike '*.pub' -or !(Test-Path -LiteralPath $sshKey -PathType Leaf)) { throw 'Check provisioning inputs' }
+$createArgs = @(
+    'aks','create','-g',$resourceGroup,'-n',$cluster,'--location',$location
+    '--tier','standard','--kubernetes-version',$kubernetesVersion
+    '--nodepool-name','sys','--node-count','3','--node-vm-size','Standard_D4s_v5'
+    '--zones','1','2','3','--network-plugin','azure','--network-plugin-mode','overlay'
+    '--vnet-subnet-id',$nodeSubnetId,'--pod-cidr','10.240.0.0/19'
+    '--service-cidr','10.241.0.0/20','--dns-service-ip','10.241.0.10'
+    '--load-balancer-sku','standard','--outbound-type','loadBalancer'
+    '--enable-private-cluster','--disable-public-fqdn','--private-dns-zone','system'
+    '--enable-managed-identity','--assign-identity',$identityId
+    '--enable-aad','--enable-azure-rbac','--disable-local-accounts'
+    '--enable-oidc-issuer','--enable-workload-identity','--ssh-key-value',$sshKey
+)
+$poolArgs = @(
+    'aks','nodepool','add','-g',$resourceGroup,'--cluster-name',$cluster
+    '--name','apps','--mode','User','--node-count','3','--node-vm-size','Standard_D4s_v5'
+    '--zones','1','2','3','--vnet-subnet-id',$nodeSubnetId,'--labels','workload=ch081'
+)
+</code></pre>
+<h3 id="optional-billable-creation">Optional billable creation</h3>
+<p>Skip if using an existing cluster or IaC. Review the prepared arrays and verify exclusive control of this resource name. Execute only after the preflight and change approval.</p>
+<pre><code class="language-powershell">$clusterNames = Invoke-Ch081Azure aks list -g $resourceGroup --query '[].name' | ConvertFrom-Json
+if ($clusterNames -contains $cluster -or $existing.Count -gt 0) { throw 'Cluster already exists' }
+if ((Read-Host 'Enter approved new AKS resource ID') -ine $expectedId) { throw 'Creation cancelled' }
+Invoke-Ch081Azure @createArgs | Out-Null
+$aks = Get-Ch081Cluster
+if ($aks.networkProfile.networkPluginMode -ne 'overlay' -or !$aks.aadProfile.enableAzureRbac -or !$aks.disableLocalAccounts) { throw 'Review created cluster' }
+Invoke-Ch081Azure @poolArgs | Out-Null
+$existing = @(Get-Ch081Cluster)
+</code></pre>
+<p>If either request fails, inspect Activity Log and actual resources before retrying. Partial deployment may still incur charges. Verify the intended role assignments through the approved access process, then repeat sections 6–8. Check pool provisioning state and subnet IDs before continuing.</p>
+<h2 id="10-lab-8--infrastructure-as-code-governance">10. Lab 8 — Infrastructure as Code governance</h2>
+<p>Terraform, Bicep or ARM can manage AKS resources. Select one system of record per resource to avoid unmanaged drift.</p>
+<h3 id="iac-review-checklist">IaC review checklist</h3>
+<pre><code class="language-text">Subscription/tenant/provider pinned:
+Region and availability zones:
+VNet/subnet and outbound design:
+AKS version and SKU/tier:
+Managed identities and role assignments:
+System and user node pools:
+Autoscaler min/max:
+Private API and DNS:
+Azure RBAC / Entra integration:
+Workload identity / OIDC issuer:
+CSI and storage classes:
+Azure Monitor / Log Analytics:
+Key Vault integration:
+Tags, budgets and policy:
+State encryption and locking:
+Plan approval and rollback:
+</code></pre>
+<p>Skip the following commands unless you have an initialized and reviewed Terraform project with the intended provider identity, backend and workspace.</p>
+<pre><code class="language-powershell">terraform fmt -check
+if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
+terraform validate
+if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
+if (Test-Path -LiteralPath '.\ch081.plan') { throw 'Plan already exists' }
+terraform plan '-out=ch081.plan'
+if ($LASTEXITCODE -ne 0) { throw 'Plan failed' }
+terraform show ch081.plan
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect plan' }
+</code></pre>
+<p>The saved plan can contain cleartext secrets. Restrict its directory and retire it after review. Do not commit state files, secrets or sensitive plan output.</p>
+<h2 id="11-lab-9--configure-kubectl-and-kubelogin">11. Lab 9 — Configure kubectl and kubelogin</h2>
+<p>Use a private directory and the same Azure CLI session. This path assumes managed Entra authentication and a private cluster with the private FQDN in its user credentials. Never print the kubeconfig. Verify the private DNS path first.</p>
+<pre><code class="language-powershell">$aks = Get-Ch081Cluster
+if (!$aks.aadProfile.managed) { throw 'Expected managed Entra integration' }
+$kube = Join-Path $HOME ("ch081-" + [guid]::NewGuid().ToString() + ".yaml")
+$ctx = 'ch081-private'
+if (Test-Path -LiteralPath $kube) { throw 'Choose an unused file' }
+Invoke-Ch081Azure aks get-credentials -g $resourceGroup -n $cluster --file $kube --context $ctx --format exec
+kubelogin convert-kubeconfig -l azurecli --kubeconfig $kube
+if ($LASTEXITCODE -ne 0) { throw 'Credential conversion failed' }
+function Invoke-Ch081Kube {
+    Confirm-Ch081Account
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'Kubernetes command failed' }
+}
+function Confirm-Ch081Target {
+    $live = Get-Ch081Cluster
+    $url = Invoke-Ch081Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if (!$url -or $url -notin @("https://$($live.privateFqdn)","https://$($live.privateFqdn):443")) { throw 'Unexpected API server' }
+}
+Confirm-Ch081Target
+Invoke-Ch081Kube auth whoami
+Invoke-Ch081Kube auth can-i list pods --all-namespaces
+Invoke-Ch081Kube get nodes -L 'kubernetes.azure.com/agentpool,kubernetes.azure.com/mode,topology.kubernetes.io/zone' -o wide
+Invoke-Ch081Kube get pdb -A
+</code></pre>
+<p>Verify the Kubernetes identity against the approved mapping. The inventory requires cluster-wide read access. If denied, record that gap and stop the affected steps. Do not switch to administrator credentials. A valid control-plane resource does not establish that any worker has joined.</p>
+<h2 id="12-lab-10--validate-cluster-networking-and-add-ons">12. Lab 10 — Validate cluster networking and add-ons</h2>
+<pre><code class="language-powershell">Invoke-Ch081Azure aks show --resource-group $resourceGroup --name $cluster --query '{Network:networkProfile,Addons:addonProfiles}'
+Invoke-Ch081Kube -n kube-system get 'deployments,daemonsets'
+Invoke-Ch081Kube -n kube-system get service kube-dns
+Invoke-Ch081Kube get services -A
+Invoke-Ch081Kube get endpointslices -A
+Invoke-Ch081Kube get csidrivers
+Invoke-Ch081Kube get storageclasses
+</code></pre>
+<p>For a configured ingress, record the controller, listener scope, TLS hostname, backend health and an approved synthetic request. Mark absent ingress as Not run. Compare an allowed and denied network flow using approved test clients before claiming policy enforcement.</p>
+<h3 id="validation-gates">Validation gates</h3>
+<ol>
+<li>CoreDNS Pods Ready and distributed.</li>
+<li>CNI Pods/dataplane healthy.</li>
+<li>Nodes have correct Pod CIDRs and zone labels.</li>
+<li>ClusterIP service routing works.</li>
+<li>Private DNS and egress function as designed.</li>
+<li>Azure Disk/Files CSI drivers are present when required.</li>
+<li>Network policy enforcement is tested, not assumed.</li>
+</ol>
+<h2 id="13-lab-11--deploy-an-isolated-application-smoke-test">13. Lab 11 — Deploy an isolated application smoke test</h2>
+<p>Optional staging write test. Use a new exclusive namespace with no concurrent editors. Verify an approved Linux user pool has the label <code>workload=ch081</code> and sufficient capacity. Skip if missing. Confirm permissions to create the namespace, manage the two test objects and execute the HTTP check. Use an approved immutable BusyBox digest after verifying applet support. Save <code>ch081-smoke.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch081
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+        workload: ch081
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch081-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch081
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+  type: ClusterIP
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch081Target
+$labUid = Invoke-Ch081Kube create namespace ch081 -o 'jsonpath={.metadata.uid}'
+function Confirm-Ch081Lab {
+    Confirm-Ch081Target
+    $actual = Invoke-Ch081Kube get namespace ch081 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $actual -cne $labUid) { throw 'Namespace changed' }
+}
+Confirm-Ch081Lab
+Invoke-Ch081Kube -n ch081 create '--dry-run=server' -f .\ch081-smoke.yaml
+Invoke-Ch081Kube -n ch081 create -f .\ch081-smoke.yaml
+$ids = @{}
+foreach ($obj in @('deployment/web','service/web')) {
+    $ids[$obj] = Invoke-Ch081Kube -n ch081 get $obj -o 'jsonpath={.metadata.uid}'
+}
+Invoke-Ch081Kube -n ch081 rollout status deployment/web '--timeout=180s'
+Invoke-Ch081Kube -n ch081 get pods -o wide
+Invoke-Ch081Kube -n ch081 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+$reply = Invoke-Ch081Kube -n ch081 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
+if ($reply -cne 'ch081-ok') { throw 'Unexpected Service response' }
+</code></pre>
+<p>Expect two Ready Pods on approved nodes, two distinct ready endpoints on port 8080 and the expected body through Service port 80. Record actual zone placement. One HTTP request does not establish balanced traffic, zone resilience, ingress health or storage durability. No public listener is created. Stop on partial creation and reconcile with the owner instead of adopting an existing namespace.</p>
+<h2 id="14-lab-12--validate-storage-monitoring-and-security-baseline">14. Lab 12 — Validate storage, monitoring and security baseline</h2>
+<pre><code class="language-powershell">Invoke-Ch081Kube get csidrivers
+Invoke-Ch081Kube get storageclasses -o yaml
+Invoke-Ch081Kube get pvc -A
+Invoke-Ch081Kube get pv
+Invoke-Ch081Kube get networkpolicies -A
+Invoke-Ch081Kube get rolebindings -A
+Invoke-Ch081Kube get clusterrolebindings
+Invoke-Ch081Azure aks show --resource-group $resourceGroup --name $cluster --query '{ContainerInsights:addonProfiles.omsagent,Metrics:azureMonitorProfile.metrics,Identity:identity,Security:securityProfile}'
+Invoke-Ch081Azure monitor diagnostic-settings list --resource $expectedId
+</code></pre>
+<p>A driver or StorageClass listing establishes inventory only. Record a separate approved PVC mount and restore test or mark it Not run. For delayed binding, check for a schedulable consumer before diagnosing a CSI failure.</p>
+<h3 id="storage-design">Storage design</h3>
+<ul>
+<li>Azure Disk CSI for block storage and typical ReadWriteOnce workloads.</li>
+<li>Azure Files CSI for shared filesystem use cases.</li>
+<li>Disk zone topology, snapshots and encryption.</li>
+<li>StorageClass reclaim policies and retention.</li>
+<li>Database-consistent backup procedures independent of CSI snapshots.</li>
+<li>Appropriate Key Vault/managed identity permissions.</li>
+</ul>
+<h3 id="monitoring-design">Monitoring design</h3>
+<ul>
+<li>Azure Monitor/Container Insights or approved Prometheus/Grafana stack.</li>
+<li>Node Ready, CPU/memory and Pod restart signals.</li>
+<li>API availability and application SLOs.</li>
+<li>CNI/IP capacity, CoreDNS and ingress health.</li>
+<li>Disk attachment and storage latency.</li>
+<li>Azure Activity Logs and Kubernetes audit logs.</li>
+<li>Azure Cost Management and budget alerts.</li>
+</ul>
+<p>Check the destination for a recent control-plane audit event and an actual metric sample. Correlate Azure Activity Log management operations separately. Test alert delivery and record the receiving team, timestamp and escalation route.</p>
+<p><strong>Expected:</strong> storage, identity, monitoring and audit dependencies have named owners.</p>
+<h2 id="15-lab-13--provisioning-failure-tabletop">15. Lab 13 — Provisioning failure tabletop</h2>
+<p><strong>Scenario:</strong> an AKS resource reports Succeeded. Replacement nodes fail to join, the operator cannot reach the private endpoint and a previously deployed application has a Pending claim. Use the last known telemetry or an independently approved management path until access is restored.</p>
+<h3 id="investigation-sequence">Investigation sequence</h3>
+<ol>
+<li>Verify subscription, region and cluster provisioning state.</li>
+<li>Check managed identity permissions on VNet/subnet.</li>
+<li>Inspect VMSS instance health and node bootstrap.</li>
+<li>Validate NSGs, UDRs, NAT/firewall and outbound access.</li>
+<li>Confirm private DNS zone linkage and operator network path.</li>
+<li>Review node subnet free IPs and Pod IP model.</li>
+<li>Check consumer scheduling events, StorageClass binding mode and CSI errors. If no eligible node exists, WaitForFirstConsumer may explain the Pending claim.</li>
+<li>Verify Azure Disk topology and managed identity permissions.</li>
+<li>Confirm quota, VM SKU availability and AZ restrictions.</li>
+<li>Document safe remediation, rollback and cost impact.</li>
+</ol>
+<p><strong>Expected:</strong> distinguish identity, networking, node provisioning and storage failures without rebuilding the cluster blindly.</p>
+<h2 id="16-production-provisioning-runbook">16. Production provisioning runbook</h2>
+<h3 id="pre-change">Pre-change</h3>
+<ol>
+<li>Approve architecture, subscription, region and cost.</li>
+<li>Review VNet, subnet, CIDR and private API design.</li>
+<li>Confirm Entra, Azure RBAC and managed identity ownership.</li>
+<li>Select a supported Kubernetes version and record managed image, add-on and upgrade channel behavior.</li>
+<li>Confirm system/user node pools and autoscaling bounds.</li>
+<li>Validate backup, observability and DR requirements.</li>
+<li>Review IaC plan and change rollback constraints.</li>
+</ol>
+<h3 id="provision">Provision</h3>
+<ol>
+<li>Confirm Azure subscription and authenticated principal.</li>
+<li>Apply approved IaC or Azure CLI configuration.</li>
+<li>Verify cluster provisioning state and API endpoint.</li>
+<li>Configure the dedicated kubeconfig and verify the authenticated subject.</li>
+<li>Validate system and user pools, zone placement and Kubernetes add-ons.</li>
+<li>Verify workload identity, storage and network controls.</li>
+<li>Run staging smoke tests and collect evidence.</li>
+</ol>
+<h3 id="handover">Handover</h3>
+<ol>
+<li>Record resource group, node resource group and ownership.</li>
+<li>Register dashboards, alerts and on-call escalation.</li>
+<li>Establish Kubernetes/AKS upgrade lifecycle review.</li>
+<li>Validate data backup and disaster recovery.</li>
+<li>Review cost, capacity and policy compliance.</li>
+<li>Obtain application, platform and security acceptance.</li>
+</ol>
+<h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AKS creation fails</td>
+<td>Permissions, quota, VNet</td>
+<td>Azure Activity Log, AKS operations</td>
+</tr>
+<tr>
+<td>Private API unreachable</td>
+<td>DNS, route, VPN/ExpressRoute</td>
+<td>Private DNS and connectivity</td>
+</tr>
+<tr>
+<td>kubectl Unauthorized</td>
+<td>Entra token/kubelogin</td>
+<td>az account, kubeconfig</td>
+</tr>
+<tr>
+<td>kubectl Forbidden</td>
+<td>Azure RBAC/Kubernetes RBAC</td>
+<td>Role assignments and auth checks</td>
+</tr>
+<tr>
+<td>Nodes NotReady</td>
+<td>VMSS, subnet, outbound network</td>
+<td>Node conditions, VMSS health</td>
+</tr>
+<tr>
+<td>Pods Pending</td>
+<td>Placement or sandbox failure</td>
+<td>Check node assignment, scheduler and CNI events</td>
+</tr>
+<tr>
+<td>DNS failure</td>
+<td>CoreDNS, CNI, VNet DNS</td>
+<td>CoreDNS logs and routes</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>Delayed binding, CSI or identity</td>
+<td>Consumer placement, PVC events and CSI logs</td>
+</tr>
+<tr>
+<td>LoadBalancer Pending</td>
+<td>Azure identity, subnet, quota</td>
+<td>Service Events, Azure LB</td>
+</tr>
+<tr>
+<td>Unexpected charges</td>
+<td>VMSS, disks, NAT, logs</td>
+<td>Cost Management and tags</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="18-cleanup-and-cost-safeguards">18. Cleanup and cost safeguards</h2>
+<p>Only after a successful section 13 run, review the two objects in the same exclusive session and save evidence. Stop if ownership changed or another operator is editing the resources. UID checks cannot prevent simultaneous replacement.</p>
+<pre><code class="language-powershell">Confirm-Ch081Lab
+Invoke-Ch081Kube -n ch081 get 'deployments,pods,services,pvc,ingresses'
+</code></pre>
+<p>After confirming the inventory, remove only the recorded Service and Deployment.</p>
+<pre><code class="language-powershell">foreach ($obj in @('service/web','deployment/web')) {
+    Confirm-Ch081Lab
+    $uid = Invoke-Ch081Kube -n ch081 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$obj]) { throw 'Object changed' }
+    Invoke-Ch081Kube -n ch081 delete $obj '--cascade=foreground' '--timeout=120s'
+}
+Invoke-Ch081Kube -n ch081 get 'deployments,pods,services'
+</code></pre>
+<p>Leave namespace retirement to the owner after a full inventory. Retire the isolated kubeconfig under workstation policy. The cluster and both pools remain billable until separately retired. Record a deadline and verify residual charges.</p>
+<p><strong>Do not automatically delete an AKS cluster, node resource group, VNet, managed identity, disks, private DNS zones or shared resources.</strong> A lab-owned cluster may be decommissioned only under an approved teardown plan that accounts for PV reclaim policies, retained disks, load balancers, Log Analytics, snapshots and residual charges.</p>
+<h2 id="19-chapter-acceptance-checklist">19. Chapter acceptance checklist</h2>
+<ul>
+<li>☐ Subscription, tenant and authenticated principal verified.</li>
+<li>☐ AKS control-plane and node responsibilities documented.</li>
+<li>☐ Resource group and node resource group design understood.</li>
+<li>☐ VNet/subnet, Pod CIDR and upgrade surge capacity planned.</li>
+<li>☐ Private/public API access and DNS paths reviewed.</li>
+<li>☐ Microsoft Entra, Azure RBAC and workload identity mapped.</li>
+<li>☐ System/user node pool design and availability documented.</li>
+<li>☐ Azure CLI provisioning plan reviewed or marked Not run.</li>
+<li>☐ IaC plan and drift governance reviewed or marked Not run.</li>
+<li>☐ kubelogin and kubeconfig access validated or marked Not run.</li>
+<li>☐ CNI, CoreDNS, Services and CSI checked.</li>
+<li>☐ Application smoke test completed or marked Not run.</li>
+<li>☐ Storage, monitoring, security and cost controls reviewed.</li>
+<li>☐ Provisioning failure tabletop completed.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<h2 id="20-references">20. References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/">Azure Kubernetes Service Documentation</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-clusters-workloads">AKS Concepts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">AKS Networking Concepts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">Azure CNI Overlay</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/private-clusters">AKS Private Clusters</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-managed-identity">AKS Managed Identities</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">AKS Microsoft Entra Integration</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">AKS Workload Identity</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">AKS Node Pools</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">AKS Storage Concepts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cli/azure/aks">Azure CLI AKS Reference</a></li>
+<li><a href="https://azure.github.io/kubelogin/">kubelogin</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">AKS address planning</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq">Azure subnet reservations</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">System pool requirements</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">AKS node pool CLI</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access">Kubeconfig access</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac">Azure RBAC for Kubernetes</a></li>
+<li><a href="https://azure.github.io/kubelogin/cli/convert-kubeconfig.html">kubelogin conversion options</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">AKS monitoring</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan handling</a></li>
+</ul>
+<hr/>
+<p><a href="080-eks-production-operations-project.html">← Previous · 080</a> · <a href="../index.html">Chapter index</a> · <a href="082-aks-node-pools-and-autoscaling.html">Next · Chapter 082 — AKS Node Pools and Autoscaling →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/081-azure-aks-architecture-and-provisioning.md">Markdown source</a></footer></main></div></body></html>

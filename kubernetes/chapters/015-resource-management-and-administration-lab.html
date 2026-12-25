@@ -1,0 +1,778 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 015 — Resource Management and Administration Lab · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-project-mission">1. Project mission</a><a href="#2-learning-outcomes">2. Learning outcomes</a><a href="#3-architecture-and-operating-boundaries">3. Architecture and operating boundaries</a><a href="#4-acceptance-matrix">4. Acceptance matrix</a><a href="#5-prerequisites-and-safety-gate">5. Prerequisites and safety gate</a><a href="#6-lab-a--discover-the-api-and-validate-resource-scope">6. Lab A — Discover the API and validate resource scope</a><a href="#7-lab-b--provision-a-governed-namespace">7. Lab B — Provision a governed namespace</a><a href="#8-lab-c--deploy-application-and-validate-service-discovery">8. Lab C — Deploy application and validate Service discovery</a><a href="#9-lab-d--simulate-service-outage-and-recover">9. Lab D — Simulate Service outage and recover</a><a href="#10-lab-e--enforce-quotas-and-diagnose-admission-failures">10. Lab E — Enforce quotas and diagnose admission failures</a><a href="#11-lab-f--advanced-kubectl-administration">11. Lab F — Advanced kubectl administration</a><a href="#12-lab-g--resource-lifecycle-and-reconciliation">12. Lab G — Resource lifecycle and reconciliation</a><a href="#13-lab-h--synthetic-finalizer-and-blocked-deletion">13. Lab H — Synthetic finalizer and blocked deletion</a><a href="#14-incident-simulation-and-evidence-based-triage">14. Incident simulation and evidence-based triage</a><a href="#15-operational-handover-template">15. Operational handover template</a><a href="#16-production-hardening-checklist">16. Production hardening checklist</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-final-acceptance-checklist">18. Final acceptance checklist</a><a href="#19-knowledge-check">19. Knowledge check</a><a href="#20-part-03-checkpoint-and-next-chapter">20. Part 03 checkpoint and next chapter</a></aside><main><div class="kicker">Part 03 — Kubernetes API and Resource Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-015--resource-management-and-administration-lab">Chapter 015 — Resource Management and Administration Lab</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 03 — Kubernetes API and Resource Administration · <strong>Type:</strong> Capstone Project · <strong>Level:</strong> Intermediate–Advanced · <strong>Status:</strong> Draft — execution and acceptance pending</p>
+<h2 id="1-project-mission">1. Project mission</h2>
+<p>Act as the on-call Kubernetes platform engineer responsible for a new application team's namespace and resource lifecycle. Provision a disposable cluster, discover its API capabilities, establish namespace governance, deploy an application, diagnose a Service outage caused by a selector mismatch, inspect managed fields and rollout behavior, investigate owner references and a blocked deletion, and deliver an evidence-backed operational handover.</p>
+<p>This is the <strong>Part 03 capstone</strong> integrating Chapters 011–014. The lab is designed for Windows PowerShell with Docker Desktop, kind, and kubectl. <strong>Do not execute disruptive exercises against production, shared, EKS, AKS, or GKE clusters.</strong></p>
+<h2 id="2-learning-outcomes">2. Learning outcomes</h2>
+<p>By the end of the project, you should be able to:</p>
+<ol>
+<li>Discover the Kubernetes API groups, versions, resource scopes, and schemas served by a cluster.</li>
+<li>Build namespaced application resources with a documented label and annotation taxonomy.</li>
+<li>Implement namespace ResourceQuota and LimitRange and diagnose admission failures.</li>
+<li>Use kubectl selectors, JSONPath, diff, server-side dry run, patch, and rollout history safely.</li>
+<li>Diagnose and recover a Service selector mismatch using Pod labels and EndpointSlices.</li>
+<li>Distinguish ReplicaSet reconciliation from garbage collection and verify owner references.</li>
+<li>Reproduce a synthetic finalizer-blocked deletion and resolve only that controlled lab object.</li>
+<li>Capture evidence, assess impact, document rollback, and deliver a pass/fail acceptance report.</li>
+</ol>
+<h2 id="3-architecture-and-operating-boundaries">3. Architecture and operating boundaries</h2>
+<p>Two web replicas and a diagnostic client share one namespace. When a request fails, first determine which stage failed.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Question</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The API rejects a Pod</td>
+<td>Did the request exceed the namespace budget or violate a container limit?</td>
+<td>Admission message, quota usage and defaults</td>
+</tr>
+<tr>
+<td>Both Pods are Ready but HTTP fails</td>
+<td>Does the Service select either Pod?</td>
+<td>Compare the selector, Pod labels and ready EndpointSlice addresses</td>
+</tr>
+<tr>
+<td>A deleted Pod reappears</td>
+<td>Did a controller replace it?</td>
+<td>Compare Pod UIDs and the owning ReplicaSet UID</td>
+</tr>
+<tr>
+<td>A deleted ConfigMap remains visible</td>
+<td>Is cleanup still pending?</td>
+<td>Check the original UID, deletion timestamp and finalizer key</td>
+</tr>
+</tbody>
+</table></div>
+<p>Predict which objects should change in each exercise. Save the evidence before restoring the baseline.</p>
+<p><strong>Isolation caveat:</strong> A namespace provides API resource scope, not automatic network or security isolation. RBAC, policy, and CNI enforcement are separate controls.</p>
+<h2 id="4-acceptance-matrix">4. Acceptance matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Test</th>
+<th>Pass criteria</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A01</td>
+<td>Context safety</td>
+<td>Context is exactly <code>kind-k8s-admin-ch015</code></td>
+</tr>
+<tr>
+<td>A02</td>
+<td>API discovery</td>
+<td>Core, apps, and resource scopes discovered</td>
+</tr>
+<tr>
+<td>A03</td>
+<td>Namespace governance</td>
+<td>Namespace labels, quota, and limits visible</td>
+</tr>
+<tr>
+<td>A04</td>
+<td>Deployment</td>
+<td>2/2 Ready; Pod labels match selector</td>
+</tr>
+<tr>
+<td>A05</td>
+<td>Service health</td>
+<td>Two ready endpoints and successful in-cluster HTTP</td>
+</tr>
+<tr>
+<td>A06</td>
+<td>Selector failure</td>
+<td>Mismatch leaves two ready Pods but zero ready addresses and a failed HTTP request</td>
+</tr>
+<tr>
+<td>A07</td>
+<td>Recovery</td>
+<td>Original selector restored; HTTP works</td>
+</tr>
+<tr>
+<td>A08</td>
+<td>Quota enforcement</td>
+<td>Control request admitted in dry run, oversized request rejected for CPU quota and absent</td>
+</tr>
+<tr>
+<td>A09</td>
+<td>Advanced kubectl</td>
+<td>Inspect JSONPath and managers, verify rollback and restore two replicas after diff</td>
+</tr>
+<tr>
+<td>A10</td>
+<td>Reconciliation</td>
+<td>Deleted Pod replaced with a different UID</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>Finalizer</td>
+<td>Synthetic deletion blocks, then completes after cleanup</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>Handover</td>
+<td>Evidence, findings, risks, and cleanup recorded</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Passing this project is not production certification.</strong> It does not test multi-zone resilience, HA control plane, backup/restore, secure multi-tenancy, or production admission-policy completeness.</p>
+<h2 id="5-prerequisites-and-safety-gate">5. Prerequisites and safety gate</h2>
+<p>Use Windows PowerShell with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Lab F needs a trusted GNU-compatible diff executable on PATH or a configured <code>KUBECTL_EXTERNAL_DIFF</code>. The PowerShell alias alone is insufficient.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch015') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch015 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+kind create cluster --name k8s-admin-ch015 --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch015Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch015Kubectl wait --for=condition=Ready node/k8s-admin-ch015-control-plane --timeout=180s
+Invoke-Ch015Kubectl get nodes
+</code></pre>
+<p>Verify the context is <code>kind-k8s-admin-ch015</code> and the only node is the expected Ready control-plane node.</p>
+<h2 id="6-lab-a--discover-the-api-and-validate-resource-scope">6. Lab A — Discover the API and validate resource scope</h2>
+<h3 id="step-a1--read-api-discovery">Step A1 — Read API discovery</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl get --raw /api
+Invoke-Ch015Kubectl get --raw /apis
+Invoke-Ch015Kubectl api-resources --api-group=apps
+Invoke-Ch015Kubectl api-resources --namespaced=true
+Invoke-Ch015Kubectl api-resources --namespaced=false
+Invoke-Ch015Kubectl explain deployment.spec.selector
+</code></pre>
+<p><strong>Expected:</strong> API groups and resource lists returned; Deployments are namespaced, Namespaces are cluster-scoped.</p>
+<h3 id="step-a2--capture-baseline">Step A2 — Capture baseline</h3>
+<pre><code class="language-powershell">Get-Date -Format o
+Invoke-Ch015Kubectl version
+Invoke-Ch015Kubectl get nodes
+Invoke-Ch015Kubectl get namespaces
+Invoke-Ch015Kubectl get apiservices
+</code></pre>
+<p>Record the server version, context, timestamp, and any APIService issues. Do not collect or share kubeconfig credentials.</p>
+<h2 id="7-lab-b--provision-a-governed-namespace">7. Lab B — Provision a governed namespace</h2>
+<h3 id="step-b1--create-namespace-resourcequota-and-limitrange">Step B1 — Create Namespace, ResourceQuota and LimitRange</h3>
+<p>Persist the Namespace first. A dry run cannot create the namespace needed for later requests. Wait for quota status to populate before deploying Pods.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch015
+  labels:
+    environment: lab
+    team: platform
+    cost-center: sandbox
+  annotations:
+    training.example.com/purpose: "Part 03 administration capstone"
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
+Invoke-Ch015Kubectl apply --dry-run=server -f .\namespace.yaml
+Invoke-Ch015Kubectl apply -f .\namespace.yaml
+Invoke-Ch015Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch015 --timeout=60s
+
+@'
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: training-quota
+  namespace: ch015
+spec:
+  hard:
+    pods: "6"
+    requests.cpu: "1"
+    requests.memory: 512Mi
+    limits.memory: 1Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container-defaults
+  namespace: ch015
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 25m
+        memory: 32Mi
+      default:
+        cpu: 250m
+        memory: 128Mi
+      max:
+        memory: 256Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\governance.yaml
+
+Invoke-Ch015Kubectl apply --dry-run=server -f .\governance.yaml
+Invoke-Ch015Kubectl apply -f .\governance.yaml
+Invoke-Ch015Kubectl get namespace ch015 --show-labels
+Invoke-Ch015Kubectl -n ch015 describe resourcequota training-quota
+Invoke-Ch015Kubectl -n ch015 describe limitrange container-defaults
+</code></pre>
+<p><strong>Expected:</strong> namespace Active, quota and limits installed. Admission behavior depends on the resources declared in new Pods.</p>
+<p><strong>Production note:</strong> Quota values here are deliberately small training thresholds, not recommended production defaults.</p>
+<h2 id="8-lab-c--deploy-application-and-validate-service-discovery">8. Lab C — Deploy application and validate Service discovery</h2>
+<h3 id="step-c1--create-deployment-and-service">Step C1 — Create Deployment and Service</h3>
+<pre><code class="language-powershell">@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch015
+  labels:
+    app.kubernetes.io/name: web
+    team: platform
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        environment: lab
+        team: platform
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch015
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - port: 80
+      targetPort: http
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\application.yaml
+
+Invoke-Ch015Kubectl apply --dry-run=server -f .\application.yaml
+Invoke-Ch015Kubectl apply -f .\application.yaml
+Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
+Invoke-Ch015Kubectl -n ch015 get pods -o wide --show-labels
+Invoke-Ch015Kubectl -n ch015 get endpointslices -l kubernetes.io/service-name=web
+</code></pre>
+<p><strong>Expected:</strong> two Ready Pods and two ready Service endpoints.</p>
+<h3 id="step-c2--create-a-diagnostic-client">Step C2 — Create a diagnostic client</h3>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client
+  namespace: ch015
+spec:
+  containers:
+    - name: toolbox
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 3600"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 64Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\client.yaml
+
+Invoke-Ch015Kubectl apply -f .\client.yaml
+Invoke-Ch015Kubectl -n ch015 wait --for=condition=Ready pod/client --timeout=180s
+Invoke-Ch015Kubectl -n ch015 exec client '--' nslookup web.ch015.svc.cluster.local.
+Invoke-Ch015Kubectl -n ch015 exec client '--' wget -T 8 -S -O - http://web/
+</code></pre>
+<p><strong>Expected:</strong> DNS returns the Service IP and HTTP returns NGINX content.</p>
+<h2 id="9-lab-d--simulate-service-outage-and-recover">9. Lab D — Simulate Service outage and recover</h2>
+<h3 id="step-d1--establish-the-baseline">Step D1 — Establish the baseline</h3>
+<p>Use the single-stack IPv4 kind network. Count unique ready addresses across all slices and compare them with the web Pod IPs.</p>
+<pre><code class="language-powershell">function Wait-Ch015Endpoints([int]$expected) {
+    for ($i = 0; $i -lt 30; $i++) {
+        $slices = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
+        $addresses = @(foreach ($slice in $slices.items) {
+            foreach ($endpoint in $slice.endpoints) {
+                if ($endpoint.conditions.ready -eq $true) { $endpoint.addresses }
+            }
+        })
+        $unique = @($addresses | Sort-Object -Unique)
+        if ($unique.Count -eq $expected) {
+            Write-Output "Ready addresses: $expected"
+            $unique
+            return
+        }
+        Start-Sleep -Seconds 2
+    }
+    throw 'Inspect Service selector, Pod labels and EndpointSlice conditions'
+}
+Invoke-Ch015Kubectl -n ch015 get service web -o yaml
+Invoke-Ch015Kubectl -n ch015 get pods -o wide --show-labels
+Wait-Ch015Endpoints 2
+</code></pre>
+<h3 id="step-d2--introduce-a-selector-mismatch">Step D2 — Introduce a selector mismatch</h3>
+<p>The patch changes only the Service. Run D3 even if a test fails, after capturing the evidence.</p>
+<pre><code class="language-powershell">'{"spec":{"selector":{"app.kubernetes.io/name":"not-web"}}}' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\selector.json
+Invoke-Ch015Kubectl -n ch015 patch service web --type=merge --patch-file .\selector.json
+Wait-Ch015Endpoints 0
+Invoke-Ch015Kubectl -n ch015 describe service web
+Invoke-Ch015Kubectl -n ch015 get pods -o wide --show-labels
+Invoke-Ch015Kubectl -n ch015 exec client '--' nslookup web.ch015.svc.cluster.local.
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 -n ch015 exec client -- wget -T 8 -S -O - http://web/
+$failedRequest = $LASTEXITCODE
+</code></pre>
+<p>A06 requires two healthy web Pods, zero ready addresses and a connection failure. The ordinary ClusterIP name should still resolve in this lab. A missing binary, failed exec or API error cannot establish a routing failure. If the request still succeeds, check for delayed forwarding rule updates and record the actual result.</p>
+<h3 id="step-d3--restore-routing">Step D3 — Restore routing</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl apply -f .\application.yaml
+Invoke-Ch015Kubectl -n ch015 get service web -o yaml
+Wait-Ch015Endpoints 2
+Invoke-Ch015Kubectl -n ch015 exec client '--' wget -T 8 -S -O - http://web/
+</code></pre>
+<p>Require selector value <code>web</code>, both ready addresses and HTTP 200 with NGINX content. If recovery fails, inspect the live selector and field ownership before changing DNS.</p>
+<h2 id="10-lab-e--enforce-quotas-and-diagnose-admission-failures">10. Lab E — Enforce quotas and diagnose admission failures</h2>
+<h3 id="step-e1--establish-the-budget">Step E1 — Establish the budget</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Workload</th>
+<th style="text-align:right">Pods</th>
+<th style="text-align:right">CPU requests</th>
+<th style="text-align:right">Memory requests</th>
+<th style="text-align:right">Memory limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web replicas together</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">50m</td>
+<td style="text-align:right">64Mi</td>
+<td style="text-align:right">256Mi</td>
+</tr>
+<tr>
+<td>Diagnostic client</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">10m</td>
+<td style="text-align:right">16Mi</td>
+<td style="text-align:right">64Mi</td>
+</tr>
+<tr>
+<td>Baseline total</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">60m</td>
+<td style="text-align:right">80Mi</td>
+<td style="text-align:right">320Mi</td>
+</tr>
+<tr>
+<td>Remaining quota</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">940m</td>
+<td style="text-align:right">432Mi</td>
+<td style="text-align:right">704Mi</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 describe resourcequota training-quota
+Invoke-Ch015Kubectl -n ch015 describe limitrange container-defaults
+</code></pre>
+<p>Wait for usage to match the table. These are declared quantities, not measured consumption.</p>
+<h3 id="step-e2--compare-two-admission-requests">Step E2 — Compare two admission requests</h3>
+<p>Give both requests a CPU limit of 2. Otherwise the LimitRange could inject a 250m limit and invalidate the larger request before quota is tested. This namespace caps requested CPU but does not cap aggregate CPU limits.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: oversized
+  namespace: ch015
+spec:
+  containers:
+    - name: nginx
+      image: nginx:stable
+      resources:
+        requests:
+          cpu: "2"
+          memory: 32Mi
+        limits:
+          cpu: "2"
+          memory: 128Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\oversized.yaml
+
+$source = Get-Content -Raw .\oversized.yaml -ErrorAction Stop
+$control = $source -replace '(?m)(requests:\s*cpu:) "2"', '$1 100m'
+if ($control -eq $source) { throw 'Check the CPU request in oversized.yaml' }
+$control | Set-Content -ErrorAction Stop -Encoding ascii .\control.yaml
+Invoke-Ch015Kubectl create --dry-run=server -f .\control.yaml -o yaml
+</code></pre>
+<p>The control totals 160m and should be admitted with a 100m request and a 2 CPU limit. Inspect the returned resources. Next, submit the original 2 CPU request as a dry run.</p>
+<pre><code class="language-powershell">&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 create --dry-run=server -f .\oversized.yaml
+if ($LASTEXITCODE -eq 0) { throw 'Expected a quota rejection. Check quota status.' }
+</code></pre>
+<p>Require an error naming <code>training-quota</code> and <code>requests.cpu</code>. The proposed total is 2060m against a 1000m ceiling. A validation error, missing permission or connection failure is inconclusive. Both requests use dry run, so absence alone does not prove rejection.</p>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 get pod oversized --ignore-not-found -o name
+Invoke-Ch015Kubectl -n ch015 describe resourcequota training-quota
+</code></pre>
+<p>Expect no Pod name and unchanged quota usage. Admission cannot guarantee the scheduler will find capacity.</p>
+<h2 id="11-lab-f--advanced-kubectl-administration">11. Lab F — Advanced kubectl administration</h2>
+<h3 id="step-f1--query-labels-fields-and-jsonpath">Step F1 — Query labels, fields, and JSONPath</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 get pods -l app.kubernetes.io/name=web -o wide
+Invoke-Ch015Kubectl -n ch015 get pods --field-selector=status.phase=Running
+Invoke-Ch015Kubectl -n ch015 get pods -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,PHASE:.status.phase'
+Invoke-Ch015Kubectl -n ch015 get deployment web -o jsonpath='{.metadata.uid}'
+</code></pre>
+<h3 id="step-f2--inspect-managed-fields">Step F2 — Inspect managed fields</h3>
+<pre><code class="language-powershell">$web = Invoke-Ch015Kubectl -n ch015 get deployment web -o json --show-managed-fields | ConvertFrom-Json -ErrorAction Stop
+$web.metadata.managedFields | Select-Object manager,operation,apiVersion,time
+</code></pre>
+<h3 id="step-f3--verify-rollout-and-rollback">Step F3 — Verify rollout and rollback</h3>
+<p>Record the starting revision. Change only the Pod template annotation. The patch file avoids inline JSON quoting problems in PowerShell.</p>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 rollout history deployment/web
+'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"2"}}}}}' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\revision.json
+Invoke-Ch015Kubectl -n ch015 patch deployment web --type=merge --patch-file .\revision.json
+Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
+Invoke-Ch015Kubectl -n ch015 rollout history deployment/web
+$updated = Invoke-Ch015Kubectl -n ch015 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
+$updated.spec.template.metadata.annotations.'training.example.com/revision'
+</code></pre>
+<p>Verify the annotation value is 2 and history shows a new revision. If there were no concurrent changes, undo the last update and confirm the template returned to its prior state.</p>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 rollout undo deployment/web
+Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
+$restored = Invoke-Ch015Kubectl -n ch015 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
+if ($restored.spec.template.metadata.annotations.'training.example.com/revision' -or
+    $restored.status.readyReplicas -ne 2) { throw 'Inspect rollback' }
+Wait-Ch015Endpoints 2
+</code></pre>
+<h3 id="step-f4--preview-and-restore-declarative-drift">Step F4 — Preview and restore declarative drift</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 scale deployment/web --current-replicas=2 --replicas=3
+Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch015 diff -f .\application.yaml
+$code = $LASTEXITCODE
+if ($code -eq 0) { throw 'No drift found. Check the replica counts.' }
+if ($code -ne 1) { throw 'Diff failed. Check the executable and API access.' }
+</code></pre>
+<p>Exit code 1 indicates differences. Review the proposed change from three replicas to two. Stop for unrelated edits. Scaling alone does not change the Pod template, so restore the saved declaration instead of undoing a revision.</p>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl apply -f .\application.yaml
+Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
+Invoke-Ch015Kubectl -n ch015 get deployment web
+Wait-Ch015Endpoints 2
+</code></pre>
+<h2 id="12-lab-g--resource-lifecycle-and-reconciliation">12. Lab G — Resource lifecycle and reconciliation</h2>
+<h3 id="step-g1--trace-owner-references">Step G1 — Trace owner references</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 get deployment web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid'
+Invoke-Ch015Kubectl -n ch015 get replicasets -l app.kubernetes.io/name=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[0].uid,DESIRED:.spec.replicas'
+Invoke-Ch015Kubectl -n ch015 get pods -l app.kubernetes.io/name=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[0].uid'
+</code></pre>
+<p>Match the Pod owner UIDs to the active ReplicaSet and its owner UID to the Deployment. Earlier revisions may leave zero-replica ReplicaSets. Wait for any terminating Pods from the scale-down to disappear.</p>
+<h3 id="step-g2--delete-one-managed-pod">Step G2 — Delete one managed Pod</h3>
+<p>Take a fresh snapshot immediately before deletion. Compare UIDs to confirm exactly one replacement and one surviving replica.</p>
+<pre><code class="language-powershell">$before = (Invoke-Ch015Kubectl -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop).items
+if ($before.Count -ne 2) { throw 'Wait for two stable Pods' }
+$before.metadata | Select-Object name,uid
+$pod = $before[0].metadata.name
+Invoke-Ch015Kubectl -n ch015 delete pod $pod --timeout=90s
+$recovered = $false
+for ($i = 0; $i -lt 36; $i++) {
+    $after = (Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop).items
+    $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
+    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+        $recovered = $true
+        break
+    }
+    Start-Sleep -Seconds 5
+}
+if (!$recovered) { throw 'Inspect scheduling, events and concurrent rollouts' }
+$after.metadata | Select-Object name,uid
+</code></pre>
+<p>One UID should be new. This single-container exercise checks NGINX readiness after replacement. Deleting a Pod can interrupt active requests.</p>
+<p>The Deployment still requests two replicas. This is reconciliation. Garbage collection follows owner references when an owner disappears.</p>
+<h2 id="13-lab-h--synthetic-finalizer-and-blocked-deletion">13. Lab H — Synthetic finalizer and blocked deletion</h2>
+<p>This exercise deliberately blocks deletion of a <strong>lab-only ConfigMap</strong>. It does not modify production finalizers or cloud resources.</p>
+<h3 id="step-h1--create-a-synthetic-finalizer">Step H1 — Create a synthetic finalizer</h3>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finalizer-demo
+  namespace: ch015
+  finalizers:
+    - training.example.com/cleanup
+data:
+  purpose: "safe deletion exercise"
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\finalizer.yaml
+
+$created = Invoke-Ch015Kubectl create -f .\finalizer.yaml -o json | ConvertFrom-Json -ErrorAction Stop
+$demoUid = $created.metadata.uid
+if (!$demoUid -or $created.data.purpose -ne 'safe deletion exercise' -or
+    $created.metadata.finalizers.Count -ne 1 -or
+    $created.metadata.finalizers[0] -cne 'training.example.com/cleanup') { throw 'Unexpected training object' }
+$demoUid
+</code></pre>
+<p><strong>Expected:</strong> ConfigMap exists with <code>training.example.com/cleanup</code> finalizer.</p>
+<h3 id="step-h2--request-deletion-without-waiting">Step H2 — Request deletion without waiting</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl -n ch015 delete configmap finalizer-demo --wait=false
+Invoke-Ch015Kubectl -n ch015 get configmap finalizer-demo -o jsonpath='{.metadata.deletionTimestamp}'
+Invoke-Ch015Kubectl -n ch015 get configmap finalizer-demo -o jsonpath='{.metadata.finalizers}'
+</code></pre>
+<p>Expect a timestamp and the original finalizer. No controller handles this training key, so waiting longer cannot finish the cleanup.</p>
+<p>Record the original UID, timestamp and key now for A11.</p>
+<h3 id="step-h3--resolve-the-synthetic-finalizer">Step H3 — Resolve the synthetic finalizer</h3>
+<p>The exercise created a marker with no external cleanup obligation. Use the UID returned by H1. Stop if you lost the original session or see any unexpected state. Never substitute a different object or use this procedure on real finalizers.</p>
+<pre><code class="language-powershell">$demo = Invoke-Ch015Kubectl -n ch015 get configmap finalizer-demo -o json | ConvertFrom-Json -ErrorAction Stop
+$m = $demo.metadata
+if (!$demoUid -or $m.uid -cne $demoUid -or !$m.resourceVersion -or !$m.deletionTimestamp -or
+    $m.name -cne 'finalizer-demo' -or $m.namespace -cne 'ch015' -or
+    $demo.data.purpose -cne 'safe deletion exercise' -or $m.finalizers.Count -ne 1 -or
+    $m.finalizers[0] -cne 'training.example.com/cleanup') {
+    throw 'Stop and inspect the original training object'
+}
+$operations = @(
+    @{ op='test'; path='/metadata/uid'; value=$demoUid }
+    @{ op='test'; path='/metadata/resourceVersion'; value=$m.resourceVersion }
+    @{ op='test'; path='/metadata/finalizers'; value=@('training.example.com/cleanup') }
+    @{ op='remove'; path='/metadata/finalizers/0' }
+)
+ConvertTo-Json -InputObject $operations -Depth 6 | Set-Content -Encoding ascii -ErrorAction Stop .\release-training.json
+Invoke-Ch015Kubectl -n ch015 patch configmap finalizer-demo --type=json --patch-file .\release-training.json
+Invoke-Ch015Kubectl -n ch015 wait --for=delete configmap/finalizer-demo --timeout=60s
+Invoke-Ch015Kubectl -n ch015 get configmap finalizer-demo --ignore-not-found -o name
+</code></pre>
+<p>The API evaluates all three tests before removal in one JSON Patch request. A replacement object, concurrent update or different finalizer list causes the patch to fail. If that happens, inspect the changes and stop. Do not drop the tests or retry blindly. Expect the final lookup to print no name. Record the final lookup result for A11.</p>
+<h2 id="14-incident-simulation-and-evidence-based-triage">14. Incident simulation and evidence-based triage</h2>
+<h3 id="scenario-1--application-unavailable-through-service">Scenario 1 — Application unavailable through Service</h3>
+<ol>
+<li>Verify the correct cluster and namespace.</li>
+<li>Inspect Deployment/Pod readiness.</li>
+<li>Inspect Service selector and Pod labels.</li>
+<li>Inspect EndpointSlices.</li>
+<li>Query DNS separately from HTTP.</li>
+<li>Restore the declared selector.</li>
+<li>Confirm endpoint and HTTP recovery.</li>
+</ol>
+<h3 id="scenario-2--pod-creation-rejected">Scenario 2 — Pod creation rejected</h3>
+<ol>
+<li>Read the exact API admission error.</li>
+<li>Inspect ResourceQuota and LimitRange.</li>
+<li>Compare requested resources with remaining quota.</li>
+<li>Confirm the rejected object does not exist.</li>
+<li>Change the request or quota through an approved process.</li>
+</ol>
+<h3 id="scenario-3--resource-stuck-terminating">Scenario 3 — Resource stuck Terminating</h3>
+<ol>
+<li>Capture UID, deletionTimestamp, owner references, and finalizers.</li>
+<li>Identify the finalizer owner/controller.</li>
+<li>Inspect controller health, RBAC, events, and dependencies.</li>
+<li>Prefer restoring normal cleanup.</li>
+<li>Escalate manual removal only with documented owner approval and orphan-risk assessment.</li>
+</ol>
+<h3 id="read-only-evidence-commands">Read-only evidence commands</h3>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl get nodes
+Invoke-Ch015Kubectl -n ch015 get 'deployment,replicaset,pod,service' -o wide
+Invoke-Ch015Kubectl -n ch015 get endpointslices -l kubernetes.io/service-name=web
+Invoke-Ch015Kubectl -n ch015 describe resourcequota training-quota
+Invoke-Ch015Kubectl -n ch015 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch015Kubectl -n ch015 logs -l app.kubernetes.io/name=web --prefix=true --tail=100 --timestamps
+</code></pre>
+<p>Do not collect Secret contents or raw kubeconfig credentials in the acceptance report.</p>
+<h2 id="15-operational-handover-template">15. Operational handover template</h2>
+<p>Create a local <code>CH015-ACCEPTANCE-REPORT.md</code> after executing the lab:</p>
+<pre><code class="language-markdown"># Chapter 015 — Kubernetes Resource Administration Acceptance
+
+Date/time:
+Operator:
+Reviewer:
+Cluster/context: kind-k8s-admin-ch015
+Namespace: ch015
+Kubernetes server version:
+
+| Test ID | Status (Pass/Fail/Blocked/Not Run) | Evidence | Notes |
+|---|---|---|---|
+| A01 | | | |
+| A02 | | | |
+| A03 | | | |
+| A04 | | | |
+| A05 | | | |
+| A06 | | | |
+| A07 | | | |
+| A08 | | | |
+| A09 | | | |
+| A10 | | | |
+| A11 | | | |
+| A12 | | | |
+
+Incidents reproduced:
+Root cause(s):
+Remediation(s):
+Rollback / recovery:
+Risks and open issues:
+Cleanup confirmation:
+Final acceptance decision:
+</code></pre>
+<p><strong>Acceptance rule:</strong> A test passes only with observed evidence. Mark unexecuted steps <strong>Blocked/Not Run</strong>, never Pass. Record failures and remediation, then rerun failed checks. Leave A12 open until cleanup is confirmed. All twelve rows need a pass for project acceptance.</p>
+<h2 id="16-production-hardening-checklist">16. Production hardening checklist</h2>
+<ul>
+<li>Use explicit contexts, namespace scoping, and least-privilege RBAC.</li>
+<li>Standardize labels for application identity, ownership, environment, and FinOps.</li>
+<li>Treat Service selectors and Deployment selectors as routing/control-plane contracts.</li>
+<li>Review quotas and defaults against real workload requirements.</li>
+<li>Use server-side dry runs and diffs before changes.</li>
+<li>Track field ownership when GitOps/controllers share resource management.</li>
+<li>Prefer controlled rollouts over manual Pod deletion.</li>
+<li>Inspect owner references and deletion propagation before destructive actions.</li>
+<li>Avoid forced deletion or finalizer removal without cleanup verification.</li>
+<li>Audit changes and preserve sanitized incident evidence.</li>
+</ul>
+<h2 id="17-cleanup-and-rollback">17. Cleanup and rollback</h2>
+<p>Save the evidence before cleanup. Verify the engine, single node and namespace labels. Stop if the synthetic ConfigMap remains and inspect H2 before continuing.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch015)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne 'k8s-admin-ch015-control-plane') {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch015Kubectl get nodes
+Invoke-Ch015Kubectl get namespace ch015 --show-labels
+$remainingDemo = Invoke-Ch015Kubectl -n ch015 get configmap finalizer-demo --ignore-not-found -o name
+if ($remainingDemo) { throw 'Check the training finalizer before cleanup' }
+</code></pre>
+<p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">Invoke-Ch015Kubectl delete namespace ch015 --timeout=180s
+kind delete cluster --name k8s-admin-ch015 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch015') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>. Record cleanup in A12.</p>
+<h2 id="18-final-acceptance-checklist">18. Final acceptance checklist</h2>
+<ul>
+<li>☐ API discovery and resource scope verified.</li>
+<li>☐ Namespace, labels, annotations, quota, and limits created.</li>
+<li>☐ Two-replica application deployed and healthy.</li>
+<li>☐ Service DNS, endpoints, and HTTP verified.</li>
+<li>☐ Selector mismatch reproduced and recovered.</li>
+<li>☐ Quota admission rejection reproduced.</li>
+<li>☐ Advanced kubectl filtering, diff, and managed fields inspected.</li>
+<li>☐ Deployment rollout and rollback verified.</li>
+<li>☐ Owner references and Pod reconciliation verified.</li>
+<li>☐ Synthetic finalizer blocked and then completed deletion.</li>
+<li>☐ Evidence report written with pass/fail outcomes.</li>
+<li>☐ Disposable cluster and resources cleaned up.</li>
+</ul>
+<h2 id="19-knowledge-check">19. Knowledge check</h2>
+<ol>
+<li>Why is namespace isolation insufficient for multi-tenancy security?</li>
+<li>What is the operational impact of a Service selector mismatch?</li>
+<li>How do ResourceQuota and LimitRange differ?</li>
+<li>Why can <code>kubectl diff</code> exit with code 1?</li>
+<li>What is the difference between <code>resourceVersion</code> and UID?</li>
+<li>How is ReplicaSet reconciliation different from garbage collection?</li>
+<li>Why can a deleted resource remain visible with deletionTimestamp?</li>
+<li>What risks arise from manually removing a real finalizer?</li>
+<li>What evidence should be preserved before production remediation?</li>
+<li>What is required to promote a chapter from Draft to Lab Validated?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>Namespaces scope resources. Access, network enforcement and workload security require separate controls.</li>
+<li>A selector mismatch can leave a valid Service IP with no ready backends while the Pods remain healthy.</li>
+<li>Quota limits aggregate usage. LimitRange applies defaults and constraints to individual resources at admission.</li>
+<li>Exit code 1 reports proposed differences. Review them before applying.</li>
+<li>UID identifies one object lifetime. ResourceVersion identifies a stored version for concurrency checks.</li>
+<li>The ReplicaSet restores the desired count. Garbage collection cleans up dependents according to owner references and deletion policy.</li>
+<li>A deletion timestamp can coexist with outstanding finalizers or a grace period.</li>
+<li>Removing a real finalizer can skip cleanup and orphan data, identities or provider resources.</li>
+<li>Preserve target identity, timestamps, UIDs, state, relevant events, sanitized errors and the planned recovery.</li>
+<li>Run the complete lab and record observed results for A01–A12, including cleanup. Static review alone cannot validate the lab.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Resource quotas</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/policy/limit-range/">Limit ranges</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlice readiness</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Service selectors</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">Finalizers</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">Diff exit codes</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/">Managed fields in kubectl get</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">Patch files</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Dry-run and API operations</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment revisions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">Owners and dependents</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind configuration</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6902">RFC 6902 JSON Patch</a></li>
+</ul>
+<h2 id="20-part-03-checkpoint-and-next-chapter">20. Part 03 checkpoint and next chapter</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Title</th>
+<th>Writing status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>011</td>
+<td>Kubernetes API and API Resources</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>012</td>
+<td>Namespaces, Labels and Annotations</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>013</td>
+<td>kubectl Advanced Administration</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>014</td>
+<td>Resource Lifecycle, Finalizers and Garbage Collection</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>015</td>
+<td>Resource Management and Administration Lab</td>
+<td>Draft</td>
+</tr>
+</tbody>
+</table></div>
+<p>All five chapters have received a first content review. Live execution and independent acceptance remain pending. See the <a href="../PROGRESS-TRACKER.html">validation tracker</a>.</p>
+<hr/>
+<p><a href="014-resource-lifecycle-finalizers-and-garbage-collection.html">← Previous · 014</a> · <a href="../index.html">Chapter index</a> · <a href="016-pod-architecture-and-lifecycle.html">Next · Chapter 016 — Pod Architecture and Lifecycle →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/015-resource-management-and-administration-lab.md">Markdown source</a></footer></main></div></body></html>

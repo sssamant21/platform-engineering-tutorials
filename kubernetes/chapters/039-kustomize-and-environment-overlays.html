@@ -1,0 +1,626 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 039 — Kustomize and Environment Overlays · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-from-source-files-to-running-pods">2. From source files to running Pods</a><a href="#3-lab-setup-and-repository-layout">3. Lab setup and repository layout</a><a href="#4-lab-1--build-a-reusable-base">4. Lab 1 — Build a reusable base</a><a href="#5-lab-2--staging-overlay-with-strategic-merge-patch">5. Lab 2 — Staging overlay with strategic merge patch</a><a href="#6-lab-3--production-overlay-with-a-different-capacity-profile">6. Lab 3 — Production overlay with a different capacity profile</a><a href="#7-lab-4--json-6902-patch-and-image-transformer">7. Lab 4 — JSON 6902 patch and image transformer</a><a href="#8-lab-5--prove-configuration-propagation">8. Lab 5 — Prove configuration propagation</a><a href="#9-lab-6--reject-an-unsafe-candidate">9. Lab 6 — Reject an unsafe candidate</a><a href="#10-lab-7--distinguish-drift-repair-from-rollback">10. Lab 7 — Distinguish drift repair from rollback</a><a href="#11-kustomize-versus-helm">11. Kustomize versus Helm</a><a href="#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a><a href="#13-production-best-practices">13. Production best practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 08 — Configuration and Application Packaging</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-039--kustomize-and-environment-overlays">Chapter 039 — Kustomize and Environment Overlays</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 08 — Configuration Management</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 011–020 and 036–038; kubectl, PowerShell 7.3+, kind, Docker Desktop, GNU diff</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A platform team maintains the same web application in development, staging and production. Copying entire YAML manifests has caused drift. Production accidentally received a staging image tag and only one replica. The team needs a single source of common configuration with explicit environment-specific patches and a reviewable deployment process.</p>
+<p>Kustomize renders standard Kubernetes manifests from a <strong>base</strong> and one or more <strong>overlays</strong>. It is built into kubectl through <code>kubectl kustomize</code> and <code>kubectl apply -k</code>. A standalone <code>kustomize</code> CLI may support newer features than the version embedded in kubectl.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Explain bases, overlays, resources, patches and transformers.</li>
+<li>Build reusable Deployment, Service and ConfigMap resources.</li>
+<li>Customize replicas, image tags, namespaces and resource requests by environment.</li>
+<li>Use strategic merge and JSON 6902 patch formats.</li>
+<li>Understand ConfigMap generator name hashes and rollout implications.</li>
+<li>Compare rendered manifests and diagnose patch failures before deployment.</li>
+<li>Complete seven labs and an environment-drift acceptance project.</li>
+</ol>
+<h2 id="2-from-source-files-to-running-pods">2. From source files to running Pods</h2>
+<p>A <strong>base</strong> contains shared resources and a kustomization.yaml file. Each <strong>overlay</strong> imports the base and changes only the fields that vary. A transformer applies a rule such as a name prefix across resources. A patch changes selected fields on targeted objects.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Deployment and Service</th>
+<th style="text-align:right">Replicas</th>
+<th style="text-align:right">CPU request per Pod</th>
+<th>Image after Lab 4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base, render only</td>
+<td>web</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">25m</td>
+<td>nginx:stable-alpine</td>
+</tr>
+<tr>
+<td>Staging</td>
+<td>staging-web</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">50m</td>
+<td>nginx:stable</td>
+</tr>
+<tr>
+<td>Production simulation</td>
+<td>prod-web</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">100m</td>
+<td>nginx:stable-alpine</td>
+</tr>
+</tbody>
+</table></div>
+<p>Kustomize builds ordinary Kubernetes objects on the client. The API server validates submissions and controllers reconcile accepted objects. Kustomize keeps no release ledger. Retain the source revision, tool version and reviewed render so that a previous configuration can be reconstructed. These mutable image tags demonstrate transformation. Promote a tested digest across real environments.</p>
+<h2 id="3-lab-setup-and-repository-layout">3. Lab setup and repository layout</h2>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to <code>nginx:stable</code> and <code>nginx:stable-alpine</code>. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch039') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch039 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch039 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch039Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch039 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch039Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch039Kubectl get nodes -o wide
+Invoke-Ch039Kubectl version
+$clusterUid = Invoke-Ch039Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+</code></pre>
+<p>Verify <code>kind-k8s-admin-ch039</code>, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.</p>
+<pre><code class="language-powershell">$node = 'k8s-admin-ch039-control-plane'
+$inventory = Invoke-Ch039Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+$stage = '.\ch039\overlays\staging'
+$prod = '.\ch039\overlays\production'
+foreach ($dir in @('.\ch039\base', $stage, $prod, '.\evidence')) {
+    New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+}
+$uids = @{}
+foreach ($ns in @('ch039-staging','ch039-production')) {
+    Invoke-Ch039Kubectl create namespace $ns
+    $uids[$ns] = Invoke-Ch039Kubectl get namespace $ns -o jsonpath='{.metadata.uid}'
+    if (!$uids[$ns]) { throw 'Missing namespace identity' }
+}
+Get-Command diff.exe -CommandType Application -ErrorAction Stop
+</code></pre>
+<p>Use a trusted GNU diff executable on PATH for Lab 6. The PowerShell alias for Compare-Object cannot serve as an external executable. Check for an unexpected KUBECTL_EXTERNAL_DIFF override before continuing. Record the embedded Kustomize version reported by kubectl and use a current v5 build supporting the labels options below. Save files as UTF-8 relative to the new working directory. Keep the private kubeconfig outside the ch039 source tree.</p>
+<h2 id="4-lab-1--build-a-reusable-base">4. Lab 1 — Build a reusable base</h2>
+<p>Save <code>ch039/base/deployment.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable-alpine
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+</code></pre>
+<p>Save <code>ch039/base/service.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+  type: ClusterIP
+</code></pre>
+<p>Save <code>ch039/base/kustomization.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+    includeTemplates: true
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch039Kubectl kustomize .\ch039\base
+</code></pre>
+<p>Inspect both metadata labels and the Pod template. Only <code>app: web</code> should be in the Deployment and Service selectors. Changing a Deployment selector after creation fails because it is immutable. Prefixes change object names but do not isolate matching Pods. Here the two Services select Pods in separate namespaces.</p>
+<h2 id="5-lab-2--staging-overlay-with-strategic-merge-patch">5. Lab 2 — Staging overlay with strategic merge patch</h2>
+<p>Save <code>ch039/overlays/staging/patch-staging.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: nginx
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+</code></pre>
+<p>Save <code>ch039/overlays/staging/kustomization.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ch039-staging
+resources:
+  - ../../base
+namePrefix: staging-
+patches:
+  - path: patch-staging.yaml
+</code></pre>
+<p>The patch matches the base Deployment by its original name. For this built-in type, strategic merge identifies the container by name. Check that the new request retains the existing port, probe and limits. Custom resources may lack merge metadata.</p>
+<pre><code class="language-powershell">function Show-Ch039Plan($dir, $ns) {
+    Invoke-Ch039Kubectl kustomize $dir
+    Invoke-Ch039Kubectl -n $ns apply --dry-run=server --validate=strict -k $dir
+}
+function Set-Ch039Overlay($dir, $ns, $name, $count) {
+    Invoke-Ch039Kubectl -n $ns apply -k $dir
+    Invoke-Ch039Kubectl -n $ns rollout status deployment/$name --timeout=180s
+    $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
+    if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
+        $d.status.updatedReplicas -ne $count) { throw 'Inspect rollout and replica counts' }
+    Invoke-Ch039Kubectl -n $ns get deployment,service,pods -o wide
+    Invoke-Ch039Kubectl -n $ns get endpointslices -l "kubernetes.io/service-name=$name"
+}
+Show-Ch039Plan $stage ch039-staging
+</code></pre>
+<p>Check the namespace, staging-web names, one replica and 50m request. Server dry-run checks admission without persisting these objects. It does not run a Pod. For every lab, review the rendered plan before running the separate apply block. Keep files unchanged between review and apply because each command builds again.</p>
+<pre><code class="language-powershell">Set-Ch039Overlay $stage ch039-staging staging-web 1
+</code></pre>
+<p>Expect one Ready Pod and a Service endpoint. If missing, inspect the Service selector, Pod labels and readiness events.</p>
+<h2 id="6-lab-3--production-overlay-with-a-different-capacity-profile">6. Lab 3 — Production overlay with a different capacity profile</h2>
+<p>Save <code>ch039/overlays/production/patch-production.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: nginx
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+</code></pre>
+<p>Save <code>ch039/overlays/production/kustomization.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ch039-production
+resources:
+  - ../../base
+namePrefix: prod-
+patches:
+  - path: patch-production.yaml
+</code></pre>
+<pre><code class="language-powershell">Show-Ch039Plan $prod ch039-production
+</code></pre>
+<p>Expect prod-web in ch039-production. With three replicas, the steady-state requests total 300m CPU and 192Mi memory. Allow extra capacity for rolling updates. A single-node exercise cannot demonstrate high availability.</p>
+<pre><code class="language-powershell">Set-Ch039Overlay $prod ch039-production prod-web 3
+</code></pre>
+<h2 id="7-lab-4--json-6902-patch-and-image-transformer">7. Lab 4 — JSON 6902 patch and image transformer</h2>
+<p>Create a JSON patch to change the Deployment's readiness probe initial delay without duplicating its manifest. Save <code>ch039/overlays/staging/patch-readiness.yaml</code>:</p>
+<pre><code class="language-yaml">- op: test
+  path: /spec/template/spec/containers/0/name
+  value: nginx
+- op: add
+  path: /spec/template/spec/containers/0/readinessProbe/initialDelaySeconds
+  value: 3
+</code></pre>
+<p>Replace the staging kustomization.yaml with this complete version. The test operation fails the build if a sidecar moves nginx away from index zero. A target that matches no objects can leave the output unchanged, so verify both expected changes.</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ch039-staging
+resources:
+  - ../../base
+namePrefix: staging-
+patches:
+  - path: patch-staging.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: web
+    path: patch-readiness.yaml
+images:
+  - name: nginx
+    newTag: stable
+</code></pre>
+<pre><code class="language-powershell">Show-Ch039Plan $stage ch039-staging
+</code></pre>
+<p>Confirm <code>initialDelaySeconds: 3</code> and <code>nginx:stable</code>. Both fields change the Pod template, so applying them together should trigger one Deployment rollout.</p>
+<pre><code class="language-powershell">Set-Ch039Overlay $stage ch039-staging staging-web 1
+</code></pre>
+<h2 id="8-lab-5--prove-configuration-propagation">8. Lab 5 — Prove configuration propagation</h2>
+<p>In both overlay patch files (patch-staging.yaml and patch-production.yaml), insert this block directly below <code>- name: nginx</code> with envFrom aligned with resources. Keeping this reference in the overlays leaves the base independently usable.</p>
+<pre><code class="language-yaml">          envFrom:
+            - configMapRef:
+                name: web-settings
+</code></pre>
+<p>Append this top-level field to the staging kustomization.yaml.</p>
+<pre><code class="language-yaml">configMapGenerator:
+  - name: web-settings
+    literals:
+      - APP_MODE=staging
+      - LOG_LEVEL=info
+</code></pre>
+<p>Append this to the production kustomization.yaml.</p>
+<pre><code class="language-yaml">configMapGenerator:
+  - name: web-settings
+    literals:
+      - APP_MODE=production
+      - LOG_LEVEL=warn
+</code></pre>
+<pre><code class="language-powershell">Show-Ch039Plan $stage ch039-staging
+Show-Ch039Plan $prod ch039-production
+</code></pre>
+<p>In each render compare the generated ConfigMap name with the Deployment reference. Both should have the environment prefix and matching hash suffix within that namespace. The following check reads only the two dummy variables. They demonstrate environment injection and do not configure nginx logging.</p>
+<pre><code class="language-powershell">function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
+    $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
+    $ref = $d.spec.template.spec.containers[0].envFrom[0].configMapRef.name
+    if (!$ref) { throw 'Missing ConfigMap reference' }
+    $cm = Invoke-Ch039Kubectl -n $ns get configmap $ref -o json | ConvertFrom-Json
+    if ($cm.data.APP_MODE -cne $mode -or $cm.data.LOG_LEVEL -cne $level) { throw 'Wrong configuration' }
+    $pods = Invoke-Ch039Kubectl -n $ns get pods -l app=web -o json | ConvertFrom-Json
+    $active = @($pods.items | Where-Object { !$_.metadata.deletionTimestamp })
+    if ($active.Count -ne $count) { throw 'Check Pod transitions and retry' }
+    foreach ($pod in $active) {
+        $podName = $pod.metadata.name
+        $actual = @(Invoke-Ch039Kubectl -n $ns exec $podName -c nginx -- printenv APP_MODE LOG_LEVEL)
+        if ($actual.Count -ne 2 -or $actual[0] -cne $mode -or $actual[1] -cne $level) {
+            throw "Unexpected environment in $podName"
+        }
+    }
+    return $ref
+}
+Set-Ch039Overlay $stage ch039-staging staging-web 1
+Set-Ch039Overlay $prod ch039-production prod-web 3
+$before = Get-Ch039Settings ch039-staging staging-web staging info 1
+$prodBefore = Get-Ch039Settings ch039-production prod-web production warn 3
+$before
+$prodBefore
+Copy-Item "$stage\kustomization.yaml" .\evidence\staging-info.yaml -ErrorAction Stop
+</code></pre>
+<p>Change only staging LOG_LEVEL from info to debug. Inspect the new generated name and rewritten reference.</p>
+<pre><code class="language-powershell">Show-Ch039Plan $stage ch039-staging
+</code></pre>
+<pre><code class="language-powershell">Set-Ch039Overlay $stage ch039-staging staging-web 1
+$after = Get-Ch039Settings ch039-staging staging-web staging debug 1
+if ($after -eq $before) { throw 'Expected a new generated name' }
+if ((Get-Ch039Settings ch039-production prod-web production warn 3) -ne $prodBefore) { throw 'Production changed' }
+Invoke-Ch039Kubectl -n ch039-staging get configmaps,replicasets
+</code></pre>
+<p>Changing the generated name changes the Pod template, triggering a rollout. Editing a fixed-name ConfigMap in place leaves existing process environments unchanged. Ordinary apply can leave old generated objects behind. Retain rollback dependencies and verify ownership before pruning.</p>
+<h2 id="9-lab-6--reject-an-unsafe-candidate">9. Lab 6 — Reject an unsafe candidate</h2>
+<p>Use a separate sibling directory so the relative base path still works. Keep the reviewed staging overlay intact. The diff command contacts the API server. Its output may expose data, so use only these dummy values.</p>
+<pre><code class="language-powershell">function Compare-Ch039Stage($dir, $expected) {
+    $PSNativeCommandUseErrorActionPreference = $false
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch039 -n ch039-staging diff -k $dir
+    $code = $LASTEXITCODE
+    if ($code -notin @(0,1)) { throw "Diff failed ($code). Check permissions and diff.exe" }
+    if ($code -ne $expected) { throw "Unexpected diff result $code" }
+}
+Compare-Ch039Stage $stage 0
+$candidate = '.\ch039\overlays\rejected'
+if (Test-Path $candidate) { throw 'Candidate already exists' }
+Copy-Item $stage $candidate -Recurse -ErrorAction Stop
+$patch = "$candidate\patch-staging.yaml"
+$body = Get-Content $patch -Raw -ErrorAction Stop
+if ($body -notmatch 'replicas: 1') { throw 'Check patch before editing' }
+($body -replace 'replicas: 1','replicas: 0') | Set-Content $patch -Encoding utf8 -ErrorAction Stop
+Invoke-Ch039Kubectl kustomize $candidate
+Compare-Ch039Stage $candidate 1
+Compare-Ch039Stage $stage 0
+</code></pre>
+<p>Exit 0 means no differences, 1 means differences and greater than 1 indicates an error. Verify the proposed change from one replica to zero. <strong>Never apply or promote the rejected directory.</strong> Zero is a valid replica count but violates this Service's availability requirement. In CI, enforce the minimum on the rendered Deployment and allow only reviewed overlay paths.</p>
+<h2 id="10-lab-7--distinguish-drift-repair-from-rollback">10. Lab 7 — Distinguish drift repair from rollback</h2>
+<p>Introduce live drift in staging only. Scaling changes the desired count without creating a new Pod template revision.</p>
+<pre><code class="language-powershell">Invoke-Ch039Kubectl -n ch039-staging scale deployment/staging-web --current-replicas=1 --replicas=2
+Invoke-Ch039Kubectl -n ch039-staging get deployment staging-web
+Compare-Ch039Stage $stage 1
+Show-Ch039Plan $stage ch039-staging
+</code></pre>
+<p>Confirm the proposed correction to one replica. This lab uses client-side apply with an explicit replica count and no autoscaler. Investigate ownership and managedFields before correcting drift in a shared cluster.</p>
+<pre><code class="language-powershell">Set-Ch039Overlay $stage ch039-staging staging-web 1
+Compare-Ch039Stage $stage 0
+</code></pre>
+<p>Now roll back the debug change by restoring the reviewed staging source saved in Lab 5. This intentionally replaces only the lab overlay file. Check for unrelated edits first.</p>
+<pre><code class="language-powershell">Copy-Item .\evidence\staging-info.yaml "$stage\kustomization.yaml" -ErrorAction Stop
+Show-Ch039Plan $stage ch039-staging
+Compare-Ch039Stage $stage 1
+</code></pre>
+<p>Verify the reference returns to the saved info ConfigMap. Apply and check both environments.</p>
+<pre><code class="language-powershell">Set-Ch039Overlay $stage ch039-staging staging-web 1
+if ((Get-Ch039Settings ch039-staging staging-web staging info 1) -ne $before) { throw 'Rollback incomplete' }
+if ((Get-Ch039Settings ch039-production prod-web production warn 3) -ne $prodBefore) { throw 'Check production' }
+Compare-Ch039Stage $stage 0
+</code></pre>
+<p>A clean diff covers the supplied objects. It does not prove that obsolete ConfigMaps are gone. In GitOps, revert the faulty source commit and verify reconciliation. A standalone rollout undo can be overwritten by the controller and cannot restore deleted configuration or external data.</p>
+<h3 id="acceptance-evidence">Acceptance evidence</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base</td>
+<td>Reusable Deployment and Service</td>
+</tr>
+<tr>
+<td>Staging</td>
+<td>One replica and staging namespace</td>
+</tr>
+<tr>
+<td>Production</td>
+<td>Three replicas and production resources</td>
+</tr>
+<tr>
+<td>JSON patch</td>
+<td>Probe delay and staging image changed</td>
+</tr>
+<tr>
+<td>Generator</td>
+<td>ConfigMap hash and reference rewritten</td>
+</tr>
+<tr>
+<td>Safety gate</td>
+<td>Unsafe zero-replica change detected before apply</td>
+</tr>
+<tr>
+<td>Drift</td>
+<td>Live state compared to rendered overlay</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Original info reference and values restored, production unchanged</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>No plaintext credentials committed</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="11-kustomize-versus-helm">11. Kustomize versus Helm</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Kustomize</th>
+<th>Helm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Primary model</td>
+<td>Declarative YAML transforms</td>
+<td>Chart templates and releases</td>
+</tr>
+<tr>
+<td>Configuration</td>
+<td>Bases, overlays, patches</td>
+<td>values.yaml and Go templates</td>
+</tr>
+<tr>
+<td>Render</td>
+<td>kubectl kustomize</td>
+<td>helm template</td>
+</tr>
+<tr>
+<td>Apply</td>
+<td>kubectl apply -k</td>
+<td>helm install/upgrade</td>
+</tr>
+<tr>
+<td>Release history</td>
+<td>No built-in release object</td>
+<td>Helm revisions</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>Revert desired state / rollout controls</td>
+<td>helm rollback</td>
+</tr>
+<tr>
+<td>Generated config</td>
+<td>ConfigMap/Secret generators</td>
+<td>Templates or external integrations</td>
+</tr>
+<tr>
+<td>Common fit</td>
+<td>Environment overlays and GitOps</td>
+<td>Packaging and versioned applications</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both tools can coexist. For example, Kustomize can manage environment resources while Helm manages a third-party application chart. Establish one clear ownership and reconciliation path for each resource.</p>
+<h2 id="12-production-troubleshooting-runbook">12. Production troubleshooting runbook</h2>
+<ol>
+<li><strong>Identify the environment</strong> — Confirm kubectl context, namespace, Git revision and intended overlay.</li>
+<li><strong>Render first</strong> — Run <code>kubectl kustomize</code> and inspect image, replicas, namespace, labels, resource requests and ConfigMap references.</li>
+<li><strong>Validate</strong> — Check YAML, API schemas, admission policies and policy-as-code results.</li>
+<li><strong>Compare</strong> — Use <code>kubectl diff -k</code> and examine unexpected field removals or immutable-field changes.</li>
+<li><strong>Apply deliberately</strong> — Use reviewed Git revision and approved rollout window.</li>
+<li><strong>Verify</strong> — Check Deployment readiness, Pod events, Service selectors, configuration values and application SLIs.</li>
+<li><strong>Recover</strong> — Revert faulty source change, rerender and reapply. Assess any data or external side effects separately.</li>
+<li><strong>Close</strong> — Capture timeline, rendered diff, owner, contributing factors and prevention.</li>
+</ol>
+<h3 id="troubleshooting-matrix">Troubleshooting matrix</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Build fails</td>
+<td>Bad YAML, missing base, patch target mismatch</td>
+<td>kubectl kustomize output</td>
+</tr>
+<tr>
+<td>Wrong namespace</td>
+<td>Overlay namespace transform missing</td>
+<td>Rendered metadata</td>
+</tr>
+<tr>
+<td>Deployment selector invalid</td>
+<td>Label transformer changed selectors</td>
+<td>Rendered selector and Pod labels</td>
+</tr>
+<tr>
+<td>Wrong image</td>
+<td>Image transformer/patch precedence</td>
+<td>Rendered container image</td>
+</tr>
+<tr>
+<td>ConfigMap not found</td>
+<td>Generator name/reference mismatch</td>
+<td>Rendered ConfigMap and Pod ref</td>
+</tr>
+<tr>
+<td>Pods stale</td>
+<td>Config not projected/restarted</td>
+<td>Generated hash, rollout status</td>
+</tr>
+<tr>
+<td>Drift persists</td>
+<td>Multiple controllers/field ownership</td>
+<td>managedFields, GitOps owner</td>
+</tr>
+<tr>
+<td>Rollback reverts unexpectedly</td>
+<td>GitOps source still wrong</td>
+<td>Git revision and reconciler status</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-production-best-practices">13. Production best practices</h2>
+<ul>
+<li>Keep bases minimal and overlays explicit. Avoid duplicating complete manifests.</li>
+<li>Use pinned container digests for production where feasible.</li>
+<li>Validate the base and every rendered overlay in CI.</li>
+<li>Protect production overlays with code review and change approval.</li>
+<li>Keep Secret values out of generators and Git unless using an approved encrypted-secrets workflow. <code>secretGenerator</code> does not encrypt plaintext input.</li>
+<li>Prefer labels with explicit selector behavior over deprecated commonLabels.</li>
+<li>Use generator hash changes intentionally and monitor retained old ConfigMaps.</li>
+<li>Use one source of truth and prevent Helm, kubectl and GitOps from fighting over the same fields.</li>
+<li>Record tool versions because embedded kubectl Kustomize features may differ from standalone Kustomize.</li>
+<li>Establish rollback and cleanup rules before adopting automatic pruning.</li>
+</ul>
+<h2 id="14-cleanup">14. Cleanup</h2>
+<p>Save sanitized evidence outside the cluster. Retain only object names, permitted configuration values, comparison outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch039)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch039Kubectl get nodes
+$currentUid = Invoke-Ch039Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+foreach ($ns in @('ch039-staging','ch039-production')) {
+    $currentNs = Invoke-Ch039Kubectl get namespace $ns -o jsonpath='{.metadata.uid}'
+    if (!$uids[$ns] -or $currentNs -ne $uids[$ns]) { throw 'Namespace identity changed' }
+    Invoke-Ch039Kubectl -n $ns get deployments,services,configmaps
+}
+Invoke-Ch039Kubectl get pods -A
+</code></pre>
+<p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">kind delete cluster --name k8s-admin-ch039 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch039') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
+<ul>
+<li>☐ Base renders correctly.</li>
+<li>☐ Staging overlay renders and deploys.</li>
+<li>☐ Production overlay renders and deploys.</li>
+<li>☐ Strategic merge patch verified.</li>
+<li>☐ JSON 6902 patch verified.</li>
+<li>☐ ConfigMap generator hash and name reference verified.</li>
+<li>☐ Unsafe overlay change detected before deployment.</li>
+<li>☐ Drift investigated and reconciled.</li>
+<li>☐ Rollback and GitOps ownership documented.</li>
+<li>☐ Runtime evidence and independent review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft; runtime validation and technical review pending.</p>
+<h2 id="16-references">16. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">Kubernetes Declarative Management with Kustomize</a></li>
+<li><a href="https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/labels/">Label transformer options</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment rollout behavior</a></li>
+<li><a href="https://kubectl.docs.kubernetes.io/references/kustomize/">Kustomize Documentation</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">Kubernetes ConfigMaps</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">kubectl diff</a></li>
+</ul>
+<hr/>
+<p><a href="038-helm-installation-charts-and-releases.html">← Previous · 038</a> · <a href="../index.html">Chapter index</a> · <a href="040-configuration-management-and-rollback-lab.html">Next · Chapter 040 — Configuration Management and Rollback Lab →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/039-kustomize-and-environment-overlays.md">Markdown source</a></footer></main></div></body></html>

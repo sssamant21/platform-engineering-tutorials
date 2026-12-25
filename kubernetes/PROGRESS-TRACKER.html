@@ -1,0 +1,1452 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Administration — Progress Tracker · Platform Engineering</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#validation-log--2026-12-22">Validation log • 2026-12-22</a></aside><main><div class="kicker">Kubernetes Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="kubernetes-administration--progress-tracker">Kubernetes Administration — Progress Tracker</h1>
+<p><strong>Scope:</strong> 105 chapters across 21 parts. <strong>Status values:</strong> Planned, Draft, Lab Validated, Complete. Completion requires the chapter content and hands-on lab to be reviewed.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th style="text-align:right">Part</th>
+<th>Title</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>001</td>
+<td style="text-align:right">1</td>
+<td>What Is Kubernetes? Architecture and Use Cases</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>002</td>
+<td style="text-align:right">1</td>
+<td>Containers, Images and Container Runtimes</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>003</td>
+<td style="text-align:right">1</td>
+<td>Kubernetes Architecture and Components</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>004</td>
+<td style="text-align:right">1</td>
+<td>Control Plane, Worker Nodes and etcd</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>005</td>
+<td style="text-align:right">1</td>
+<td>Kubernetes Objects, YAML and Declarative Management</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>006</td>
+<td style="text-align:right">2</td>
+<td>kubectl Installation and kubeconfig</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>007</td>
+<td style="text-align:right">2</td>
+<td>Kubernetes Local Lab with kind and Minikube</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>008</td>
+<td style="text-align:right">2</td>
+<td>kubeadm Cluster Installation</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>009</td>
+<td style="text-align:right">2</td>
+<td>Containerd, CNI and CoreDNS Configuration</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>010</td>
+<td style="text-align:right">2</td>
+<td>Cluster Installation and Verification Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>011</td>
+<td style="text-align:right">3</td>
+<td>Kubernetes API and API Resources</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>012</td>
+<td style="text-align:right">3</td>
+<td>Namespaces, Labels and Annotations</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>013</td>
+<td style="text-align:right">3</td>
+<td>kubectl Advanced Administration</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>014</td>
+<td style="text-align:right">3</td>
+<td>Resource Lifecycle, Finalizers and Garbage Collection</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>015</td>
+<td style="text-align:right">3</td>
+<td>Resource Management and Administration Lab</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>016</td>
+<td style="text-align:right">4</td>
+<td>Pod Architecture and Lifecycle</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>017</td>
+<td style="text-align:right">4</td>
+<td>Init Containers, Sidecars and Probes</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>018</td>
+<td style="text-align:right">4</td>
+<td>Deployments, ReplicaSets and Rollouts</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>019</td>
+<td style="text-align:right">4</td>
+<td>StatefulSets, DaemonSets, Jobs and CronJobs</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>020</td>
+<td style="text-align:right">4</td>
+<td>Workload Administration and Recovery Lab</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>021</td>
+<td style="text-align:right">5</td>
+<td>Kubernetes Scheduler Internals</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>022</td>
+<td style="text-align:right">5</td>
+<td>Node Selectors and Affinity Rules</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>023</td>
+<td style="text-align:right">5</td>
+<td>Taints, Tolerations and Topology Spread</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>024</td>
+<td style="text-align:right">5</td>
+<td>Resource Requests, Limits, QoS and Quotas</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>025</td>
+<td style="text-align:right">5</td>
+<td>Scheduling and Resource Pressure Troubleshooting Lab</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>026</td>
+<td style="text-align:right">6</td>
+<td>Kubernetes Networking Architecture and CNI</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>027</td>
+<td style="text-align:right">6</td>
+<td>Services and Load Balancing</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>028</td>
+<td style="text-align:right">6</td>
+<td>CoreDNS and Service Discovery</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>029</td>
+<td style="text-align:right">6</td>
+<td>Ingress Controllers and Gateway API</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>030</td>
+<td style="text-align:right">6</td>
+<td>Kubernetes NetworkPolicies and Network Security</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>031</td>
+<td style="text-align:right">7</td>
+<td>Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>032</td>
+<td style="text-align:right">7</td>
+<td>StorageClasses and CSI Drivers</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>033</td>
+<td style="text-align:right">7</td>
+<td>Dynamic Provisioning and Volume Access Modes</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>034</td>
+<td style="text-align:right">7</td>
+<td>Volume Expansion, Snapshots and Storage Lifecycle</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>035</td>
+<td style="text-align:right">7</td>
+<td>Storage Failure and Recovery Lab</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>036</td>
+<td style="text-align:right">8</td>
+<td>ConfigMaps and Secrets</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>037</td>
+<td style="text-align:right">8</td>
+<td>Secret Management and Rotation</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>038</td>
+<td style="text-align:right">8</td>
+<td>Helm Installation, Charts and Releases</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>039</td>
+<td style="text-align:right">8</td>
+<td>Kustomize and Environment Overlays</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>040</td>
+<td style="text-align:right">8</td>
+<td>Configuration Management and Rollback Lab</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>041</td>
+<td style="text-align:right">9</td>
+<td>Kubernetes Authentication and RBAC</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>042</td>
+<td style="text-align:right">9</td>
+<td>ServiceAccounts and Workload Identity</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>043</td>
+<td style="text-align:right">9</td>
+<td>Pod Security Standards and Security Contexts</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>044</td>
+<td style="text-align:right">9</td>
+<td>Admission Policies and Image Security</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>045</td>
+<td style="text-align:right">9</td>
+<td>Kubernetes Security Hardening Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>046</td>
+<td style="text-align:right">10</td>
+<td>Node Architecture, Kubelet and Node Conditions</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>047</td>
+<td style="text-align:right">10</td>
+<td>Cordon, Drain and Node Maintenance</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>048</td>
+<td style="text-align:right">10</td>
+<td>Kubernetes Version Upgrades</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>049</td>
+<td style="text-align:right">10</td>
+<td>Certificate Management and Rotation</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>050</td>
+<td style="text-align:right">10</td>
+<td>Cluster Upgrade and Maintenance Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>051</td>
+<td style="text-align:right">11</td>
+<td>High Availability Control Plane Design</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>052</td>
+<td style="text-align:right">11</td>
+<td>etcd Operations, Quorum and Recovery</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>053</td>
+<td style="text-align:right">11</td>
+<td>PodDisruptionBudgets and Graceful Shutdown</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>054</td>
+<td style="text-align:right">11</td>
+<td>Multi-Zone Availability and Failure Domains</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>055</td>
+<td style="text-align:right">11</td>
+<td>High Availability Failure Simulation Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>056</td>
+<td style="text-align:right">12</td>
+<td>Kubernetes Metrics, Logs and Events</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>057</td>
+<td style="text-align:right">12</td>
+<td>Metrics Server and Prometheus</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>058</td>
+<td style="text-align:right">12</td>
+<td>Grafana Dashboards and Alertmanager</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>059</td>
+<td style="text-align:right">12</td>
+<td>OpenTelemetry and Distributed Tracing</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>060</td>
+<td style="text-align:right">12</td>
+<td>Production Observability and Alerting Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>061</td>
+<td style="text-align:right">13</td>
+<td>Kubernetes Troubleshooting Methodology</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>062</td>
+<td style="text-align:right">13</td>
+<td>Container Startup and Image Pull Failures</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>063</td>
+<td style="text-align:right">13</td>
+<td>Pending, Evicted, OOMKilled and CrashLoopBackOff Pods</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>064</td>
+<td style="text-align:right">13</td>
+<td>Node, Network, DNS and Control Plane Failures</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>065</td>
+<td style="text-align:right">13</td>
+<td>Production Incident Investigation Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>066</td>
+<td style="text-align:right">14</td>
+<td>Horizontal Pod Autoscaler</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>067</td>
+<td style="text-align:right">14</td>
+<td>Vertical Pod Autoscaler</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>068</td>
+<td style="text-align:right">14</td>
+<td>Cluster Autoscaler and Karpenter</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>069</td>
+<td style="text-align:right">14</td>
+<td>CPU, Memory, Network and Storage Capacity Planning</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>070</td>
+<td style="text-align:right">14</td>
+<td>Kubernetes Performance and Scaling Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>071</td>
+<td style="text-align:right">15</td>
+<td>Kubernetes Backup Strategy and RPO/RTO</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>072</td>
+<td style="text-align:right">15</td>
+<td>etcd Backup and Restore</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>073</td>
+<td style="text-align:right">15</td>
+<td>Velero and Persistent Volume Backups</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>074</td>
+<td style="text-align:right">15</td>
+<td>Cross-Cluster Restore and Disaster Recovery</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>075</td>
+<td style="text-align:right">15</td>
+<td>Disaster Recovery Simulation Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>076</td>
+<td style="text-align:right">16</td>
+<td>Amazon EKS Architecture and Provisioning</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>077</td>
+<td style="text-align:right">16</td>
+<td>EKS Node Groups and Karpenter</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>078</td>
+<td style="text-align:right">16</td>
+<td>EKS Networking, Load Balancers and Storage</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>079</td>
+<td style="text-align:right">16</td>
+<td>EKS Security, Identity, Monitoring and Upgrades</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>080</td>
+<td style="text-align:right">16</td>
+<td>EKS Production Operations Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>081</td>
+<td style="text-align:right">17</td>
+<td>Azure AKS Architecture and Provisioning</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>082</td>
+<td style="text-align:right">17</td>
+<td>AKS Node Pools and Autoscaling</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>083</td>
+<td style="text-align:right">17</td>
+<td>AKS Networking, Load Balancing and Storage</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>084</td>
+<td style="text-align:right">17</td>
+<td>AKS Identity, Security, Monitoring and Upgrades</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>085</td>
+<td style="text-align:right">17</td>
+<td>AKS Production Operations Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>086</td>
+<td style="text-align:right">18</td>
+<td>Google GKE Architecture, Control Plane and Cluster Provisioning</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>087</td>
+<td style="text-align:right">18</td>
+<td>GKE Standard vs Autopilot, Node Pools and Autoscaling</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>088</td>
+<td style="text-align:right">18</td>
+<td>GKE Networking, VPC-Native Clusters, Load Balancing and Storage</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>089</td>
+<td style="text-align:right">18</td>
+<td>GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>090</td>
+<td style="text-align:right">18</td>
+<td>GKE Production Administration, Troubleshooting and Recovery Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>091</td>
+<td style="text-align:right">19</td>
+<td>GitOps with Argo CD and Flux</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>092</td>
+<td style="text-align:right">19</td>
+<td>Policy as Code with Kyverno and Gatekeeper</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>093</td>
+<td style="text-align:right">19</td>
+<td>Multi-Tenancy and Namespace Governance</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>094</td>
+<td style="text-align:right">19</td>
+<td>Kubernetes Cost Management and FinOps</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>095</td>
+<td style="text-align:right">19</td>
+<td>GitOps and Governance Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>096</td>
+<td style="text-align:right">20</td>
+<td>CRDs, Operators and Custom Controllers</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>097</td>
+<td style="text-align:right">20</td>
+<td>GPU Scheduling and AI Workloads</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>098</td>
+<td style="text-align:right">20</td>
+<td>Multi-Cluster Administration and Fleet Management</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>099</td>
+<td style="text-align:right">20</td>
+<td>Production Change Management and SRE Runbooks</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>100</td>
+<td style="text-align:right">20</td>
+<td>Advanced Production Recovery Project</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>101</td>
+<td style="text-align:right">21</td>
+<td>Build a Production-Ready Kubernetes Cluster</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>102</td>
+<td style="text-align:right">21</td>
+<td>Deploy a Highly Available Stateful Application</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>103</td>
+<td style="text-align:right">21</td>
+<td>Simulate Complex Kubernetes Failures</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>104</td>
+<td style="text-align:right">21</td>
+<td>Upgrade, Recover and Validate a Production Cluster</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>105</td>
+<td style="text-align:right">21</td>
+<td>Kubernetes Administrator and SRE Final Assessment</td>
+<td>Draft</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>First content review — 105 / 105 chapters (100%)</strong> across 21 parts as of 2026-12-25.</p>
+<p><strong>Final acceptance — 0 / 105 chapters.</strong> All chapters remain Draft. Individual checks and limitations appear below. The <a href="QUALITY-AUDIT.html">quality audit</a> records the offline results, limitations and release recommendation. The final assessment has not been administered.</p>
+<h2 id="validation-log--2026-12-22">Validation log • 2026-12-22</h2>
+<p>Baseline <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/382917e7ed9c0646e0c3f028105b03bf81a847da">382917e</a>. Review changes remain separate from lab acceptance.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Review scope</th>
+<th>Evidence and open work</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html">001</a></td>
+<td>First content review across sections 1–11</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/c0f4ca2394f32472fc1daa0e7ed25f28109feea2">Revised lesson</a> covers Pod identity, controller ownership, isolated configuration and the limits of port-forward. Official sources are in the chapter. Run both terminals, the replacement drill and cleanup on Windows before accepting.</td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html">002</a></td>
+<td>First content review across sections 1–14</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/c22bd82b51f09fb2217405010e039df3429f0d25">Revised lesson</a> covers Docker and node image stores, CRI, resource units, isolated context and recovery from ErrImageNeverPull. Official references are in the chapter. Live execution and independent review pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html">003</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1d9e1d97137903167e4006d46f5afad8bd363552">Revised lesson</a> traces API bindings, both owner UIDs, Pod conditions and selector recovery. Official and provider sources are linked in the chapter. Live execution and independent review pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html">004</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e0d9ee5c104fb88f71e0b2d83a78a44737273e99">Revised lesson</a> covers quorum, recovery boundaries, node Leases and HTTP readiness. Official references are linked in the chapter. Live execution and independent review pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html">005</a></td>
+<td>First content review across sections 1–14</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/61506f0c64fba10b677808a6652125a6317230ce">Revised lesson</a> separates namespace creation from dry runs, compares field managers and restores the saved baseline. Live execution and independent acceptance pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html">006</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f1f651113295a2c027c32bfd43960890dfb02626">Revised lesson</a> isolates kind and cloud credentials, distinguishes list and get, checks namespace existence directly and demonstrates temporary file merging. Live validation pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html">007</a></td>
+<td>First content review across sections 1–14</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/55b2ee20a4ca14f658a0d2b4a6af8d9e4e839a8d">Revised lesson</a> separates sequential and simultaneous evidence, pins cluster targets and adds in-cluster HTTP checks. Live validation pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html">008</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d8febd70c8736c9750abe391fe29f3bc2e7cd4ab">Revised lesson</a> connects package selection to the control-plane version, checks CRI and Flannel prerequisites, separates worker bootstrap and revises cleanup. Two-VM lab pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html">009</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/007d3493af6dd35632a72bd2b327558e1a100446">Revised lesson</a> compares backend, ClusterIP and DNS paths and recreates the affected client with ClusterFirst. Live execution pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html">010</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/580e6327966495283793803187584eae7cd0df50">Revised project</a> fixes namespace sequencing, rollout capacity and drain placement. Live acceptance A01–A12 pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/011-kubernetes-api-and-api-resources.html">011</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/cac0208e2d61c592dec3bbe1f566c98664adaef2">Revised lesson</a> distinguishes discovery, permission and admission, verifies scale access and captures inventory and reconciliation evidence. Live execution pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/012-namespaces-labels-and-annotations.html">012</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/04332a5c419d83e423534880089cbbf1c5431149">Revised lesson</a> tests namespace-scoped selectors and distinguishes LimitRange defaults from aggregate quota rejection. Live validation pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/013-kubectl-advanced-administration.html">013</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/24d273d84f69088d81bcb19bdf7b6ddaa4f13336">Revised lesson</a> compares metadata and template patches, shows field ownership and records recovery by UID. Live lab pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/014-resource-lifecycle-finalizers-and-garbage-collection.html">014</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/8185013864ce37a839cdb47c7a241977c0856622">Revised lesson</a> checks ownership, propagation, blocked deletion and conditional release of one synthetic training finalizer. Live testing pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/015-resource-management-and-administration-lab.html">015</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/7ca7950ed9ab4637001dcc3a83b0ed6819dd2be7">Revised project</a> covers quota attribution, readiness and HTTP recovery, guarded cleanup, evidence and references. Live testing pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/016-pod-architecture-and-lifecycle.html">016</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/ca0b9f7ccceee9785b45d9181a2ab318dc86c01c">Revised lesson</a> clarifies Pod identity, probes and shutdown. Added namespace ordering, ready target checks, ownership checks and an answer key. Live lab pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/017-init-containers-sidecars-and-probes.html">017</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/7df64f7d2ab7e6cbc0997ea49fc90c84468581bd">Revised lesson</a> covers sidecar startup and resource accounting, init recovery, readiness during rollout and liveness attribution. Live testing pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/018-deployments-replicasets-and-rollouts.html">018</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/bb614686f83fbd2b4326128f4dac574c25e7c2f5">Revised lesson</a> covers surge capacity, UID ownership, progress conditions, explicit rollback, pause and scaling checks. Live lab pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/019-statefulsets-daemonsets-jobs-and-cronjobs.html">019</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/ffaaec2ee43a11fc6d0fed2128796103d6efa6b5">Revised lesson</a> covers DNS and storage identity, eligible nodes, retry exhaustion and scheduled versus manual execution. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/020-workload-administration-and-recovery-lab.html">020</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/6538245db5b8e2d567a0137dc883eff0688c27af">Revised capstone</a> checks rollout failure and recovery, workload UIDs, storage, batch attempts and schedule evidence. Live acceptance pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/021-kubernetes-scheduler-internals.html">021</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/bb92a35400619176982df2100f9ab5a4565d8890">Revised lesson</a> corrects PostFilter and Permit placement, selector recovery and scheduling gate handling. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/022-node-selectors-and-affinity-rules.html">022</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/b7b64250821271e8dfab4a438a7fe56ceed7d066">Revised lesson</a> clarifies label trust, namespace scope and placement constraints. Added one preferred peer, rejection checks and recovery evidence. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/023-taints-tolerations-and-topology-spread.html">023</a></td>
+<td>First content review across sections 1–23</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/541cc9f427ba6377ab8f220a0d0c883f16b03389">Revised lesson</a> corrects taint inclusion, hard spread and minDomains recovery. Added UID-specific evidence, cleanup and an answer key. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/024-resource-requests-limits-qos-and-quotas.html">024</a></td>
+<td>First content review across sections 1–23</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/61e970437861f16d5ce97c91f75bccdfcde2fabb">Revised lesson</a> clarifies QoS, request and quota accounting, bounded CPU sampling and OOM evidence. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/025-scheduling-and-resource-pressure-troubleshooting-lab.html">025</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/78d49f7721969ac98ff84b8e336baa2208333299">Revised capstone</a> isolates six incidents and adds UID, endpoint, request, topology and quota checks. Runtime acceptance pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/026-kubernetes-networking-architecture-and-cni.html">026</a></td>
+<td>First content review across sections 1–25</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/51e93eedbf85e8371bbb70c01d7772a93e5f0ec1">Revised lesson</a> separates direct Pod, ClusterIP and DNS probes, checks EndpointSlice identities and adds policy controls and rollback. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/027-services-and-load-balancing.html">027</a></td>
+<td>First content review across sections 1–24</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/bdae5e6928fee3eedf22cfa5c824cc95919d4684">Revised lesson</a> isolates selector and readiness failures, verifies backend identities, distinguishes discovery from forwarding and adds rollback and an answer key. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/028-coredns-and-service-discovery.html">028</a></td>
+<td>First content review across sections 1–24</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/bd33098efce001a150b23d62949b1001b23874bf">Revised lesson</a> separates NXDOMAIN from connection errors, checks headless answers against ready addresses and adds selector recovery, primary sources and an answer key. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/029-ingress-controllers-and-gateway-api.html">029</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/a32a949228e40e2349bb0ede2718543912876d79">Revised lesson</a> replaces retired Ingress NGINX with pinned Traefik, tests distinct hosts, TLS trust, Route generation and recovery. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/030-kubernetes-networkpolicies-and-network-security.html">030</a></td>
+<td>First content review across sections 1–15</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/9fd96e3aab10c1292e26765f2f3f851b47cf5c78">Revised capstone</a> compares DNS, Pod IP and VIP paths, tests each direction and namespace label independently and restores targeted permissions. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html">031</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/49a55f72eeedfb3c67d678a2da5ae025043c8c63">Revised lesson</a> separates restart from replacement, checks claim and PV UIDs, tests a retained marker and distinguishes missing from unbound claims. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html">032</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/6fea9c8b854464278c2b1f146569363d88894a4a">Revised lesson</a> distinguishes dynamic from static CSI binding, checks volume identity, separates online expansion and tracks backend disposal. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html">033</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d3ffac18af4404240aaed911535138a017dc3d55">Revised lesson</a> tests same-node RWO, RWOP conflict and handoff, two-node RWX and ROX, and a controlled selector mismatch. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html">034</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/0605478f7c0a5414f337b0e93543c677d70866c3">Revised lesson</a> compares filesystem growth, validates snapshot binding and restore size, distinguishes pre- and post-snapshot data and checks asset disposition. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html">035</a></td>
+<td>First content review across sections 1–15</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/37ae98c6c27097c4548130050ca45dfbc9da252c">Revised capstone</a> isolates a wrong mount path from an unrelated Pending claim, captures incident evidence and distinguishes recovery targets from measurements. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html">036</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/67c03920b35e7132e83e1c075f369d061592a36c">Revised lesson</a> tests envFrom, projected and subPath delivery, a value-free comparison of synthetic credentials, missing-key repair and rollout limits. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html">037</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1c00d81db8387d96c6fb59bea3829002e6edf03f">Revised lesson</a> builds on the <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/70c2ca6f16659a078f9998c302c5e90f522c67db">manifest repair</a> with two controls, per-replica checks, planned rollback and explicit rejection after revocation. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html">038</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/65b9a156cf8492768062bf277f7645e57760d6de">Revised lesson</a> scopes Helm 4 to kind, checks HTTP, diagnoses a missing local image and restores a verified revision. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html">039</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/68af14657ce325dad5ee54d9444ee268a262ac70">Revised lesson</a> isolates overlays, tests the patch target, verifies environment injection and restores staging from saved source. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html">040</a></td>
+<td>First content review across sections 1–14</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/b59381b0e929b2599567e8d387bd0facb5a792c4">Revised capstone</a> adds HTTP verification, separate fault overlay, recorded rollback target and positive and negative rotation controls. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/041-kubernetes-authentication-and-rbac.html">041</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/029ec29fbb5e11bac3a09c4bc363b6237bb28053">Revised lesson</a> tests named Pod log access, group-aware impersonation, namespace boundaries and removal of temporary grants. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/042-serviceaccounts-and-workload-identity.html">042</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/63cdf75ad2e6b45330e53d1dc8c4c0ae9049041e">Revised lesson</a> compares three mount configurations, tests Pod identity and access across refresh, and distinguishes provider credential paths. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/043-pod-security-standards-and-security-contexts.html">043</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/0888ce7b620d7141202e72978bda00ff93214cd7">Revised lesson</a> isolates one Restricted violation, checks Linux process and mount evidence, and traces ReplicaSet rejection through recovery. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/044-admission-policies-and-image-security.html">044</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/c45b5745be60756a10e77d24e0a9bd900e523903">Revised lesson</a> scopes a reviewed image reference to ch044, tests warning before denial and repairs the controller template under enforcement. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/045-kubernetes-security-hardening-project.html">045</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/fc26af7388a25dd088d33d9936181d3d078a57c2">Revised capstone</a> separates web and diagnostic identities, isolates PSA and image policy denials and checks the replacement while retaining the primary. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html">046</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f07f3a83ff7a4bb5d5db8a68cbc4dd5cceed6820">Revised lesson</a> checks node identity, compares Lease samples, separates assigned Pods from replacements and adds a stateful incident exercise. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/047-cordon-drain-and-node-maintenance.html">047</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/6286f9da496ae9add38ebf2913727141cb76b947">Revised lesson</a> rehearses a blocked eviction, scales the demo under an unchanged PDB and verifies selected Pod movement and guarded uncordon. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/048-kubernetes-version-upgrades.html">048</a></td>
+<td>First content review across sections 1–15</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/6c90197de7802147ceca8e61751f16a8ef657083">Revised lesson</a> covers mixed-version compatibility, deprecated clients, restore objectives, constrained capacity and webhook failures. Staging validation pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/049-certificate-management-and-rotation.html">049</a></td>
+<td>First content review across sections 1–15</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/4d474b99c921e933d765b2568899e746adf0c195">Revised lesson</a> verifies SAN and trust, inventories TLS references without listing Secrets and separates leaf renewal from CA migration. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html">050</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e0983c7a223ddcdeab56cbcf55a700462eeff169">Revised capstone</a> separates staging inventory, isolated maintenance and a combined webhook, PDB and storage tabletop. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html">051</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e91c9eae558fd3121439c19ccda90bdfd4b90a23">Revised lesson</a> distinguishes API routing, component elections and etcd consensus, with a tested zone-loss calculator and capacity decision. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html">052</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/519a88f225febfcafb9dba9cbbeb11a9c3080ca9">Revised lesson</a> separates temporary and permanent majority loss, explains watch recovery and tests point-in-time rollback with synthetic data. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html">053</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d878ff187afd9908e4ad68184f9b2d7b932534a1">Revised lesson</a> covers healthy and unhealthy eviction, budget rounding, a UID-bound request and an observable HTTP shutdown. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html">054</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/dc95ce0f4e181c466265599b3a7f8d8b893f881e">Revised lesson</a> distinguishes eligible zones from available capacity, checks Ready replica placement and models CPU after each zone loss. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html">055</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/b5f518b479dcd56d7dd6f37c21632a0bb03a0498">Revised capstone</a> adds an independent HTTP observer, UID-bound eviction, timed replica checks and separate tabletop decisions. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html">056</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/ed8499d9e977bf710652fc62b1b0f45f16ee2542">Revised lesson</a> scopes triage by UID, normalizes Event timestamps and distinguishes admission, placement, OOM and eviction. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html">057</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f781d7791f958bfde7f8d95ed6fb639b4101db16">Revised lesson</a> corrects Metrics API access checks, failed scrape counts, readiness and zero-denominator handling. Includes offline rule fixtures. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html">058</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/9480d16c4902bbb0eb3f44098ca5200b55d50959">Revised lesson</a> corrects inhibition, adds a loopback receiver and separates delivery tests from rule evaluation. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html">059</a></td>
+<td>First content review across sections 1–17</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/a859c077527a2158c2b2663fd93958595ad8a9c1">Revised lesson</a> demonstrates intact and missing HTTP context, trace correlation, Collector capacity and PostgreSQL timing. Live Collector pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html">060</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/773aef5041024363780a129fefee9863357d5fc4">Revised capstone</a> adds a synthetic metrics source, separate detection and notification timing, Chapter 058 route alignment and bounded crash observation. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/061-kubernetes-troubleshooting-methodology.html">061</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/fd5b0c6b10e699242755f9faca34f83e89eb5f69">Revised lesson</a> scopes diagnostics by UID and separates admission, placement, container startup and endpoint health. Includes a worked revision comparison. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/062-container-startup-and-image-pull-failures.html">062</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1a972fc15ea51cac73972d69f103f4b59d182a1e">Revised lesson</a> separates image retrieval, configuration, process startup and probes. Adds bounded staging checks and same-UID repair evidence. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.html">063</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d93bef4c71327510bd0fa0ac083d5ea98a6d2555">Revised lesson</a> separates Pod and container evidence, clarifies eviction ranking and bounds staging exercises. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/064-node-network-dns-and-control-plane-failures.html">064</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/9ec185d5042951171e144120c4631e85b45c5284">Revised lesson</a> compares client paths, node heartbeats, endpoint conditions and admission latency. Adds a cluster-domain-aware DNS exercise. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/065-production-incident-investigation-project.html">065</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/723dd0be6fb664e6b39d744dcf10bc30d45c67f8">Revised capstone</a> adds revision-level impact analysis, competing hypotheses, a capacity gate and recovery windows. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/066-horizontal-pod-autoscaler.html">066</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1dd384c0125edbbe3897399df6d000f95aa9a56a">Revised lesson</a> models utilization, scaling behavior and database budgets with an independent bounded load client. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/067-vertical-pod-autoscaler.html">067</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/03381895da6d7d438450c338e4d6393a6d5521df">Revised lesson</a> covers request caps, resize modes, HPA feedback and recovery. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/068-cluster-autoscaler-and-karpenter.html">068</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/0efd11bbaa4523ea6121ebc2ee406e9c8819acc1">Revised lesson</a> separates scheduling from provisioning, compares provider APIs and models zonal placement and database budgets. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/069-cpu-memory-network-and-storage-capacity-planning.html">069</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/3d50677a48047b5a78eca9a2fd35e0b7a7096239">Revised lesson</a> separates placement from eviction pressure and models bandwidth, storage, dependency budgets and zone loss. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/070-kubernetes-performance-and-scaling-project.html">070</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f1b597ac9d9ebb965bd57c9ef16bcecdfe88213b">Revised capstone</a> separates the controller demo from application benchmarking and adds recovery, cost and pool checks. Live labs pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html">071</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/8ba1d69e9527c79206f42dee7a3d51270ab3c127">Revised lesson</a> distinguishes WAL upload from verified recovery, pairs a snapshot with a restore claim and models recovery time. Isolated restore pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html">072</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/b39005be7bd16cac862f0e0695cf3ba47f45a5c8">Revised lesson</a> distinguishes member repair, new etcd identity, offline reconstruction and live recovery. Actual restore pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html">073</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/565d46b3ff38c5778139e161d33b6210f1431e41">Revised lesson</a> checks a unique source marker, absence of later data, FSB operations and distinct CSI volumes. Live recovery pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html">074</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/5ebe652a927a2ee636936ff2c17d9a3b31472dfb">Revised drill</a> checks target identity, mapped storage, marker recovery and single-writer cutover. Live cross-cluster recovery pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html">075</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f53fe7b691e8ce6257b8952ac03abbc73bf8ef21">Revised capstone</a> reuses the two-cluster file drill, exercises blocked and successful recovery decisions and checks per-dependency objectives. Live simulation pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html">076</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f7d1e20bc7ca832a53820777e9c569508cdb3f93">Revised lesson</a> covers AWS identity, subnet capacity, endpoint access, add-ons, isolated kubeconfig and an internal HTTP test. Live EKS checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html">077</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/561cad84f43c61ebb0eedcdab7644db1f40d218d">Revised lesson</a> checks dedicated pool placement, claim lifecycle, disruption limits and node group update risks. Live EKS checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html">078</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/93a11a97bf3f8d3f27a06df1d167f5ee7743d2ec">Revised lesson</a> distinguishes IP and instance targets, sandbox and scheduling failures, EBS topology and scoped cleanup. Live EKS checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html">079</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e3eb8a5a8ff28ae95ab840ec4500451d4b493f55">Revised lesson</a> covers authentication modes, scoped RBAC tests, workload identity, audit delivery, alert semantics and conditional EKS rollback. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html">080</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/37626e7320949191f64fd13d3a461dc4acba4d94">Revised capstone</a> covers cross-Pod checkpoint verification, capacity and SLO calculations, incident decisions, rollback eligibility and scoped cleanup. Live EKS checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html">081</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/7819189252494250d80d850522435efe632a00f3">Revised lesson</a> covers private AKS, subnet and Overlay sizing, identity boundaries, isolated kubeconfig and user pool placement. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html">082</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/2f0cc808094cb35de907bcfd7712973550979e0d">Revised lesson</a> covers VMSS scaling modes, scheduling evidence, HPA and disruption budgets, Spot recovery and policy restoration. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html">083</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/414be911406f626515e03af986c03cf59b215e6d">Revised lesson</a> separates Pod, Service and DNS checks, covers ingress lifecycle and disk topology, and verifies a checkpoint across Pods. Live AKS checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html">084</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/a48c0df4c0b68e4c52e661769bd38c5c58cff73b">Revised lesson</a> covers Entra and native authorization, federation, Key Vault rotation, audit delivery, missing metrics and node pool rollback. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html">085</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/a050eefff5970ce9997c6019a25641c453ecc52b">Revised capstone</a> checks Service endpoints and disk persistence, separates storage and scheduling failures and defines incident, DR and handover evidence. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html">086</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/ac3985149a88e9d7ec5646a69d9a2e40818d1487">Revised lesson</a> covers regional capacity, VPC-native address allocation, internal API access, identity checks and a scoped HTTP smoke test. Live GKE checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html">087</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/836f387e0feaeeccb634b1b99b20a5adcc007549">Revised lesson</a> distinguishes regional bounds, admission changes, scheduler and autoscaler evidence, HPA sizing and disruption safety. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html">088</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/076f0fbf290d326a88ada6aeb47ca88524425611">Revised lesson</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/9eea4ba2f80e2185d3cccd30fe298d3628426a84">inventory correction</a> distinguish address exhaustion, DNS, Service and proxy failures and verify a disk checkpoint across Pods by design. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html">089</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1a0648f364688d8afe4e2a6e77cf0ac53fe87443">Revised lesson</a> checks namespace grants, workload principal mapping, secret access evidence, Ready condition alerts and surge drain risks. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html">090</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/0d92bbb71cf7cb1f0e59662c7b965043c702c1e2">Revised capstone</a> separates client paths and scheduling stages, checks persistence across Pods and scores incident and DR evidence separately. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html">091</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/5002e35d8baa69c77a8ac428f76a62370b5ed3db">Revised lesson</a> separates preview from reconciliation, restricts ownership and compares pinned rollout, drift and retirement behavior. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html">092</a></td>
+<td>First content review across sections 1–15</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/2e659e0f9bac775266bbc0a370453ecdeaf9a7e8">Revised lesson</a> aligns Kyverno CEL and Gatekeeper Rego v1 label checks, separates offline findings from live admission and scopes recovery. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html">093</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/25792c8bf5f13d328859c5bbde253e0dc529dce1">Revised lesson</a> distinguishes indirect workload privileges, isolates admission failures and tests tenant traffic before and after scoped policies. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html">094</a></td>
+<td>First content review across sections 1–16</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e86de937b4245de2984fed87b8b8f577691a0c90">Revised lesson</a> reconciles allocation to a synthetic total, models request changes under HPA and compares cost forecasts with reliability constraints. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html">095</a></td>
+<td>First content review across sections 1–21</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/0af84aa8336891fae8f979013c72c6d2c11f28cb">Revised capstone</a> connects tenant controls, GitOps rollout, admission checks, billing allocation and selector recovery. Live checks pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html">096</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/2b2612b76befbaaf43bc1c4cb144e7caaf969228">Revised lesson</a> requires spec, checks status isolation, models reconciliation and verifies scoped disposal. Local API checks passed. Live operator tests pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html">097</a></td>
+<td>First content review across sections 1–18</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/215afa4c300d1b756f1631d7b9b9a2ecf4087e64">Revised lesson</a> separates GPU placement, device access, computation and inference. Synthetic scheduler checks passed. GPU hardware tests pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html">098</a></td>
+<td>First content review across sections 1–19</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d411a48836e6bb3d5686301c3f05cb81aaca7281">Revised lesson</a> covers target identity, GitOps waves, drift and recovery. Local API checks passed. Full fleet labs and independent review pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html">099</a></td>
+<td>First content review across sections 1–20</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/005066b3e09ef4dcb7eb0afb76d5e979e74cfa3b">Revised lesson</a> covers change gates, revision checks, maintenance and incident recovery. Partial API checks passed. Staging labs and independent review pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html">100</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/a7637eca0522850d11fedd6b54d60bc89d761830">Revised capstone</a> covers controlled faults, restore boundaries and service verification. Partial API and local database tests passed. Live capstone and independent acceptance pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/101-build-a-production-ready-kubernetes-cluster.html">101</a></td>
+<td>First content review across sections 1–23</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/2c3485a7b97631a36ed412d74ae60061297ea403">Revised lesson</a> covers plan review, cluster identity, least privilege, admission and disruption controls. Local API checks passed. Cloud build and live qualification pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/102-deploy-a-highly-available-stateful-application.html">102</a></td>
+<td>First content review across sections 1–23</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/27d2dcadb7eeb990246e2af06918864d67f09518">Revised lesson</a> covers PostgreSQL replication, single-writer safety and restore verification. Local streaming, PITR and API checks passed. Live operator qualification pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/103-simulate-complex-kubernetes-failures.html">103</a></td>
+<td>First content review across sections 1–22</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/bc251f80b186cd17db5b3a3e94d7bc9871b02ecd">Revised lesson</a> distinguishes DNS, endpoint, scheduling, network, storage and replica failures. Local API, scheduler and PostgreSQL checks passed. Live drills pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/104-upgrade-recover-and-validate-a-production-cluster.html">104</a></td>
+<td>First content review across sections 1–23</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/a3cb112d61ac1929e64eeddb5e07c4357a169715">Revised lesson</a> covers upgrade gates, component skew, worker replacement, webhook recovery and PostgreSQL continuity. Local checks passed. Live upgrades pending.</td>
+</tr>
+<tr>
+<td><a href="chapters/105-kubernetes-administrator-and-sre-final-assessment.html">105</a></td>
+<td>First content review across sections 1–25</td>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/2c91bef4d4a55895c39225e9f8d84621843aa767">Revised assessment</a> aligns all 16 exercises to nine domains and 100 points. Scoring checks passed. Administration, live evidence and independent assessment remain pending.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-105-and-part-21-checkpoint-2026-12-25">Chapter 105 and Part 21 checkpoint (2026-12-25)</h3>
+<p>Reviewed 25 sections, 16 practical exercises and 12 oral scenarios. Verified links to Chapters 101–104 and added 12 references. Matched each exercise to one domain, checked every item allocation against its exercise maximum and confirmed both totals equal 100. The assessment uses the enrolled lab procedures in Chapters 101–104. The reference database needs three eligible zones for its required anti-affinity.</p>
+<p>Python 3.12.16 ran the published scoring example and checked 2,424 synthetic outcome combinations covering totals 0–100, safety precedence, review status, oral coverage and readiness. All 16 single-exercise omissions remained unassessed. All 70 invalid inputs were rejected. These results cover scoring logic only. No candidate was tested or granted a result. No infrastructure exercise was rerun for this assessment.</p>
+<h3 id="chapter-104-upgrade-rehearsal-checks-2026-12-24">Chapter 104 upgrade rehearsal checks (2026-12-24)</h3>
+<p>Reviewed 23 sections and 18 labs. Checked paired fences, chapter links, canary schemas and SLO arithmetic. PowerShell 7.7.1 parsed 12 blocks individually and together. Ran all 12 with the Chapter 101 helpers, a temporary Git repository and an isolated Kubernetes v1.34.1 API server, etcd and scheduler. Checked 1,188 minor version combinations against per-server bounds. Verified worker and namespace UID mismatch stops. The scheduler bound the positive canary to the synthetic worker and rejected the unmatched selector. A ConfigMap dry-run succeeded before and after an isolated missing webhook backend. During the fault the scoped request failed with the expected webhook diagnostic while the control namespace succeeded.</p>
+<p>Ran five SQL blocks on local PostgreSQL 18.7 with two streaming standbys. Both reached the recorded WAL barrier. Verified one marker, 1,000 rows, ID sum 500500 and zero payload mismatches on all three instances. Reusing the request ID raised a duplicate-key error.</p>
+<p>No real upgrade, kubelet, workload startup, node drain, add-on transition, live application load, database operator, provider recovery, full restore or independent acceptance was tested. Local PostgreSQL ran outside Kubernetes.</p>
+<h3 id="chapter-103-failure-simulation-checks-2026-12-24">Chapter 103 failure simulation checks (2026-12-24)</h3>
+<p>Reviewed 22 sections and 18 labs, paired fences and chapter destinations. PowerShell 7.7.1 parsed 11 blocks individually and together. Ran the blocks with Chapter 101 helpers and scoped reader credentials on a disposable Kubernetes v1.34.1 API server with etcd and kube-scheduler. Checked strict schemas and non-persistent server previews for Pod, NetworkPolicy and PVC. Confirmed namespace mismatch refusal, missing context diagnostic and reader denial in ch103. The unmatched selector produced FailedScheduling and Unschedulable. A separately named positive control bound to the synthetic worker.</p>
+<p>Ran all five SQL blocks on local PostgreSQL 18.7 with two direct asynchronous streaming standbys. Stopped one standby, confirmed a single streaming sender, committed a unique marker and restarted the standby. Both standbys replayed through the recorded WAL barrier, returned the matching row and resumed two-sender streaming.</p>
+<p>No kubelet, real worker, database operator, network enforcement or CSI controller ran. Workload availability, actual drain, GitOps, alerting, switchover, fencing, operator PITR, regional and compound incident drills and independent acceptance remain pending. Local standby recovery used disposable PostgreSQL processes outside Kubernetes.</p>
+<h3 id="chapter-102-postgresql-recovery-checks-2026-12-24">Chapter 102 PostgreSQL recovery checks (2026-12-24)</h3>
+<p>Reviewed 23 sections and 18 labs. Verified fences and links to Chapters 101 and 103. Ran all nine SQL blocks on disposable PostgreSQL 18.7 instances using psql with error stops. Confirmed one primary and two direct asynchronous streaming standbys. Checked replay positions and the same 1,000 rows, zero payload mismatches and ID sum 500500 on all three. Duplicate seed initialization failed safely. Retrying one request ID left one marker. Verified a physical backup with pg_verifybackup. Replayed archived WAL into a separate instance to the named restore point. Confirmed all sample rows and three expected markers there, with the later fourth marker retained only on the source.</p>
+<p>PowerShell 7.7.1 parsed all eight blocks individually and together. Ran them with Chapter 101 helpers on an isolated Kubernetes v1.34.1 API server with etcd and the CloudNativePG v1.28.1 Cluster CRD. Verified namespace mismatch refusal, non-persistent server dry-run, actual custom resource creation with placeholder digest and rejection of unknown spec.replicaCount. Inventory commands ran without worker nodes or a controller.</p>
+<p>PostgreSQL ran outside Kubernetes with local test credentials. No operator or admission webhook reconciliation, TLS, CSI, real zone placement, production backup plugin, failover, fencing, upgrade, live workload SLO or independent review was verified.</p>
+<h3 id="chapter-101-cluster-build-checks-2026-12-24">Chapter 101 cluster build checks (2026-12-24)</h3>
+<p>Reviewed 23 sections and 18 labs. Checked fences, chapter links, request and capacity arithmetic, six strict Kubernetes schemas and matching workload, spread, Service and PDB selectors. PowerShell 7.7.1 parsed all nine blocks separately and together. Exercised eight blocks against a disposable v1.34.1 Kubernetes API server with etcd. Rejected endpoint, username and cluster marker mismatches. Applied the namespace, Role and RoleBinding. A separate reader certificate could list Pods in ch101, failed a RoleBinding creation authorization check and was forbidden to list Pods in default. A direct compliant Pod passed server dry-run and restricted Pod Security Admission rejected the noncompliant Pod for runAsNonRoot. Deployment, Service and PDB previews left no workload objects.</p>
+<p>Used real Git and a Terraform stub for the remaining block. Checked no changes, proposed changes, failed plan, workspace mismatch and dirty checkout. Terraform itself was unavailable. No cloud provisioning, node placement, drains, workload runtime, cloud identity, network enforcement, storage recovery, GitOps, telemetry, scaling, upgrade, billing or independent acceptance was verified.</p>
+<h3 id="chapter-100-recovery-capstone-checks-2026-12-24">Chapter 100 recovery capstone checks (2026-12-24)</h3>
+<p>Reviewed 22 sections and 18 labs. Checked fences and destinations for Chapters 098, 099 and 101. PowerShell 7.7.1 parsed 10 blocks individually and together. Exercised commands from all 10 on two isolated Kubernetes v1.34.1 API servers with separate etcd stores and administrative test credentials. Used Chapter 098 helpers and Chapter 099 manifests with site-specific bodies and placeholder digest. Fixed GPU label argument splitting. Checked namespace and target rejection, missing context and pinned revision mismatch.</p>
+<p>On A a test ValidatingAdmissionPolicy allowed the compliant ConfigMap and denied the negative fixture. A typo denied both. Reverting restored the expected decisions. A separate dry-run on B succeeded throughout. Synthetic EndpointSlices tested empty, duplicate, unready and terminating endpoints, two ready Pod UIDs, incorrect selector with stale endpoints and corrected selector. The local Python SQLite backup retained only the committed pre-backup marker and passed integrity_check. Substituting the later source for the backup correctly failed the check.</p>
+<p>No workers, workload controllers or real data plane ran. Live fault injection, least-privilege operation, alert delivery, GitOps, drain, operator reconciliation, GPU execution, application database and storage recovery, traffic failover, measured recovery objectives and independent sign-off remain unverified.</p>
+<h3 id="chapter-099-change-management-checks-2026-12-24">Chapter 099 change management checks (2026-12-24)</h3>
+<p>Reviewed 20 sections and 16 labs. Checked fences, the Chapter 100 destination, decision arithmetic, Service selector and strict Kubernetes schemas. PowerShell 7.7.1 parsed nine blocks individually and together. Exercised all nine at least partially with a disposable v1.34.1 API server, etcd, administrative test credentials and a synthetic Node. Rejected mismatched endpoint, username and namespace UID. Verified Deployment and Service server dry-run left no objects, applied the fixtures locally, then checked unchanged and modified manifests. Observed diff codes 0, 1 and 2 using a failing diff executable for the error case. Verified revision mismatch stops promotion and revision zero is rejected before undo.</p>
+<p>No workers or workload controllers ran. Successful rollout, undo preview with retained history, actual drain, least-privilege access, GitOps, synthetic traffic, SLO monitoring, alerting, incident recovery and independent review remain open.</p>
+<h3 id="chapter-098-local-api-checks-2026-12-24">Chapter 098 local API checks (2026-12-24)</h3>
+<p>Reviewed 19 sections and 15 labs. Checked paired fences and links to Chapters 091 and 099. PowerShell parsed all 11 blocks individually and together. Ran 10 blocks against two isolated Kubernetes v1.34.1 API servers with separate etcd stores, trust roots and credentials, both using context name <code>isolated</code>. Rejected five duplicate fields and mismatched username, endpoint and namespace UID. Verified a missing context produced a local selection error and both authenticated checks still passed. Quoted the resource list after reproducing a PowerShell argument splitting error.</p>
+<p>Kustomize v5.7.1 rendered two overlays. Checked site labels, selectors, namespace and strict schemas. Both Deployment and Service pairs passed server dry-run. Detected a synthetic difference and an actual B-only test StorageClass, then verified parity after removal. Test identities had administrative access. No worker nodes, workload rollout, least-privilege qualification, live policy enforcement exercise, GitOps reconciliation, traffic shifting, alert delivery, upgrade or data recovery was tested. Independent review remains open.</p>
+<h3 id="chapter-097-scheduler-and-offline-checks-2026-12-24">Chapter 097 scheduler and offline checks (2026-12-24)</h3>
+<p>Reviewed 18 sections and 15 labs, paired fences and Chapter 098 destination. PowerShell 7.7.1 parsed 16 blocks separately and together. Checked host shell syntax, cost arithmetic, zero successes and negative input refusal. Four objects passed strict 1.34 schema validation and local server dry runs. A loopback Kubernetes 1.34.1 API server defaulted the GPU request from its limit and rejected fractional, unequal and request-only declarations. The 1.34.1 scheduler on a synthetic one-GPU Node bound a valid Pod and reported the expected selector, taint, CPU, GPU fit and exhaustion failures. Seven mocked Python paths tested success and failure handling. No kubelet, real GPU or running inference workload was involved. Replace placeholder images before staging. Quota enforcement, device plugin, CUDA, Triton outputs, telemetry, scaling, actual costs, live cleanup and independent review remain unverified.</p>
+<h3 id="chapter-096-local-api-and-offline-checks-2026-12-24">Chapter 096 local API and offline checks (2026-12-24)</h3>
+<p>Reviewed 20 sections, 16 labs, paired fences and Chapter 097 destination. PowerShell 7.7.1 parsed 14 blocks individually and together. Ten offline controller decisions passed. Used checksum-verified envtest Kubernetes 1.34.1 binaries with isolated loopback API server and etcd, without workers or a running operator. Verified CRD registration, discovery, schema publication, three valid previews, eight invalid cases, CR creation and generation increment, main endpoint and status subresource separation, metadata-only generation stability, stale resourceVersion conflict, Role preview, current administrator status authorization and stored version. Verified sample removal, empty inventory and CRD deletion before shutdown. No operator identity permissions, actual reconciliation, garbage collection, external cleanup, GitOps, conversion, upgrade, recovery or independent review verified.</p>
+<h3 id="chapter-095-offline-checks-2026-12-24">Chapter 095 offline checks (2026-12-24)</h3>
+<p>Reviewed 21 sections covering 16 labs, paired fences and Chapter 096 destination. Rendered both applications with kubectl 1.34.1 and checked 30 tenant objects against strict Kubernetes 1.34 schemas. PowerShell 7.7.1 parsed 11 blocks separately and together and executed the synthetic USD 1,000 allocation. Verified Service selectors, ports, probes, runtime identities, shell syntax, quota arithmetic and rendered matching replicas changing from two to zero and back to two. Kyverno CLI 1.20.0 passed 28 fixture evaluations across both tenants and Audit/Deny settings including missing team, cost center, registry, missing CPU request and outside scope. Replace the placeholder mirror and zero digest before live use. Gatekeeper equivalence, actual GitOps reconciliation, RBAC, admission, CNI traffic, billing, alerts, recovery, retirement and independent review remain unverified.</p>
+<h3 id="chapter-094-offline-checks-2026-12-24">Chapter 094 offline checks (2026-12-24)</h3>
+<p>Checked 16 ordered sections, paired fences and Chapter 095 destination. PowerShell 7.7.1 parsed 11 blocks separately and together. Executed synthetic allocation, HPA and decimal forecast examples, including replica bounds, three cost scenarios, zero output and negative input rejection. Verified ResourceQuota against the strict Kubernetes 1.34 schema and checked CPU headroom, failure capacity, expected net benefit and incident arithmetic. Promtool 3.17.0 passed six synthetic evaluations across five PromQL expressions including seven-day p95 CPU, aggregation, cluster filtering and a counter reset. Live cluster inventory, actual label and scrape coverage, billing reconciliation, realized savings, SLOs, rollback and independent technical review remain unverified.</p>
+<h3 id="chapter-093-offline-checks-2026-12-24">Chapter 093 offline checks (2026-12-24)</h3>
+<p>Checked 16 ordered sections, paired fences, cleanup and Chapter 094 destination. PowerShell 7.7.1 parsed 18 blocks separately and together. Mocked command responses exercised access decisions, impersonation errors, HTTP results, unexpected connectivity and changed UID refusal. Validated 15 YAML resources and four generated admission variants against strict Kubernetes 1.34 schemas. Checked shell syntax, Service selectors and ports. Modeled six authorization cases against the example Role, quota and LimitRange arithmetic, 12 TCP paths across three policy stages, six DNS selector cases and a wrong port. These models cover the example rules only. Live identities, effective permissions, admission, CNI enforcement, DNS, traffic, recovery, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-092-offline-checks-2026-12-24">Chapter 092 offline checks (2026-12-24)</h3>
+<p>Checked all 15 numbered sections, paired fences, cleanup and Chapter 093 destination. Tree-sitter parsed 18 PowerShell blocks individually and together. Parsed four YAML documents and validated five Pod variants against strict Kubernetes 1.34 schemas. Checksum-verified Kyverno CLI v1.20.0 and Gator v3.24.0 ran 20 evaluations across five fixtures, two engines and two action settings. Missing labels, an unrelated label and an empty team value triggered the intended message. A valid team and a different namespace produced no violations. Checked exit codes and Kyverno counters separately, including audit findings with Kyverno exit 1 and Gator exit 0. Native PowerShell, live controller installation, webhook admission, updates, audit reporting, GitOps recovery, cleanup and independent technical review remain unverified.</p>
+<h3 id="chapter-091-offline-checks-2026-12-24">Chapter 091 offline checks (2026-12-24)</h3>
+<p>Checked 22 ordered sections, paired fences and Chapter 092 destination. Tree-sitter parsed 12 PowerShell blocks individually and together. Parsed nine YAML documents and rendered the staging overlay with checksum-verified kubectl v1.34.1 (Kustomize v5.7.1). Checked the Namespace and rendered Service and Deployment against strict Kubernetes 1.34 schemas. Verified selectors, labels, target port, image transformation and shell syntax. Checked AppProject and Application against Argo CD stable CRD schemas and GitRepository and Kustomization against Flux source-controller and kustomize-controller main CRD schemas using JSON Schema validation. Verified matching pins, paths and destinations. Negative fixtures detected a wrong namespace, selector mismatch and invalid deletion policy. Placeholder URLs, zero digest and zero revision require substitution. Native PowerShell, installed versions, admission, credentials, live sync, drift repair, rollback, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-090-offline-checks-2026-12-24">Chapter 090 offline checks (2026-12-24)</h3>
+<p>Checked 22 ordered sections, paired fences, GKE chapter dependencies and Chapter 091 destination. Tree-sitter parsed 16 PowerShell blocks individually and together. PyYAML parsed seven resources. Verified Service and readiness ports, selectors, spread, PDB allowance, HPA target and two scaling cases, request totals, PVC references and read-only flags. Checked burn rate, incident timing, RPO/RTO and scoring arithmetic. The HTTP command passed sh -n. Local sh with temporary storage confirmed missing-file failure, matching writer and reader hashes, altered-content detection and overwrite refusal. Confirmed absence of namespace deletion. Native PowerShell, BusyBox, GKE admission, HTTP, scaling, cloud identity, disk lifecycle, alerts, upgrades, actual recovery, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-089-offline-checks-2026-12-24">Chapter 089 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences and Chapter 090 destination. Tree-sitter parsed 10 PowerShell blocks individually and together. PyYAML parsed the ServiceAccount, Role and RoleBinding. Verified references, token automount setting, log subresource verbs and four modeled permission cases for this binding alone. Checked cluster grouping in three PromQL examples and modeled Pending, healthy, non-ready and absent samples in Python. Checked error budget, burn rate, disruption allowance and log volume arithmetic. Native PowerShell, live RBAC and IAM, Secret Manager, audit delivery, PromQL execution, upgrades, cleanup and independent technical review remain unverified.</p>
+<h3 id="chapter-088-offline-checks-2026-12-24">Chapter 088 offline checks (2026-12-24)</h3>
+<p>Verified 21 ordered sections, paired fences, Chapter 086 helper definitions and Chapter 089 destination. Tree-sitter parsed 16 PowerShell blocks individually and together. PyYAML parsed six resources. Checked selectors, readiness and target ports, internal annotation, storage class, claim references, read-only flags, Pod block arithmetic and absence of namespace deletion. The HTTP command passed sh -n. Local sh with a temporary directory confirmed missing-file failure, matching writer and reader hashes, detection of changed content and overwrite refusal. Native PowerShell, BusyBox, gcloud, GKE admission, traffic, policy, disk lifecycle, cleanup and independent technical review remain unverified.</p>
+<h3 id="chapter-087-offline-checks-2026-12-24">Chapter 087 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences, Chapter 086 helpers and Chapter 088 destination. Parsed 14 PowerShell blocks individually and together with Tree-sitter. PyYAML parsed the Deployment with and without a Standard pool selector, HPA and PDB. Checked target and selector consistency, readiness port, request totals, two HPA scenarios, three disruption allowances, total bounds, VM and Pod usage arithmetic and named cleanup. The container command passed sh -n. Native PowerShell, gcloud, actual admission, scheduling, scaling, metrics, Spot recovery, upgrades, policy restoration, cleanup and independent technical review remain unverified.</p>
+<h3 id="chapter-086-offline-checks-2026-12-24">Chapter 086 offline checks (2026-12-24)</h3>
+<p>Checked 21 ordered sections, paired fences and Chapter 087 destination. Parsed 15 PowerShell blocks individually and together with Tree-sitter and two Kubernetes resources with PyYAML. Compared 25 provisioning flag names with gcloud documentation. Checked Pod range arithmetic, regional node totals, VM-hours, zone loss deficit, kubeconfig restoration, explicit context, selector, port mapping, readiness and response marker. The container command passed sh -n. Native PowerShell, gcloud and Terraform execution, endpoint connectivity, authorization, images, live HTTP, CSI, monitoring, cleanup and independent technical review remain unverified.</p>
+<h3 id="chapter-085-offline-checks-2026-12-24">Chapter 085 offline checks (2026-12-24)</h3>
+<p>Checked 21 ordered sections, paired fences, Chapter 081 helpers and links to Chapters 081–084 and 086. Parsed 16 PowerShell blocks separately and together with Tree-sitter and five YAML resources with PyYAML. Checked selectors, port mapping, placement, claim references, deadlines, read-only settings, removal order, capacity, SLO, recovery, cost arithmetic and scoring weights. The HTTP server command passed sh -n. Local shell tests in a temporary directory verified the expected hash, missing-file failure, altered-file detection and overwrite refusal. Part 17 has received a first content review. Native PowerShell, Azure CLI, actual images, AKS networking, storage persistence, identity, monitoring, upgrades, recovery, cleanup and independent technical review remain unverified.</p>
+<h3 id="chapter-084-offline-checks-2026-12-24">Chapter 084 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences, Chapter 081 helpers and links to Chapters 081, 083 and 085. Parsed 12 PowerShell blocks separately and together with Tree-sitter, three RBAC lab resources with PyYAML and three PromQL expressions with promql-parser. Checked namespace creation before dry run, service account and RoleBinding references, four expected permission cases against isolated role rules, cluster grouping and SLO arithmetic. Native PowerShell, Azure CLI, effective permissions, federated token exchange, rotation, telemetry delivery, live PromQL results, upgrades, rollback, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-083-offline-checks-2026-12-24">Chapter 083 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences, Chapter 081 helpers and links to Chapters 081, 082 and 084. Parsed 15 PowerShell blocks separately and together with Tree-sitter and six YAML resources with PyYAML. Checked Service and load balancer selectors, ports, internal annotation, pool placement, IP arithmetic, PVC references, deadlines, read-only settings and writer removal order. The HTTP server command passed sh -n. Local sh tests in a temporary directory verified the fixture hash, missing-file failure, changed-content detection and overwrite refusal. Native PowerShell, Azure CLI, actual image behavior, networking, CSI provisioning, cross-Pod persistence, recovery, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-082-offline-checks-2026-12-24">Chapter 082 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences, Chapter 081 helpers and Chapter 083 destination. Parsed 12 PowerShell blocks individually and together with Tree-sitter. PyYAML parsed the placement excerpt, Deployment, illustrative HPA and PDB. Checked pool selector, spread labels, readiness port, HPA target, request totals, per-node fit, replica calculation, disruption allowances and incremental VM-hours. The container command passed sh -n. Native PowerShell, Azure CLI, image behavior, scheduling, live scaling, eviction, upgrades, cleanup, policy restoration and independent technical review remain unverified.</p>
+<h3 id="chapter-081-offline-checks-2026-12-24">Chapter 081 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences and Chapter 082 destination. Parsed 15 PowerShell blocks individually and together with Tree-sitter and two YAML resources with PyYAML. Compared cluster and pool option names with Azure CLI documentation. Checked IPv4 reservations, /24 block counts, sample Pod and Service range separation, DNS IP membership, private API flags, explicit kubeconfig and context, user pool label, selectors, readiness and Service ports. The container command passed sh -n. Native PowerShell, Azure CLI and Terraform execution, actual account access, DNS, provisioning, image behavior, network and storage tests, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-080-offline-checks-2026-12-24">Chapter 080 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences, Chapter 079 helpers and links to Chapters 078, 079 and 081. Parsed 16 PowerShell blocks separately and together with Tree-sitter and five YAML resources with PyYAML. Checked selectors, ports, volume references, deadlines, read-only flags, writer removal order, capacity, error budget and rubric arithmetic. The web command passed sh -n. Local sh tests using a temporary directory verified the known checksum, missing-file rejection, changed-data detection and overwrite refusal. Part 16 has a first content review. Native PowerShell, BusyBox images, AWS and Kubernetes APIs, live EBS persistence, networking, IAM, incident recovery, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-079-offline-checks-2026-12-24">Chapter 079 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences and the Chapter 080 destination. Parsed 11 PowerShell blocks individually and together with Tree-sitter, three RBAC lab resources with PyYAML and three PromQL expressions with promql-parser. Checked namespace creation before server dry run, binding subject and role, four expected permissions against the isolated rules, explicit kubeconfig and context, and absence of namespace deletion. Reviewed AWS rollback prerequisites and readiness insights, access policy evaluation, workload credentials, default envelope encryption, logging, Kubernetes version skew and PromQL filtering. Native PowerShell, AWS and Kubernetes API behavior, effective authorization, metric results, log delivery, live upgrade, rollback, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-078-offline-checks-2026-12-24">Chapter 078 offline checks (2026-12-24)</h3>
+<p>Checked 20 ordered sections, paired fences and Chapter 076 and 079 destinations. Parsed 13 PowerShell blocks separately and together with Tree-sitter and five YAML resources with PyYAML. Verified namespace, selectors, readiness and Service ports, Ingress backend, claim reference, writer deadline and two server dry-run flags. Both container scripts passed sh -n. Reviewed AWS and Kubernetes guidance on target registration, prefix allocation, EBS scheduling and EFS network access. Native PowerShell, image behavior, AWS identity, server admission, live networking, storage, recovery, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-077-offline-checks-2026-12-24">Chapter 077 offline checks (2026-12-24)</h3>
+<p>Checked 19 ordered sections, paired fences, Chapter 076 helper names and links to Chapters 069, 076 and 078. Parsed 16 PowerShell blocks individually and together with Tree-sitter and three YAML resources with PyYAML. Checked profile and context selection, class reference, workload selector, taint and toleration, request totals, server dry-run flags and cleanup scope. Recalculated placement, disruption, replay and node-hour examples. Native PowerShell, AWS and Kubernetes calls, schema admission, node launch, workload placement, consolidation, interruptions, updates, cleanup and independent review remain pending.</p>
+<h3 id="chapter-076-offline-checks-2026-12-23">Chapter 076 offline checks (2026-12-23)</h3>
+<p>Checked 20 ordered sections, paired fences and Chapter 077 destination. Parsed 14 PowerShell blocks individually and together with Tree-sitter, one eksctl template and three Kubernetes resources with PyYAML. Checked profile and Region arguments, dedicated kubeconfig, selectors, readiness, ports, deadline, IP and node-hour arithmetic. Parsed two shell snippets and tested the client against a local Python HTTP server with GNU wget for expected content, wrong body and HTTP 503. No native PowerShell, AWS calls, eksctl schema or dry-run, Terraform plan, BusyBox image, live EKS provisioning, DNS, storage, cleanup or independent review.</p>
+<h3 id="chapter-075-offline-checks-2026-12-23">Chapter 075 offline checks (2026-12-23)</h3>
+<p>Checked 21 ordered sections, paired fences, links to Chapters 071–074 and 076, and fixture names and paths. Parsed five PowerShell blocks individually and together with Tree-sitter. Verified explicit contexts and no source kubectl calls after the simulated outage. Ran the embedded Python exercise with both scenarios, exact and exceeded RPO/RTO limits, missing evidence, false and unknown safety gates, invalid and timezone-naive timestamps and a midnight crossing. Recalculated critical path, error threshold and cost. Native PowerShell, live backup and restore, PostgreSQL replay, fencing, service probes, regional recovery, failback, cleanup and independent review remain pending.</p>
+<h3 id="chapter-074-offline-checks-2026-12-23">Chapter 074 offline checks (2026-12-23)</h3>
+<p>Checked 20 ordered sections, paired fences, Chapter 073 fixture names and paths, and Chapter 075 destination. Parsed ten PowerShell blocks individually and together with Tree-sitter and one StorageClass mapping ConfigMap. Checked explicit target context for Restore creation, identity guard, namespace mapping and absence of namespace deletion. Independently recalculated exposure, sequential and parallel recovery durations, standby compute and transfer estimates. Native PowerShell, Kubernetes admission, repository synchronization, CSI provisioning, Velero restore, marker verification on target, fencing, cutover, failback and independent review remain pending.</p>
+<h3 id="chapter-073-offline-checks-2026-12-23">Chapter 073 offline checks (2026-12-23)</h3>
+<p>Checked 20 ordered sections, paired fences and Chapter 074 destination. Parsed 15 PowerShell blocks individually and together with Tree-sitter and two YAML resources. Checked volume annotation, mount, claim, opt-in settings and mapping. Local shell and Python fixture checks accepted a matching copy and rejected a repeat write, missing marker, stale content, reused source directory and later file. Recalculated recovery gaps and storage estimates. Native PowerShell, API admission, container image, Velero job execution, CSI provisioning, real restore, backend independence, cleanup and independent review remain pending.</p>
+<h3 id="chapter-072-offline-checks-2026-12-23">Chapter 072 offline checks (2026-12-23)</h3>
+<p>Checked 21 ordered sections, paired fences and Chapter 073 destination. Parsed three PowerShell blocks individually and together with Tree-sitter and seven Bash blocks with bash -n. Used stub etcdctl, etcdutl and df commands with synthetic files to check single-endpoint capture, private permissions, separate workspaces, digest comparison and revision flags. Rejected conflicting environment settings, unsafe directory mode, missing input and malformed or mismatched digests. Recalculated quorum, revision and recovery examples. No real etcd binaries, native PowerShell, live TLS, off-host transfer, snapshot, restore, Kubernetes startup, watch validation, timed recovery or independent review.</p>
+<h3 id="chapter-071-offline-checks-2026-12-23">Chapter 071 offline checks (2026-12-23)</h3>
+<p>Checked all 20 ordered sections, paired fences and Chapter 072 destination. Parsed six PowerShell blocks individually and together with Tree-sitter and two design-only YAML resources. Checked read-only kubectl commands, namespace, snapshot reference, API group, distinct restore claim and example size. Independently recalculated UTC gaps including a midnight boundary, 120-minute sequential and 80-minute parallel paths against a 60-minute target, and transfer throughput. Native PowerShell, API admission, live Velero and CSI inspection, backup integrity, database replay, isolated service recovery, failover timing and independent review remain pending.</p>
+<h3 id="chapter-070-offline-checks-2026-12-23">Chapter 070 offline checks (2026-12-23)</h3>
+<p>Checked 21 ordered sections, paired fences and links to Chapters 066 and 071. Parsed 14 PowerShell blocks individually and together with Tree-sitter, six PromQL expressions and four YAML resources. Checked selectors, ports, readiness, HPA target, resource totals and client deadline. Ran the embedded server and client locally for readiness, unknown path, CPU work, three successful requests, zero time budget and the three-error stop. Recalculated phase volume, error cutoff, HPA, database overlap, zone reserve and cost. Native PowerShell, image and admission checks, full timed traffic, live HPA reconciliation, dependency and resilience tests, cleanup and independent review remain pending.</p>
+<h3 id="chapter-069-offline-checks-2026-12-23">Chapter 069 offline checks (2026-12-23)</h3>
+<p>Checked all 19 ordered sections, paired fences and Chapter 070 destination. Parsed eight PowerShell blocks separately and together with Tree-sitter and seven PromQL expressions with promql-parser. Checked kubectl commands for read-only operations and explicit cluster context. Recalculated init and sidecar requests, throttling, memory availability, placement, bandwidth, packet rate, storage runway and throughput, connection pools, growth scenarios, node and zone loss, surge and incident demand. Native PowerShell, cluster inventory, live metric labels and query results, performance and failover exercises and independent review remain pending.</p>
+<h3 id="chapter-068-offline-checks-2026-12-23">Chapter 068 offline checks (2026-12-23)</h3>
+<p>Checked 19 ordered sections, paired fences and Chapter 069 destination. Parsed 11 PowerShell blocks individually and together with Tree-sitter, two YAML examples and four PromQL expressions. Checked the NodeClass reference, demo namespace, selector and UID checks. Verified replica shortfall, placement, compute costs and PostgreSQL connection arithmetic. Native PowerShell, kubectl, schema admission, scheduler events, cloud provisioning, disruption, live monitoring, cleanup and independent review remain pending.</p>
+<h3 id="chapter-067-offline-checks-2026-12-23">Chapter 067 offline checks (2026-12-23)</h3>
+<p>Checked 19 ordered sections, paired fences and Chapter 068 destination. Parsed eight PowerShell blocks individually and together with Tree-sitter. Parsed two YAML manifests and two fragments. Checked target identity, namespace, container name, Off mode, fixed limits, recommendation bounds and policy clipping. Verified baseline, proportional limit, HPA, rollout and PostgreSQL arithmetic. Native PowerShell, kubectl, server validation, image execution, live metrics, VPA reconciliation, resizing, eviction, recovery, cleanup and independent review remain pending.</p>
+<h3 id="chapter-066-offline-checks-2026-12-23">Chapter 066 offline checks (2026-12-23)</h3>
+<p>Checked 18 ordered sections, paired fences and Chapter 067 destination. Parsed nine PowerShell blocks individually and together, four resource manifests and four YAML fragments. Checked target reference, selector isolation, ports, readiness and client deadline. Ran the embedded HTTP handler and client on loopback for readiness, unknown path, CPU work, three successful requests, zero time budget and the three-error stop. Verified 12 utilization, scaling and connection-budget calculations. No native PowerShell, kubectl, image execution, live HPA reconciliation, full timed load cycle, metric adapter, node autoscaler, database testing, cleanup or independent review.</p>
+<h3 id="chapter-065-offline-checks-2026-12-23">Chapter 065 offline checks (2026-12-23)</h3>
+<p>Checked 22 ordered sections, paired fences and Chapter 066 destination. Parsed 13 PowerShell blocks individually and together with tree-sitter-powershell, two PromQL expressions and three staging manifests. Checked context and mutation scope, selector, deadlines, token mounting and restart and pull settings. Local /bin/sh emitted ch065-failure and exited 42. Verified combined and per-revision error rates, failure and traffic shares, redistribution load and seven recovery threshold cases. Part 13 has completed a first content review. Native PowerShell, kubectl, scheduling, registry responses, BusyBox restart behavior, live Prometheus, database and network evidence, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-064-offline-checks-2026-12-23">Chapter 064 offline checks (2026-12-23)</h3>
+<p>Checked 20 ordered sections, paired fences and Chapter 065 destination. Parsed 12 PowerShell blocks individually and together with tree-sitter-powershell, three PromQL expressions and the staging Pod YAML. Checked context and mutation scope. Ran the embedded Python with mocked resolver configuration and getaddrinfo for six cases covering the default suffix, custom dual-stack answers with duplicates, failed relative or absolute resolution, inconsistent answers and missing suffix. Verified the 72%, 0.75% and 15% timeout calculations. Native PowerShell, kubectl, actual DNS, CNI and Service paths, managed control planes, metric labels, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-063-offline-checks-2026-12-23">Chapter 063 offline checks (2026-12-23)</h3>
+<p>Checked 19 ordered sections, paired fences and Chapter 064 destination. Parsed 13 PowerShell blocks individually and together with tree-sitter-powershell, five PromQL expressions and three Pod manifests. Checked context scope, staging-only writes, selector, deadlines, restart policies and memory limit. Local /bin/sh produced the expected message and exit 42. A simulated bytearray allocator verified 12 chunks totaling 96 MiB of requested payload with 2,048 page touches each. Checked the 40% shortfall and 1.67× traffic example. No real memory exhaustion was induced. Native PowerShell, kubectl, scheduling, eviction, cgroup OOM behavior, actual restart backoff, exporter results, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-062-offline-checks-2026-12-23">Chapter 062 offline checks (2026-12-23)</h3>
+<p>Checked 19 ordered sections, paired fences and the Chapter 063 destination. Parsed 14 PowerShell blocks individually and together with tree-sitter-powershell. Checked context scope, staging-only mutations and absence of Secret reads. Parsed six YAML documents across five blocks, including the merge patch and probe fragment. Verified the missing key, preservation of the existing key and the repaired value. Ran the embedded command with local /bin/sh for empty, wrong and correct inputs. Verified the nominal 120-second probe allowance and zero healthy eviction allowance. Native PowerShell, API admission, registry responses, BusyBox, kubelet retries, same-UID recovery, probes, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-061-offline-checks-2026-12-23">Chapter 061 offline checks (2026-12-23)</h3>
+<p>Checked 18 ordered sections, paired fences and Chapter 062 destination. Parsed 12 PowerShell blocks individually and together with tree-sitter-powershell 0.26.4 and checked kubectl context selection and read-only diagnostic scope. Verified per-revision and combined error fractions, the 99 versus 100 failure boundary for 20,000 requests and the per-node CPU example. Static parsing does not execute commands. Native PowerShell, kubectl, live RBAC, object identities, Events, logs, scheduling, endpoint routing, storage, database behavior and independent review remain unverified.</p>
+<h3 id="chapter-060-offline-checks-2026-12-23">Chapter 060 offline checks (2026-12-23)</h3>
+<p>Checked 19 ordered sections, paired fences, ten PowerShell blocks for delimiter balance and the Chapter 061 destination. Parsed three YAML files and nine PromQL expressions. Compared both alert label sets with the Chapter 058 training route. Parsed synthetic exposition at 11 timestamps using prometheus-client and checked six five-minute windows by counter differences. Tested the HTTP handler over loopback for /metrics and an unknown path. Local /bin/sh emitted the demo message and exited 42. These checks do not execute Prometheus rate extrapolation or alert evaluation. Native promtool and amtool, PowerShell, Kubernetes, full timed scrape and notification delivery, Grafana, live trace correlation and independent review remain pending.</p>
+<h3 id="chapter-059-offline-checks-2026-12-23">Chapter 059 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences, eight PowerShell blocks for delimiter balance and the Chapter 060 destination. Parsed ConfigMap, Deployment and embedded Collector YAML. Checked loopback binding, port, mount source and processor order. Ran the Python SDK 1.46.2 example in all four combinations of propagated or missing context and export on or off. Verified trace counts, child log correlation and all six exported spans by decoding OTLP/HTTP protobuf at a local test receiver. Checked the W3C example and two invalid zero IDs, interval overlap and sizing calculations. PowerShell, Kubernetes port forwarding, actual Collector image and configuration acceptance, backend delivery, tail sampling, database behavior and independent review remain pending.</p>
+<h3 id="chapter-058-offline-checks-2026-12-23">Chapter 058 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences, six PowerShell blocks for delimiter balance and the Chapter 059 destination. Parsed 14 PromQL expression occurrences and both YAML files. A Python model checked receiver selection, eight inhibition cases and burn-rate arithmetic. Ran the embedded webhook handler on an ephemeral loopback port for grouped firing and resolved requests plus four rejection cases. No external notifications sent. Native promtool and amtool validation, PowerShell serialization, Grafana rendering, live Prometheus evaluation, Alertmanager routing, timing, silences and independent review remain unverified.</p>
+<h3 id="chapter-057-offline-checks-2026-12-23">Chapter 057 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences, eight PowerShell blocks for delimiter balance and the Chapter 058 destination. Parsed both YAML documents and 18 PromQL expression occurrences with promql-parser 0.12.0 (11 standalone, one API example, three rules and three test expressions). An independent Python model checked six alert timing expectations including firing labels and annotations, three recorded or absent values, CPU usage, throttling and sample volume. This was syntax and fixture validation only. Native promtool checks, PowerShell, Kubernetes RBAC, Metrics API, actual scrape labels, Prometheus evaluation, alert delivery and independent review remain pending.</p>
+<h3 id="chapter-056-offline-checks-2026-12-23">Chapter 056 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences, 11 PowerShell blocks for delimiter balance and the Chapter 057 destination. Verified four resource and error-rate ratios. Tested the embedded Python helper and CLI with synthetic core v1 Events for timestamp precedence, UTC conversion, series counts, missing times, reused names, object kind, empty results, message exclusion and four invalid inputs. Parsed the demo Pod YAML. Executed its command with local /bin/sh and confirmed the expected line and exit code 42. PowerShell, BusyBox, RBAC, Metrics API, live log retention, scheduling, restarts, Event collection, cleanup and independent review remain unverified.</p>
+<h3 id="chapter-055-offline-checks-2026-12-23">Chapter 055 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences, 11 PowerShell blocks for delimiter balance and the Chapter 056 destination. Parsed Deployment, PDB, Service and observer Pod YAML. Checked namespace, selectors, observer exclusion, minimum domains, replica count, budget and ports. Ran the embedded Python probe function against a local HTTP server for correct content, wrong content, HTTP 503 and a socket timeout. Verified summaries for 420 successes, one failure, no successes and empty input, including nearest-rank p95 and the 99.9% boundary. Checked the two-core surge deficit. Part 11 has a first content review only. PowerShell, images, the full cluster sampling window, eviction, endpoint recovery, zone loss, database recovery and independent review remain unverified.</p>
+<h3 id="chapter-054-offline-checks-2026-12-23">Chapter 054 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences, 12 PowerShell blocks for delimiter balance and the Chapter 055 destination. Parsed Deployment, PDB and Service YAML and checked namespace, selectors, topology keys, replicas, budget, readiness and ports. Verified three skew decisions using the documented formula. Executed the Python worksheet and compared 10,368 zone-loss results against direct sums of surviving zones across 64 replica distributions, 27 CPU distributions, two surge levels and three lost zones. Six invalid inputs were rejected. The example leaves zero CPU margin without surge and a 2,000 millicore deficit with surge. PowerShell, image pulls, API admission, actual scheduling, traffic, CSI, autoscaling, database failover and independent review remain pending. No outage was induced.</p>
+<h3 id="chapter-053-offline-checks-2026-12-23">Chapter 053 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences, 16 PowerShell blocks for delimiter balance and the Chapter 054 destination. Parsed Deployment, PDB and Service YAML and checked namespace, selectors, readiness and port consistency. Verified three healthy allowance cases and three percentage examples. Ran the embedded server locally with Python 3.12.16. The root request succeeded. Sent SIGTERM five seconds into a 12-second request, observed draining, rejection of a new request, a complete HTTP 200 response with the expected body and clean exit. This simulated hook timing only. PowerShell, container image, API admission, actual hooks, eviction, EndpointSlice propagation, Service traffic, drain and independent review remain pending.</p>
+<h3 id="chapter-052-offline-checks-2026-12-23">Chapter 052 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, five paired code fences, six quorum rows, RPO/RTO arithmetic and the Chapter 053 destination. Reviewed Kubernetes restore and HA guidance alongside etcd 3.6 recovery, maintenance, reconfiguration, failure and metrics documentation. All three Bash blocks passed bash -n. With a temporary path and stub binaries, the rehearsal passed simulated rollback and rejected both an incorrect restored value and a restore command error. Stubs test shell control flow only. PowerShell, real CLI compatibility, member health, snapshot integrity, TLS, Kubernetes watch recovery and live restore remain unverified. Independent review pending.</p>
+<h3 id="chapter-051-offline-checks-2026-12-23">Chapter 051 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences and Chapter 052 destination. Reviewed eight PowerShell blocks for balanced delimiters and observational queries. Executed the embedded Python zone-loss calculator against all 119 ordered three-zone placements totaling one to seven voters. Checked four worksheet CLI cases and three invalid inputs, all six quorum rows, the 40 requests/second capacity deficit and the 21 versus 22 failures boundary for the sampled availability objective. No PowerShell execution, live topology, API routing, Lease observation, etcd status, failover, load or recovery tests were performed.</p>
+<h3 id="chapter-050-offline-checks-2026-12-23">Chapter 050 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences and Chapter 051 destination. Reviewed 23 PowerShell blocks for balanced delimiters, read-only staging calls, selector-limited timed drains and absence of bypass flags and Secret retrieval. Parsed kind topology, Deployment, PDB and Service. Checked selectors, ports, node labels, budget and both starting placements in a local arithmetic model. The observer passed sh -n and three single-iteration tests using local sh and wget against a temporary loopback server. Expected content passed, wrong content and HTTP 503 failed as intended. Verified the 98.33% example. PowerShell, BusyBox, Kubernetes scheduling, eviction, live HTTP continuity, storage, TLS, database recovery and upgrades remain unverified. The incident is a tabletop and the rehearsal only drains the selected workload.</p>
+<h3 id="chapter-049-offline-checks-2026-12-23">Chapter 049 offline checks (2026-12-23)</h3>
+<p>Checked 15 ordered sections, paired fences and Chapter 050 destination. Reviewed 10 PowerShell blocks for balanced delimiters, read-only Kubernetes queries and absence of Secret retrieval, raw kubeconfig, approval or renewal commands. Verified 14 days remaining and 16 days overdue in the alert example. Executed the embedded Python 3.12 verifier against temporary local TLS servers using disposable certificates. All six cases behaved as expected. Trusted DNS and IP SANs succeeded. Wrong name, unknown issuer, expired and future-dated leaves were rejected. No private key appeared in verifier output. PowerShell, live Kubernetes and managed-service diagnostics, CSR processing, actual renewal, trust migration and admission recovery remain unverified.</p>
+<h3 id="chapter-048-offline-checks-2026-12-23">Chapter 048 offline checks (2026-12-23)</h3>
+<p>Checked 15 ordered sections, paired fences and Chapter 049 destination. Reviewed 10 PowerShell blocks for balanced delimiters, context selection and 32 read-only wrapper calls. Independently enumerated supported minor intersections for all nine cells in the worked skew table. Recalculated the eight-minute data-loss interval, 37-minute recovery and 500m CPU deficit. Reviewed upstream and provider documentation. No PowerShell or PromQL execution, live inventory, provider eligibility check, restore, upgrade, rollback or acceptance testing was performed.</p>
+<h3 id="chapter-047-offline-checks-2026-12-23">Chapter 047 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences and Chapter 048 destination. Parsed the kind topology, Deployment, PDB and Service. Checked worker labels, selectors, ports, requests and budget. Simulated one and two initial replicas on the selected worker with two healthy Pods, scale-out to three and sequential healthy replacement under minAvailable 2. Both arithmetic models passed. Checked delimiters in 15 PowerShell blocks, command ordering, bounded selector-limited drains and absence of bypass flags in commands. These checks do not execute PowerShell or model controller timing. Live scheduling, PDB refusal, eviction, HTTP, Lease, uncordon and cleanup remain unverified. The lab rehearses a partial drain only.</p>
+<h3 id="chapter-046-offline-checks-2026-12-23">Chapter 046 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences and Chapter 047 destination. Reviewed nine PowerShell blocks for balanced delimiters, context selection and observational operations across 18 wrapper calls. Checked Node and Lease UID comparisons, Event field selectors and separate workload lookup. The optional host block passed bash -n. Recalculated the 700m CPU remainder and the 120-second tabletop observation interval. No PowerShell parsing or execution, host inspection, live Kubernetes queries, metrics, incident response or recovery was performed.</p>
+<h3 id="chapter-045-offline-checks-2026-12-23">Chapter 045 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences and Chapter 046 destination. Parsed kind configuration and ten objects from seven YAML blocks with a synthetic digest. Checked role references and subjects, named ConfigMap rule, token settings, security contexts, volume references, image variable and binding selector. Compiled the adapted Chapter 042 verifier and checked its expected identity and two ConfigMap paths using mocked responses. Compiled the HTTP server and tested its handler on loopback using a temporary directory and ephemeral port. GET /health returned 200 with body ready. No registry image was resolved or verified. PowerShell, RBAC decisions, token delivery and rotation, admission and CEL execution, container runtime, cross-Pod requests, audit capture, recovery and cleanup remain unverified. Cloud review is design-only.</p>
+<h3 id="chapter-044-offline-checks-2026-12-23">Chapter 044 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences, Chapter 045 destination and workload-before-binding cleanup order. Parsed kind configuration, Pod, policy with a synthetic fixture substitution and binding. Checked rule operations, namespace selector, policy reference and three expression patterns. A Python model of exact image equality passed 22 cases across regular, init and ephemeral containers. Five synthetic digest-line format checks passed. No registry digest was resolved or approved. These tests did not execute CEL, PowerShell or Kubernetes. Live type checking, warning, denial, audit capture, subresource updates, controller recovery, image pulls and cleanup remain unverified.</p>
+<h3 id="chapter-043-offline-checks-2026-12-23">Chapter 043 offline checks (2026-12-23)</h3>
+<p>Checked 17 ordered sections, paired fences and Chapter 044 destination. Parsed the kind configuration and candidate Pod, reproduced the corrected and preflight YAML edits in Python and checked the single-field correction, UID/GID, seccomp, capability and scratch volume settings. Compiled the Python mount checker. Eight synthetic mountinfo cases passed, plus a local scratch write/read/cleanup smoke test adapted to temporary paths, synthetic mount data and the local UID/GID. This does not validate container isolation. PowerShell, generated Deployment objects, PSA warnings, audit capture, enforcement, controller events, live process and mount settings, recovery and cleanup remain unverified.</p>
+<h3 id="chapter-042-offline-checks-2026-12-23">Chapter 042 offline checks (2026-12-23)</h3>
+<p>Checked 18 ordered sections, paired fences and Chapter 043 destination. Parsed kind configuration and six Kubernetes objects. Checked binding references, namespace, ServiceAccount selection, mount precedence and explicit projection. All eight expected access decisions matched a local model of the lab Role. Compiled the embedded Python verifier and ran ten mocked cases including both review success codes, wrong identity, incorrect data, denied intended access, excessive control access, 401, rotation, timeout and empty input. After simulated rotation all three requests used the replacement marker. No mock credential appeared in captured output. PowerShell, TLS, actual API and admission behavior, token delivery and rotation, provider integration, migration and cleanup remain unverified.</p>
+<h3 id="chapter-041-offline-checks-2026-12-23">Chapter 041 offline checks (2026-12-23)</h3>
+<p>Checked 18 ordered sections, paired fences and Chapter 042 destination. Parsed the kind configuration and 10 objects from five YAML blocks. Simulated the manifest creation and removal sequence with a local model of the lab reader's direct RoleBindings. All 33 expected decisions matched across namespace, core API resource, subresource, verb and name. Checked subjects, role references and final removal of temporary grants. This model excludes cluster defaults, group grants, other authorizers and admission. PowerShell, live identity and impersonation, log retrieval and denial, API reviews, propagation and cleanup remain unverified.</p>
+<h3 id="chapter-040-offline-checks-2026-12-23">Chapter 040 offline checks (2026-12-23)</h3>
+<p>Checked 14 ordered sections, paired fences and Chapter 041 destination. Parsed the kind configuration and nine plain YAML blocks. Used literal substitutions in the two chart templates for baseline and absent-image cases. Checked selectors, ports, image policy, replica count, required keys, simulated key removal and policy volume reference. Both startup and readiness commands passed local sh syntax checks. Ran the rotation verifier under local sh with a temporary policy file. All 16 combinations of four policies (A, AB, B and invalid) and four markers (A, B, unknown and empty) matched expected decisions or errors. This does not exercise real authentication. PowerShell, Helm, Kustomize, BusyBox HTTP, Kubernetes events, projection, rollout, rollback and cleanup remain unverified.</p>
+<h3 id="chapter-039-offline-checks-2026-12-23">Chapter 039 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences and Chapter 040 destination. Reviewed the 21 PowerShell blocks for command scope and the rejected candidate path. Parsed kind configuration and all 12 YAML blocks with PyYAML. Combined the envFrom and generator fragments with both sets of overlay inputs and checked names, namespaces, requests, replicas, selectors, port mappings and image change. Traversed the JSON patch paths against the base, tested the container name, added the delay and checked the zero-replica edit separately. These checks do not execute Kustomize. Actual merging, hash generation, name rewriting, PowerShell execution, server validation, diff, rollout, Pod environment, recovery and cleanup remain unverified.</p>
+<h3 id="chapter-038-offline-checks-2026-12-23">Chapter 038 offline checks (2026-12-23)</h3>
+<p>Checked 16 ordered sections, paired fences, 19 PowerShell blocks for command scope and the Chapter 039 target. Parsed kind configuration, chart metadata, defaults and override YAML. Used literal substitutions for expected helper and values output in the two templates across default, upgraded and fault cases. All three YAML pairs passed name, selector, port, probe target, CPU request, replica, image and pull policy assertions. This simulation bypasses Go template evaluation and Helm merging. Helm lint and rendering, PowerShell execution, API admission, live HTTP, failure, rollback, drift and cleanup remain unverified.</p>
+<h3 id="chapter-037-offline-checks-2026-12-23">Chapter 037 offline checks (2026-12-23)</h3>
+<p>Checked 18 sections, paired fences, Chapter 038 target and 16 PowerShell blocks for kubectl scope and cleanup order. Parsed kind and Deployment YAML. Checked selectors, replica strategy, Secret reference, volume mapping and readiness command. Compiled the embedded Python verifier and executed it locally with temporary files. All 26 checks passed across readiness and inspection modes for A, B, unknown and empty inputs under three policies, plus two invalid-policy tests. No synthetic token or fingerprint appeared in verifier output. PowerShell, generated API objects, kubelet refresh, live readiness, rollback, revocation and cleanup remain unverified. The exercise models version acceptance and does not establish actual upstream authentication.</p>
+<h3 id="chapter-036-offline-checks-2026-12-23">Chapter 036 offline checks (2026-12-23)</h3>
+<p>Verified 17 sections, paired fences and the Chapter 037 target. Scanned 16 PowerShell blocks for kubectl targeting and cleanup order. Parsed five YAML documents, nested feature settings and two JSON merge patches. Checked Deployment selectors, key references, projected file mode, read-only mounts and missing-key recovery. Three shell snippets passed sh -n. A local shell comparison produced equal → different → equal, rejected empty environment, empty file and missing file inputs, and emitted no synthetic credential values in those six cases. PowerShell Secret creation and replacement, kubelet refresh, Deployment rollout, RBAC, recovery and cleanup remain unverified on a cluster.</p>
+<h3 id="part-07-checkpoint-and-chapter-035-offline-checks-2026-12-23">Part 07 checkpoint and Chapter 035 offline checks (2026-12-23)</h3>
+<p>Chapters 031–035 received a first content review. All remain Draft pending live evidence and independent review.</p>
+<p>Checked 15 sections, paired fences and Chapter 036 target. Scanned 19 PowerShell blocks for kubectl scope and recovery/cleanup ordering. Parsed four YAML documents and checked three shell commands with sh -n. In temporary local directories the intended wrong-path case produced exit 42 with the original checksum. The acceptance model rejected a missing marker, an unexpected file at the expected path and an altered marker despite exit 42. Overwrite protection and three modeled resize cases passed. No PowerShell or live cluster execution, measured recovery time, database RPO, provider expansion or backend cleanup is claimed.</p>
+<h3 id="chapter-034-offline-checks-2026-12-23">Chapter 034 offline checks (2026-12-23)</h3>
+<p>Verified 16 sections, paired fences and Chapter 035 target. Scanned 20 PowerShell blocks for kubectl targeting and deletion order. Parsed five YAML templates with four restore-size substitutions. Checked Pod, claim, snapshot and data source links. Modeled successful 1Gi to 2Gi growth and rejection of changed UID or starting size. Four shell snippets passed sh -n. A local directory copy preserved the original marker and excluded the later write. The negative check rejected the current source, and overwrite protection worked. No live PowerShell, CSI expansion, snapshot, restore, database recovery or provider cleanup was performed.</p>
+<h3 id="chapter-033-offline-checks-2026-12-23">Chapter 033 offline checks (2026-12-23)</h3>
+<p>Checked 16 sections, paired fences and Chapter 034 target. Scanned 21 PowerShell blocks for kubectl targeting and cleanup order. Rendered YAML templates offline in Python for four dynamic claims and nine Pod creation cases, including writer recreation. Parsed the classless claim and illustrative raw Block pair. Checked references, mount flags, placement selectors and handoff order. Two shell snippets passed sh -n. Local writes to four temporary marker files succeeded and repeated writes were rejected. PowerShell, admission, CSI provisioning, concurrent mounts, exclusion, handoff, cross-node visibility and reclaim behavior require live testing. Raw Block remains a design exercise.</p>
+<h3 id="chapter-032-offline-checks-2026-12-23">Chapter 032 offline checks (2026-12-23)</h3>
+<p>Verified 16 sections, paired fences and Chapter 033 target. Scanned 14 PowerShell blocks for kubeconfig targeting and deletion order. Parsed five YAML documents including the illustrative class and a substituted test class name. Checked mount and claim references, invalid class pairing and delayed binding sequence. Modeled three resize patch cases. The original 1Gi claim advanced to 2Gi, while a different UID and changed starting size were rejected. Two shell snippets passed sh -n. A temporary local marker write succeeded and a second write was rejected. PowerShell, API admission, CSI provisioning, topology, attachment, filesystem expansion and backend disposal remain unverified.</p>
+<h3 id="chapter-031-offline-checks-2026-12-23">Chapter 031 offline checks (2026-12-23)</h3>
+<p>Verified 17 sections, paired fences and Chapter 032 target. Scanned 19 PowerShell blocks for kubectl targeting and deletion order. Parsed six YAML documents. Checked the single-node configuration, mount references, class, selectors, capacity, access modes, Retain and negative claim constraints. Four shell snippets passed sh -n. In temporary local directories with simulated Pod UIDs and sleep replaced by a diagnostic print, the marker survived a second invocation, rejected the wrong UID and changed on fresh storage. The writer rejected an overwrite. PowerShell, kind, kubelet restarts, PV binding, scheduler evidence, retention and cleanup still require live validation.</p>
+<h3 id="part-06-checkpoint-and-chapter-030-offline-checks-2026-12-23">Part 06 checkpoint and Chapter 030 offline checks (2026-12-23)</h3>
+<p>Chapters 026–030 received a first content review. All remain Draft. Part 06 needs live evidence across networking, Services, DNS, edge routing and policy enforcement.</p>
+<p>Checked 15 sections, paired fences and the Chapter 031 target. Scanned 21 PowerShell blocks for kubectl targeting and cleanup order. Parsed 16 YAML documents including eight NetworkPolicies. A local selector and port model matched 108 expected decisions (12 phases × three clients × HTTP TCP 80, DNS TCP 53 and DNS UDP 53). Also checked TCP 81 exclusion under isolation. Two shell probes passed sh -n. Local wget distinguished HTTP 200 from a refused connection. This model does not simulate Service translation or policy convergence. PowerShell, Helm, BusyBox, actual DNS transports, Cilium enforcement, recovery and cleanup require live validation.</p>
+<h3 id="chapter-029-offline-checks-2026-12-23">Chapter 029 offline checks (2026-12-23)</h3>
+<p>Verified 16 sections, paired fences and Chapter 030 target. Scanned 15 PowerShell blocks for kubectl targeting and cleanup order. Parsed nine YAML documents and modeled two JSON Patch backend changes and restoration. Checked selectors, listener port and parent section, hostname separation and TLS host. Merged lab values with Traefik chart v43.3.1 defaults and checked against the tagged values.schema.json with zero errors. Ran the OpenSSL certificate example with a temporary loopback Python HTTPS listener. Linux curl trusted the supplied certificate for web.ch029.test (HTTP 200) and rejected a mismatched hostname (exit 60). PowerShell, Helm rendering and installation, cluster API admission, controller reconciliation, live routing, rollback and cleanup remain unverified.</p>
+<h3 id="chapter-028-offline-checks-2026-12-23">Chapter 028 offline checks (2026-12-23)</h3>
+<p>Checked 24 sections, paired fences, matching A01–A12 report and acceptance rows and Chapter 029 target. Scanned 14 PowerShell blocks for kubectl scope and cleanup order. Parsed ten YAML documents and one JSON patch. Checked Service selectors, named ports, StatefulSet governing Service and modeled the second Service repair (0 → 2 matching Pods). Three shell commands passed sh -n. Tested the IPv4 answer pattern in Python against synthetic one- and two-address examples excluding the DNS server line. PowerShell, BusyBox output, CoreDNS, traffic, recovery and cleanup remain unverified on a live cluster.</p>
+<h3 id="chapter-027-offline-checks-2026-12-23">Chapter 027 offline checks (2026-12-23)</h3>
+<p>Verified 24 sections, paired fences, matching A01–A14 report and acceptance rows and Chapter 028 target. Scanned 18 PowerShell blocks for kubectl scope and cleanup ordering. Parsed 13 YAML documents and two JSON merge patches. Checked labels, named port resolution and the selector model (3 → 0 → 3). Two shell snippets passed sh -n. Compiled the embedded Python and ran it locally with loopback binding and a temporary marker path. GET /ready returned 200 → 503 → 200 while GET / consistently returned 200 and the hostname. These tests do not establish kubelet or proxy behavior. PowerShell, container images, EndpointSlices, DNS, traffic paths and cleanup require live validation.</p>
+<h3 id="chapter-026-offline-checks-2026-12-23">Chapter 026 offline checks (2026-12-23)</h3>
+<p>Verified 25 sections, paired fences, matching A01–A12 checklist and report IDs and Chapter 027 target. Scanned 18 PowerShell blocks for kubectl targeting and cleanup order. Parsed eight YAML documents and two JSON patches. Checked worker placement constraints, labels, readiness ports and ingress policy selection. Modeled the Service selector change and restoration against the Pod manifests (2 → 0 → 2 matches). Four shell snippets passed sh -n. The HTTP probe reported success against a local HTTP 200 listener and failure after it closed. PowerShell execution, in-container behavior, live networking, policy enforcement and cleanup remain pending.</p>
+<h3 id="part-05-checkpoint-and-chapter-025-offline-checks">Part 05 checkpoint and Chapter 025 offline checks</h3>
+<p>Chapters 021–025 received a first content review. All remain Draft. Verified 22 sections, paired fences, matching A01–A15 acceptance and report IDs, 100-point rubric and Chapter 026 target. Scanned 26 PowerShell blocks for kubectl targeting and cleanup order. Parsed 13 embedded YAML documents including the kind configuration and three additional derived Pod manifests. Nine shell snippets passed sh -n. Parsed the Python allocation command without running it.</p>
+<p>Checked selectors, taint and toleration alignment, CPU correction, named ports and readiness. Modeled the minDomains rejection and recovery, one-slot quota arithmetic and expected error pattern. PowerShell, live scheduling, admission, OOM behavior, HTTP and EndpointSlice checks, UID continuity and cleanup remain unverified.</p>
+<h3 id="chapter-024-offline-checks">Chapter 024 offline checks</h3>
+<p>Verified 23 sections, paired fences, matching A01–A10 rubric and report rows, and the Chapter 025 target. Scanned 19 PowerShell blocks for kubectl targeting and namespace ordering. Parsed 18 YAML documents including three teaching examples, the kind configuration, 11 embedded resources and three derived Pods. Eight embedded shell snippets passed sh -n. Parsed the Python allocation example without running it.</p>
+<p>Modeled three QoS classes, the corrected CPU request, default resource totals and quota transitions. The third Pod would exceed only the count quota. Tested denial patterns against illustrative errors and an unrelated permission failure. No PowerShell, API admission, scheduling, OOM, CPU load, cgroup measurements or cleanup executed. Runtime acceptance remains open.</p>
+<h3 id="chapter-023-offline-checks">Chapter 023 offline checks</h3>
+<p>Verified 23 sections, seven lab evidence rows, paired fences and the Chapter 024 target. Scanned 19 PowerShell blocks for kubectl targeting and namespace ordering. Parsed three teaching examples, a four-node kind configuration, four Pods and three Deployments. Checked hostname substitutions, tolerations, spread selectors and policies. Four embedded sleep commands passed sh -n.</p>
+<p>Modeled hard spread with an empty counted but unusable worker (third replica blocked), explicit Honor on two usable workers (2/1), minDomains 3 on two workers (1/1 plus one blocked), and restored three-domain placement (1/1/1). The soft-rule model checked feasibility only. PowerShell execution, actual scheduling, eviction timing and cause, UID continuity, score decisions and cleanup still require live evidence.</p>
+<h3 id="chapter-022-offline-checks">Chapter 022 offline checks</h3>
+<p>Verified 22 sections, paired fences, seven acceptance rows and the Chapter 023 target. Scanned 19 PowerShell blocks for kubectl targeting and namespace ordering. Parsed four teaching examples, one kind configuration, five embedded workload manifests and three derived Pod manifests. Seven embedded or derived sleep commands passed sh -n.</p>
+<p>Modeled nine pool and cost combinations, the impossible selector and repair, unmatched preference, two hostname domains for two versus three replicas, unique helper target and label removal and restoration. This checks rule logic only. PowerShell, admission, actual scheduler scores and events, placement, recovery and cleanup require live evidence.</p>
+<h3 id="chapter-021-offline-checks">Chapter 021 offline checks</h3>
+<p>Verified 21 sections, paired fences and the Chapter 022 target. Scanned 19 PowerShell blocks for kubectl targeting and namespace ordering. Parsed a non-preempting PriorityClass example, a three-node kind configuration and eight Pod documents. All eight embedded sleep commands passed sh -n.</p>
+<p>Modeled the selector before and after labeling worker one, compared worker two’s hostname constraint and taint with the toleration, checked the 1000-core to 25m repair and compared the two affinity expressions. Verified CPU example arithmetic and the UID, gate-list and removal sequence in the JSON Patch construction. No PowerShell, scheduler or API execution. Labs A–F and cleanup require live evidence. HA and performance are conceptual only.</p>
+<h3 id="part-04-checkpoint-and-chapter-020-offline-checks">Part 04 checkpoint and Chapter 020 offline checks</h3>
+<p>Chapters 016–020 received a first content review. All remain Draft. Verified 20 sections, paired fences, Chapter 021 target, matching A01–A16 matrix and report rows, and a 100-point total. Scanned 29 PowerShell blocks for kubectl targeting and creation and cleanup order. Parsed 14 YAML documents and two JSON patches. Checked selectors, probe and Service ports, claim names and mounts, Job parameters and UTC schedule. Modeled a readiness path change and restoration of the baseline template in Python.</p>
+<p>Eight embedded manifest commands passed sh -n. Five local shell tests matched expected markers and exit codes for failing and corrected init (1, 0), failing and corrected batch (2, 0), and periodic check (0). No PowerShell or live cluster execution. All acceptance rows require observed evidence. A10 is independent of PVC provisioning. Blocked A11 leaves full acceptance pending.</p>
+<h3 id="chapter-019-offline-checks">Chapter 019 offline checks</h3>
+<p>Verified 21 sections, paired fences and the Chapter 020 target. Scanned 22 PowerShell blocks for kubectl targeting, namespace ordering and cleanup sequence. Parsed two YAML examples, ten lab objects and the JSON suspension patch. Checked headless Service selectors, governing names, claim naming and mounts, Job settings and UTC schedule configuration.</p>
+<p>Seven embedded manifest shell commands passed sh -n. On the host shell, the batch and report commands returned 0 with their expected markers and the intentional failure returned 2. These tests did not run BusyBox containers or controllers. PowerShell, DNS, Pod replacement, volume reuse, DaemonSet coverage, actual Job retries, CronJob triggers, suspension and cleanup require live evidence. A skipped storage lab remains open.</p>
+<h3 id="chapter-018-offline-checks">Chapter 018 offline checks</h3>
+<p>Verified 22 sections, paired fences and the Chapter 019 target. Scanned 16 PowerShell blocks for kubectl targeting and namespace creation order. Parsed six YAML documents including the teaching example and four JSON patch payloads. Checked Deployment and Service selectors, probe and target ports, rollout parameters, and three versus four web Pod requests (75m/96Mi versus 100m/128Mi).</p>
+<p>Modeled the v2 annotation, bad readiness path, restoration of the saved template, staged annotation and Recreate update in Python. This did not execute kubectl undo. PowerShell, admission, owner references, HTTP and endpoint continuity, progress deadline, rollback, pause/resume, scaling, Recreate behavior and cleanup still need live evidence.</p>
+<h3 id="chapter-017-offline-checks">Chapter 017 offline checks</h3>
+<p>Verified 20 sections, paired fences and the Chapter 018 target. Scanned 14 PowerShell blocks for kubectl targeting and namespace creation order. PyYAML parsed two teaching fragments and eight lab objects. Checked selectors, target port, rolling update parameters and nominal startup allowance. Modeled the JSON Patch test and path replacement.</p>
+<p>All 11 embedded shell commands passed sh -n. Host shell checks used temporary paths and replaced long idle sleeps with true. Verified shared output, init failure and recovery, the sidecar marker and the startup check before and after the 12-second delay. These tests do not exercise the kubelet. PowerShell, admission, actual sidecar ordering, readiness and HTTP routing, probe events, restarts and cleanup remain unverified. Sidecar shutdown ordering is discussed only.</p>
+<h3 id="chapter-016-offline-checks">Chapter 016 offline checks</h3>
+<p>Verified 20 sections, paired fences and the Chapter 017 target. Scanned 19 PowerShell blocks for kubectl targeting and namespace creation order. Parsed nine YAML documents including the illustrative Pod. Checked requests (35m CPU, 48Mi memory), Service selectors, ports and readiness probe. Modeled the selector removal with LF and CRLF input.</p>
+<p>Five embedded shell commands passed sh -n. Local sh returned 0 for the batch task and 1 for the intentional failure. With the marker path redirected to a temporary directory, the local TERM handler emitted SIGTERM-received and exited 0. These tests used the host shell. PowerShell, BusyBox as PID 1, scheduling, restart backoff, Service routing, ReplicaSet replacement, termination and cleanup still require live evidence.</p>
+<h3 id="part-03-checkpoint-and-chapter-015-offline-checks">Part 03 checkpoint and Chapter 015 offline checks</h3>
+<p>Chapters 011–015 received a first content review. All remain Draft. Verified 20 sections, paired fences, the Chapter 016 target and matching A01–A12 handover rows. Scanned 28 PowerShell blocks for kubectl targeting and finalizer patch preconditions. Parsed eight YAML documents and two JSON merge patches. Checked namespace, port and probe alignment, modeled selector matches (2 → 0 → 2) and recalculated Pod, CPU and memory budgets. CPU requests total 60m at baseline, 160m with the control or 2060m with the oversized Pod.</p>
+<p>PowerShell execution, admission responses, DNS and HTTP behavior, endpoint recovery, rollout, deletion and cleanup remain unverified. A01–A12 require observed evidence.</p>
+<h3 id="chapter-014-offline-checks">Chapter 014 offline checks</h3>
+<p>Verified 19 sections, paired fences and the Chapter 015 target. Scanned 22 PowerShell blocks for kubectl targeting, namespace ordering, three propagation modes and the JSON Patch operation sequence. Parsed three YAML documents with PyYAML 6.0.3. A Python model of the three patch tests accepted an unchanged training object and rejected five cases involving changed UID, changed version, empty list, added key or substituted key.</p>
+<p>The model did not execute PowerShell or an API patch. Live owner references, propagation behavior, finalizer handling, evidence capture and cleanup remain unverified.</p>
+<h3 id="chapter-013-offline-checks">Chapter 013 offline checks</h3>
+<p>Verified 20 sections, paired fences and the Chapter 014 target. Scanned 26 PowerShell blocks for kubectl file selection, namespace ordering, managed field display, Pod list permission and loopback port consistency. PyYAML 6.0.3 parsed four objects. Checked scope, selectors and HTTP ports. Parsed two JSON patches and verified the annotation targets.</p>
+<p>No PowerShell or cluster execution. Verify actual API admission, diff exit status, managers, authorization, rollout and rollback, HTTP, CSV inventory, replacement and cleanup in kind. Metrics require the resource metrics API. Drain remains a separate Chapter 010 exercise.</p>
+<h3 id="chapter-012-offline-checks">Chapter 012 offline checks</h3>
+<p>Verified 18 sections, paired fences and Chapter 013 target. Scanned 19 PowerShell blocks for kubectl file selection. PyYAML 6.0.3 parsed two metadata fragments and eight lab objects. Parsed the JSON patch. A Python model of Service scope and label matching predicted 2 → 0 → 2 matches, with one matching Pod outside the namespace during the mismatch. Checked port alignment and CPU arithmetic. The control totals 150m and the oversized proposal totals 2050m against 1000m, with the same explicit 2 CPU limit on both proposals.</p>
+<p>No PowerShell execution, API validation or live cluster observations. Verify readiness, actual EndpointSlice convergence, metadata history, defaulting, quota response and cleanup in kind. Endpoint membership alone cannot confirm traffic.</p>
+<h3 id="chapter-011-offline-checks">Chapter 011 offline checks</h3>
+<p>Verified 18 sections, paired fences and the Chapter 012 target. Scanned 22 PowerShell blocks for kubectl file selection, namespace ordering, dry-run-only negative examples, list and scale permissions, REST path, replica precondition and inventory outputs. PyYAML 6.0.3 parsed five documents including the two deliberately API-invalid examples. Checked namespace, selector and template consistency, invalid version and unknown field.</p>
+<p>Live discovery, PowerShell syntax and execution, authorization, negative response details, actual inventory output, restoration and cleanup remain unverified. YAML parsing does not validate the Kubernetes schema.</p>
+<h3 id="part-02-checkpoint-and-chapter-010-offline-checks">Part 02 checkpoint and Chapter 010 offline checks</h3>
+<p>Chapters 006–010 received a first content review. All five remain Draft pending live validation and independent acceptance.</p>
+<p>Verified 17 sections, paired fences, Chapter 011 target and matching A01–A12 IDs in the matrix and report. PyYAML 6.0.3 parsed five documents. Checked selectors, named ports, readiness probe, worker placement and namespace sequencing. Parsed the JSON annotation patch. Scanned 21 PowerShell blocks for kubectl configuration targeting and drain safeguards. Modeled two replicas with distinct worker hostnames and verified that full placement is possible before cordon, impossible with one eligible worker and possible again after uncordon. Checked rounding and the explicit zero-surge, one-unavailable strategy.</p>
+<p>These are static checks. No PowerShell execution, API schema validation, live network requests, rollout, evictions, recovery or cleanup were performed. The model assumes healthy workers with sufficient resources and no extra scheduling constraints.</p>
+<h3 id="chapter-009-offline-checks">Chapter 009 offline checks</h3>
+<p>Verified 17 sections, paired fences and Chapter 010 target. Scanned 20 PowerShell blocks for kubectl file selection and kind lifecycle targets. PyYAML 6.0.3 parsed the kind topology and both client manifests. A Python simulation removed the loopback override and changed the policy to ClusterFirst while preserving the client identity fields and container specification. Checked the order of delete, recreate and retest and the presence of all three address types.</p>
+<p>PowerShell conversion, API validation, CRI checks, DNS failure and recovery, HTTP responses and cleanup require a live lab. Same-node traffic cannot confirm cross-node routing.</p>
+<h3 id="chapter-008-offline-checks">Chapter 008 offline checks</h3>
+<p>Verified 17 sections, paired fences and Chapter 009 target. All 28 Bash blocks passed bash -n. Checked the example Pod and Service ranges for overlap and excluded both VM addresses. Verified the instruction order for Flannel, worker join and namespace removal. Six mock cases with shell functions replacing hostname and sudo checked both hosts for init and join plus two malformed CA hashes. No privileged commands ran.</p>
+<p>No specific release combination was certified. Verify the selected Ubuntu packages, containerd configuration, signed repository, Flannel manifest, API and worker bootstrap, DNS, HTTP and teardown on disposable VMs. The single-worker application test cannot establish cross-node overlay connectivity.</p>
+<h3 id="chapter-007-offline-checks">Chapter 007 offline checks</h3>
+<p>Verified 14 sections, paired fences and Chapter 008 target. Parsed the two-node kind topology with PyYAML 6.0.3. Scanned 28 PowerShell blocks for dedicated kubectl targets, kind lifecycle flags, the Minikube profile wrapper and environment restoration code. Matched both namespaces, Service and client commands, forwarding ports and Windows URLs. Checked that the sequential comparison reads saved kind evidence.</p>
+<p>PowerShell syntax and runtime behavior, Minikube file handling, deployment, DNS and HTTP results, replacement UIDs, simultaneous isolation and cleanup require live testing. No local clusters were created.</p>
+<h3 id="chapter-006-offline-checks">Chapter 006 offline checks</h3>
+<p>Verified 17 sections, paired fences and the Chapter 007 target. PyYAML 6.0.3 parsed the illustrative configuration and its context references matched the cluster and user names. The placeholders are not usable credentials. Checked the two-server version-skew example and scanned 28 PowerShell blocks for explicit file targets, raw credential dumps, lab-only merging and restoration logic in both environment changes.</p>
+<p>Pending on Windows: installation, actual context selection and restoration, kind startup, authorization checks, negative cases and cleanup. Optional cloud examples were checked against provider documentation only. No cloud or cluster credentials were retrieved.</p>
+<h3 id="part-01-checkpoint-and-chapter-005-offline-checks">Part 01 checkpoint and Chapter 005 offline checks</h3>
+<p>All five foundations chapters received a first content review. None has passed lab acceptance.</p>
+<p>Checked the sequence of 14 sections, paired fences and Chapter 006 target. Scanned 24 PowerShell blocks for direct kubectl calls outside the lab configuration except client version inspection. PyYAML 6.0.3 parsed the two YAML examples and six embedded documents. Checked namespace ordering, selectors, named ports, probe and ConfigMap reference. Python simulations verified the scale change, competing ConfigMap value and string-to-integer correction. The original file is reapplied in the rollback step.</p>
+<p>Pending on Windows with kind and a compatible diff executable: PowerShell execution, server dry runs and admission, actual diff exit codes, conflict diagnostics, Pod replacement, rollback and cleanup.</p>
+<h3 id="chapter-004-offline-checks">Chapter 004 offline checks</h3>
+<p>Verified 16 sequential sections, paired fences and Chapter 005 target. Scanned 13 PowerShell blocks for direct kubectl calls outside the dedicated configuration except client version inspection. Confirmed the stop and restart appear around the finally boundary. PyYAML 6.0.3 parsed the kind configuration and Deployment. Checked roles, resource identity, replica count, label matching, worker selector and HTTP probe port. All five quorum and failure counts matched the majority formula.</p>
+<p>No PowerShell execution, Kubernetes schema check, etcd endpoint test or worker stop was performed. Record the worker identity, condition transition, advancing Lease after restart, two ready replicas and cleanup during live validation. If the transition is missed, keep the drill open.</p>
+<h3 id="chapter-003-offline-checks">Chapter 003 offline checks</h3>
+<p>Verified section sequence, paired fences, Chapter 004 target and two owner UID columns. Scanned all 15 PowerShell blocks for direct kubectl calls outside the dedicated configuration, excluding client version inspection. PyYAML 6.0.3 confirmed Pod identity and the string-valued selector. Simulated selector removal in Python preserved the container specification. This simulation did not run the PowerShell conversion or exercise the Kubernetes API. Verify the diagram rendering, API readiness, observed UIDs, FailedScheduling event, replacement readiness and cleanup in the lab.</p>
+<h3 id="chapter-002-offline-checks">Chapter 002 offline checks</h3>
+<p>PyYAML 6.0.3 parsed the embedded Deployment, Service and failing Pod. A simulated image substitution produced the recovery Pod. Assertions passed for namespace, replica count, selector and label agreement, named Service and readiness ports, image references, unchanged Never policy and exclusion of the recovery Pod from the Service. Both Docker publish commands specify loopback. The Markdown fences are paired and the Chapter 003 target exists.</p>
+<p>These checks did not execute PowerShell or validate Kubernetes schemas. Verify server dry run, actual page content, endpoint readiness, runtime IDs, event reasons, recovery and cleanup in a disposable Windows lab.</p>
+<h3 id="repository-checks-from-the-initial-scan">Repository checks from the initial scan</h3>
+<ul>
+<li>Retrieved all 105 chapter paths from the README in order. Each chapter starts with its numbered title and has paired triple-backtick fences.</li>
+<li>Parsed the contents of standalone Markdown fences labeled <code>yaml</code> or <code>yml</code> with PyYAML 6.0.3 using <code>safe_load_all</code>. After the repair, 209 of 213 blocks parsed. The other four are unrendered Helm templates in 038 and 040, two each. Render with the intended chart values before checking their output. This scan excludes YAML embedded in scripts and does not validate API schemas.</li>
+</ul>
+<h3 id="content-review-inventory-2026-12-25">Content review inventory (2026-12-25)</h3>
+<p>Rechecked all 105 tracker destinations on the review branch, including the revised Chapter 105. Chapter numbers run from 001 to 105 without gaps. Each file begins with the expected numbered heading, has paired triple-backtick fences and contains an HTTPS URL. This supersedes the earlier missing-URL list. URL presence does not establish that every link works or that every source supports the associated text. The initial YAML counts above are historical.</p>
+<h3 id="review-criteria-for-each-chapter">Review criteria for each chapter</h3>
+<ol>
+<li>Explain the concept, prerequisites and limits. Connect each objective to an observable result and give learners an answer or a way to check their reasoning.</li>
+<li>Check the technical claims, versions, defaults and commands against official references. Verify links and consistency with earlier lessons.</li>
+<li>Inspect context, permissions, secrets, destructive steps, failure recovery and cleanup. Validate generated manifests separately from static examples.</li>
+<li>Record the environment, versions, commands, expected and actual results, cleanup evidence and remaining issues. Keep lab execution and independent review separate from editorial changes.</li>
+</ol>
+<p>Chapter entries identify the commands and isolated tests actually run. Full lab qualification and independent acceptance remain open. No chapter has passed final acceptance.</p>
+
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/PROGRESS-TRACKER.md">Markdown source</a></footer></main></div></body></html>

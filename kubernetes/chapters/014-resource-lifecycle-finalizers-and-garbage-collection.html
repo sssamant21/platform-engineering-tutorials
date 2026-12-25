@@ -1,0 +1,582 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 014 — Resource Lifecycle, Finalizers and Garbage Collection · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-lifecycle-architecture">2. Lifecycle architecture</a><a href="#3-controller-reconciliation-versus-garbage-collection">3. Controller reconciliation versus garbage collection</a><a href="#4-deletion-propagation-policies">4. Deletion propagation policies</a><a href="#5-finalizers-purpose-and-safety">5. Finalizers: purpose and safety</a><a href="#6-lab-prerequisites-and-safety-gate">6. Lab prerequisites and safety gate</a><a href="#7-lab-a--inspect-the-ownership-chain">7. Lab A — Inspect the ownership chain</a><a href="#8-lab-b--background-deletion-propagation">8. Lab B — Background deletion propagation</a><a href="#9-lab-c--orphan-dependents-intentionally">9. Lab C — Orphan dependents intentionally</a><a href="#10-lab-d--safe-finalizer-demonstration">10. Lab D — Safe finalizer demonstration</a><a href="#11-lab-e--foreground-deletion-and-dependent-blocking">11. Lab E — Foreground deletion and dependent blocking</a><a href="#12-lab-f--diagnose-a-terminating-resource">12. Lab F — Diagnose a terminating resource</a><a href="#13-production-incident-runbook-stuck-terminating">13. Production incident runbook: stuck Terminating</a><a href="#14-failure-patterns-and-decision-matrix">14. Failure patterns and decision matrix</a><a href="#15-safety-and-operational-best-practices">15. Safety and operational best practices</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-knowledge-check">18. Knowledge check</a><a href="#19-chapter-status-and-next-chapter">19. Chapter status and next chapter</a></aside><main><div class="kicker">Part 03 — Kubernetes API and Resource Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-014--resource-lifecycle-finalizers-and-garbage-collection">Chapter 014 — Resource Lifecycle, Finalizers and Garbage Collection</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 03 — Kubernetes API and Resource Administration · <strong>Level:</strong> Intermediate–Advanced · <strong>Status:</strong> Draft — lab execution pending</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter, you should be able to:</p>
+<ol>
+<li>Trace a Kubernetes object's lifecycle from creation through reconciliation and deletion.</li>
+<li>Explain <code>metadata.uid</code>, <code>resourceVersion</code>, <code>generation</code>, <code>deletionTimestamp</code>, owner references, and finalizers.</li>
+<li>Compare foreground, background, and orphan deletion propagation.</li>
+<li>Distinguish garbage collection from controller reconciliation and namespace cleanup.</li>
+<li>Investigate resources stuck in <code>Terminating</code> without bypassing safeguards.</li>
+<li>Practice owner-reference and finalizer behavior safely in a disposable kind cluster.</li>
+<li>Produce an SRE deletion-incident runbook, evidence record, rollback decision, and acceptance report.</li>
+</ol>
+<h2 id="2-lifecycle-architecture">2. Lifecycle architecture</h2>
+<p>A deletion incident usually begins with one question. Is the original object still present, or did a controller create a replacement? Compare UIDs before taking action.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Interpretation</th>
+<th>Next check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same UID with a deletion timestamp</td>
+<td>The original object is terminating.</td>
+<td>Inspect grace period, finalizers and blocking dependents.</td>
+</tr>
+<tr>
+<td>Same name or labels with a different UID</td>
+<td>A different object now exists.</td>
+<td>Identify the controller or deployment process that created it.</td>
+</tr>
+<tr>
+<td>Owner absent but dependents remain</td>
+<td>Cleanup may still be running, or dependents may have been orphaned.</td>
+<td>Compare owner UIDs and the requested propagation policy.</td>
+</tr>
+<tr>
+<td>No API object remains</td>
+<td>The API no longer serves that object.</td>
+<td>Verify external storage and provider resources separately.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The API can accept deletion before cleanup finishes. By default, kubectl waits for the requested object to disappear. A timeout stops the client from waiting and does not cancel the deletion.</p>
+<h3 id="key-metadata">Key metadata</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Operational use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metadata.uid</code></td>
+<td>Unique identity of this object instance</td>
+<td>Detect delete/recreate, correlate owners</td>
+</tr>
+<tr>
+<td><code>metadata.resourceVersion</code></td>
+<td>Opaque concurrency/watch token</td>
+<td>Detect conflicting updates</td>
+</tr>
+<tr>
+<td><code>metadata.generation</code></td>
+<td>Desired-state generation where supported</td>
+<td>Compare with controller observed generation</td>
+</tr>
+<tr>
+<td><code>metadata.ownerReferences</code></td>
+<td>References to owning objects</td>
+<td>Dependency and garbage-collection analysis</td>
+</tr>
+<tr>
+<td><code>metadata.finalizers</code></td>
+<td>Cleanup gates before deletion completes</td>
+<td>Diagnose terminating objects</td>
+</tr>
+<tr>
+<td><code>metadata.deletionTimestamp</code></td>
+<td>Deletion has been requested</td>
+<td>Determine whether deletion is in progress</td>
+</tr>
+<tr>
+<td><code>metadata.deletionGracePeriodSeconds</code></td>
+<td>Grace period for supported deletions</td>
+<td>Understand shutdown timing</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Do not interpret resourceVersion as a clock or monotonically comparable number across arbitrary objects.</strong></p>
+<h2 id="3-controller-reconciliation-versus-garbage-collection">3. Controller reconciliation versus garbage collection</h2>
+<p>A Deployment controller creates ReplicaSets, and ReplicaSets create Pods. When a Pod disappears while the ReplicaSet still desires replicas, the ReplicaSet creates a replacement. This is <strong>reconciliation</strong>, not garbage collection.</p>
+<p>The Kubernetes garbage collector handles dependents of deleted owners according to owner references and deletion propagation. A replacement Pod always receives a new UID even if its logical application role is unchanged.</p>
+<h3 id="owner-reference-rules">Owner-reference rules</h3>
+<ul>
+<li>Namespaced dependents may reference namespaced owners in the <strong>same namespace</strong>, or cluster-scoped owners.</li>
+<li>Cluster-scoped dependents cannot validly reference namespaced owners.</li>
+<li>An owner reference contains <code>apiVersion</code>, <code>kind</code>, <code>name</code>, and <code>uid</code>; the UID prevents accidental association with a recreated object of the same name.</li>
+<li><code>controller: true</code> identifies the managing owner; a dependent can have at most one controlling owner.</li>
+<li><code>blockOwnerDeletion: true</code> is relevant to foreground deletion and subject to admission/RBAC controls.</li>
+</ul>
+<p>Avoid manually changing owner references on production resources without understanding controller behavior and the garbage collector.</p>
+<h2 id="4-deletion-propagation-policies">4. Deletion propagation policies</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Expected behavior</th>
+<th>Operational risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Background</td>
+<td>Owner removed first; dependents cleaned up asynchronously</td>
+<td>Temporary orphan-looking dependents</td>
+</tr>
+<tr>
+<td>Foreground</td>
+<td>Owner stays in deletion until blocking dependents are deleted</td>
+<td>Owner can remain Terminating</td>
+</tr>
+<tr>
+<td>Orphan</td>
+<td>Owner removed; dependents remain and owner references are adjusted</td>
+<td>Unmanaged objects may continue consuming resources</td>
+</tr>
+</tbody>
+</table></div>
+<p>Foreground deletion uses the <code>foregroundDeletion</code> finalizer. A dependent blocks the owner only if its owner reference sets <code>blockOwnerDeletion: true</code> and the garbage collector knows about it through its cache. Discovery failures can affect that visibility. For background deletion, independent finalizers on the owner can still delay removal. A dependent with another valid owner can survive removal of one owner.</p>
+<p><strong>Important:</strong> <code>--wait=false</code> only changes whether kubectl waits; it does not change the API's deletion propagation or guarantee that deletion completed.</p>
+<h2 id="5-finalizers-purpose-and-safety">5. Finalizers: purpose and safety</h2>
+<p>Finalizers are strings in <code>metadata.finalizers</code>. On deletion, the API server records a deletion timestamp and retains the object until finalizers are removed. A controller responsible for a finalizer performs cleanup, then removes its finalizer entry.</p>
+<p>Common examples include storage protection and operator-specific cloud teardown. After deletion starts, controllers can remove existing finalizer entries but cannot add new ones or clear the deletion timestamp to cancel the request. Finalizer order is not guaranteed. Namespace termination also has a special <code>spec.finalizers</code> field. Inspect that field and <code>status.conditions</code> separately from finalizers on the remaining namespaced objects.</p>
+<p><strong>Finalizers are not a retry counter, lock timeout, or permission bypass.</strong> Manually removing a finalizer may leave cloud resources, persistent volumes, external identities, or other dependencies behind.</p>
+<h3 id="safe-finalizer-triage">Safe finalizer triage</h3>
+<ol>
+<li>Confirm exact context, namespace, kind, name, UID, and deletion timestamp.</li>
+<li>Inspect finalizers, owner references, events, and controller logs.</li>
+<li>Identify the controller responsible for each finalizer.</li>
+<li>Determine whether cleanup is progressing, blocked, or already completed.</li>
+<li>Restore the responsible controller or dependency when possible.</li>
+<li>Escalate any manual finalizer removal through documented change control, backup, and owner approval.</li>
+</ol>
+<p>Never clear an entire finalizer list to silence an alert. A missing controller can leave a legitimate cleanup obligation outstanding.</p>
+<h2 id="6-lab-prerequisites-and-safety-gate">6. Lab prerequisites and safety gate</h2>
+<p>Use <strong>Windows PowerShell</strong>, Docker Desktop, kind, and kubectl. All mutations target a disposable cluster named <code>k8s-admin-ch014</code>.</p>
+<p>Use a local Docker engine in Linux container mode. Keep one session open in a private working directory outside Git. Run each block separately and stop on unexpected errors.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch014') { throw 'Check existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch014 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+kind create cluster --name k8s-admin-ch014 --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Check kind creation errors' }
+function Invoke-Ch014Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch014 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch014Kubectl wait --for=condition=Ready node/k8s-admin-ch014-control-plane --timeout=180s
+Invoke-Ch014Kubectl get nodes
+</code></pre>
+<p>Confirm context <code>kind-k8s-admin-ch014</code> and exactly one Ready control-plane node. The helper pins the file and context for each request. Never substitute a shared cluster.</p>
+<h2 id="7-lab-a--inspect-the-ownership-chain">7. Lab A — Inspect the ownership chain</h2>
+<h3 id="step-a1--create-a-namespace-and-deployment">Step A1 — Create a namespace and Deployment</h3>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch014
+  labels:
+    training: resource-lifecycle
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch014-namespace.yaml
+Invoke-Ch014Kubectl apply -f .\ch014-namespace.yaml
+Invoke-Ch014Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch014 --timeout=60s
+
+@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch014
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: nginx
+          image: nginx:stable
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch014-deployment.yaml
+
+Invoke-Ch014Kubectl apply --dry-run=server -f .\ch014-deployment.yaml
+Invoke-Ch014Kubectl apply -f .\ch014-deployment.yaml
+Invoke-Ch014Kubectl -n ch014 rollout status deployment/web --timeout=180s
+</code></pre>
+<p>Expect two Ready Pods. The namespace must exist before the server can validate the namespaced Deployment. A dry run alone cannot create that dependency.</p>
+<h3 id="step-a2--inspect-deployment-replicaset-and-pod-owner-references">Step A2 — Inspect Deployment, ReplicaSet, and Pod owner references</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 get deployment web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,DESIRED:.spec.replicas,READY:.status.readyReplicas'
+Invoke-Ch014Kubectl -n ch014 get replicasets -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[0].uid'
+Invoke-Ch014Kubectl -n ch014 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[0].uid'
+</code></pre>
+<p>Match the ReplicaSet owner UID to the Deployment and both Pod owner UIDs to the ReplicaSet. These new objects have one owner each. With multiple references inspect the entry marked <code>controller: true</code>.</p>
+<h3 id="step-a3--observe-reconciliation">Step A3 — Observe reconciliation</h3>
+<pre><code class="language-powershell">$before = (Invoke-Ch014Kubectl -n ch014 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
+if ($before.Count -ne 2) { throw 'Check initial replicas' }
+$pod = $before[0].metadata.name
+Invoke-Ch014Kubectl -n ch014 delete pod $pod --timeout=90s
+for ($i = 0; $i -lt 36; $i++) {
+    $after = (Invoke-Ch014Kubectl -n ch014 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
+    $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+    if ($after.Count -eq 2 -and $new.Count -eq 1) { break }
+    Start-Sleep -Seconds 5
+}
+if ($after.Count -ne 2 -or $new.Count -ne 1) { throw 'Inspect ReplicaSet and events' }
+Invoke-Ch014Kubectl -n ch014 wait --for=condition=Ready pod -l app=web --timeout=180s
+$after.metadata | Select-Object name,uid
+</code></pre>
+<p>One original UID survives. The ReplicaSet restores its requested count by creating a Pod with a new UID. In the next lab, deleting the owner instead removes the reason to create replacements.</p>
+<h2 id="8-lab-b--background-deletion-propagation">8. Lab B — Background deletion propagation</h2>
+<p>Use a standalone training Deployment to avoid affecting the web workload.</p>
+<h3 id="step-b1--create-a-disposable-deployment">Step B1 — Create a disposable Deployment</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 create deployment background-demo --image=nginx:stable --replicas=1
+Invoke-Ch014Kubectl -n ch014 rollout status deployment/background-demo --timeout=180s
+Invoke-Ch014Kubectl -n ch014 get 'replicasets,pods' -l app=background-demo
+</code></pre>
+<h3 id="step-b2--delete-with-background-propagation">Step B2 — Delete with background propagation</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 delete deployment background-demo --cascade=background --wait=false
+Invoke-Ch014Kubectl -n ch014 get 'deployments,replicasets,pods' -l app=background-demo
+function Wait-Ch014Cleanup([string]$app) {
+    for ($i = 0; $i -lt 30; $i++) {
+        $left = @(Invoke-Ch014Kubectl --request-timeout=10s -n ch014 get 'deployments,replicasets,pods' -l "app=$app" -o name)
+        if ($left.Count -eq 0) { return }
+        Start-Sleep -Seconds 3
+    }
+    throw "Still present: $left"
+}
+Wait-Ch014Cleanup background-demo
+</code></pre>
+<p><strong>Expected:</strong> Deployment deletion is requested without waiting; ReplicaSet/Pod cleanup proceeds asynchronously. They may already be gone by the time you inspect them. Do not depend on observing a transient state.</p>
+<h2 id="9-lab-c--orphan-dependents-intentionally">9. Lab C — Orphan dependents intentionally</h2>
+<h3 id="step-c1--create-a-deployment-and-record-ownership">Step C1 — Create a Deployment and record ownership</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 create deployment orphan-demo --image=nginx:stable --replicas=1
+Invoke-Ch014Kubectl -n ch014 rollout status deployment/orphan-demo --timeout=180s
+Invoke-Ch014Kubectl -n ch014 get 'replicasets,pods' -l app=orphan-demo -o wide
+</code></pre>
+<p>Capture the original owner and ReplicaSet identities before orphaning.</p>
+<pre><code class="language-powershell">$ownerUid = Invoke-Ch014Kubectl -n ch014 get deployment orphan-demo -o jsonpath='{.metadata.uid}'
+$rs = (Invoke-Ch014Kubectl -n ch014 get replicasets -l app=orphan-demo -o json | ConvertFrom-Json -ErrorAction Stop).items
+if ($rs.Count -ne 1 -or !$ownerUid -or $rs[0].metadata.ownerReferences[0].uid -ne $ownerUid) { throw 'Check ownership' }
+$rsName = $rs[0].metadata.name
+</code></pre>
+<h3 id="step-c2--delete-the-owner-but-retain-dependents">Step C2 — Delete the owner but retain dependents</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 delete deployment orphan-demo --cascade=orphan --wait=true --timeout=120s
+Invoke-Ch014Kubectl -n ch014 get 'replicasets,pods' -l app=orphan-demo -o wide
+</code></pre>
+<p><strong>Expected:</strong> Deployment disappears; ReplicaSet and Pod remain. The orphaned ReplicaSet's owner reference to the Deployment is removed by garbage-collection processing.</p>
+<h3 id="step-c3--inspect-orphaned-replicaset">Step C3 — Inspect orphaned ReplicaSet</h3>
+<pre><code class="language-powershell">$orphan = Invoke-Ch014Kubectl -n ch014 get replicaset $rsName -o json | ConvertFrom-Json -ErrorAction Stop
+if ($orphan.metadata.uid -ne $rs[0].metadata.uid -or $orphan.metadata.ownerReferences) { throw 'Unexpected ownership or UID' }
+Invoke-Ch014Kubectl -n ch014 get pods -l app=orphan-demo -o 'custom-columns=NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].uid'
+$orphan.metadata.uid
+</code></pre>
+<p>The same ReplicaSet survives without its Deployment owner. Its Pod still references the ReplicaSet UID, so the ReplicaSet continues reconciling. <strong>Do not create another Deployment with matching selectors while the orphan exists</strong>; controllers can adopt matching resources under some conditions.</p>
+<h3 id="step-c4--clean-up-orphaned-resources">Step C4 — Clean up orphaned resources</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 delete replicaset $rsName --cascade=background --timeout=90s
+Wait-Ch014Cleanup orphan-demo
+Invoke-Ch014Kubectl -n ch014 get pods -l app=orphan-demo
+</code></pre>
+<p><strong>Expected:</strong> the orphaned ReplicaSet and its dependent Pod are removed. Recheck after asynchronous garbage collection.</p>
+<h2 id="10-lab-d--safe-finalizer-demonstration">10. Lab D — Safe finalizer demonstration</h2>
+<p>This lab uses a <strong>ConfigMap created only for training</strong>, with a synthetic finalizer. No external cleanup is required.</p>
+<h3 id="step-d1--create-a-configmap-with-a-training-finalizer">Step D1 — Create a ConfigMap with a training finalizer</h3>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finalizer-demo
+  namespace: ch014
+  finalizers:
+    - training.example.com/cleanup
+data:
+  purpose: finalizer-lab
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch014-finalizer.yaml
+
+$created = Invoke-Ch014Kubectl create -f .\ch014-finalizer.yaml -o json | ConvertFrom-Json -ErrorAction Stop
+$demoUid = $created.metadata.uid
+if (!$demoUid -or $created.data.purpose -ne 'finalizer-lab' -or
+    $created.metadata.finalizers.Count -ne 1 -or
+    $created.metadata.finalizers[0] -cne 'training.example.com/cleanup') { throw 'Unexpected training object' }
+$demoUid
+</code></pre>
+<p><strong>Expected:</strong> ConfigMap exists with <code>training.example.com/cleanup</code> finalizer.</p>
+<h3 id="step-d2--request-deletion-without-waiting">Step D2 — Request deletion without waiting</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 delete configmap finalizer-demo --wait=false
+Invoke-Ch014Kubectl -n ch014 get configmap finalizer-demo -o jsonpath='{.metadata.deletionTimestamp}'
+Invoke-Ch014Kubectl -n ch014 get configmap finalizer-demo -o jsonpath='{.metadata.finalizers}'
+</code></pre>
+<p>Expect a timestamp and the original finalizer. No controller handles this training key, so waiting longer cannot finish the cleanup.</p>
+<p><strong>Diagnostic checkpoint.</strong> Run section 12 now, while the object still exists, then return to D3. Save the evidence before the patch.</p>
+<h3 id="step-d3--resolve-the-synthetic-finalizer">Step D3 — Resolve the synthetic finalizer</h3>
+<p>The exercise created a marker with no external cleanup obligation. Use the UID returned by D1. Stop if you lost the original session or see any unexpected state. Never substitute a different object or use this procedure on real finalizers.</p>
+<pre><code class="language-powershell">$demo = Invoke-Ch014Kubectl -n ch014 get configmap finalizer-demo -o json | ConvertFrom-Json -ErrorAction Stop
+$m = $demo.metadata
+if (!$demoUid -or $m.uid -cne $demoUid -or !$m.resourceVersion -or !$m.deletionTimestamp -or
+    $m.name -cne 'finalizer-demo' -or $m.namespace -cne 'ch014' -or
+    $demo.data.purpose -cne 'finalizer-lab' -or $m.finalizers.Count -ne 1 -or
+    $m.finalizers[0] -cne 'training.example.com/cleanup') {
+    throw 'Stop and inspect the original training object'
+}
+$operations = @(
+    @{ op='test'; path='/metadata/uid'; value=$demoUid }
+    @{ op='test'; path='/metadata/resourceVersion'; value=$m.resourceVersion }
+    @{ op='test'; path='/metadata/finalizers'; value=@('training.example.com/cleanup') }
+    @{ op='remove'; path='/metadata/finalizers/0' }
+)
+ConvertTo-Json -InputObject $operations -Depth 6 | Set-Content -Encoding ascii -ErrorAction Stop .\release-training.json
+Invoke-Ch014Kubectl -n ch014 patch configmap finalizer-demo --type=json --patch-file .\release-training.json
+Invoke-Ch014Kubectl -n ch014 wait --for=delete configmap/finalizer-demo --timeout=60s
+Invoke-Ch014Kubectl -n ch014 get configmap finalizer-demo --ignore-not-found -o name
+</code></pre>
+<p>The API evaluates all three tests before removal in one JSON Patch request. A replacement object, concurrent update or different finalizer list causes the patch to fail. If that happens, inspect the changes and stop. Do not drop the tests or retry blindly. Expect the final lookup to print no name. Repeat the inventory in section 12 to compare results.</p>
+<h2 id="11-lab-e--foreground-deletion-and-dependent-blocking">11. Lab E — Foreground deletion and dependent blocking</h2>
+<p>Foreground deletion may complete too quickly to observe with a simple Deployment. Instead, inspect the concept with a disposable Deployment and capture metadata/events without relying on timing.</p>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 create deployment foreground-demo --image=nginx:stable --replicas=1
+Invoke-Ch014Kubectl -n ch014 rollout status deployment/foreground-demo --timeout=180s
+Invoke-Ch014Kubectl -n ch014 get replicasets -l app=foreground-demo -o 'custom-columns=OWNER:.metadata.ownerReferences[0].uid,BLOCKS:.metadata.ownerReferences[0].blockOwnerDeletion'
+Invoke-Ch014Kubectl -n ch014 delete deployment foreground-demo --cascade=foreground --wait=false
+Invoke-Ch014Kubectl -n ch014 get deployment foreground-demo --ignore-not-found -o yaml
+Invoke-Ch014Kubectl -n ch014 get 'replicasets,pods' -l app=foreground-demo
+Wait-Ch014Cleanup foreground-demo
+</code></pre>
+<p><strong>Expected:</strong> foreground deletion is requested. If the owner is still present, inspect <code>deletionTimestamp</code> and <code>foregroundDeletion</code> finalizer. It is also valid for the Deployment and dependents to have already disappeared by the time commands run. The optional read tolerates an already absent Deployment. Record the blocking flag before deletion and final absence afterward. A fast deletion alone cannot establish the exact order of intermediate events.</p>
+<h2 id="12-lab-f--diagnose-a-terminating-resource">12. Lab F — Diagnose a terminating resource</h2>
+<p>Run this section between D2 and D3 and repeat it after D3. The ConfigMap should move from terminating to absent. The namespace should remain Active throughout.</p>
+<h3 id="step-f1--inspect-resource-and-namespace-status">Step F1 — Inspect resource and namespace status</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 get configmaps -o wide
+Invoke-Ch014Kubectl get namespace ch014 -o yaml
+Invoke-Ch014Kubectl -n ch014 get events --sort-by=.metadata.creationTimestamp
+</code></pre>
+<h3 id="step-f2--inspect-api-discovery-health">Step F2 — Inspect API discovery health</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl get apiservices
+Invoke-Ch014Kubectl api-resources --namespaced=true
+</code></pre>
+<h3 id="step-f3--read-only-finalizer-inventory">Step F3 — Read-only finalizer inventory</h3>
+<pre><code class="language-powershell">$objects = Invoke-Ch014Kubectl -n ch014 get configmaps -o json | ConvertFrom-Json
+$objects.items | Where-Object { $_.metadata.finalizers -and $_.metadata.finalizers.Count -gt 0 } |
+  Select-Object @{Name='Name';Expression={$_.metadata.name}},
+                @{Name='Finalizers';Expression={$_.metadata.finalizers -join ','}},
+                @{Name='DeletionTimestamp';Expression={$_.metadata.deletionTimestamp}}
+</code></pre>
+<p><strong>Expected:</strong> a table of ConfigMaps with finalizers, if any remain. This example inventories ConfigMaps only; an actual namespace incident requires checking <strong>all</strong> namespaced resource types and CRDs, including unavailable API groups.</p>
+<h2 id="13-production-incident-runbook-stuck-terminating">13. Production incident runbook: stuck Terminating</h2>
+<h3 id="step-1--scope-and-impact">Step 1 — Scope and impact</h3>
+<p>Record cluster, namespace, resource type, name, UID, deletion timestamp, finalizers, owner references, and business impact. Determine whether the object is a PVC/PV, Namespace, CRD, custom resource, or controller-managed workload.</p>
+<h3 id="step-2--identify-blocking-cleanup">Step 2 — Identify blocking cleanup</h3>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl -n ch014 get configmap finalizer-demo --ignore-not-found -o yaml
+Invoke-Ch014Kubectl get apiservices
+Invoke-Ch014Kubectl get crds
+</code></pre>
+<p>The ConfigMap command prints no object after Lab D. These commands use the disposable cluster. During an incident, use an authorized read-only session for the affected system. A partial discovery result cannot rule out remaining objects.</p>
+<h3 id="step-3--investigate-responsible-controller">Step 3 — Investigate responsible controller</h3>
+<p>Inspect its Deployment/Pod health, logs, RBAC, API errors, cloud provider permissions, and external dependencies. For PVC/PV cases, inspect CSI controller/node plugin health, VolumeAttachments, and workload usage.</p>
+<h3 id="step-4--restore-normal-cleanup">Step 4 — Restore normal cleanup</h3>
+<p>Prefer restoring a broken controller, webhook, APIService, or external dependency so cleanup can finish normally.</p>
+<h3 id="step-5--escalate-manual-intervention">Step 5 — Escalate manual intervention</h3>
+<p>If finalizer removal is the only remaining option, require documented owner approval, confirmation of external cleanup or orphan acceptance, evidence capture, and an explicit rollback/remediation plan. Some deletions cannot be rolled back; recreation may create a new UID and different semantics.</p>
+<h3 id="evidence-and-recovery-decision">Evidence and recovery decision</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Include</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Target and time</td>
+<td>Context, resource path, UID, observation time and deletion timestamp</td>
+</tr>
+<tr>
+<td>Blocker</td>
+<td>Finalizer keys, owner UIDs, blocking flags, namespace conditions and relevant controller errors</td>
+</tr>
+<tr>
+<td>Impact</td>
+<td>Affected users, external dependencies and risk of orphaning data</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Responsible team, approved action, evidence of cleanup, restoration options and remaining risks</td>
+</tr>
+<tr>
+<td>Outcome</td>
+<td>Pass, fail or inconclusive for each lab, with evidence and reviewer</td>
+</tr>
+</tbody>
+</table></div>
+<p>Once deletion starts, plan for restoration from an approved source if the resource is needed again. A new manifest cannot reverse an in-progress deletion or restore external data by itself.</p>
+<h2 id="14-failure-patterns-and-decision-matrix">14. Failure patterns and decision matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First evidence</th>
+<th>Likely investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod reappears after deletion</td>
+<td>Owner references, ReplicaSet desired count</td>
+<td>Controller reconciliation</td>
+</tr>
+<tr>
+<td>Deployment deleted but Pods remain briefly</td>
+<td>Propagation policy, owner references</td>
+<td>Asynchronous background GC</td>
+</tr>
+<tr>
+<td>Deployment deleted but ReplicaSet persists</td>
+<td>Owner refs, orphan policy</td>
+<td>Intentional orphaning or adoption</td>
+</tr>
+<tr>
+<td>Object stuck Terminating</td>
+<td>deletionTimestamp, finalizers</td>
+<td>Controller cleanup failure</td>
+</tr>
+<tr>
+<td>Namespace stuck Terminating</td>
+<td>Namespace conditions, remaining resources</td>
+<td>Discovery failures, finalizers, APIService</td>
+</tr>
+<tr>
+<td>PVC/PV cannot be deleted</td>
+<td>Protection finalizers, mounts, attachments</td>
+<td>Storage use or CSI issues</td>
+</tr>
+<tr>
+<td>CRD deletion blocked</td>
+<td>CRD finalizers, custom resources</td>
+<td>Custom resource cleanup</td>
+</tr>
+<tr>
+<td>409 conflict on update</td>
+<td>resourceVersion/managed fields</td>
+<td>Concurrent writes</td>
+</tr>
+<tr>
+<td>Unexpected deletion blast radius</td>
+<td>ownerReferences, cascade policy</td>
+<td>Ownership or propagation misunderstanding</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="15-safety-and-operational-best-practices">15. Safety and operational best practices</h2>
+<ul>
+<li>Prefer GitOps-managed lifecycle and approved maintenance windows.</li>
+<li>Inspect owner references before deleting a resource with dependents.</li>
+<li>Use explicit <code>--cascade</code> where behavior matters.</li>
+<li>Do not confuse <code>--wait=false</code> with successful cleanup.</li>
+<li>Capture UID and owner references to distinguish replacement from resurrection.</li>
+<li>Monitor controllers responsible for cleanup finalizers.</li>
+<li>Keep CRD/operator upgrade plans compatible with resource finalizers.</li>
+<li>Avoid force deletion, direct etcd edits, or finalizer stripping as generic troubleshooting shortcuts.</li>
+<li>Validate that storage, cloud, and security cleanup actually completed before closing incidents.</li>
+</ul>
+<h2 id="16-cleanup">16. Cleanup</h2>
+<p>Verify the Docker engine, single lab node and namespace. The final check stops if the demo remains. Return to D2 and inspect its status before considering cleanup.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch014)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne 'k8s-admin-ch014-control-plane') {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch014Kubectl get nodes
+Invoke-Ch014Kubectl get namespace ch014 --show-labels
+$remainingDemo = Invoke-Ch014Kubectl -n ch014 get configmap finalizer-demo --ignore-not-found -o name
+if ($remainingDemo) { throw 'Training ConfigMap still exists. Inspect before cleanup.' }
+</code></pre>
+<p>Continue only if the namespace has <code>training=resource-lifecycle</code> and this entire cluster belongs to your exercise. Save the report first. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">Invoke-Ch014Kubectl delete namespace ch014 --timeout=180s
+kind delete cluster --name k8s-admin-ch014 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch014') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>If namespace cleanup times out, inspect its conditions and discovery health. Leave unknown finalizers intact. If the private kubeconfig remains after cluster removal, verify its lab path before removing only that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="17-acceptance-checklist">17. Acceptance checklist</h2>
+<ul>
+<li>☐ Created and verified the disposable kind cluster.</li>
+<li>☐ Deployed a workload and traced Deployment → ReplicaSet → Pod ownership.</li>
+<li>☐ Inspected UID, owner references, and desired/observed state.</li>
+<li>☐ Deleted a Pod and observed controller reconciliation.</li>
+<li>☐ Tested background deletion and observed asynchronous cleanup.</li>
+<li>☐ Orphaned a ReplicaSet and then removed its dependent resources.</li>
+<li>☐ Created a synthetic finalizer on a disposable ConfigMap.</li>
+<li>☐ Observed deletionTimestamp and blocked deletion.</li>
+<li>☐ Cleared only the known synthetic finalizer and verified removal.</li>
+<li>☐ Tested foreground deletion without relying on transient timing.</li>
+<li>☐ Reviewed namespace/API discovery and stuck-deletion diagnostics.</li>
+<li>☐ Documented production finalizer-removal risks and incident evidence.</li>
+<li>☐ Cleaned up all disposable resources.</li>
+</ul>
+<h2 id="18-knowledge-check">18. Knowledge check</h2>
+<ol>
+<li>How is controller reconciliation different from garbage collection?</li>
+<li>Why does an owner reference include a UID?</li>
+<li>What happens when a Deployment is deleted with <code>--cascade=orphan</code>?</li>
+<li>How do foreground and background propagation differ?</li>
+<li>Why can <code>kubectl delete</code> return while an object remains visible?</li>
+<li>What does a deletionTimestamp tell you?</li>
+<li>Why is removing a real finalizer without cleanup dangerous?</li>
+<li>What can cause a namespace to remain Terminating?</li>
+<li>Why might a Pod with the same application label reappear with a different UID?</li>
+<li>What evidence must be captured before manual deletion intervention?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>Reconciliation restores a desired count. Garbage collection follows owner relationships to clean up dependents.</li>
+<li>A UID distinguishes the original owner from a later object with the same name.</li>
+<li>Orphaning the Deployment detaches its ReplicaSet. That ReplicaSet still manages its Pods.</li>
+<li>Foreground deletion waits for known blocking dependents. Background deletion permits the owner to disappear before dependent cleanup finishes.</li>
+<li>With <code>--wait=false</code>, kubectl can return after acceptance. A client timeout can also leave cleanup running.</li>
+<li>The timestamp signals that deletion has started. It does not certify completion or explain the blocker.</li>
+<li>Real finalizers can represent unfinished storage, identity or cloud cleanup. Removing the marker can lose the controller’s chance to finish.</li>
+<li>Check discovery failures, remaining namespaced content, outstanding finalizers and controller health.</li>
+<li>Labels describe membership. A ReplicaSet can create a different Pod with the same labels and a new UID.</li>
+<li>Record target identity, dependencies, timestamps, owner and finalizer state, external evidence, approvals and recovery options.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">Finalizer behavior</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/garbage-collection/">Garbage collection and blocking references</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">Owners and dependents</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_delete/">Delete options and waiting</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">Patch types and files</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">API concurrency and patch operations</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">ReplicaSet reconciliation</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/namespace-v1/">Namespace API</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/use-cascading-deletion/">Cascading deletion</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind configuration</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6902">RFC 6902 JSON Patch tests</a></li>
+</ul>
+<h2 id="19-chapter-status-and-next-chapter">19. Chapter status and next chapter</h2>
+<p><strong>Draft written; hands-on execution has not been independently verified.</strong> Promote to <strong>Lab Validated</strong> after completing acceptance tests and to <strong>Complete</strong> after technical review.</p>
+<hr/>
+<p><a href="013-kubectl-advanced-administration.html">← Previous · 013</a> · <a href="../index.html">Chapter index</a> · <a href="015-resource-management-and-administration-lab.html">Next · Chapter 015 — Resource Management and Administration Lab →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/014-resource-lifecycle-finalizers-and-garbage-collection.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,698 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 066 — Horizontal Pod Autoscaler · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture-and-prerequisites">2. Architecture and prerequisites</a><a href="#3-cpu-utilization-and-desired-replicas">3. CPU utilization and desired replicas</a><a href="#4-lab-1--verify-hpa-prerequisites">4. Lab 1 — Verify HPA prerequisites</a><a href="#5-lab-2--deploy-a-cpu-bound-test-workload">5. Lab 2 — Deploy a CPU-bound test workload</a><a href="#6-lab-3--observe-a-complete-load-cycle">6. Lab 3 — Observe a complete load cycle</a><a href="#7-lab-4--inspect-hpa-conditions-and-events">7. Lab 4 — Inspect HPA conditions and Events</a><a href="#8-lab-5--analyze-scale-up-and-scale-down-behavior">8. Lab 5 — Analyze scale-up and scale-down behavior</a><a href="#9-lab-6--diagnose-hpa-that-does-not-scale">9. Lab 6 — Diagnose HPA that does not scale</a><a href="#10-lab-7--custom-and-external-metrics-design">10. Lab 7 — Custom and external metrics design</a><a href="#11-lab-8--hpa-and-clusternode-autoscaling">11. Lab 8 — HPA and cluster/node autoscaling</a><a href="#12-lab-9--production-sredbre-capacity-modeling">12. Lab 9 — Production SRE/DBRE capacity modeling</a><a href="#13-lab-10--hpa-incident-tabletop">13. Lab 10 — HPA incident tabletop</a><a href="#14-production-troubleshooting-matrix">14. Production troubleshooting matrix</a><a href="#15-production-deployment-checklist">15. Production deployment checklist</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-cleanup">17. Cleanup</a><a href="#18-references">18. References</a></aside><main><div class="kicker">Part 14 — Performance and Autoscaling</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-066--horizontal-pod-autoscaler">Chapter 066 — Horizontal Pod Autoscaler</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform and application engineers<br/>
+<strong>Prerequisites:</strong> Chapters 001–065; kubectl; Windows PowerShell; approved staging namespace; Metrics Server or supported metrics adapter</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A customer-facing API experiences predictable demand spikes. CPU rises, p95 latency breaches the SLO, and request queues grow. The Deployment has three replicas and sufficient node headroom for additional Pods. The team wants to configure Horizontal Pod Autoscaler (HPA) so replica counts respond to demand without triggering excessive scaling, overwhelming PostgreSQL or exhausting Kubernetes node capacity.</p>
+<p><strong>Goal:</strong> design, deploy, observe and troubleshoot HPA using <code>autoscaling/v2</code>, with safe staging validation and production readiness gates.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Explain HPA architecture, controller reconciliation and metrics sources.</li>
+<li>Calculate CPU utilization against <strong>resource requests</strong>, not CPU limits.</li>
+<li>Configure CPU, memory and custom/external metric targets.</li>
+<li>Interpret desired replica calculation and scaling tolerances.</li>
+<li>Tune scale-up/scale-down policies and stabilization windows.</li>
+<li>Diagnose missing metrics, Pending Pods, readiness effects and max replica constraints.</li>
+<li>Plan HPA alongside node autoscaling, PDBs, connection pools and downstream capacity.</li>
+<li>Verify autoscaling behavior using observable acceptance criteria.</li>
+</ol>
+<h2 id="2-architecture-and-prerequisites">2. Architecture and prerequisites</h2>
+<p>The Horizontal Pod Autoscaler is a controller that periodically reads metrics and updates the target's scale subresource. The default sync period is 15 seconds and can be changed by the cluster operator. A sync does not guarantee fresh samples or an immediate change in serving capacity.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What changes</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Measurement</td>
+<td>Kubelets report resource usage or an adapter supplies a demand signal</td>
+<td>Sample timestamps and values</td>
+</tr>
+<tr>
+<td>Recommendation</td>
+<td>HPA evaluates targets, tolerance and behavior policies</td>
+<td>HPA status, conditions and Events</td>
+</tr>
+<tr>
+<td>Reconciliation</td>
+<td>The Deployment controller adjusts ReplicaSets</td>
+<td>Deployment desired and updated replicas</td>
+</tr>
+<tr>
+<td>Placement</td>
+<td>Scheduler finds suitable nodes. A node autoscaler may provision more capacity.</td>
+<td>PodScheduled condition, placement and Events</td>
+</tr>
+<tr>
+<td>Serving</td>
+<td>New containers initialize and pass readiness checks</td>
+<td>Ready endpoints, latency and successful requests</td>
+</tr>
+</tbody>
+</table></div>
+<p>A database-bound service can be slow at low CPU. Check that the scaling signal responds predictably when more healthy replicas share the same demand.</p>
+<h3 id="metrics-apis">Metrics APIs</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Metric type</th>
+<th>Typical source</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resource CPU</td>
+<td>Metrics API / Metrics Server</td>
+<td>CPU-bound service</td>
+</tr>
+<tr>
+<td>Resource memory</td>
+<td>Metrics API / Metrics Server</td>
+<td>Memory-driven scaling with caution</td>
+</tr>
+<tr>
+<td>Pods custom metric</td>
+<td>Custom Metrics API adapter</td>
+<td>Requests per Pod</td>
+</tr>
+<tr>
+<td>Object custom metric</td>
+<td>Custom Metrics API adapter</td>
+<td>Queue depth associated with an object</td>
+</tr>
+<tr>
+<td>External metric</td>
+<td>External Metrics API adapter</td>
+<td>Kafka lag, cloud queue depth</td>
+</tr>
+</tbody>
+</table></div>
+<p>Metric adapters and labels vary by implementation; do not assume a custom metric is available simply because Prometheus is installed.</p>
+<h2 id="3-cpu-utilization-and-desired-replicas">3. CPU utilization and desired replicas</h2>
+<p>For a complete set of eligible Pods, use this simplified starting point.</p>
+<pre><code class="language-text">utilization (%) = 100 × sum(CPU usage) / sum(CPU requests)
+raw replicas = ceil(current replicas × utilization / target utilization)
+</code></pre>
+<p>Four equal Pods at 90% of request with a 60% target give six replicas. For unequal requests use the ratio of totals. A Pod using 100m against 100m and a second using 100m against 300m give 200m / 400m = 50%. Averaging their individual percentages would incorrectly give about 66.7%.</p>
+<h3 id="why-an-observed-ratio-may-not-produce-a-resize">Why an observed ratio may not produce a resize</h3>
+<ul>
+<li>A 250m request and 200m usage give 80% utilization. A limit affects available CPU. The request sets the utilization denominator. Check admitted requests, including sidecars.</li>
+<li>With the default 10% tolerance, 63% against 60% gives a ratio of 1.05. The controller can stay at four replicas even though rounding the raw calculation would suggest five.</li>
+<li>Missing usage samples can dampen a proposed change. For CPU scale-up, the controller can also set aside initializing Pods and conservatively account for them. If the adjusted ratio reverses direction or falls within tolerance, the controller skips the change. Displayed utilization can still show the original measurement.</li>
+<li>A missing request on a relevant container can prevent utilization calculation altogether. A missing request and a temporarily missing usage sample require different fixes.</li>
+<li>Recommendations are subject to replica bounds, recent recommendations and scale-rate limits. HPA status, Deployment desired replicas and Ready Pods can legitimately differ.</li>
+</ul>
+<h2 id="4-lab-1--verify-hpa-prerequisites">4. Lab 1 — Verify HPA prerequisites</h2>
+<p>Use one PowerShell session with a verified disposable Linux cluster. The CPU lab needs the resource Metrics API. A custom metrics adapter alone cannot supply it. Confirm permission to create and delete the dedicated namespace, create and inspect its resources and remove the test client. Verify DNS, registry access, available CPU and memory, quota and applicable network policy before loading the Service.</p>
+<pre><code class="language-powershell">$lab = 'REPLACE_WITH_VERIFIED_DISPOSABLE_CONTEXT'
+kubectl --context $lab version
+kubectl --context $lab get apiservice v1beta1.metrics.k8s.io
+kubectl --context $lab top nodes
+kubectl --context $lab auth can-i create namespaces
+kubectl --context $lab auth can-i delete namespaces
+foreach ($kind in 'deployments.apps','services','pods','horizontalpodautoscalers.autoscaling') {
+    kubectl --context $lab auth can-i create $kind -n ch066
+}
+[DateTime]::UtcNow.ToString('o')
+</code></pre>
+<p>Stop if the environment or required access is uncertain. If node metrics are restricted, verify workload metrics with the platform owner. For a failed Metrics API check, distinguish authorization, APIService availability and individual kubelet collection failures using Chapter 057. Do not disable certificate validation.</p>
+<h3 id="create-an-isolated-workspace">Create an isolated workspace</h3>
+<pre><code class="language-powershell">$created = kubectl --context $lab create namespace ch066 -o json
+if ($LASTEXITCODE -ne 0) { throw "Use a fresh namespace" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Missing namespace UID" }
+function Confirm-Ch066Namespace {
+    $uid = kubectl --context $lab get namespace ch066 -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Namespace changed" }
+}
+</code></pre>
+<h2 id="5-lab-2--deploy-a-cpu-bound-test-workload">5. Lab 2 — Deploy a CPU-bound test workload</h2>
+<p>Save <code>ch066-hpa.yaml</code>. The server spends approximately 40 milliseconds of process CPU per work request. It stays idle between requests. The health endpoint skips the computation. This single-threaded server is only for a controlled experiment. Use approved training images and record their resolved digests.</p>
+<p>The Deployment omits <code>spec.replicas</code> so subsequent configuration updates do not repeatedly reset the scale. For an existing workload, plan the handoff from the current replica owner to avoid a transient reset to one. Verify GitOps policy and ensure only one autoscaler controls the target.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpu-demo
+  namespace: ch066
+spec:
+  selector:
+    matchLabels:
+      app: cpu-demo
+  template:
+    metadata:
+      labels:
+        app: cpu-demo
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+        - name: worker
+          image: python:3.12-alpine
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import time
+              from http.server import BaseHTTPRequestHandler, HTTPServer
+
+              class Handler(BaseHTTPRequestHandler):
+                  def log_message(self, *args):
+                      pass
+
+                  def do_GET(self):
+                      if self.path == "/work":
+                          until = time.process_time() + 0.04
+                          while time.process_time() &lt; until:
+                              pass
+                      elif self.path != "/ready":
+                          self.send_error(404)
+                          return
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(b"ok")
+
+              if __name__ == "__main__":
+                  HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            timeoutSeconds: 2
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cpu-demo
+  namespace: ch066
+spec:
+  selector:
+    app: cpu-demo
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: cpu-demo
+  namespace: ch066
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cpu-demo
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch066Namespace
+kubectl --context $lab -n ch066 create -f .\ch066-hpa.yaml
+if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup before cleanup" }
+kubectl --context $lab -n ch066 rollout status deployment/cpu-demo '--timeout=180s'
+if ($LASTEXITCODE -ne 0) { throw "Inspect placement and readiness" }
+kubectl --context $lab -n ch066 get hpa cpu-demo
+kubectl --context $lab -n ch066 top pods -l 'app=cpu-demo' --containers
+</code></pre>
+<p>Wait for one Ready server and a numeric HPA CPU sample below target. If the value remains unknown, use Lab 6 before starting load. The 60% target corresponds to 30m per 50m request. At three replicas the worker containers alone request 150m and can use up to a combined 600m under their CPU limits.</p>
+<h2 id="6-lab-3--observe-a-complete-load-cycle">6. Lab 3 — Observe a complete load cycle</h2>
+<p>Save <code>ch066-load.yaml</code>. This separate Pod sends sequential requests, opening a new connection each time so the Service can choose a backend. It pauses between requests and exits after at most 900 attempts or roughly three minutes. Its labels exclude it from the Service and HPA target. The request stream is bounded but its achieved rate depends on response time.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: load-client
+  namespace: ch066
+  labels:
+    app: load-client
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 210
+  nodeSelector:
+    kubernetes.io/os: linux
+  containers:
+    - name: load
+      image: python:3.12-alpine
+      command: ["python", "-u", "-c"]
+      args:
+        - |
+          import http.client
+          import time
+
+          def run(host="cpu-demo", seconds=180, attempts=900):
+              start = time.monotonic()
+              good = bad = 0
+              for _ in range(attempts):
+                  if time.monotonic() - start &gt;= seconds:
+                      break
+                  conn = http.client.HTTPConnection(host, timeout=3)
+                  try:
+                      conn.request("GET", "/work")
+                      reply = conn.getresponse()
+                      if reply.status == 200 and reply.read() == b"ok":
+                          good += 1
+                      else:
+                          bad += 1
+                  except (OSError, http.client.HTTPException):
+                      bad += 1
+                  finally:
+                      conn.close()
+                  if bad &gt;= 3:
+                      break
+                  time.sleep(0.2)
+              print("success", good, "errors", bad, "seconds", round(time.monotonic() - start))
+              return good &gt; 0 and bad == 0
+
+          if __name__ == "__main__":
+              raise SystemExit(0 if run() else 1)
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+</code></pre>
+<p>Start the client and record the observations. If node pressure, unexpected traffic or unrelated impact occurs, interrupt polling and follow Section 17 immediately. Interrupting PowerShell does not terminate the client Pod.</p>
+<pre><code class="language-powershell">Confirm-Ch066Namespace
+kubectl --context $lab -n ch066 create -f .\ch066-load.yaml
+if ($LASTEXITCODE -ne 0) { throw "Check load client admission" }
+$timer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    [DateTime]::UtcNow.ToString('o')
+    kubectl --context $lab -n ch066 '--request-timeout=10s' get hpa cpu-demo
+    kubectl --context $lab -n ch066 '--request-timeout=10s' get deployment cpu-demo
+    kubectl --context $lab -n ch066 '--request-timeout=10s' get pods -o wide
+    Start-Sleep -Seconds 15
+} while ($timer.Elapsed.TotalSeconds -lt 480)
+kubectl --context $lab -n ch066 logs load-client -c load '--tail=10'
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Evidence to record</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td>One Ready replica, numeric CPU below 60%</td>
+</tr>
+<tr>
+<td>Load</td>
+<td>Successful client requests, utilization above target, rescale Event and at least two Ready servers</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Client completed successfully, CPU fell, desired and Ready counts returned to one</td>
+</tr>
+</tbody>
+</table></div>
+<p>A raw recommendation of four from one current Pod at 240% utilization is capped by maxReplicas and the one-Pod scale policy. With no earlier changes, the first increase can reach only two. The 120-second downscale window retains recent high recommendations. Collection delays and the one-Pod reduction policy can push recovery beyond the observation period. Mark any unobserved stage pending. A successful rollout alone cannot establish that autoscaling worked.</p>
+<h2 id="7-lab-4--inspect-hpa-conditions-and-events">7. Lab 4 — Inspect HPA conditions and Events</h2>
+<pre><code class="language-powershell">$raw = kubectl --context $lab -n ch066 get hpa cpu-demo -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot read HPA" }
+$hpa = $raw | ConvertFrom-Json
+$hpa.status | Select-Object -Property @('currentReplicas','desiredReplicas','lastScaleTime')
+$hpa.status.conditions | Select-Object -Property @('type','status','reason','message')
+kubectl --context $lab -n ch066 get events --field-selector "involvedObject.uid=$($hpa.metadata.uid)"
+</code></pre>
+<h3 id="hpa-conditions">HPA conditions</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AbleToScale</td>
+<td>HPA can access/adjust target scale</td>
+</tr>
+<tr>
+<td>ScalingActive</td>
+<td>Valid metrics available for scaling</td>
+</tr>
+<tr>
+<td>ScalingLimited</td>
+<td>Desired replicas constrained by min/max or policy</td>
+</tr>
+</tbody>
+</table></div>
+<p>These conditions are diagnostic, not a substitute for checking Pod readiness and customer SLIs.</p>
+<h3 id="common-events">Common Events</h3>
+<ul>
+<li><code>FailedGetResourceMetric</code></li>
+<li><code>FailedComputeMetricsReplicas</code></li>
+<li><code>SuccessfulRescale</code></li>
+<li><code>FailedRescale</code></li>
+</ul>
+<p>Event names/messages can vary by Kubernetes version and adapter.</p>
+<h2 id="8-lab-5--analyze-scale-up-and-scale-down-behavior">8. Lab 5 — Analyze scale-up and scale-down behavior</h2>
+<p>HPA behavior supports separate scaleUp and scaleDown policies.</p>
+<pre><code class="language-yaml">behavior:
+  scaleUp:
+    stabilizationWindowSeconds: 0
+    selectPolicy: Max
+    policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 60
+      - type: Pods
+        value: 4
+        periodSeconds: 60
+  scaleDown:
+    stabilizationWindowSeconds: 300
+    selectPolicy: Min
+    policies:
+      - type: Percent
+        value: 10
+        periodSeconds: 60
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+</code></pre>
+<p>This fragment belongs under HPA spec and differs from the lab configuration. Assume 20 replicas, no recent changes, permissive bounds and sufficient demand. Max selects the larger allowed increase, 20 rather than four. Min selects the smaller allowed decrease, one rather than two. The 300-second downscale window can still hold the higher recommendation. A policy period is a rolling lookback for scale changes, not a polling interval.</p>
+<h3 id="tradeoffs">Tradeoffs</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Too aggressive</th>
+<th>Too conservative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scale up</td>
+<td>Capacity spikes, downstream overload</td>
+<td>Slow recovery under traffic</td>
+</tr>
+<tr>
+<td>Scale down</td>
+<td>Oscillation, cold-start churn</td>
+<td>Higher steady cost</td>
+</tr>
+<tr>
+<td>CPU target</td>
+<td>Too many Pods</td>
+<td>Late scaling / SLO breaches</td>
+</tr>
+<tr>
+<td>maxReplicas</td>
+<td>Database and node saturation</td>
+<td>Insufficient application capacity</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="9-lab-6--diagnose-hpa-that-does-not-scale">9. Lab 6 — Diagnose HPA that does not scale</h2>
+<pre><code class="language-powershell">kubectl --context $lab -n ch066 describe hpa cpu-demo
+kubectl --context $lab -n ch066 get 'deployment,replicasets,pods' -o wide
+kubectl --context $lab -n ch066 top pods -l 'app=cpu-demo' --containers
+kubectl --context $lab -n ch066 get events
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Next check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cannot read target scale</td>
+<td>Verify target kind, namespace, scale support and controller access</td>
+</tr>
+<tr>
+<td>Unknown utilization</td>
+<td>Check metrics freshness, admitted CPU requests and injected containers</td>
+</tr>
+<tr>
+<td>Metric near target</td>
+<td>Compare tolerance, rounding and recent recommendations</td>
+</tr>
+<tr>
+<td>Desired count capped</td>
+<td>Inspect ScalingLimited reason, bounds and policy history</td>
+</tr>
+<tr>
+<td>Deployment desired count rises but no Pod appears</td>
+<td>Inspect ReplicaSet FailedCreate and admission quota</td>
+</tr>
+<tr>
+<td>Pod exists but lacks a node</td>
+<td>Read scheduler Events for requests, taints, topology and storage</td>
+</tr>
+<tr>
+<td>Assigned Pod remains unready</td>
+<td>Check startup, probe, image and dependency evidence</td>
+</tr>
+<tr>
+<td>Repeated scale reversals</td>
+<td>Check signal choice, warmup, competing writers and stabilization</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="10-lab-7--custom-and-external-metrics-design">10. Lab 7 — Custom and external metrics design</h2>
+<p>For request-driven applications, CPU may not reflect the true bottleneck. A service waiting on database connections can show low CPU despite high latency.</p>
+<h3 id="memory-resource-metric">Memory resource metric</h3>
+<pre><code class="language-yaml">metrics:
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 75
+</code></pre>
+<p>With equal 256 MiB memory requests, 75% corresponds to 192 MiB per Pod. Test whether memory per replica falls as work spreads. A retained heap or per-process cache may remain large after load subsides. Adding replicas can then increase total memory without addressing the cause.</p>
+<h3 id="example-custom-pods-metric">Example custom Pods metric</h3>
+<pre><code class="language-yaml">metrics:
+  - type: Pods
+    pods:
+      metric:
+        name: requests_per_second
+      target:
+        type: AverageValue
+        averageValue: "50"
+</code></pre>
+<h3 id="example-external-queue-metric">Example external queue metric</h3>
+<pre><code class="language-yaml">metrics:
+  - type: External
+    external:
+      metric:
+        name: queue_depth
+        selector:
+          matchLabels:
+            queue: orders
+      target:
+        type: AverageValue
+        averageValue: "100"
+</code></pre>
+<p>Place each example under spec to test separately. To combine them, use one metrics list. CPU and memory require the resource Metrics API. The Pods and External examples require their respective adapters. Verify label scope, aggregation, freshness and units.</p>
+<p>For four healthy Pods averaging 75 requests per second against 50, the raw recommendation is six. For one queue with 750 outstanding items and a target of 100 per worker, the external AverageValue recommendation is eight. Verify that the adapter returns the intended backlog once. Duplicate series or a selector spanning multiple queues can inflate the total.</p>
+<h3 id="multiple-metrics">Multiple metrics</h3>
+<p>When multiple metrics are configured, HPA generally uses the largest desired replica recommendation. If a metric cannot be converted into a desired replica count, scale-down may be skipped even if another metric suggests fewer replicas; scale-up may still proceed when a valid metric recommends it.</p>
+<h2 id="11-lab-8--hpa-and-clusternode-autoscaling">11. Lab 8 — HPA and cluster/node autoscaling</h2>
+<p>HPA updates the workload's desired replica count. The workload controller creates Pods. A node autoscaler can respond to unschedulable Pods only if a suitable node configuration is available.</p>
+<pre><code class="language-powershell">kubectl --context $lab -n ch066 get pods -o wide
+kubectl --context $lab get nodes -L topology.kubernetes.io/zone
+kubectl --context $lab -n ch066 get events
+</code></pre>
+<h3 id="failure-modes">Failure modes</h3>
+<ul>
+<li>HPA scales Deployment but Pods remain Pending.</li>
+<li>Node autoscaler cannot provision due to cloud quota, subnet IPs, limits or affinity.</li>
+<li>Pods schedule but remain NotReady because of dependency or startup issues.</li>
+<li>Excessive scaling overwhelms PostgreSQL connection pools, Redis, Kafka or upstream APIs.</li>
+<li>Scale-down can interrupt work. A PodDisruptionBudget limits voluntary API evictions such as drains. It does not impose a minimum on HPA-driven Deployment scale-down. Set minReplicas deliberately and verify graceful termination.</li>
+</ul>
+<p><strong>Important:</strong> HPA alone cannot solve a database bottleneck, an unavailable external dependency or a cluster without eligible node capacity.</p>
+<h2 id="12-lab-9--production-sredbre-capacity-modeling">12. Lab 9 — Production SRE/DBRE capacity modeling</h2>
+<p>Assume:</p>
+<ul>
+<li>Per-Pod maximum database connections: 20</li>
+<li>HPA maxReplicas: 15</li>
+<li>Other services reserve 100 database connections</li>
+<li>Database practical connection budget: 300</li>
+</ul>
+<pre><code class="language-text">Potential application connections = 15 × 20 = 300
+Total potential connections = 300 + 100 = 400
+Practical budget = 300
+Potential overcommit = 100 connections
+</code></pre>
+<h3 id="include-transient-connections">Include transient connections</h3>
+<p>Reserve 20 more connections for administration and assume two surge Pods plus one terminating Pod still hold pools. With 20 connections per Pod, the workload has room for nine simultaneous pools, leaving six steady replicas under these assumptions. This is a planning estimate. Multiple processes per Pod, unbounded termination overlap or a percentage-based surge can change it. Recalculate with measured concurrency and query capacity.</p>
+<h3 id="safe-design-choices">Safe design choices</h3>
+<ol>
+<li>Reduce per-Pod pool size based on concurrency and query behavior.</li>
+<li>Set HPA maxReplicas from both application and dependency capacity.</li>
+<li>Apply connection pooling/proxying where appropriate.</li>
+<li>Rate-limit or shed load rather than scaling into downstream saturation.</li>
+<li>Monitor DB pool wait, active connections, queue depth and request SLIs.</li>
+<li>Test realistic load with autoscaling and graceful termination.</li>
+</ol>
+<p><strong>Expected:</strong> a capacity model linking replica count to dependency budgets.</p>
+<h2 id="13-lab-10--hpa-incident-tabletop">13. Lab 10 — HPA incident tabletop</h2>
+<p><strong>Scenario:</strong> API p95 latency breaches the SLO. HPA increases desired replicas from 4 to 12, but only 7 Pods become Ready. Five are Pending due to insufficient node capacity. PostgreSQL connection wait rises as Ready Pods increase, while CPU falls below the HPA target.</p>
+<h3 id="investigation-tasks">Investigation tasks</h3>
+<ol>
+<li>Confirm current HPA target, metrics and desired replicas.</li>
+<li>Inspect scheduler Events and node autoscaler limits.</li>
+<li>Correlate Ready replica count with p95 latency and error ratio.</li>
+<li>Estimate database connections at maxReplicas.</li>
+<li>Determine whether additional Pods would help or worsen DB saturation.</li>
+<li>Select a mitigation with approval and rollback.</li>
+<li>Verify customer SLIs, database health and stable replica behavior.</li>
+<li>Record corrective actions for capacity, metrics and alerting.</li>
+</ol>
+<p><strong>Worked decision.</strong> Only seven of twelve desired replicas are Ready. Verify the five scheduler failures and compare pool checkout time with database execution and lock waits. Using the original 20-connection assumption and 100 other connections, seven pools can consume 240 connections in total. Twelve can consume 340, exceeding the 300 budget by 40 even before surge. Confirm actual pool counts, including unready processes, before adding capacity. Protect database reserves, limit excess concurrency through approved controls and restore the previous setting if errors rise. Require stable latency, request success, queue depth and database headroom before declaring recovery.</p>
+<h2 id="14-production-troubleshooting-matrix">14. Production troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HPA TARGETS <code>&lt;unknown&gt;</code></td>
+<td>Metrics unavailable or missing requests</td>
+<td><code>describe hpa</code>, Metrics API</td>
+</tr>
+<tr>
+<td>HPA scales but no Ready Pods</td>
+<td>Pending or probe failures</td>
+<td>Scheduler Events, Pod readiness</td>
+</tr>
+<tr>
+<td>HPA stuck at max</td>
+<td>Demand or target too low</td>
+<td>Metrics, maxReplicas, SLO</td>
+</tr>
+<tr>
+<td>HPA oscillates</td>
+<td>Metric noise, scale-down behavior</td>
+<td>HPA behavior and history</td>
+</tr>
+<tr>
+<td>CPU low but latency high</td>
+<td>I/O, DB, queue or lock waits</td>
+<td>Traces, dependency metrics</td>
+</tr>
+<tr>
+<td>Memory HPA never scales down</td>
+<td>Memory not reclaimed</td>
+<td>Memory profile and metric design</td>
+</tr>
+<tr>
+<td>HPA fights manual replicas</td>
+<td>Competing desired replica writers</td>
+<td>GitOps and scale ownership</td>
+</tr>
+<tr>
+<td>Sudden DB overload after scaling</td>
+<td>Per-Pod connection multiplication</td>
+<td>Pool budget and maxReplicas</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="15-production-deployment-checklist">15. Production deployment checklist</h2>
+<ul>
+<li>CPU/memory requests are defined and justified.</li>
+<li>Metrics API/adapter availability is monitored.</li>
+<li>HPA target reflects measured workload behavior.</li>
+<li>minReplicas and maxReplicas match SLO and capacity requirements.</li>
+<li>Scale-up/down behavior is tested under load.</li>
+<li>Scheduler and node autoscaler can supply eligible capacity.</li>
+<li>Readiness, startup and graceful termination are validated.</li>
+<li>PDB and rollout surge interactions are reviewed.</li>
+<li>PostgreSQL/Redis/Kafka and external dependency budgets are modeled.</li>
+<li>Dashboards cover desired/Ready replicas, HPA conditions, Pending Pods, latency and error rate.</li>
+<li>Rollback and emergency traffic-shaping procedures are documented.</li>
+</ul>
+<h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
+<ul>
+<li>☐ HPA architecture and metrics APIs understood.</li>
+<li>☐ CPU utilization relative to requests calculated correctly.</li>
+<li>☐ Metrics Server and HPA prerequisites verified.</li>
+<li>☐ Isolated staging workload deployed or marked not run.</li>
+<li>☐ HPA scaling behavior and conditions observed.</li>
+<li>☐ Scale-up/down policies and stabilization explained.</li>
+<li>☐ Missing metrics and Pending Pod failure paths diagnosed.</li>
+<li>☐ Custom/external metric designs reviewed.</li>
+<li>☐ HPA and node autoscaler responsibilities distinguished.</li>
+<li>☐ Database capacity model completed.</li>
+<li>☐ Incident tabletop and recovery criteria completed.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<h2 id="17-cleanup">17. Cleanup</h2>
+<p>Verify namespace identity first. Stop the client immediately if the test affects other workloads. Save the client log before deletion when safe.</p>
+<pre><code class="language-powershell">Confirm-Ch066Namespace
+kubectl --context $lab -n ch066 get 'hpa,deployments,services,pods'
+kubectl --context $lab -n ch066 delete pod load-client --ignore-not-found '--timeout=60s'
+</code></pre>
+<p>Check that no unrelated resources have been added. Namespace deletion removes all contents.</p>
+<pre><code class="language-powershell">Confirm-Ch066Namespace
+kubectl --context $lab delete namespace ch066 '--timeout=120s'
+</code></pre>
+<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<h2 id="18-references">18. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/">HPA Walkthrough</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">Resource Metrics Pipeline</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource Management for Pods and Containers</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">Node autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/horizontal-pod-autoscaler-v2/">HPA v2 API fields</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment scale and rollout behavior</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Resource quota admission</a></li>
+<li><a href="https://github.com/kubernetes/kubernetes/blob/master/pkg/controller/podautoscaler/metrics/utilization.go">Controller utilization calculation</a></li>
+</ul>
+<hr/>
+<p><a href="065-production-incident-investigation-project.html">← Previous · 065</a> · <a href="../index.html">Chapter index</a> · <a href="067-vertical-pod-autoscaler.html">Next · Chapter 067 — Vertical Pod Autoscaler →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/066-horizontal-pod-autoscaler.md">Markdown source</a></footer></main></div></body></html>

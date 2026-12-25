@@ -1,0 +1,682 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 094 — Kubernetes Cost Management and FinOps · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-finops-operating-model">1. FinOps operating model</a><a href="#2-kubernetes-cost-anatomy">2. Kubernetes cost anatomy</a><a href="#3-lab-01--establish-a-trustworthy-baseline">3. Lab 01 — Establish a trustworthy baseline</a><a href="#4-lab-02--build-tenant-ownership-and-allocation">4. Lab 02 — Build tenant ownership and allocation</a><a href="#5-lab-03--install-or-evaluate-a-cost-visibility-tool">5. Lab 03 — Install or evaluate a cost visibility tool</a><a href="#6-lab-04--cpu-and-memory-request-to-usage-analysis">6. Lab 04 — CPU and memory request-to-usage analysis</a><a href="#7-lab-05--right-size-one-noncritical-workload">7. Lab 05 — Right-size one noncritical workload</a><a href="#8-lab-06--node-utilization-bin-packing-and-consolidation">8. Lab 06 — Node utilization, bin packing and consolidation</a><a href="#9-lab-07--autoscaling-economics">9. Lab 07 — Autoscaling economics</a><a href="#10-lab-08--spotpreemptible-and-commitment-strategy">10. Lab 08 — Spot/preemptible and commitment strategy</a><a href="#11-lab-09--storage-snapshots-and-data-lifecycle">11. Lab 09 — Storage, snapshots and data lifecycle</a><a href="#12-lab-10--network-ingress-and-observability-cost">12. Lab 10 — Network, ingress and observability cost</a><a href="#13-lab-11--budgets-alerts-and-governance">13. Lab 11 — Budgets, alerts and governance</a><a href="#14-lab-12--forecast-growth-and-capacity">14. Lab 12 — Forecast growth and capacity</a><a href="#15-lab-13--cost-regression-incident-simulation">15. Lab 13 — Cost regression incident simulation</a><a href="#16-lab-14--finops-acceptance-and-executive-reporting">16. Lab 14 — FinOps acceptance and executive reporting</a><a href="#cleanup-and-recovery">Cleanup and recovery</a><a href="#monthly-cost-review-runbook">Monthly cost review runbook</a><a href="#references">References</a></aside><main><div class="kicker">Part 19 — GitOps, Governance and FinOps</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-094--kubernetes-cost-management-and-finops">Chapter 094 — Kubernetes Cost Management and FinOps</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, FinOps practitioners<br/>
+<strong>Prerequisites:</strong> Chapters 021–025, 046–050, 076–090, 091–093; PowerShell for offline exercises. Live checks require kubectl, approved staging access, historical telemetry and read-only billing exports.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Reconcile a cluster cost model, allocate shared spend, interpret resource metrics, forecast three scenarios and decide whether an optimization preserved reliability. Sections 4, 7, 14 and 15 use synthetic inputs. Run them without a cluster. No command here changes live resources.</p>
+<h2 id="1-finops-operating-model">1. FinOps operating model</h2>
+<p>A team lowers CPU requests by 30% and reports a 30% saving. Finance sees the same VM charges. Both observations can coexist because reducing requests can free scheduling capacity without reducing a single billable node-hour.</p>
+<p>Use the FinOps phases <strong>Inform, Optimize and Operate</strong> as an iterative process. Engineering validates the workload and failure capacity. Finance confirms the cost basis. The service owner defines the business outcome and reliability gates.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Question it answers</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billed cost</td>
+<td>What was charged for the billing period?</td>
+<td>Invoice and matching detailed charges, including scoped adjustments</td>
+</tr>
+<tr>
+<td>Effective cost</td>
+<td>What cost belongs to this usage period?</td>
+<td>Usage plus applicable amortized commitments, including any unused portion in scope</td>
+</tr>
+<tr>
+<td>Allocated cost</td>
+<td>Who is assigned each portion?</td>
+<td>A documented split of one chosen basis</td>
+</tr>
+<tr>
+<td>Requests and usage</td>
+<td>What affects placement and what was consumed?</td>
+<td>Admitted resource requirements and time-series measurements</td>
+</tr>
+<tr>
+<td>Unit cost</td>
+<td>What did one comparable unit of work cost?</td>
+<td>Scoped cost divided by successful units for the same window</td>
+</tr>
+</tbody>
+</table></div>
+<p>Reconcile billed charges to the invoice first. Document timing and amortization adjustments separately to reach the effective basis. Never add the two columns together. Avoid counting a prepaid commitment purchase again after assigning its amortized cost to usage. Distinguish a realized spend reduction from avoided future growth or a shift in who pays.</p>
+<h2 id="2-kubernetes-cost-anatomy">2. Kubernetes cost anatomy</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Driver</th>
+<th>Typical billing unit</th>
+<th>Important caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Worker nodes / VM instances</td>
+<td>Instance-hours or seconds</td>
+<td>Reserved/committed discounts change effective cost</td>
+</tr>
+<tr>
+<td>Pod-based or serverless compute</td>
+<td>Billable CPU and memory duration</td>
+<td>Check minimums, rounding, platform defaults and billable resource definitions</td>
+</tr>
+<tr>
+<td>Managed control plane</td>
+<td>Cluster-hour</td>
+<td>Varies by cloud and cluster type</td>
+</tr>
+<tr>
+<td>Persistent storage</td>
+<td>Provisioned GiB-month, IOPS, throughput</td>
+<td>PVC request is not necessarily actual billed disk size</td>
+</tr>
+<tr>
+<td>Load balancers</td>
+<td>Hours, capacity units, data</td>
+<td>Idle LBs may still cost money</td>
+</tr>
+<tr>
+<td>NAT gateways and egress</td>
+<td>Hours, processed data, transferred GiB</td>
+<td>Cross-zone and cross-region traffic can dominate</td>
+</tr>
+<tr>
+<td>Logging and metrics</td>
+<td>Ingested/stored volume, retention</td>
+<td>High-cardinality metrics amplify cost</td>
+</tr>
+<tr>
+<td>Registry, backups, snapshots</td>
+<td>Storage, transfer, operations</td>
+<td>Retention and orphaned assets matter</td>
+</tr>
+<tr>
+<td>GPUs</td>
+<td>Accelerated node-hours</td>
+<td>Utilization and scheduling fragmentation are major risks</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use the provider export, contract and current SKU definitions for real decisions. Record the currency, region, pricing unit and rate basis. For a node-billed pool, allocation of VM cost to Pods is an internal split. Adding it on top of the same VM charges double counts compute. For a Pod-billed service a request change can affect charges without changing visible node count.</p>
+<h2 id="3-lab-01--establish-a-trustworthy-baseline">3. Lab 01 — Establish a trustworthy baseline</h2>
+<p>Choose matched UTC intervals with the same duration, comparable demand, workload mix and day-of-week coverage. Include month-end batches, seasonal peaks and recovery events when relevant. Use a half-open interval such as 1 November 00:00 through, but excluding, 1 December 00:00 UTC. Record billing export freshness, currency, discounts, credit and tax treatment, support allocation and exclusions.</p>
+<p><strong>Optional read-only inventory.</strong> Use a trusted dedicated kubeconfig with TLS verification. Match the endpoint and username to independent staging records. Reuse this PowerShell session for later cluster commands. Stop on access errors and record gaps as unknown. Never publish raw account identifiers, labels, logs or credentials.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+$kube = Read-Host 'Absolute path to approved kubeconfig'
+$ctx = Read-Host 'Approved staging context'
+$server = Read-Host 'Expected API URL'
+$subject = Read-Host 'Expected Kubernetes username'
+if (!(Test-Path -LiteralPath $kube -PathType Leaf) -or !$ctx -or !$subject -or $server -notlike 'https://*') { throw 'Check target' }
+function Invoke-Ch094Kube {
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
+}
+function Confirm-Ch094Target {
+    $url = Invoke-Ch094Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if ($url -cne $server) { throw 'Unexpected endpoint' }
+    $who = Invoke-Ch094Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($who -cne $subject) { throw 'Unexpected identity' }
+}
+Confirm-Ch094Target
+$apis = Invoke-Ch094Kube api-resources -o name
+Invoke-Ch094Kube get nodes -o wide
+Invoke-Ch094Kube get 'deployments,statefulsets,daemonsets,pvc,services' -A
+if ($apis -contains 'nodes.metrics.k8s.io') { Invoke-Ch094Kube top nodes }
+if ($apis -contains 'pods.metrics.k8s.io') { Invoke-Ch094Kube top pods -A }
+</code></pre>
+<p>kubectl top reads recent samples from the resource metrics API, commonly served by Metrics Server. Historical percentiles require retained telemetry. Current inventory misses deleted nodes and completed workloads. Reconstruct lifetimes using historical inventory and provider resource IDs.</p>
+<p><strong>Baseline evidence.</strong> Attach billed and effective spend, node-hours by SKU, usage percentiles, throughput, latency, error budget, missing intervals and business volume.</p>
+<h2 id="4-lab-02--build-tenant-ownership-and-allocation">4. Lab 02 — Build tenant ownership and allocation</h2>
+<p>Use <a href="093-multi-tenancy-and-namespace-governance.html">Chapter 093</a> ownership labels. Join workload identity and ownership to the time of usage. A namespace can be recreated or reassigned. Preserve cluster identity, namespace UID and ownership history.</p>
+<pre><code class="language-powershell">Confirm-Ch094Target
+Invoke-Ch094Kube get namespaces -L 'platform.example.com/team,platform.example.com/environment,platform.example.com/cost-center'
+Invoke-Ch094Kube get pods -A -o 'custom-columns=NS:.metadata.namespace,POD:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName'
+</code></pre>
+<h3 id="worked-allocation-for-a-30-day-period">Worked allocation for a 30-day period</h3>
+<p>Assume a synthetic USD 4,000 effective total. Ten identical nodes each run for 720 hours at USD 0.40 per node-hour. The compute pool is USD 2,880. This example assigns 60% of compute cost to CPU and 40% to memory. These weights are an internal choice.</p>
+<p>Divide each team's requested core-hours by pool allocatable core-hours. Do the same in GiB-hours for memory. Assume system workloads are already attributed to the teams in this example. Otherwise keep them in a shared bucket. For heterogeneous fleets first compute shares per node or homogeneous price pool and time slice.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Owner</th>
+<th style="text-align:right">CPU share</th>
+<th style="text-align:right">Memory share</th>
+<th style="text-align:right">Compute USD</th>
+<th style="text-align:right">Storage USD</th>
+<th style="text-align:right">Transfer USD</th>
+<th style="text-align:right">Platform USD</th>
+<th style="text-align:right">Total USD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alpha</td>
+<td style="text-align:right">50%</td>
+<td style="text-align:right">25%</td>
+<td style="text-align:right">1,152</td>
+<td style="text-align:right">300</td>
+<td style="text-align:right">300</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1,752</td>
+</tr>
+<tr>
+<td>Beta</td>
+<td style="text-align:right">25%</td>
+<td style="text-align:right">50%</td>
+<td style="text-align:right">1,008</td>
+<td style="text-align:right">120</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1,128</td>
+</tr>
+<tr>
+<td>Idle capacity</td>
+<td style="text-align:right">25%</td>
+<td style="text-align:right">25%</td>
+<td style="text-align:right">720</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">720</td>
+</tr>
+<tr>
+<td>Shared platform</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">300</td>
+<td style="text-align:right">300</td>
+</tr>
+<tr>
+<td>Unassigned transfer</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">100</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">100</td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align:right">100%</td>
+<td style="text-align:right">100%</td>
+<td style="text-align:right">2,880</td>
+<td style="text-align:right">420</td>
+<td style="text-align:right">400</td>
+<td style="text-align:right">300</td>
+<td style="text-align:right">4,000</td>
+</tr>
+</tbody>
+</table></div>
+<p>Alpha receives 2,880 × (0.60 × 0.50 + 0.40 × 0.25) = 1,152 of compute. Idle here means allocatable capacity without requests. Requested but unused CPU stays with its owner. Missing telemetry is unknown and must never be silently classified as idle.</p>
+<pre><code class="language-powershell">$pool = [decimal]2880
+$alphaCompute = $pool * (0.60d * 0.50d + 0.40d * 0.25d)
+$betaCompute = $pool * (0.60d * 0.25d + 0.40d * 0.50d)
+$idle = $pool - $alphaCompute - $betaCompute
+$alphaTotal = $alphaCompute + 300 + 300
+$betaTotal = $betaCompute + 120
+$allocated = $alphaTotal + $betaTotal + $idle + 300 + 100
+if ($idle -lt 0 -or $allocated -ne 4000) { throw 'Review allocation inputs' }
+[pscustomobject]@{ Alpha=$alphaTotal; Beta=$betaTotal; Idle=$idle; Shared=300; Unassigned=100; Total=$allocated }
+</code></pre>
+<p>If finance redistributes the USD 300 platform charge equally, add USD 150 to each tenant and zero the shared row. The total stays USD 4,000. Do not split it again in a downstream report.</p>
+<h2 id="5-lab-03--install-or-evaluate-a-cost-visibility-tool">5. Lab 03 — Install or evaluate a cost visibility tool</h2>
+<p>Evaluate OpenCost, Kubecost or a provider dashboard against the same export. Use a reviewed chart and application version if installation is needed. Check workload history, price source, currency, node identity mapping and retention. Inspect allocatable capacity separately from machine size.</p>
+<pre><code class="language-powershell">Confirm-Ch094Target
+Invoke-Ch094Kube get storageclasses
+Invoke-Ch094Kube get nodes -o 'custom-columns=NODE:.metadata.name,CPU:.status.allocatable.cpu,MEMORY:.status.allocatable.memory'
+</code></pre>
+<p>For an existing approved OpenCost API, start with a namespace aggregation, explicit UTC window and <code>shareIdle=false</code>. Record the separate idle result and the tool's treatment of shared assets. Its allocation method can differ from section 4. Compare total coverage before comparing tenants.</p>
+<p>Compute signed variance as 100 × (estimate − comparable export) / comparable export. USD 3,900 against USD 4,000 gives −2.5%. Investigate the USD 100 difference by SKU. Do not assign it to idle without evidence. If the export is zero or negative, show the absolute currency difference and investigate adjustments instead of a percentage.</p>
+<p><strong>Acceptance.</strong> Record data freshness, matched scope, residual variance, owner and agreed tolerance. A balanced internal table alone cannot verify a bill.</p>
+<h2 id="6-lab-04--cpu-and-memory-request-to-usage-analysis">6. Lab 04 — CPU and memory request-to-usage analysis</h2>
+<p>Review per-container and per-replica behavior during startup, peak traffic, failover and batch processing. Inspect CPU throttling, memory peaks, OOM events, replica count and pending time. Include sidecars, off-heap allocations and caches.</p>
+<pre><code class="language-powershell">Confirm-Ch094Target
+if ($apis -contains 'pods.metrics.k8s.io') { Invoke-Ch094Kube top pods -A '--containers' }
+Invoke-Ch094Kube get hpa -A
+Invoke-Ch094Kube get events -A '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<p>Run each expression independently. Assume one authoritative cAdvisor scrape and one deduplicated kube-state-metrics source per cluster. Replace lab and demo with verified labels. If cluster is absent, isolate a single cluster at the data source and adjust the matchers. Confirm sample coverage, scrape intervals and label consistency before interpreting empty results.</p>
+<p><strong>CPU in cores.</strong> Take the rate of each counter before adding containers so individual resets are handled.</p>
+<pre><code class="language-promql">sum by (cluster, namespace, pod) (
+  rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",container!="",container!="POD"}[5m])
+)
+</code></pre>
+<p><strong>Declared CPU requests in cores.</strong></p>
+<pre><code class="language-promql">sum by (cluster, namespace, pod) (
+  kube_pod_container_resource_requests{cluster="lab",namespace="demo",resource="cpu",unit="core"}
+)
+</code></pre>
+<p><strong>Working set in bytes.</strong></p>
+<pre><code class="language-promql">sum by (cluster, namespace, pod) (
+  container_memory_working_set_bytes{cluster="lab",namespace="demo",container!="",container!="POD"}
+)
+</code></pre>
+<p><strong>Declared memory requests in bytes.</strong></p>
+<pre><code class="language-promql">sum by (cluster, namespace, pod) (
+  kube_pod_container_resource_requests{cluster="lab",namespace="demo",resource="memory",unit="byte"}
+)
+</code></pre>
+<p><strong>Seven-day p95 of five-minute Pod CPU rates.</strong> Aggregate each time slice first. The subquery samples the sum every five minutes.</p>
+<pre><code class="language-promql">quantile_over_time(0.95, (
+  sum by (cluster, namespace, pod) (
+    rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",container!="",container!="POD"}[5m])
+  )
+)[7d:5m])
+</code></pre>
+<p>These queries group by Pod name. Recreated Pods can share a name and short-lived replicas can have incomplete histories. For a release comparison use historical owner and revision metadata. Do not add replica percentiles to estimate fleet p95. Aggregate by workload at each timestamp first.</p>
+<p>A measured 0.30 cores against 0.50 requested equals 60% request utilization. Treat missing or zero denominators as unavailable. These regular-container sums omit scheduling details such as init requirements and Pod overhead. Prefer the scheduler's kube_pod_resource_request metric for placement analysis when available. Working set alone cannot establish a safe memory limit.</p>
+<h2 id="7-lab-05--right-size-one-noncritical-workload">7. Lab 05 — Right-size one noncritical workload</h2>
+<p><strong>Offline decision exercise.</strong> A staging API runs four replicas, each with a 500m CPU request. Under comparable load each uses 300m. An HPA targets 60% CPU utilization, with a minimum of four replicas and a maximum of eight. The proposed Git change lowers only the CPU request to 350m.</p>
+<pre><code class="language-powershell">function Get-Ch094Scale {
+    param(
+        [Parameter(Mandatory)][ValidateRange(1,10000)][int]$Replicas,
+        [Parameter(Mandatory)][ValidateRange(1,1000000)][int]$RequestMilli,
+        [Parameter(Mandatory)][ValidateRange(0,1000000)][int]$UsageMilli,
+        [Parameter(Mandatory)][ValidateRange(1,100)][int]$TargetPercent
+    )
+    $raw = [math]::Ceiling(($Replicas * [double]$UsageMilli * 100) / ($RequestMilli * $TargetPercent))
+    $desired = [math]::Min(8.0,[math]::Max(4.0,$raw))
+    [pscustomobject]@{
+        UtilizationPct = [math]::Round(100.0 * $UsageMilli / $RequestMilli,2)
+        Desired = $desired
+        RequestedMilli = $desired * $RequestMilli
+    }
+}
+Get-Ch094Scale -Replicas 4 -RequestMilli 500 -UsageMilli 300 -TargetPercent 60
+Get-Ch094Scale -Replicas 4 -RequestMilli 350 -UsageMilli 300 -TargetPercent 60
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th style="text-align:right">Current utilization</th>
+<th style="text-align:right">Simplified next desired replicas</th>
+<th style="text-align:right">CPU requested at that count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td style="text-align:right">60%</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">2,000m</td>
+</tr>
+<tr>
+<td>Proposed</td>
+<td style="text-align:right">85.71%</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">2,100m</td>
+</tr>
+</tbody>
+</table></div>
+<p>The simplified HPA calculation rounds up current replicas × observed utilization / target utilization, then applies the example bounds. A 30% reduction per replica can produce 5% more total requested CPU at the next decision. This is a one-step estimate. Traffic redistribution, missing metrics, readiness, tolerance, stabilization and scaling policies affect the actual trajectory.</p>
+<p><strong>Controlled staging plan.</strong> Check the workload's real scaling metric and admitted requests. Agree on p95 latency, error rate, saturation and recovery limits before rollout. Use <a href="091-gitops-with-argo-cd-and-flux.html">Chapter 091</a> to review one change, a canary and the known-good revision. Hold traffic and limits comparable. Stop on new OOMs, failed placement, sustained throttling with impact or breached SLOs. Revert the owning revision, verify admitted resources and repeat client and scaling checks. Do not claim savings until billing evidence arrives.</p>
+<h2 id="8-lab-06--node-utilization-bin-packing-and-consolidation">8. Lab 06 — Node utilization, bin packing and consolidation</h2>
+<pre><code class="language-powershell">Confirm-Ch094Target
+Invoke-Ch094Kube get pods -A -o wide
+Invoke-Ch094Kube get pdb -A
+Invoke-Ch094Kube get nodes -L 'topology.kubernetes.io/zone'
+</code></pre>
+<p>Use allocatable CPU and memory. Avoid subtracting system reservations twice. Deduct per-node DaemonSet requests and other resident workloads once. Check Pod slots, volume attachment limits, taints, affinity, topology spread, local storage and disruption budgets.</p>
+<p><strong>Failure case.</strong> Each of three nodes has 4 allocatable cores and 0.5 cores of resident requests. Available application capacity is 10.5 cores. Eight 1-core Pods need 8 cores. Each node fits only three whole Pods. After losing one node, only six fit, even before memory and placement constraints. Removing capacity fails the single-node-loss requirement. Repeat by zone and during upgrades. A PDB can constrain voluntary eviction but cannot guarantee recovery after a failure.</p>
+<p>For VM billing, verify actual node termination, stopped billing and any remaining commitments. A lower request total alone is a capacity opportunity.</p>
+<h2 id="9-lab-07--autoscaling-economics">9. Lab 07 — Autoscaling economics</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Primary effect</th>
+<th>Check before counting savings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HPA</td>
+<td>Replica count</td>
+<td>CPU utilization targets depend on requests. External queue metrics have a different denominator.</td>
+</tr>
+<tr>
+<td>VPA</td>
+<td>Recommendations or resource changes by configured mode</td>
+<td>Inspect restart or eviction risk and interaction with HPA.</td>
+</tr>
+<tr>
+<td>Cluster Autoscaler</td>
+<td>Size of configured node groups</td>
+<td>Verify eligible pending Pods, group bounds and whether existing Pods can move.</td>
+</tr>
+<tr>
+<td>Karpenter or provider autoscaling</td>
+<td>Provisioning and retirement within configured constraints</td>
+<td>Check allowed instance types, disruption policy, minimum capacity and ownership.</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-powershell">Confirm-Ch094Target
+Invoke-Ch094Kube get hpa -A
+Invoke-Ch094Kube get pdb -A
+if ($apis -contains 'verticalpodautoscalers.autoscaling.k8s.io') {
+    Invoke-Ch094Kube get verticalpodautoscalers.autoscaling.k8s.io -A
+}
+</code></pre>
+<p>Use recommendation-only VPA during initial review if HPA uses the same resource utilization. Avoid competing managers on the same capacity. Measure the time from demand increase through replica creation, node provisioning, image pull and readiness. Include the cost of warm capacity needed to meet the startup SLO.</p>
+<h2 id="10-lab-08--spotpreemptible-and-commitment-strategy">10. Lab 08 — Spot/preemptible and commitment strategy</h2>
+<p>Classify workloads by interruption tolerance. A checkpointable batch job can retry from durable state. A database replica needs a quorum and recovery review before displacement. Model correlated interruptions, retry storms, topology and a tested fallback. A PDB cannot prevent involuntary loss.</p>
+<p>For a single comparison period, assume synthetic baseline effective spend of USD 1,000, projected spend of USD 700, migration effort valued at USD 80 and expected incremental retry impact of USD 60. The modeled net benefit is USD 160. Keep one-time migration costs separate from recurring estimates and avoid counting retries already included in projected spend.</p>
+<p>Check actual contract coverage and utilization. A lower list price may increase unused commitments if covered usage disappears. Compare the marginal cost that will actually change with the fully allocated rate used for reporting.</p>
+<h2 id="11-lab-09--storage-snapshots-and-data-lifecycle">11. Lab 09 — Storage, snapshots and data lifecycle</h2>
+<pre><code class="language-powershell">Confirm-Ch094Target
+Invoke-Ch094Kube get pv
+Invoke-Ch094Kube get pvc -A
+Invoke-Ch094Kube get storageclasses
+if ($apis -contains 'volumesnapshots.snapshot.storage.k8s.io') {
+    Invoke-Ch094Kube get volumesnapshots.snapshot.storage.k8s.io -A
+}
+if ($apis -contains 'volumesnapshotcontents.snapshot.storage.k8s.io') {
+    Invoke-Ch094Kube get volumesnapshotcontents.snapshot.storage.k8s.io
+}
+</code></pre>
+<p>Join PVC UID to PV claimRef, actual volume handle and provider disk records. Check provisioned size, tier, IOPS, throughput, replica model, backups and snapshot lineage. Missing APIs cannot rule out cloud snapshots. A Released PV or detached disk may be retained for recovery. Check the PV reclaim policy and snapshot content deletion policy separately.</p>
+<p>Require a storage owner, retention and legal-hold review, recovery point and recovery time targets, and verified restore evidence before proposing disposition. This exercise deletes nothing.</p>
+<h2 id="12-lab-10--network-ingress-and-observability-cost">12. Lab 10 — Network, ingress and observability cost</h2>
+<pre><code class="language-powershell">Confirm-Ch094Target
+Invoke-Ch094Kube get services -A -o wide
+Invoke-Ch094Kube get ingress -A
+if ($apis -contains 'gateways.gateway.networking.k8s.io') {
+    Invoke-Ch094Kube get gateways.gateway.networking.k8s.io -A
+}
+Invoke-Ch094Kube get daemonsets -A
+</code></pre>
+<p>Trace a sampled request through its frontend, backend zones, NAT or external destination. Match provider resource IDs, direction, bytes, pricing unit and time window. Several routes can share one load balancer. A single request can incur distinct processing and transfer charges. Count each billed line once.</p>
+<p>Separate log ingestion from retention and export charges. Measure active series and sample ingestion before changing metrics. Test lower-volume collection against incident diagnostics and alert delivery. Preserve security audit coverage.</p>
+<h2 id="13-lab-11--budgets-alerts-and-governance">13. Lab 11 — Budgets, alerts and governance</h2>
+<p>Define a monthly budget, forecast thresholds, owner and escalation path per team and environment. For a synthetic USD 4,000 monthly budget, a 75% alert triggers review at USD 3,000. An independent forecast alert should flag a projected overrun even before that threshold. Account for billing lag. Alerts alone cannot cap spend.</p>
+<p><strong>Review-only alternative quota.</strong> This hypothetical namespace is independent of Chapter 093. Do not stack overlapping quotas without checking all of them.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: staging-budget
+  namespace: finops-staging
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    pods: "20"
+</code></pre>
+<p>ResourceQuota constrains admitted requests and counts. It cannot set a dollar ceiling. At 500m and 512Mi each, eight Pods consume 4 cores and 4Gi of requests. A ninth Pod exceeds CPU quota even though memory and Pod count still fit. Include other workloads, rollout surge and emergency scaling in the budget. Use <a href="092-policy-as-code-with-kyverno-and-gatekeeper.html">Chapter 092</a> to stage admission controls before enforcement.</p>
+<h2 id="14-lab-12--forecast-growth-and-capacity">14. Lab 12 — Forecast growth and capacity</h2>
+<p>Use the same 720-hour window and USD basis as section 4. Assume every changed node-hour is avoidable at the modeled rate. A real commitment floor can invalidate that assumption. Storage includes the modeled performance charges. Network and platform stay separate. Include other in-scope costs explicitly in a real forecast.</p>
+<pre><code class="language-powershell">function Get-Ch094Forecast {
+    param(
+        [Parameter(Mandatory)][string]$Scenario,
+        [Parameter(Mandatory)][decimal]$NodeHours,
+        [Parameter(Mandatory)][decimal]$Rate,
+        [Parameter(Mandatory)][decimal]$Storage,
+        [Parameter(Mandatory)][decimal]$Network,
+        [Parameter(Mandatory)][decimal]$Platform,
+        [Parameter(Mandatory)][long]$SuccessfulJobs
+    )
+    foreach ($value in @($NodeHours,$Rate,$Storage,$Network,$Platform,$SuccessfulJobs)) {
+        if ($value -lt 0) { throw 'Use nonnegative scenario inputs' }
+    }
+    $compute = $NodeHours * $Rate
+    $total = $compute + $Storage + $Network + $Platform
+    $unit = $null
+    if ($SuccessfulJobs -gt 0) { $unit = [decimal]::Round($total * 1000 / $SuccessfulJobs,4) }
+    [pscustomobject]@{
+        Scenario = $Scenario
+        ComputeUSD = $compute
+        TotalUSD = $total
+        USDPer1000Jobs = $unit
+    }
+}
+$base = Get-Ch094Forecast 'Current' 7200 0.40d 420 400 300 1000000
+$opt = Get-Ch094Forecast 'Consolidated' 6480 0.40d 420 400 300 1000000
+$peak = Get-Ch094Forecast 'Peak' 8640 0.40d 500 600 300 1200000
+@($base,$opt,$peak) | Format-Table -Property @('Scenario','ComputeUSD','TotalUSD',
+    @{Label='USDPer1000Jobs'; Expression={ if ($null -ne $_.USDPer1000Jobs) { $_.USDPer1000Jobs.ToString('F4') } } })
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th style="text-align:right">Node-hours</th>
+<th style="text-align:right">Compute USD</th>
+<th style="text-align:right">Total USD</th>
+<th style="text-align:right">USD per 1,000 successful jobs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Current</td>
+<td style="text-align:right">7,200</td>
+<td style="text-align:right">2,880</td>
+<td style="text-align:right">4,000</td>
+<td style="text-align:right">4.0000</td>
+</tr>
+<tr>
+<td>Consolidated</td>
+<td style="text-align:right">6,480</td>
+<td style="text-align:right">2,592</td>
+<td style="text-align:right">3,712</td>
+<td style="text-align:right">3.7120</td>
+</tr>
+<tr>
+<td>Peak</td>
+<td style="text-align:right">8,640</td>
+<td style="text-align:right">3,456</td>
+<td style="text-align:right">4,856</td>
+<td style="text-align:right">4.0467</td>
+</tr>
+</tbody>
+</table></div>
+<p>The d suffix keeps the rate in decimal arithmetic. Round only the reported unit cost. The consolidated scenario removes one continuously billed node for 720 hours. The modeled reduction is USD 288 or 7.2% of total spend. This is an independent scenario, not a recommendation to remove a node from section 8. With only 360 avoidable hours, the reduction falls to USD 144. With a fully binding commitment and no alternative use, immediate bill reduction can be zero.</p>
+<p>Count each completed business job once, including the cost of retries in the numerator. A blank unit cost means no successful jobs. Match job complexity and service quality before comparing periods. The calculator models nonnegative forecast inputs. Reconcile actual signed credits and refunds in the billing ledger separately.</p>
+<h2 id="15-lab-13--cost-regression-incident-simulation">15. Lab 13 — Cost regression incident simulation</h2>
+<p><strong>Offline tabletop.</strong> No live scaling or chargeable resources are required. A release doubles CPU requests from 500m to 1,000m across eight replicas. Total requested CPU rises from four to eight cores. Assume the change results in two extra nodes for six hours. The incremental forecast is 2 × 6 × USD 0.40 = USD 4.80 before other changes. If the requests fit existing nodes, incremental VM spend may be zero.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>UTC</th>
+<th>Synthetic observation</th>
+<th>Owner action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>09:00</td>
+<td>GitOps revision changes requests</td>
+<td>Release owner records the diff and previous revision</td>
+</tr>
+<tr>
+<td>09:10</td>
+<td>Node count and requested CPU rise while throughput stays flat</td>
+<td>Platform checks scale events, workload placement and whether this was planned</td>
+</tr>
+<tr>
+<td>09:30</td>
+<td>Owner approves the revert and GitOps applies it</td>
+<td>Verify admitted requests, health and HPA targets</td>
+</tr>
+<tr>
+<td>09:45</td>
+<td>Client SLOs stable</td>
+<td>Record 45 minutes to service verification and 10 minutes to detection</td>
+</tr>
+<tr>
+<td>15:00</td>
+<td>Additional nodes leave the billable pool</td>
+<td>FinOps checks the export after it settles and accounts for commitment effects</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use the actual resource lifetime for cost measurement. A healthy rollout at 09:45 does not end charges at that time.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check first</th>
+<th>Common explanation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bill rises while CPU stays flat</td>
+<td>Node-hours, LB, NAT, disks</td>
+<td>Non-CPU cost drivers</td>
+</tr>
+<tr>
+<td>Requests fall but bill does not</td>
+<td>Actual node count, commitments</td>
+<td>No capacity removed</td>
+</tr>
+<tr>
+<td>No new Pod object</td>
+<td>ReplicaSet events and quota</td>
+<td>Admission rejection</td>
+</tr>
+<tr>
+<td>Pod Pending without node</td>
+<td>Scheduler events, requests and affinity</td>
+<td>Placement constraints</td>
+</tr>
+<tr>
+<td>Latency rises after savings change</td>
+<td>Throttling, OOM, saturation</td>
+<td>Underprovisioning</td>
+</tr>
+<tr>
+<td>Cost dashboard differs from bill</td>
+<td>Time zone, discounts, idle allocation</td>
+<td>Different accounting model</td>
+</tr>
+<tr>
+<td>Autoscaler fails to consolidate</td>
+<td>PDBs, topology, DaemonSets, reservations</td>
+<td>Safe disruption constraints</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="16-lab-14--finops-acceptance-and-executive-reporting">16. Lab 14 — FinOps acceptance and executive reporting</h2>
+<p>Use matched periods and attach the evidence for each measure. A drop in spend during lower traffic is insufficient evidence of an optimization. Record the change, owner, scope, demand adjustment, confidence and unresolved risks.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Baseline</th>
+<th>After</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billed cost</td>
+<td>Record</td>
+<td>Record</td>
+<td>Invoice and detailed export</td>
+</tr>
+<tr>
+<td>Effective cost</td>
+<td>Record</td>
+<td>Record</td>
+<td>Amortization and allocation ledger</td>
+</tr>
+<tr>
+<td>Node-hours</td>
+<td>Record</td>
+<td>Record</td>
+<td>Cloud inventory/billing</td>
+</tr>
+<tr>
+<td>Requested CPU/memory</td>
+<td>Record</td>
+<td>Record</td>
+<td>kube-state-metrics</td>
+</tr>
+<tr>
+<td>p95 latency / error rate</td>
+<td>Record</td>
+<td>Record</td>
+<td>Application monitoring</td>
+</tr>
+<tr>
+<td>Pending Pods / OOMs</td>
+<td>Record</td>
+<td>Record</td>
+<td>Kubernetes and telemetry</td>
+</tr>
+<tr>
+<td>Unallocated spend</td>
+<td>Record</td>
+<td>Record</td>
+<td>Allocation model</td>
+</tr>
+<tr>
+<td>Cost per business unit</td>
+<td>Record</td>
+<td>Record</td>
+<td>Billing + business metrics</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="acceptance-checklist">Acceptance checklist</h3>
+<ul>
+<li>☐ Baseline and comparison windows are equivalent and documented.</li>
+<li>☐ Effective billing rates, discounts, currency and shared costs reconciled.</li>
+<li>☐ Every optimization has an owner, hypothesis and rollback.</li>
+<li>☐ Production SLOs, resilience and DR capacity preserved.</li>
+<li>☐ Idle/shared/unallocated costs reported honestly.</li>
+<li>☐ Node, storage, network and observability costs included.</li>
+<li>☐ Alerts, anomaly response and governance approvals verified.</li>
+<li>☐ Actual savings are distinguished from estimates.</li>
+<li>☐ Runtime lab evidence and independent technical review recorded.</li>
+</ul>
+<h2 id="cleanup-and-recovery">Cleanup and recovery</h2>
+<p>The supplied commands are read-only or local calculations. If a separate staging canary was authorized, restore the approved Git revision and verify replicas, requests, autoscaler settings, availability and residual charges. Leave storage, nodes and network resources under their owners’ lifecycle procedures.</p>
+<h2 id="monthly-cost-review-runbook">Monthly cost review runbook</h2>
+<ol>
+<li>Reconcile cloud invoice and cost-allocation report for the same time window.</li>
+<li>Review top spend changes by service, team, environment and billing SKU.</li>
+<li>Identify idle resources, overrequests, orphaned storage and data-transfer anomalies.</li>
+<li>Rank opportunities by verified dollar impact, engineering effort and SLO risk.</li>
+<li>Approve one controlled change at a time and preserve rollback.</li>
+<li>Validate node-hours/billed savings and service reliability after the change.</li>
+<li>Update budget forecast, exceptions, ownership and the incident backlog.</li>
+</ol>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.finops.org/framework/phases/">FinOps phases</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/allocation/">Cost allocation</a></li>
+<li><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/billed-cost/">FOCUS billed cost</a></li>
+<li><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/">FOCUS effective cost</a></li>
+<li><a href="https://opencost.io/docs/specification/">OpenCost specification</a></li>
+<li><a href="https://opencost.io/docs/integrations/api/">OpenCost allocation API</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes resource management</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">Node autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">kubectl top</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Resource quotas</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Persistent volumes</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions</a></li>
+<li><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md">kube-state-metrics Pod metrics</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">Kubernetes metrics reference</a></li>
+</ul>
+<p><strong>Status — Draft.</strong> Live billing reconciliation, cluster experiments and independent technical review remain pending.</p>
+<hr/>
+<p><a href="093-multi-tenancy-and-namespace-governance.html">← Previous · 093</a> · <a href="../index.html">Chapter index</a> · <a href="095-gitops-and-governance-project.html">Next · Chapter 095 — GitOps and Governance Project →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/094-kubernetes-cost-management-and-finops.md">Markdown source</a></footer></main></div></body></html>

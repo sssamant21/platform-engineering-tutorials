@@ -1,0 +1,579 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 068 — Cluster Autoscaler and Karpenter · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-node-autoscaling-architecture">2. Node autoscaling architecture</a><a href="#3-cluster-autoscaler-versus-karpenter">3. Cluster Autoscaler versus Karpenter</a><a href="#4-lab-1--establish-cluster-autoscaler-inventory">4. Lab 1 — Establish cluster autoscaler inventory</a><a href="#5-lab-2--diagnose-unschedulable-pending-pods">5. Lab 2 — Diagnose unschedulable Pending Pods</a><a href="#6-lab-3--cluster-autoscaler-architecture-and-diagnostics">6. Lab 3 — Cluster Autoscaler architecture and diagnostics</a><a href="#7-lab-4--karpenter-resources-and-provisioning-flow">7. Lab 4 — Karpenter resources and provisioning flow</a><a href="#8-lab-5--review-an-illustrative-karpenter-nodepool">8. Lab 5 — Review an illustrative Karpenter NodePool</a><a href="#9-lab-6--diagnose-karpenter-provisioning-failures">9. Lab 6 — Diagnose Karpenter provisioning failures</a><a href="#10-lab-7--optional-staging-pending-pod-exercise">10. Lab 7 — Optional staging Pending Pod exercise</a><a href="#11-lab-8--scale-down-consolidation-and-disruption-safety">11. Lab 8 — Scale-down, consolidation and disruption safety</a><a href="#12-lab-9--eks-versus-aks-autoscaling-operations">12. Lab 9 — EKS versus AKS autoscaling operations</a><a href="#13-lab-10--capacity-and-cost-modeling">13. Lab 10 — Capacity and cost modeling</a><a href="#14-lab-11--production-incident-tabletop">14. Lab 11 — Production incident tabletop</a><a href="#15-production-troubleshooting-runbook">15. Production troubleshooting runbook</a><a href="#16-operational-observability">16. Operational observability</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Performance and Autoscaling</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-068--cluster-autoscaler-and-karpenter">Chapter 068 — Cluster Autoscaler and Karpenter</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, cloud and platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 021–025 and 066–067; kubectl; Windows PowerShell; EKS/AKS access; approved staging cluster for optional exercises</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A customer-facing API's HPA increases its desired replica count from 6 to 18 during a traffic spike. Four of the twelve additional Pods schedule. The other eight remain Pending with <code>FailedScheduling: Insufficient cpu</code>. The cluster has a node autoscaler, but no eligible nodes are provisioned. Treat group limits, subnet exhaustion and topology as hypotheses. A scheduler event alone cannot identify a cloud launch failure.</p>
+<p><strong>Goal:</strong> distinguish Kubernetes scheduling from node provisioning, compare Cluster Autoscaler and Karpenter, troubleshoot provisioning failures, and design safe scale-up/scale-down policies that preserve application availability and stateful workload safety.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Explain node autoscaling architecture and scheduler integration.</li>
+<li>Compare Cluster Autoscaler (CA) and Karpenter provisioning models.</li>
+<li>Diagnose unschedulable Pods, node-group limits, cloud quotas and subnet/IP constraints.</li>
+<li>Understand NodePools, EC2NodeClasses, NodeClaims and disruption controls in Karpenter.</li>
+<li>Investigate CA expander decisions, scale-up failures and unneeded-node handling.</li>
+<li>Design node consolidation, drift and disruption safeguards.</li>
+<li>Connect HPA/VPA resource requests with node capacity and cloud cost.</li>
+<li>Apply EKS/AKS-specific diagnostics and a production incident runbook.</li>
+</ol>
+<h2 id="2-node-autoscaling-architecture">2. Node autoscaling architecture</h2>
+<p>The HPA updates the workload's desired replica count. The Deployment controller manages ReplicaSets, which request Pods. Admission may reject creation before the scheduler sees anything. For admitted Pods, the scheduler filters and ranks nodes. A node autoscaler can act on unschedulable demand if it can model a feasible new node.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Next question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ReplicaSet reports <code>FailedCreate</code></td>
+<td>Did quota, admission policy or permissions reject the Pod?</td>
+</tr>
+<tr>
+<td>No node assigned, <code>PodScheduled=False</code>, reason <code>Unschedulable</code></td>
+<td>Which required constraints would a new node satisfy?</td>
+</tr>
+<tr>
+<td>Node provisioned but absent from Kubernetes</td>
+<td>Did the instance bootstrap, authenticate and reach the API?</td>
+</tr>
+<tr>
+<td>Node assigned, Pod still Pending</td>
+<td>Are image pulls, volume mounts, sandbox networking or init containers blocked?</td>
+</tr>
+<tr>
+<td>Running but unready</td>
+<td>What do readiness probes and application dependencies report?</td>
+</tr>
+</tbody>
+</table></div>
+<p>Follow one Pod UID through events. A scheduling gate or a custom scheduler can also delay binding. CPU usage alone does not tell a node autoscaler which requests will fit. An idle cluster can have all allocatable CPU committed to requests.</p>
+<h2 id="3-cluster-autoscaler-versus-karpenter">3. Cluster Autoscaler versus Karpenter</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Cluster Autoscaler</th>
+<th>Karpenter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Primary provisioning unit</td>
+<td>Configured node groups / autoscaling groups</td>
+<td>Dynamic NodeClaims from NodePools</td>
+</tr>
+<tr>
+<td>Instance selection</td>
+<td>Typically node-group-defined templates</td>
+<td>Flexible instance type/zone/capacity selection</td>
+</tr>
+<tr>
+<td>Scaling trigger</td>
+<td>Unschedulable Pods and group simulation</td>
+<td>Unschedulable Pods and scheduling/provisioning simulation</td>
+</tr>
+<tr>
+<td>Scale-down</td>
+<td>Removes unneeded nodes subject to safety rules</td>
+<td>Consolidation, drift and disruption policies</td>
+</tr>
+<tr>
+<td>Cloud support</td>
+<td>Multiple providers including AWS/Azure</td>
+<td>Karpenter provider ecosystem; AWS-focused examples here</td>
+</tr>
+<tr>
+<td>Key constraints</td>
+<td>Node-group bounds, templates, expander</td>
+<td>NodePool requirements, limits, NodeClass, cloud capacity</td>
+</tr>
+<tr>
+<td>Operational risks</td>
+<td>Fragmented node groups, slow provisioning</td>
+<td>Overbroad provisioning or disruptive consolidation</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Avoid blanket claims:</strong> performance and cost differences depend on workload, instance availability, version, topology and configuration. Karpenter is not a drop-in replacement for every managed node pool or every cloud environment.</p>
+<h2 id="4-lab-1--establish-cluster-autoscaler-inventory">4. Lab 1 — Establish cluster autoscaler inventory</h2>
+<p>Use one PowerShell session. Confirm the context and API endpoint with the platform owner. Sections 4–9 are read-only. Run only commands authorized for your scope. If access is denied, record the gap and request the evidence from the operator.</p>
+<pre><code class="language-powershell">kubectl config get-contexts
+$lab = Read-Host 'Enter the approved diagnostic context'
+if ([string]::IsNullOrWhiteSpace($lab)) { throw 'Context required' }
+kubectl --context $lab cluster-info
+if ($LASTEXITCODE -ne 0) { throw 'Check cluster access' }
+Get-Date -Format o
+kubectl --context $lab get nodes -L topology.kubernetes.io/zone -o wide
+kubectl --context $lab api-resources | Select-String -Pattern 'nodepool|nodeclaim|nodeclass'
+kubectl --context $lab get deployments -A | Select-String -Pattern 'cluster-autoscaler|karpenter'
+</code></pre>
+<p>Record region, zones, subnets, node group bounds, NodePool limits, provisioning identity and owner. Cross-check provider settings. An API resource can exist with an unhealthy controller, and a managed controller may be invisible to workload users. If multiple provisioners exist, map each workload to its eligible capacity and avoid overlapping ownership.</p>
+<h2 id="5-lab-2--diagnose-unschedulable-pending-pods">5. Lab 2 — Diagnose unschedulable Pending Pods</h2>
+<pre><code class="language-powershell">$ns = Read-Host 'Workload namespace'
+if ([string]::IsNullOrWhiteSpace($ns)) { throw 'Namespace required' }
+kubectl --context $lab -n $ns get pods '--field-selector=status.phase=Pending' -o wide
+kubectl --context $lab -n $ns get replicasets
+kubectl --context $lab -n $ns get 'resourcequota,limitrange,pvc'
+</code></pre>
+<p>If there is no Pod, describe the relevant ReplicaSet and inspect its events. Otherwise choose one Pending Pod.</p>
+<pre><code class="language-powershell">$pod = Read-Host 'Pending Pod name'
+$uid = kubectl --context $lab -n $ns get pod $pod -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$uid) { throw 'Check Pod identity' }
+kubectl --context $lab -n $ns describe pod $pod
+kubectl --context $lab -n $ns get events "--field-selector=involvedObject.uid=$uid" '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<p>Events expire and repeated messages may be aggregated. Use timestamps from controller and provider logs to reconstruct the sequence.</p>
+<h3 id="scheduler-reason-matrix">Scheduler reason matrix</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Event clue</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Insufficient cpu</td>
+<td>Requests versus node allocatable; node capacity</td>
+</tr>
+<tr>
+<td>Insufficient memory</td>
+<td>Requests, allocatable and resource pressure</td>
+</tr>
+<tr>
+<td>Untolerated taint</td>
+<td>Node taints and Pod tolerations</td>
+</tr>
+<tr>
+<td>Node affinity mismatch</td>
+<td>Labels, selectors, eligible pools</td>
+</tr>
+<tr>
+<td>Topology spread constraints</td>
+<td>Zone/skew and <code>whenUnsatisfiable</code></td>
+</tr>
+<tr>
+<td>PVC node affinity conflict</td>
+<td>PV zone/topology</td>
+</tr>
+<tr>
+<td>Too many pods</td>
+<td>Check the node’s allocatable Pod slots and existing Pod count</td>
+</tr>
+<tr>
+<td>FailedCreatePodSandBox after binding</td>
+<td>Check the specific CNI error, IP allocation and subnet capacity</td>
+</tr>
+<tr>
+<td>No matching instance type</td>
+<td>NodePool/NodeClass constraints, resource sizes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> distinguish a genuinely capacity-constrained Pod from a Pod that no node type can satisfy due to incompatible constraints.</p>
+<h2 id="6-lab-3--cluster-autoscaler-architecture-and-diagnostics">6. Lab 3 — Cluster Autoscaler architecture and diagnostics</h2>
+<p>CA simulates adding a node from each eligible group. At zero nodes, the provider must supply enough template information about labels, taints and resources. A group at its maximum cannot grow. An expander chooses among feasible alternatives. For example, <code>least-waste</code> favors less unused capacity after placement. It cannot fix an incompatible zone.</p>
+<p>For a self-managed installation, use the namespace and Deployment discovered in section 4. For managed CA, use provider diagnostics. The status ConfigMap is optional and its location can vary.</p>
+<pre><code class="language-powershell">$caNs = Read-Host 'CA namespace'
+$caName = Read-Host 'CA Deployment name'
+kubectl --context $lab -n $caNs get deployment $caName -o yaml
+kubectl --context $lab -n $caNs logs "deployment/$caName" '--since=30m' '--tail=300'
+kubectl --context $lab -n $caNs get configmap cluster-autoscaler-status -o yaml
+</code></pre>
+<p>If the selected replica is idle, locate the leader's logs. Compare a Pod event such as <code>NotTriggerScaleUp</code> with the rejected templates. For <code>TriggeredScaleUp</code>, compare desired group size with actual instances and registered nodes. A requested increase can still fail at the provider.</p>
+<h3 id="ca-investigation-checklist">CA investigation checklist</h3>
+<ol>
+<li>Are Pending Pods truly unschedulable and eligible for scale-up?</li>
+<li>Is the node group already at its maximum?</li>
+<li>Does the node-group template satisfy Pod selector/taints/topology?</li>
+<li>Are cloud quotas, launch permissions and instance capacity available?</li>
+<li>Does the expander select a compatible group?</li>
+<li>Are provisioning and node registration succeeding?</li>
+<li>Are new nodes Ready with working CNI, DNS and image pulls?</li>
+</ol>
+<p><strong>Expected:</strong> isolate CA decision failure from cloud launch failure and node bootstrap failure.</p>
+<h2 id="7-lab-4--karpenter-resources-and-provisioning-flow">7. Lab 4 — Karpenter resources and provisioning flow</h2>
+<p>Karpenter's AWS provider commonly uses:</p>
+<ul>
+<li><code>NodePool</code>: scheduling requirements, limits, disruption policy.</li>
+<li><code>EC2NodeClass</code>: AWS-specific subnets, security groups, AMI and instance profile/role settings.</li>
+<li><code>NodeClaim</code>: concrete node provisioning request and lifecycle.</li>
+</ul>
+<pre><code class="language-powershell">kubectl --context $lab get nodepools.karpenter.sh
+kubectl --context $lab get nodeclaims.karpenter.sh -o wide
+kubectl --context $lab get nodes -L 'karpenter.sh/nodepool,topology.kubernetes.io/zone' -o wide
+</code></pre>
+<p>Run the following only for the self-managed AWS provider when discovery shows this API.</p>
+<pre><code class="language-powershell">kubectl --context $lab get ec2nodeclasses.karpenter.k8s.aws
+</code></pre>
+<p><strong>Expected:</strong> correlate unschedulable Pods with NodePool selection, NodeClaim creation and node registration. CRD names and supported fields depend on Karpenter release; verify installed schemas before applying manifests.</p>
+<h2 id="8-lab-5--review-an-illustrative-karpenter-nodepool">8. Lab 5 — Review an illustrative Karpenter NodePool</h2>
+<p><strong>Design-only example. Do not apply to production without validating installed Karpenter version, NodeClass and cloud constraints.</strong></p>
+<pre><code class="language-yaml">apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: general-purpose
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: general-purpose
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["m6i.large", "m6i.xlarge", "m7i.large"]
+  limits:
+    cpu: "100"
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 5m
+</code></pre>
+<h3 id="design-considerations">Design considerations</h3>
+<ul>
+<li>NodeClass must match subnet, security group, AMI and IAM configuration.</li>
+<li>Instance availability varies by region and zone.</li>
+<li>Restrictive instance lists reduce provisioning flexibility.</li>
+<li>The CPU limit applies to aggregate pool capacity. Parallel launches can overshoot it because checks are eventually consistent. Use billing alerts and cloud controls too.</li>
+<li>Test the example mentally. An arm64-only Pod has no compatible type here. An amd64 Pod requesting 4 CPU also cannot fit on a 4-vCPU node with less than 4 CPU allocatable. Check the referenced class and DaemonSet requests before expanding the list.</li>
+<li>Consolidation policies and API fields are version-sensitive.</li>
+<li>NodePool requirements must align with Pod affinity, tolerations and topology.</li>
+</ul>
+<h2 id="9-lab-6--diagnose-karpenter-provisioning-failures">9. Lab 6 — Diagnose Karpenter provisioning failures</h2>
+<pre><code class="language-powershell">$pool = Read-Host 'Discovered NodePool name'
+kubectl --context $lab describe nodepool.karpenter.sh $pool
+kubectl --context $lab get nodeclaims.karpenter.sh -o wide
+</code></pre>
+<p>If a relevant claim exists, match its pool, creation time, provider ID and node name. Multiple Pods may share one claim.</p>
+<pre><code class="language-powershell">$claim = Read-Host 'NodeClaim name'
+kubectl --context $lab describe nodeclaim.karpenter.sh $claim
+</code></pre>
+<p>Read conditions in sequence. <code>Launched</code> indicates provider launch, <code>Registered</code> means the node joined Kubernetes, and <code>Initialized</code> requires readiness, cleared startup taints and expected resources. Inspect the first missing or false condition and its message. For an absent claim, start with pool readiness, requirements and controller logs.</p>
+<h3 id="failure-matrix">Failure matrix</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Potential cause</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No NodeClaim created</td>
+<td>NodePool mismatch/limits</td>
+<td>NodePool conditions, controller logs</td>
+</tr>
+<tr>
+<td>NodeClaim created but not launched</td>
+<td>IAM, EC2 quota, instance capacity</td>
+<td>NodeClaim status, cloud events</td>
+</tr>
+<tr>
+<td>Instance launched but node absent</td>
+<td>Bootstrap, networking, kubelet</td>
+<td>Cloud logs, NodeClaim conditions</td>
+</tr>
+<tr>
+<td>Node joins but NotReady</td>
+<td>CNI, runtime, certificates</td>
+<td>Node conditions, kube-system Pods</td>
+</tr>
+<tr>
+<td>Pods remain Pending</td>
+<td>Affinity, PVC topology, requests</td>
+<td>Scheduler Events</td>
+</tr>
+<tr>
+<td>Excessive nodes</td>
+<td>Overbroad pools, workload churn</td>
+<td>NodeClaims, consolidation metrics</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> identify the failing stage rather than restarting Karpenter indiscriminately.</p>
+<h2 id="10-lab-7--optional-staging-pending-pod-exercise">10. Lab 7 — Optional staging Pending Pod exercise</h2>
+<p>Use a disposable staging cluster without automatic provisioning. A label absent today might be supplied by a future node. This exercise tests scheduler diagnosis only. Skip it if you cannot confirm isolation. Use a fresh namespace and stop on any error.</p>
+<pre><code class="language-powershell">$stage = Read-Host 'Re-enter the verified disposable staging context'
+if (!$stage -or $stage -cne $lab) { throw 'Repeat inventory in the staging context' }
+$match = kubectl --context $lab get nodes -l 'ch068.example.com/nonexistent=required' -o name
+if ($LASTEXITCODE -ne 0 -or $match) { throw 'Cannot confirm selector mismatch' }
+$nsUid = kubectl --context $lab create namespace ch068 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$nsUid) { throw 'Fresh namespace required' }
+</code></pre>
+<p>Save <code>ch068-pending.yaml</code> in the current directory.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: unschedulable-demo
+  namespace: ch068
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  nodeSelector:
+    ch068.example.com/nonexistent: "required"
+  containers:
+    - name: demo
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "sleep 300"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 50m
+          memory: 32Mi
+</code></pre>
+<pre><code class="language-powershell">$demoUid = kubectl --context $lab -n ch068 create -f .\ch068-pending.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check admission and namespace policy' }
+kubectl --context $lab -n ch068 get pod unschedulable-demo -o yaml
+kubectl --context $lab -n ch068 describe pod unschedulable-demo
+</code></pre>
+<p>Allow a scheduling attempt. Verify that <code>spec.nodeName</code> is empty, <code>PodScheduled=False</code> has reason <code>Unschedulable</code>, and a scheduler event cites selector mismatch. Record other reasons separately. A quota rejection or an image pull error does not pass this test. Proceed immediately to section 18 for cleanup. The sleep timer starts only after container startup.</p>
+<p>For a separate approved provisioning test, use a compatible pool with bounded growth and a cost ceiling. Record time from unschedulable demand to launch, registration, node readiness and Pod readiness. Remove the test workload and confirm capacity returns to the expected baseline under the configured policies.</p>
+<h2 id="11-lab-8--scale-down-consolidation-and-disruption-safety">11. Lab 8 — Scale-down, consolidation and disruption safety</h2>
+<h3 id="cluster-autoscaler-scale-down">Cluster Autoscaler scale-down</h3>
+<p>CA evaluates requested resources relative to allocatable capacity, group minimums and configured timing. It identifies potentially unneeded nodes and evaluates whether their Pods can be safely moved. Scale-down can be blocked by Pod placement constraints, disruption rules, system workloads or configured CA policies.</p>
+<h3 id="karpenter-consolidation-and-drift">Karpenter consolidation and drift</h3>
+<p>Consolidation looks for opportunities to remove or replace nodes economically. Drift identifies nodes that diverge from desired configuration. In section 8, five minutes is a delay after Pod changes before considering consolidation. No deletion deadline follows from that setting.</p>
+<p>NodePool disruption budgets limit voluntary node actions such as consolidation and drift. A PodDisruptionBudget (PDB) applies to matching Pods during eviction. For three healthy replicas with <code>minAvailable: 2</code>, one voluntary eviction can normally proceed. With only two healthy replicas, check for zero allowed disruptions. Inspect live PDB status and any overlapping budgets.</p>
+<p>Expiration and infrastructure interruptions can bypass NodePool disruption budgets. The <code>karpenter.sh/do-not-disrupt</code> annotation cannot prevent those events. A configured node termination grace deadline can force Pod deletion even when eviction was blocked.</p>
+<h3 id="stateful-safety-checklist">Stateful safety checklist</h3>
+<ol>
+<li>Check PDBs and actual application quorum.</li>
+<li>Check StatefulSet storage class, volume zone and attach/detach behavior.</li>
+<li>Confirm leader/follower roles, replication lag and failover.</li>
+<li>Validate terminationGracePeriodSeconds and shutdown hooks.</li>
+<li>Review <code>karpenter.sh/do-not-disrupt</code> use where supported and approved.</li>
+<li>Ensure capacity exists for replacement Pods before disruption.</li>
+<li>Avoid simultaneous disruption across availability zones.</li>
+</ol>
+<p><strong>Important:</strong> a PDB alone does not guarantee database consistency or quorum safety. Apply database-specific safeguards.</p>
+<h2 id="12-lab-9--eks-versus-aks-autoscaling-operations">12. Lab 9 — EKS versus AKS autoscaling operations</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>EKS</th>
+<th>AKS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Group scaling</td>
+<td>CA with EC2 Auto Scaling groups, including managed node groups</td>
+<td>Managed CA with AKS node pools</td>
+</tr>
+<tr>
+<td>Dynamic provisioning</td>
+<td>Self-managed AWS Karpenter or EKS Auto Mode</td>
+<td>AKS node auto-provisioning (NAP), based on Karpenter</td>
+</tr>
+<tr>
+<td>Class referenced by a NodePool</td>
+<td>AWS Karpenter uses <code>EC2NodeClass</code>. EKS Auto Mode uses <code>NodeClass</code> in <code>eks.amazonaws.com</code></td>
+<td>NAP uses <code>AKSNodeClass</code></td>
+</tr>
+<tr>
+<td>Launch evidence</td>
+<td>Auto Scaling activity or NodeClaim, EC2 quota, subnet and role errors</td>
+<td>AKS diagnostics, Azure activity logs, regional and VM family quota, identity errors</td>
+</tr>
+<tr>
+<td>Network evidence</td>
+<td>Check subnet availability and VPC CNI allocation for the configured networking mode</td>
+<td>Check node subnet space and the Pod address pool for the selected Azure CNI mode</td>
+</tr>
+</tbody>
+</table></div>
+<p>The manifest in section 8 targets self-managed AWS Karpenter. Discover the actual provider API before adapting any example. Managed controllers may require control-plane logging through the cloud service. Verify supported combinations before planning migration.</p>
+<h2 id="13-lab-10--capacity-and-cost-modeling">13. Lab 10 — Capacity and cost modeling</h2>
+<p>Assume 12 Pending Pods each request 500m CPU and 1 GiB memory. Existing nodes have no schedulable headroom.</p>
+<pre><code class="language-text">Additional Pod requests:
+CPU = 12 × 0.5 = 6 vCPU
+Memory = 12 × 1 GiB = 12 GiB
+</code></pre>
+<p>A candidate node type has 4 vCPU and 16 GiB RAM, but allocatable is lower after system reservations.</p>
+<h3 id="capacity-planning-steps">Capacity planning steps</h3>
+<ol>
+<li>Use <strong>allocatable</strong>, not advertised instance capacity.</li>
+<li>Include DaemonSet overhead and per-node Pod count limits.</li>
+<li>Consider CPU/memory fragmentation and topology.</li>
+<li>Include network/IP and volume attachment limits.</li>
+<li>Plan for rollout surge and failure-zone headroom.</li>
+<li>Compare On-Demand/Spot interruption risk and workload tolerance.</li>
+<li>Measure actual instance cost and provisioning time.</li>
+</ol>
+<h3 id="worked-placement-and-cost-estimate">Worked placement and cost estimate</h3>
+<p>Assume a new node has 3600m and 14 GiB allocatable. Required DaemonSets consume 400m and 2 GiB, leaving 3200m and 12 GiB. Assume eight remaining Pod slots with adequate IPs and no other constraints.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th style="text-align:right">Pods per node</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU, floor(3200 / 500)</td>
+<td style="text-align:right">6</td>
+</tr>
+<tr>
+<td>Memory, floor(12 / 1)</td>
+<td style="text-align:right">12</td>
+</tr>
+<tr>
+<td>Remaining slots</td>
+<td style="text-align:right">8</td>
+</tr>
+</tbody>
+</table></div>
+<p>The smallest value wins. Twelve Pods need two nodes. If seven Pods require zone A and five require zone B, round up separately. Zone A needs two nodes and zone B needs one. At a hypothetical $0.20 per node-hour for four hours, compute costs $1.60 for two nodes or $2.40 for three. Add startup and idle time, storage and networking to estimate the full bill. These counts include no spare node for failure.</p>
+<h2 id="14-lab-11--production-incident-tabletop">14. Lab 11 — Production incident tabletop</h2>
+<p><strong>Scenario:</strong> HPA scales an API from 8 to 24 replicas. Ten Pods remain Pending. This API selects a Karpenter pool whose launches are blocked by EC2 quota. A separate CA group for other workloads is at maximum. PostgreSQL connection utilization is already 85%.</p>
+<h3 id="investigation-tasks">Investigation tasks</h3>
+<ol>
+<li>Confirm desired, current and Ready replicas.</li>
+<li>Inspect FailedScheduling reasons and eligible node pools.</li>
+<li>Review CA maximum size and Karpenter NodeClaim failures.</li>
+<li>Check subnet IPs, cloud quotas and zone capacity.</li>
+<li>Calculate DB connection budget at 24 replicas.</li>
+<li>Decide whether adding nodes will improve or worsen customer SLIs.</li>
+<li>Choose a bounded mitigation with approver and rollback.</li>
+<li>Verify node provisioning, Pod readiness and database health.</li>
+<li>Document capacity, autoscaler and dependency preventive controls.</li>
+</ol>
+<h3 id="worked-response">Worked response</h3>
+<p>The CA group cannot serve the API under its current selector. Investigate the relevant NodeClaim and quota before changing any group maximum.</p>
+<p>Suppose PostgreSQL permits 400 connections, with 40 reserved for operations and 80 budgeted to other clients. That leaves 280 for the API. At 15 connections per Pod, 24 Pods could open 360, exceeding the API budget by 80. With two extra concurrent Pods during rollout, floor(280 / 26) = 10 connections per Pod if each Pod has one pool. Include any additional terminating clients and worker processes. The observed 85% means 340 active or idle connections if measured against all 400. Do not add the full projected API count to that observation because it already includes existing API clients.</p>
+<p>Use approved traffic controls to protect the database. Test pool changes against queue timeouts and latency before expanding capacity. Restore traffic gradually as Ready endpoints recover. Reverse the last traffic increment if database waits or error rates breach the agreed threshold.</p>
+<h2 id="15-production-troubleshooting-runbook">15. Production troubleshooting runbook</h2>
+<h3 id="detect">Detect</h3>
+<ul>
+<li>Pending Pods with FailedScheduling.</li>
+<li>Desired replicas above Ready replicas.</li>
+<li>Node autoscaler scale-up failure or NodeClaim provisioning errors.</li>
+<li>Node capacity, subnet/IP, cloud quota or instance availability alerts.</li>
+</ul>
+<h3 id="diagnose">Diagnose</h3>
+<ol>
+<li>Capture cluster context, namespace, node groups/NodePools and timestamps.</li>
+<li>Inspect scheduler Events and Pod placement constraints.</li>
+<li>Confirm autoscaler ownership and configuration.</li>
+<li>Review CA logs or Karpenter NodeClaims/controller logs.</li>
+<li>Validate cloud launch, bootstrap and CNI readiness.</li>
+<li>Evaluate stateful disruption and downstream capacity.</li>
+</ol>
+<h3 id="mitigate">Mitigate</h3>
+<ol>
+<li>Correct confirmed configuration/capacity constraints through approved changes.</li>
+<li>Avoid unreviewed max-limit increases and expensive instance provisioning.</li>
+<li>Preserve PDBs, quorum and volume topology.</li>
+<li>Apply rate limiting/load shedding if application or DB cannot scale safely.</li>
+<li>Document rollback and cost impact.</li>
+</ol>
+<h3 id="verify">Verify</h3>
+<ul>
+<li>New nodes become Ready and register correctly.</li>
+<li>Pending Pods schedule and become Ready.</li>
+<li>Customer latency/error rate returns to SLO.</li>
+<li>Database and queue dependencies remain healthy.</li>
+<li>Autoscaler stops unexpected provisioning and consolidation churn.</li>
+</ul>
+<h2 id="16-operational-observability">16. Operational observability</h2>
+<h3 id="kubernetes-metrics-examples">Kubernetes metrics examples</h3>
+<p>Use a single cluster with deduplicated kube-state-metrics series. If your backend spans clusters, filter to one cluster or retain its label in every aggregation. First count all Pending Pods, including those already bound.</p>
+<pre><code class="language-promql">sum by (namespace) (kube_pod_status_phase{phase="Pending"})
+</code></pre>
+<p>Then count Pods marked unschedulable. Investigate persistent values with scheduler events. The metric cannot distinguish a selector mismatch from CPU shortage.</p>
+<pre><code class="language-promql">sum by (namespace) (kube_pod_status_unschedulable)
+</code></pre>
+<p>List nodes whose Ready condition is false or unknown. A missing series can also mean a scrape problem. Monitor exporter health separately.</p>
+<pre><code class="language-promql">kube_node_status_condition{condition="Ready",status=~"false|unknown"} == 1
+</code></pre>
+<p>The following total includes cordoned and unhealthy nodes. It measures advertised allocatable cores before workload requests. Use per-node placement checks to determine available headroom.</p>
+<pre><code class="language-promql">sum(kube_node_status_allocatable{resource="cpu",unit="core"})
+</code></pre>
+<p>Metric names/labels and availability depend on kube-state-metrics version. Combine with cloud autoscaler/Karpenter metrics, instance launch errors and billing dashboards.</p>
+<h3 id="alert-priorities">Alert priorities</h3>
+<ul>
+<li>Sustained Pending Pods due to insufficient capacity.</li>
+<li>Node-group/NodePool maximum reached.</li>
+<li>Cloud quota or subnet IP exhaustion.</li>
+<li>NodeClaims stuck in provisioning.</li>
+<li>Unhealthy node registration.</li>
+<li>Excessive consolidation or disruption.</li>
+<li>Rapid cloud spend increase.</li>
+</ul>
+<h2 id="17-acceptance-checklist">17. Acceptance checklist</h2>
+<ul>
+<li>☐ CA and Karpenter architecture compared accurately.</li>
+<li>☐ Autoscaler ownership inventoried for the cluster.</li>
+<li>☐ Pending Pod scheduler Events classified.</li>
+<li>☐ CA node-group bounds and logs reviewed.</li>
+<li>☐ Karpenter NodePools, NodeClasses and NodeClaims inspected.</li>
+<li>☐ Cloud quota, subnet IP and instance availability failure paths reviewed.</li>
+<li>☐ Isolated staging Pending exercise completed or marked not run.</li>
+<li>☐ Consolidation, PDB and stateful quorum safety assessed.</li>
+<li>☐ EKS and AKS differences documented.</li>
+<li>☐ Capacity/cost model calculated using allocatable resources.</li>
+<li>☐ Incident tabletop and runbook acceptance completed.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<h2 id="18-cleanup">18. Cleanup</h2>
+<p>Use the original session only if section 10 created the demo. Stop on an identity mismatch. Retain the namespace for the staging owner to dispose of after review.</p>
+<pre><code class="language-powershell">$currentNs = kubectl --context $lab get namespace ch068 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace mismatch' }
+$currentPod = kubectl --context $lab -n ch068 get pod unschedulable-demo -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid -or $currentPod -ne $demoUid) { throw 'Pod mismatch' }
+kubectl --context $lab -n ch068 delete pod unschedulable-demo '--timeout=90s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect deletion status' }
+kubectl --context $lab -n ch068 get pods
+</code></pre>
+<p>Confirm that the demo Pod is absent. Do not delete CA, Karpenter, NodePools, NodeClaims or production nodes as part of training cleanup.</p>
+<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<h2 id="19-references">19. References</h2>
+<ul>
+<li><a href="https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler">Cluster Autoscaler (Kubernetes Autoscaler repository)</a></li>
+<li><a href="https://karpenter.sh/docs/">Karpenter Documentation</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/nodepools/">Karpenter NodePools</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/nodeclaims/">Karpenter NodeClaims</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/disruption/">Karpenter Disruption</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/">Kubernetes Scheduling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes Resource Management</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">Kubernetes node autoscaling</a></li>
+<li><a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/FAQ.md">Cluster Autoscaler FAQ</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/create-node-class.html">EKS Auto Mode NodeClass</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/node-auto-provisioning">AKS node auto-provisioning</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-node-auto-provisioning">AKS NAP operations</a></li>
+<li><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md">Pod metrics</a></li>
+<li><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md">Node metrics</a></li>
+</ul>
+<hr/>
+<p><a href="067-vertical-pod-autoscaler.html">← Previous · 067</a> · <a href="../index.html">Chapter index</a> · <a href="069-cpu-memory-network-and-storage-capacity-planning.html">Next · Chapter 069 — CPU, Memory, Network and Storage Capacity Planning →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/068-cluster-autoscaler-and-karpenter.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,832 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 060 — Production Observability and Alerting Project · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-capstone-objective">1. Production scenario and capstone objective</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-project-safety-and-change-gates">3. Project safety and change gates</a><a href="#4-lab-1--inventory-the-telemetry-pipeline">4. Lab 1 — Inventory the telemetry pipeline</a><a href="#5-lab-2--establish-baseline-metrics-and-slis">5. Lab 2 — Establish baseline metrics and SLIs</a><a href="#6-lab-3--create-the-observability-dashboard-specification">6. Lab 3 — Create the observability dashboard specification</a><a href="#7-lab-4--validate-prometheus-scrape-and-alert-rules">7. Lab 4 — Validate Prometheus scrape and alert rules</a><a href="#8-lab-5--verify-delivery-without-paging-production">8. Lab 5 — Verify delivery without paging production</a><a href="#9-lab-6--correlate-logs-events-and-traces">9. Lab 6 — Correlate logs, Events and traces</a><a href="#10-lab-7--controlled-staging-application-failure">10. Lab 7 — Controlled staging application failure</a><a href="#11-lab-8--missing-metrics-and-latency-incident-tabletop">11. Lab 8 — Missing-metrics and latency incident tabletop</a><a href="#12-lab-9--validate-telemetry-failure-modes">12. Lab 9 — Validate telemetry failure modes</a><a href="#13-observability-slo-and-capacity-planning">13. Observability SLO and capacity planning</a><a href="#14-production-incident-response-runbook">14. Production incident response runbook</a><a href="#15-acceptance-matrix">15. Acceptance matrix</a><a href="#16-capstone-deliverable-template">16. Capstone deliverable template</a><a href="#17-final-part-12-acceptance-checklist">17. Final Part 12 acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 12 — Monitoring and Observability</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-060--production-observability-and-alerting-project">Chapter 060 — Production Observability and Alerting Project</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring (final capstone)</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, platform engineers, on-call responders<br/>
+<strong>Prerequisites:</strong> Chapters 056–059; Kubernetes staging cluster, Windows PowerShell, approved monitoring endpoints, RBAC access</p>
+<h2 id="1-production-scenario-and-capstone-objective">1. Production scenario and capstone objective</h2>
+<p>A customer-facing application running on Kubernetes reports elevated p95 latency, intermittent HTTP 5xx errors and Pod restarts. A Prometheus target disappears, making an aggregate CPU dashboard misleading. At the same time, application traces show a slow database dependency, while Alertmanager sends duplicate pages.</p>
+<p><strong>Goal:</strong> design, validate and operate an end-to-end observability system that combines Kubernetes Events, logs, Metrics Server, Prometheus, Grafana, Alertmanager and OpenTelemetry. Demonstrate that it can detect customer impact, identify telemetry gaps, correlate a request across components, route actionable alerts and support a safe incident response.</p>
+<h3 id="project-deliverables">Project deliverables</h3>
+<ol>
+<li>Architecture and telemetry source inventory.</li>
+<li>SLI/SLO definitions and ownership.</li>
+<li>Prometheus target and metric-quality acceptance report.</li>
+<li>Grafana dashboard specification.</li>
+<li>Alert rules, routing and notification test evidence.</li>
+<li>Trace/log/Event correlation workflow.</li>
+<li>Controlled failure-simulation results and incident timeline.</li>
+<li>Production runbook, data-handling controls and handover checklist.</li>
+</ol>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<p>Work through the incident using four independent evidence paths.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Path</th>
+<th>What the evidence establishes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Are customers affected?</td>
+<td>Gateway or application counters and histograms → Prometheus → Grafana</td>
+<td>Error and latency trends for measured requests</td>
+</tr>
+<tr>
+<td>Can we trust the data?</td>
+<td>Expected inventory → discovery → scrape results → stored series</td>
+<td>Coverage, freshness and missing telemetry</td>
+</tr>
+<tr>
+<td>Where did the request wait?</td>
+<td>SDK → OpenTelemetry Collector → trace backend, correlated with logs and Kubernetes Events</td>
+<td>Candidate causes for a particular request</td>
+</tr>
+<tr>
+<td>Did responders receive a useful notification?</td>
+<td>Prometheus rule evaluation → Alertmanager → receiver</td>
+<td>Firing time, selected route and delivery time</td>
+</tr>
+</tbody>
+</table></div>
+<p>Grafana queries the data source independently of Prometheus rule evaluation. Metrics Server supplies recent resource measurements for <code>kubectl top</code> and autoscaling. It cannot replace missing historical scrapes. Kubernetes Events can expire or aggregate.</p>
+<h3 id="what-each-exercise-proves">What each exercise proves</h3>
+<p>Use Labs 2–5 together for a synthetic metrics and notification exercise. Lab 6 requires an instrumented workload for trace correlation. Lab 7 isolates a restart in Kubernetes. The synthetic counter generator and the crash Pod do not serve the same requests. Keep their records separate. Lab 8 asks you to reason about a combined incident.</p>
+<h2 id="3-project-safety-and-change-gates">3. Project safety and change gates</h2>
+<p><strong>Default execution is read-only plus isolated staging resources.</strong> Do not deliberately fail production nodes, drop real network traffic, overload databases, suppress customer alerts or route synthetic notifications to real on-call receivers.</p>
+<p>Before live staging tests:</p>
+<ul>
+<li>Obtain application/platform owner approval and an agreed maintenance window if needed.</li>
+<li>Confirm namespace isolation, resource quota, rollback authority and monitoring access.</li>
+<li>Define explicit abort conditions: unexpected external impact, missing telemetry, unhealthy cluster or uncontrolled resource consumption.</li>
+<li>Verify production data and sensitive identifiers cannot enter trace/log attributes.</li>
+<li>Record baseline SLIs and alert-routing ownership.</li>
+</ul>
+<p>Use an approved read-only context for inventory and a separate disposable context for Lab 7. Run the synthetic metrics, Prometheus and Alertmanager components on an isolated training host without production peers or notification integrations. Skip unavailable paths and record them as untested.</p>
+<pre><code class="language-powershell">$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+$ctx
+$monitoring = 'REPLACE_WITH_APPROVED_NAMESPACE'
+</code></pre>
+<h2 id="4-lab-1--inventory-the-telemetry-pipeline">4. Lab 1 — Inventory the telemetry pipeline</h2>
+<p>After verifying the context, inspect only authorized resources.</p>
+<pre><code class="language-powershell">[DateTime]::UtcNow.ToString('o')
+kubectl --context $ctx version
+kubectl --context $ctx -n $monitoring get pods,services
+kubectl --context $ctx get apiservice v1beta1.metrics.k8s.io
+kubectl --context $ctx top nodes
+</code></pre>
+<p>Record access denials separately from component failures. Confirm managed services and external collectors with the platform owner. For Events, capture the affected Pod UID in Lab 6 before querying. A resource name search cannot establish complete coverage.</p>
+<h3 id="inventory-worksheet">Inventory worksheet</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Source</th>
+<th>Collection path</th>
+<th>Retention</th>
+<th>Owner</th>
+<th>Health evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Node metrics</td>
+<td>kubelet/node-exporter</td>
+<td>Prometheus</td>
+<td>Define</td>
+<td>Platform</td>
+<td>Scrape targets</td>
+</tr>
+<tr>
+<td>Workload state</td>
+<td>kube-state-metrics</td>
+<td>Prometheus</td>
+<td>Define</td>
+<td>Platform</td>
+<td>Target + samples</td>
+</tr>
+<tr>
+<td>App SLIs</td>
+<td>Application exporter</td>
+<td>Prometheus</td>
+<td>Define</td>
+<td>Application</td>
+<td>Request/error metrics</td>
+</tr>
+<tr>
+<td>Logs</td>
+<td>Container stdout/stderr</td>
+<td>Collector/backend</td>
+<td>Define</td>
+<td>Application</td>
+<td>Ingestion status</td>
+</tr>
+<tr>
+<td>Events</td>
+<td>Kubernetes API</td>
+<td>Event collector</td>
+<td>Define</td>
+<td>Platform</td>
+<td>Recent Event coverage</td>
+</tr>
+<tr>
+<td>Traces</td>
+<td>OTel SDK</td>
+<td>Collector/backend</td>
+<td>Define</td>
+<td>Application</td>
+<td>End-to-end trace</td>
+</tr>
+<tr>
+<td>Alerts</td>
+<td>Prometheus rules</td>
+<td>Alertmanager</td>
+<td>Define</td>
+<td>On-call</td>
+<td>Test notification</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="5-lab-2--establish-baseline-metrics-and-slis">5. Lab 2 — Establish baseline metrics and SLIs</h2>
+<p>Use a dedicated single-cluster data source. The following fixture lets you reproduce a known incident without real customer traffic. It exposes cumulative counters and a classic histogram over loopback. It models 100 requests each second. During a simulated incident, ten fail with HTTP 503 and take 800 ms. The other 90 succeed in 100 ms. The values describe synthetic observations, not measured server throughput.</p>
+<h3 id="local-metrics-fixture">Local metrics fixture</h3>
+<p>Save as <code>ch060_metrics.py</code>. Prepare the training rules, receiver and scraper in Labs 4–5 before starting the timed run. Use Python 3.11 or newer.</p>
+<pre><code class="language-python">import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+def metrics(seconds):
+    elapsed = max(0, int(seconds))
+    bad = 10 * min(max(elapsed - 360, 0), 720)
+    total = 100 * elapsed
+    good = total - bad
+    name = "http_request_duration_seconds"
+    lines = [
+        "# TYPE http_requests_total counter",
+        f'http_requests_total{{service="example-api",status="200"}} {good}',
+        f'http_requests_total{{service="example-api",status="503"}} {bad}',
+        f"# TYPE {name} histogram",
+    ]
+    for le, count in [("0.1", good), ("0.5", good), ("0.8", total), ("+Inf", total)]:
+        lines.append(f'{name}_bucket{{service="example-api",le="{le}"}} {count}')
+    lines.append(f'{name}_sum{{service="example-api"}} {(good + 8 * bad) / 10}')
+    lines.append(f'{name}_count{{service="example-api"}} {total}')
+    return ("\n".join(lines) + "\n").encode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/metrics":
+            self.send_error(404)
+            return
+        data = metrics(time.monotonic() - started)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+if __name__ == "__main__":
+    with HTTPServer(("127.0.0.1", 18060), Handler) as server:
+        started = time.monotonic()
+        print("Start UTC", datetime.now(timezone.utc).isoformat(), flush=True)
+        server.serve_forever()
+</code></pre>
+<p>Run <code>python ch060_metrics.py</code> once the stack is ready. Keep it running for at least 25 minutes. Record the UTC start time.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Elapsed time</th>
+<th>Synthetic traffic</th>
+<th>Expected five-minute panel behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0–6 minutes</td>
+<td>All successful</td>
+<td>Allow enough scrapes to compute a rate</td>
+</tr>
+<tr>
+<td>6–18 minutes</td>
+<td>10% errors</td>
+<td>Ratio rises toward 0.10 as the window fills</td>
+</tr>
+<tr>
+<td>After 18 minutes</td>
+<td>All successful</td>
+<td>Ratio decays toward zero over the next five minutes</td>
+</tr>
+</tbody>
+</table></div>
+<p>In a real service, define which requests qualify and which failures are counted. A request lost before application instrumentation requires an independent gateway or client signal.</p>
+<h3 id="request-throughput">Request throughput</h3>
+<pre><code class="language-promql">sum(rate(http_requests_total{job="ch060-training",service="example-api"}[5m]))
+</code></pre>
+<h3 id="error-ratio">Error ratio</h3>
+<pre><code class="language-promql">sum(rate(http_requests_total{job="ch060-training",service="example-api",status=~"5[0-9][0-9]"}[5m]))
+/
+(sum(rate(http_requests_total{job="ch060-training",service="example-api"}[5m])) &gt; 0)
+</code></pre>
+<h3 id="p95-latency-classic-histogram">p95 latency (classic histogram)</h3>
+<pre><code class="language-promql">histogram_quantile(0.95,
+  sum by (le) (rate(http_request_duration_seconds_bucket{job="ch060-training",service="example-api"}[5m]))
+)
+</code></pre>
+<h3 id="fraction-completed-within-500-ms">Fraction completed within 500 ms</h3>
+<pre><code class="language-promql">sum(rate(http_request_duration_seconds_bucket{job="ch060-training",service="example-api",le="0.5"}[5m]))
+/
+(sum(rate(http_request_duration_seconds_count{job="ch060-training",service="example-api"}[5m])) &gt; 0)
+</code></pre>
+<p>During a full incident window, 27,000 of 30,000 requests meet the latency threshold. The bucket fraction is 90%. The classic histogram estimates p95 by interpolation within a bucket. The threshold fraction measures compliance directly when a matching boundary exists. For a 30-day SLO use the ratio of qualifying counts over the whole period. Averaging five-minute percentages weights quiet and busy windows equally.</p>
+<h3 id="check-scrape-coverage">Check scrape coverage</h3>
+<pre><code class="language-promql">up{job="ch060-training"}
+</code></pre>
+<pre><code class="language-promql">absent_over_time(up{job="ch060-training",instance="127.0.0.1:18060"}[5m])
+</code></pre>
+<p>A failed scrape leaves a zero. Absence means the window contains no matching samples. Check both alongside expected inventory. A zero denominator drops the SLI ratio. Missing error series can also leave an empty panel, so the fixture initializes both status counters. Inspect an actual incident against 30–60 minutes of baseline where possible.</p>
+<h3 id="example-slo-worksheet-illustrative">Example SLO worksheet (illustrative)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>SLI</th>
+<th>Example objective</th>
+<th>Measurement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Availability</td>
+<td>99.9% successful requests / 30 days</td>
+<td>HTTP success ratio</td>
+</tr>
+<tr>
+<td>Latency</td>
+<td>95% of requests at or below 500 ms</td>
+<td>Request duration histogram</td>
+</tr>
+<tr>
+<td>Monitoring coverage</td>
+<td>Critical targets monitored</td>
+<td>Target inventory + absence checks</td>
+</tr>
+<tr>
+<td>Alert delivery</td>
+<td>Within 2 min after firing</td>
+<td>Receiver time minus first firing time</td>
+</tr>
+<tr>
+<td>Trace coverage</td>
+<td>Sampled traces span key dependencies</td>
+<td>Trace backend verification</td>
+</tr>
+</tbody>
+</table></div>
+<p>Choose actual objectives with service owners. Monitoring coverage and notification delay are operational acceptance goals, not substitutes for customer SLOs.</p>
+<h2 id="6-lab-3--create-the-observability-dashboard-specification">6. Lab 3 — Create the observability dashboard specification</h2>
+<p>Set a fixed UTC range covering the run. Use the Lab 2 queries for rate, error fraction, p95 and threshold compliance. Select seconds for duration and percent from a 0–1 fraction for ratios. Compare the expanded panel queries in Explore. Use the other rows only where corresponding sources exist.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Row</th>
+<th>Panels</th>
+<th>Investigation purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Customer SLIs</td>
+<td>RPS, error ratio, p95/p99</td>
+<td>Is the customer affected?</td>
+</tr>
+<tr>
+<td>Workload</td>
+<td>Desired/Ready replicas, restarts, Pending</td>
+<td>Are workloads healthy?</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td>CPU usage, throttling, memory working set</td>
+<td>Is resource pressure involved?</td>
+</tr>
+<tr>
+<td>Nodes</td>
+<td>Ready, pressure, capacity, disk/network</td>
+<td>Is the infrastructure constrained?</td>
+</tr>
+<tr>
+<td>Dependencies</td>
+<td>DB pool wait, query latency, cache errors</td>
+<td>Is a downstream service slow?</td>
+</tr>
+<tr>
+<td>Telemetry health</td>
+<td><code>up</code>, missing series, Collector failures</td>
+<td>Can we trust the data?</td>
+</tr>
+<tr>
+<td>Change timeline</td>
+<td>Deployments, incidents, config changes</td>
+<td>What changed?</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="dashboard-acceptance">Dashboard acceptance</h3>
+<ul>
+<li>Use explicit cluster, namespace, service and environment variables.</li>
+<li>Display correct units and UTC/local time handling.</li>
+<li>Link dashboard panels to runbooks and logs/traces where supported.</li>
+<li>Validate p95 histogram aggregation, label cardinality and sampling coverage.</li>
+<li>Annotate known deployment and maintenance windows.</li>
+<li>Demonstrate behavior when one exporter target disappears.</li>
+</ul>
+<h2 id="7-lab-4--validate-prometheus-scrape-and-alert-rules">7. Lab 4 — Validate Prometheus scrape and alert rules</h2>
+<p>For the local run save <code>ch060-prometheus.yml</code> beside the rule file. Use a fresh disposable Prometheus with a separate empty data directory, loopback web listener and no remote write or production destinations. All components must share the host network namespace for these loopback addresses. The receiver and Alertmanager are described in Lab 5.</p>
+<pre><code class="language-yaml">global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+rule_files:
+  - ch060-rules.yaml
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:19093"]
+scrape_configs:
+  - job_name: ch060-training
+    static_configs:
+      - targets: ["127.0.0.1:18060"]
+</code></pre>
+<p>Inspect the local target, rule state and active alerts after startup. A successful HTTP request alone cannot establish that an expected rule is loaded.</p>
+<pre><code class="language-powershell">$prom = 'http://127.0.0.1:19090'
+foreach ($path in 'targets?state=active','rules','alerts') {
+    $reply = Invoke-RestMethod -Uri "$prom/api/v1/$path" -TimeoutSec 10 -ErrorAction Stop
+    if ($reply.status -ne 'success') { throw "Query failed" }
+    $reply.data | ConvertTo-Json -Depth 12
+}
+</code></pre>
+<h3 id="isolated-training-rules">Isolated training rules</h3>
+<p>Save <code>ch060-rules.yaml</code>:</p>
+<pre><code class="language-yaml">groups:
+  - name: ch060-service
+    rules:
+      - alert: Ch060ServiceHighErrorRatio
+        expr: |
+          (
+            sum(rate(http_requests_total{job="ch060-training",service="example-api",status=~"5[0-9][0-9]"}[5m]))
+            /
+            (sum(rate(http_requests_total{job="ch060-training",service="example-api"}[5m])) &gt; 0)
+          ) &gt; 0.05
+        for: 5m
+        labels:
+          severity: warning
+          team: training
+          cluster: lab
+          service: example-api
+        annotations:
+          summary: "Example API error ratio above 5%"
+          description: "Investigate request errors and correlate traces, logs and deployment changes."
+      - alert: Ch060DeploymentUnavailable
+        expr: |
+          kube_deployment_spec_replicas{job="kube-state-metrics",namespace="ch060",deployment="api"}
+          - kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="ch060",deployment="api"} &gt; 0
+        for: 10m
+        labels:
+          severity: warning
+          team: training
+          cluster: lab
+          service: example-api
+        annotations:
+          summary: "Training deployment has unavailable replicas"
+</code></pre>
+<p>The service rule is a training threshold, not a 30-day error-budget policy. The Deployment rule requires a separate kube-state-metrics source and Deployment named api. The local stack has neither. Record the Deployment rule as <strong>untested</strong> even when the rule file loads. This is a native Prometheus file. Do not apply it as a Kubernetes resource.</p>
+<pre><code class="language-powershell">promtool check rules ch060-rules.yaml
+if ($LASTEXITCODE -ne 0) { throw "Invalid training rules" }
+promtool check config ch060-prometheus.yml
+if ($LASTEXITCODE -ne 0) { throw "Invalid scraper configuration" }
+</code></pre>
+<h2 id="8-lab-5--verify-delivery-without-paging-production">8. Lab 5 — Verify delivery without paging production</h2>
+<p>Use <a href="058-grafana-dashboards-and-alertmanager.html">Chapter 058, Labs 5–6</a> for the isolated Alertmanager configuration and Python capture service. The rule labels match its training route. The fallback discards unmatched notifications, so validate all three routing labels. Neither direct API injection nor a successful route test proves that Prometheus evaluated the error rule.</p>
+<ol>
+<li>Verify that the training configuration has no production receivers or peers. Reserve loopback ports 18080, 18060, 19090 and 19093. Use a fresh working directory and separate terminals.</li>
+<li>Run the following processes in their respective terminals after reviewing all files. The empty cluster listen address disables Alertmanager peer discovery for this standalone exercise. Verify the actual startup logs and bound addresses.</li>
+<li>Start the Lab 2 fixture. Check the target, expression value, pending state, firing state and receiver output. Use the Prometheus Alerts page or query <code>ALERTS{alertname="Ch060ServiceHighErrorRatio",alertstate="firing"}</code> over the run.</li>
+<li>After recovery confirm a resolved webhook for the same label set. Record any missing stage as a gap. Stop the disposable processes using Section 18.</li>
+</ol>
+<pre><code class="language-powershell"># Terminal 1
+python capture.py
+</code></pre>
+<pre><code class="language-powershell"># Terminal 2
+amtool check-config ch058-alertmanager.yml
+if ($LASTEXITCODE -ne 0) { throw "Invalid Alertmanager configuration" }
+alertmanager --config.file=ch058-alertmanager.yml --web.listen-address=127.0.0.1:19093 --cluster.listen-address= --storage.path=./ch060-am-data
+</code></pre>
+<pre><code class="language-powershell"># Terminal 3
+prometheus --config.file=ch060-prometheus.yml --web.listen-address=127.0.0.1:19090 --storage.tsdb.path=./ch060-prom-data
+</code></pre>
+<h3 id="timing-worksheet">Timing worksheet</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Timestamp</th>
+<th>What to record</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T0</td>
+<td>Fixture begins returning failures at minute 6</td>
+</tr>
+<tr>
+<td>T1</td>
+<td>First evaluation with a five-minute error fraction strictly above 5%</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>First firing evaluation after five continuous minutes above threshold</td>
+</tr>
+<tr>
+<td>T3</td>
+<td>First firing notification recorded by the capture service</td>
+</tr>
+<tr>
+<td>T4</td>
+<td>First evaluation clearing the condition after recovery</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>Receiver records resolution</td>
+</tr>
+</tbody>
+</table></div>
+<p>With a steady request rate, the rolling error fraction crosses 5% roughly 2.5 minutes after T0. Expect T2 around minute 13.5 or later, depending on scrape and evaluation alignment. The first notification for a new group also waits for the configured 15-second group delay. Measure detection as T2 − T0, delivery as T3 − T2 and total delay as T3 − T0. Apply the two-minute delivery target only to T3 − T2. The start of the pending interval is earlier than the first firing evaluation.</p>
+<h2 id="9-lab-6--correlate-logs-events-and-traces">9. Lab 6 — Correlate logs, Events and traces</h2>
+<p>Use an authorized instrumented staging workload for this exercise. The fixture has no database or distributed trace. Select a regular container and record the same UTC observation window in each tool.</p>
+<pre><code class="language-powershell">$ns = 'REPLACE_WITH_STAGING_NAMESPACE'
+$pod = 'REPLACE_WITH_STAGING_POD'
+$container = 'REPLACE_WITH_CONTAINER'
+$raw = kubectl --context $ctx -n $ns get pod $pod -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot read Pod" }
+$p = $raw | ConvertFrom-Json
+$podUid = $p.metadata.uid
+$c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
+if (!$podUid -or !$c) { throw "Check Pod and container identity" }
+$c | Select-Object name,restartCount,lastState | ConvertTo-Json -Depth 5
+kubectl --context $ctx -n $ns logs $pod -c $container --timestamps --since=30m --tail=200 --limit-bytes=65536
+if ($c.lastState.terminated) {
+    kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps --tail=100 --limit-bytes=32768
+}
+kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+</code></pre>
+<p>Recheck Pod UID and restart count after collecting logs. If either changed, revisit attribution. Use Chapter 056 for timestamp precedence and Chapter 059 for span parentage. Keep raw output in the approved environment.</p>
+<h3 id="trace-correlation-procedure">Trace correlation procedure</h3>
+<ol>
+<li>Select a slow request trace from the approved trace backend.</li>
+<li>Compare root span duration with downstream critical-path spans.</li>
+<li>Check propagation across ingress, service and DB client boundaries.</li>
+<li>Search structured logs by trace ID where supported.</li>
+<li>Compare span timing with database query execution and pool-wait metrics.</li>
+<li>Inspect Kubernetes Events for restarts, readiness or scheduling changes.</li>
+<li>State which evidence supports each hypothesis and what remains unknown.</li>
+</ol>
+<p><strong>Expected:</strong> a timestamped correlation worksheet that distinguishes slow DB execution from connection-pool wait, network delay or application processing.</p>
+<h2 id="10-lab-7--controlled-staging-application-failure">10. Lab 7 — Controlled staging application failure</h2>
+<p><strong>Isolated staging only.</strong> Create a short-lived Pod that exits nonzero, generating observable logs and Events without touching production workloads.</p>
+<p>Save <code>ch060-failure.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: observability-failure
+  namespace: ch060
+  labels:
+    app: observability-failure
+spec:
+  activeDeadlineSeconds: 180
+  automountServiceAccountToken: false
+  restartPolicy: Always
+  containers:
+    - name: demo
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo 'ch060 simulated application error'; exit 42"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+</code></pre>
+<pre><code class="language-powershell">$lab = 'REPLACE_WITH_VERIFIED_DISPOSABLE_CONTEXT'
+$created = kubectl --context $lab create namespace ch060 -o json
+if ($LASTEXITCODE -ne 0) { throw "Use a fresh namespace" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Missing namespace UID" }
+$raw = kubectl --context $lab -n ch060 create -f .\ch060-failure.yaml -o json
+if ($LASTEXITCODE -ne 0) { throw "Inspect setup and perform cleanup" }
+$demoUid = ($raw | ConvertFrom-Json).metadata.uid
+if (!$demoUid) { throw "Missing Pod UID" }
+$timer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Seconds 3
+    $raw = kubectl --context $lab --request-timeout=10s -n ch060 get pod observability-failure -o json
+    if ($LASTEXITCODE -ne 0) { throw "Check lab context" }
+    $demo = $raw | ConvertFrom-Json
+    if ($demo.metadata.uid -ne $demoUid) { throw "Pod identity changed" }
+    $status = $demo.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+} until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
+$status | Select-Object restartCount,lastState | ConvertTo-Json -Depth 5
+if ($status.restartCount -ge 1) {
+    kubectl --context $lab -n ch060 logs observability-failure -c demo --previous --timestamps --tail=30
+}
+kubectl --context $lab -n ch060 get events --field-selector "involvedObject.uid=$demoUid"
+</code></pre>
+<p>Require restart evidence, exit code 42 and the expected log line. Record any retained Events separately. BackOff timing varies. The active deadline limits runtime after Pod start. It cannot guarantee scheduling or remove the namespace. Perform Section 18 cleanup even if observation fails.</p>
+<h2 id="11-lab-8--missing-metrics-and-latency-incident-tabletop">11. Lab 8 — Missing-metrics and latency incident tabletop</h2>
+<p><strong>Scenario timeline</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Time (UTC)</th>
+<th>Observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14:00</td>
+<td>API p95 rises from 200 ms to 4 seconds</td>
+</tr>
+<tr>
+<td>14:01</td>
+<td>One Prometheus target disappears from discovery</td>
+</tr>
+<tr>
+<td>14:02</td>
+<td>Grafana aggregate CPU appears to decrease</td>
+</tr>
+<tr>
+<td>14:03</td>
+<td>Application logs show DB connection-pool waits</td>
+</tr>
+<tr>
+<td>14:04</td>
+<td>Traces show long database client spans</td>
+</tr>
+<tr>
+<td>14:05</td>
+<td>Alertmanager sends two duplicate pages</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="required-decisions">Required decisions</h3>
+<ol>
+<li>Confirm customer impact from independent request SLIs.</li>
+<li>Identify which telemetry is incomplete and why.</li>
+<li>Restore scrape visibility or mark missing series explicitly.</li>
+<li>Correlate slow spans with DB pool and query metrics.</li>
+<li>Distinguish database execution delay from client-side waiting.</li>
+<li>Review grouping/inhibition and eliminate duplicate pages safely.</li>
+<li>Validate recovery using error rate, latency, Ready replicas and telemetry coverage.</li>
+<li>Document incident timeline, evidence, root-cause confidence and owners.</li>
+</ol>
+<p><strong>Worked conclusion.</strong> The observed latency increase precedes the discovery gap by one minute. Removing one time series can explain a drop in aggregate CPU. Compare the same surviving targets over both intervals. Check whether database spans include checkout time and compare pool waits with server-side query duration before recommending a larger pool. Compare alert names, full label sets, evaluator identities and selected routes before classifying two messages as duplicates. Record the customer-impact hypothesis and monitoring failure separately.</p>
+<h2 id="12-lab-9--validate-telemetry-failure-modes">12. Lab 9 — Validate telemetry failure modes</h2>
+<p>Review these conditions in a tabletop or approved isolated observability environment:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Expected detection</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metrics Server unavailable</td>
+<td><code>kubectl top</code>/HPA resource metric errors</td>
+<td>Check APIService, backend and kubelet path</td>
+</tr>
+<tr>
+<td>Prometheus scrape target down</td>
+<td><code>up == 0</code> where target remains discovered</td>
+<td>Inspect exporter/network/TLS</td>
+</tr>
+<tr>
+<td>Prometheus target missing</td>
+<td>Inventory/absent-series mismatch</td>
+<td>Restore discovery and alert coverage</td>
+</tr>
+<tr>
+<td>Prometheus TSDB pressure</td>
+<td>Series count, WAL/storage/ingestion metrics</td>
+<td>Reduce cardinality, scale storage</td>
+</tr>
+<tr>
+<td>Log collector stalled</td>
+<td>Backlog/dropped-log indicators</td>
+<td>Restore ingestion, preserve audit needs</td>
+</tr>
+<tr>
+<td>OTel Collector exporter down</td>
+<td>Queue/refused/dropped span metrics</td>
+<td>Repair backend, apply backpressure safeguards</td>
+</tr>
+<tr>
+<td>Trace context lost</td>
+<td>Partial traces and new roots</td>
+<td>Fix propagation across boundaries</td>
+</tr>
+<tr>
+<td>Alertmanager receiver down</td>
+<td>Delivery failures/retry metrics</td>
+<td>Validate fallback and escalation</td>
+</tr>
+<tr>
+<td>Grafana unavailable</td>
+<td>Dashboard query failure</td>
+<td>Use Prometheus API/alternate access</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> monitoring must itself be monitored. Document out-of-band checks for critical telemetry systems.</p>
+<h2 id="13-observability-slo-and-capacity-planning">13. Observability SLO and capacity planning</h2>
+<h3 id="reliability-objectives">Reliability objectives</h3>
+<ul>
+<li>Define allowable telemetry ingestion delay for critical signals.</li>
+<li>Define target coverage and alert notification latency.</li>
+<li>Define dashboard query availability and retention requirements.</li>
+<li>Document acceptable sampling rates and trace loss.</li>
+<li>Test alert routing after configuration changes.</li>
+</ul>
+<h3 id="cost-and-performance">Cost and performance</h3>
+<ul>
+<li>Control high-cardinality metric labels and Prometheus series growth.</li>
+<li>Set log retention by operational and compliance needs.</li>
+<li>Sample traces deliberately; retain errors/slow traces where justified.</li>
+<li>Monitor Collector CPU, memory, queues and dropped spans.</li>
+<li>Avoid broad unbounded PromQL queries during incidents.</li>
+<li>Plan long-term metrics storage separately from Metrics Server.</li>
+</ul>
+<h3 id="security-and-privacy">Security and privacy</h3>
+<p>Do not put tokens, credentials, patient data, personal identifiers or raw SQL parameters into metric labels, logs or span attributes. Apply least-privilege RBAC, TLS/auth, encryption, redaction and access audits.</p>
+<h2 id="14-production-incident-response-runbook">14. Production incident response runbook</h2>
+<h3 id="phase-1--detect-and-scope">Phase 1 — Detect and scope</h3>
+<ol>
+<li>Confirm affected service, cluster, namespace, zone and incident window.</li>
+<li>Measure request success, latency, throughput and customer impact.</li>
+<li>Check Prometheus target coverage and alert delivery health.</li>
+</ol>
+<h3 id="phase-2--correlate-evidence">Phase 2 — Correlate evidence</h3>
+<ol>
+<li>Compare application SLIs with resource and object-state metrics.</li>
+<li>Review current and previous container logs.</li>
+<li>Inspect Kubernetes Events and node conditions.</li>
+<li>Find representative slow traces and identify critical-path spans.</li>
+<li>Check DB/cache/queue dependencies and recent changes.</li>
+</ol>
+<h3 id="phase-3--mitigate">Phase 3 — Mitigate</h3>
+<ol>
+<li>Choose lowest-risk evidence-backed application or infrastructure action.</li>
+<li>Protect stateful quorum and avoid blind force deletion.</li>
+<li>Restore missing monitoring without hiding the application incident.</li>
+<li>Use approved alert silences only with scoped matchers and expiry.</li>
+<li>Validate SLI and telemetry recovery.</li>
+</ol>
+<h3 id="phase-4--close">Phase 4 — Close</h3>
+<p>Record impact, detection delay, time to mitigate, alert quality, trace/log coverage, monitoring gaps, remediation owners and follow-up test schedule.</p>
+<h2 id="15-acceptance-matrix">15. Acceptance matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Acceptance test</th>
+<th>Pass criterion</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metrics API</td>
+<td>Authorized current sample available</td>
+<td>APIService + <code>kubectl top</code></td>
+</tr>
+<tr>
+<td>Prometheus coverage</td>
+<td>All critical targets accounted for</td>
+<td>Targets + inventory</td>
+</tr>
+<tr>
+<td>Grafana dashboard</td>
+<td>Customer SLIs and resource health visible</td>
+<td>Panel review</td>
+</tr>
+<tr>
+<td>Alert rules</td>
+<td>Syntax valid and relevant metrics present</td>
+<td><code>promtool</code> + rule evaluation</td>
+</tr>
+<tr>
+<td>Notification route</td>
+<td>Synthetic alert reaches training receiver only</td>
+<td>Delivery timestamps</td>
+</tr>
+<tr>
+<td>Logs/Events</td>
+<td>Staging failure observable</td>
+<td>Logs, Events, restart count</td>
+</tr>
+<tr>
+<td>Trace correlation</td>
+<td>One end-to-end trace and linked logs</td>
+<td>Trace/log evidence</td>
+</tr>
+<tr>
+<td>Missing-data detection</td>
+<td>Missing target not shown as healthy</td>
+<td>Observed coverage gap or labeled tabletop</td>
+</tr>
+<tr>
+<td>Incident workflow</td>
+<td>Timeline and hypotheses documented</td>
+<td>Runbook exercise</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>No sensitive telemetry leakage</td>
+<td>Review sign-off</td>
+</tr>
+</tbody>
+</table></div>
+<p>A test marked tabletop is not equivalent to live runtime validation. Mark individual rows <strong>Pass</strong>, <strong>Fail</strong>, <strong>Not run</strong> or <strong>Not applicable</strong>, with an owner and evidence link.</p>
+<h2 id="16-capstone-deliverable-template">16. Capstone deliverable template</h2>
+<pre><code class="language-text">Project: Chapter 060 — Production Observability and Alerting
+Cluster / environment:
+Service / namespace:
+Owner / reviewer:
+Date and time window:
+Change approval:
+
+SLIs and SLOs:
+Telemetry sources and retention:
+Prometheus target health:
+Dashboard links:
+Alert rules and routing:
+Synthetic notification test:
+Trace and log correlation:
+Staging failure test:
+Missing-metrics tabletop:
+RTO / detection / notification results:
+Known limitations:
+Follow-up actions / owners:
+Independent technical review:
+</code></pre>
+<h2 id="17-final-part-12-acceptance-checklist">17. Final Part 12 acceptance checklist</h2>
+<ul>
+<li>☐ Chapter 056: metrics, logs and Events correlation demonstrated.</li>
+<li>☐ Chapter 057: Metrics Server and Prometheus pipeline validated.</li>
+<li>☐ Chapter 058: Grafana dashboards and Alertmanager routes reviewed.</li>
+<li>☐ Chapter 059: OpenTelemetry trace context and Collector pipeline reviewed.</li>
+<li>☐ SLI/SLO dashboard and telemetry quality checks documented.</li>
+<li>☐ Alert rule evaluation and notification routing tested separately.</li>
+<li>☐ Isolated staging failure exercise completed or marked not run.</li>
+<li>☐ Monitoring gap and duplicate-page tabletop completed.</li>
+<li>☐ Incident runbook, privacy controls and operational handover completed.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Part 12 milestone</strong> — Chapters 056–060 have completed a first content review. Runtime validation and independent technical review remain pending.</p>
+<h2 id="18-cleanup">18. Cleanup</h2>
+<p>After recording resolution, stop the disposable Prometheus, metrics generator, Alertmanager and capture script with Ctrl+C in their own terminals. Preserve sanitized results. Only run the following block if Lab 7 created the namespace. Inspect its contents first and stop if unrelated resources are present.</p>
+<pre><code class="language-powershell">kubectl --context $lab -n ch060 get pods
+$uid = kubectl --context $lab get namespace ch060 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+kubectl --context $lab delete namespace ch060 --timeout=120s
+</code></pre>
+<p>Delete only resources created for this chapter. Do not remove existing Prometheus, Grafana, Alertmanager or OpenTelemetry installations. Archive approved test evidence without sensitive data.</p>
+<h2 id="19-references">19. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">Kubernetes Observability</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">Kubernetes Resource Metrics Pipeline</a></li>
+<li><a href="https://prometheus.io/docs/introduction/overview/">Prometheus Overview</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus Alerting Rules</a></li>
+<li><a href="https://prometheus.io/docs/alerting/latest/configuration/">Alertmanager Configuration</a></li>
+<li><a href="https://grafana.com/docs/grafana/latest/">Grafana Documentation</a></li>
+<li><a href="https://opentelemetry.io/docs/collector/">OpenTelemetry Collector</a></li>
+<li><a href="https://opentelemetry.io/docs/concepts/signals/traces/">OpenTelemetry Traces</a></li>
+<li><a href="https://prometheus.io/docs/alerting/latest/alerts_api/">Alertmanager Alerts API</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL operators</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Rule unit testing</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/">Kubernetes field selectors</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">kubectl logs</a></li>
+<li><a href="https://prometheus.io/docs/practices/histograms/">Histogram thresholds and quantiles</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle</a></li>
+</ul>
+<hr/>
+<p><a href="059-opentelemetry-and-distributed-tracing.html">← Previous · 059</a> · <a href="../index.html">Chapter index</a> · <a href="061-kubernetes-troubleshooting-methodology.html">Next · Chapter 061 — Kubernetes Troubleshooting Methodology →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/060-production-observability-and-alerting-project.md">Markdown source</a></footer></main></div></body></html>

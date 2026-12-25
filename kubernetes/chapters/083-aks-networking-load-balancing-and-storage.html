@@ -1,0 +1,741 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 083 — AKS Networking, Load Balancing and Storage · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-aks-networking-and-storage-architecture">2. AKS networking and storage architecture</a><a href="#3-lab-1--verify-identity-and-cluster-network-profile">3. Lab 1 — Verify identity and cluster network profile</a><a href="#4-lab-2--inspect-vnet-subnets-nsgs-and-routes">4. Lab 2 — Inspect VNet, subnets, NSGs and routes</a><a href="#5-lab-3--compare-azure-cni-overlay-and-pod-subnet">5. Lab 3 — Compare Azure CNI Overlay and Pod Subnet</a><a href="#6-lab-4--inspect-cni-coredns-and-service-routing">6. Lab 4 — Inspect CNI, CoreDNS and Service routing</a><a href="#7-lab-5--deploy-an-isolated-clusterip-service">7. Lab 5 — Deploy an isolated ClusterIP Service</a><a href="#8-lab-6--design-internal-and-external-azure-load-balancer-services">8. Lab 6 — Design internal and external Azure Load Balancer Services</a><a href="#9-lab-7--review-ingress-and-tls-architecture">9. Lab 7 — Review ingress and TLS architecture</a><a href="#10-lab-8--networkpolicy-nsg-and-private-endpoint-security">10. Lab 8 — NetworkPolicy, NSG and private endpoint security</a><a href="#11-lab-9--inspect-azure-disk-csi-and-storageclasses">11. Lab 9 — Inspect Azure Disk CSI and StorageClasses</a><a href="#12-lab-10--provision-a-disposable-azure-disk-pvc">12. Lab 10 — Provision a disposable Azure Disk PVC</a><a href="#13-lab-11--evaluate-azure-files-csi-shared-storage">13. Lab 11 — Evaluate Azure Files CSI shared storage</a><a href="#14-lab-12--network-and-storage-incident-tabletop">14. Lab 12 — Network and storage incident tabletop</a><a href="#15-lab-13--observability-and-cost-acceptance">15. Lab 13 — Observability and cost acceptance</a><a href="#16-production-troubleshooting-runbooks">16. Production troubleshooting runbooks</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-data-protection">18. Cleanup and data protection</a><a href="#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 17 — Azure AKS Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-083--aks-networking-load-balancing-and-storage">Chapter 083 — AKS Networking, Load Balancing and Storage</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 17 — Azure Kubernetes Service</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, Azure networking and storage engineers<br/>
+<strong>Prerequisites:</strong> Chapters 026–030, 036–040, 081–082; Azure CLI, kubectl, Windows PowerShell, kubelogin; approved AKS staging cluster and subscription</p>
+<h2 id="1-production-incident-scenario">1. Production incident scenario</h2>
+<p>An AKS application experiences intermittent 502 errors after a node pool expansion. The node subnet is too full for additional workers, leaving some Pods unscheduled, an internal load balancer frontend cannot be reached from the corporate network, and a PostgreSQL StatefulSet cannot schedule because its zonal disk requires capacity in another availability zone. The incident requires separating Kubernetes Service behavior, Azure network routing and CSI storage topology.</p>
+<p><strong>Mission:</strong> inventory AKS networking, validate Service and ingress paths, test isolated staging workloads and persistent volumes, diagnose Azure load balancer/CSI failures, and produce production-ready network and storage runbooks.</p>
+<p><strong>Safety:</strong> changing NSGs, UDRs, private DNS, load balancer annotations, storage classes, disk reclaim policies or Azure CNI configuration can disrupt workloads or incur charges. All mutating steps are staging-only and require approved resource ownership and budget.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Explain AKS VNet, subnet, Pod, Service and egress data paths.</li>
+<li>Compare Azure CNI Overlay and Pod Subnet addressing.</li>
+<li>Diagnose subnet capacity, CNI and CoreDNS problems.</li>
+<li>Distinguish ClusterIP, NodePort, LoadBalancer and ingress.</li>
+<li>Design Azure Standard Load Balancer internal/external Services.</li>
+<li>Evaluate ingress controllers, TLS and health probes.</li>
+<li>Validate network policies, NSGs, routes and private endpoints.</li>
+<li>Compare Azure Disk CSI and Azure Files CSI.</li>
+<li>Troubleshoot PVC binding, AZ placement, attachment and mount errors.</li>
+<li>Document backup, observability, cost and operational acceptance.</li>
+</ol>
+<h2 id="2-aks-networking-and-storage-architecture">2. AKS networking and storage architecture</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>How traffic or storage reaches the workload</th>
+<th>Check first</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Internal request</td>
+<td>DNS returns a ClusterIP. The Service dataplane selects a backend Pod and target port.</td>
+<td>Service selector, port mapping and endpoint conditions</td>
+</tr>
+<tr>
+<td>Corporate client</td>
+<td>Private frontend, load balancing rule, eligible backend node and Service forwarding</td>
+<td>Client DNS, routes in both directions and probe results</td>
+</tr>
+<tr>
+<td>HTTP routing</td>
+<td>A gateway or ingress implementation processes host, path and TLS rules</td>
+<td>Identify which proxy or application returned the 502</td>
+</tr>
+<tr>
+<td>Outbound request</td>
+<td>Pod, node dataplane and configured egress path to a dependency</td>
+<td>Source address translation, firewall, route and connection capacity</td>
+</tr>
+<tr>
+<td>Azure Disk</td>
+<td>CSI provisions a block device, attaches it to a compatible node and mounts the filesystem</td>
+<td>PV affinity, disk SKU, zone and attachment state</td>
+</tr>
+<tr>
+<td>Azure Files</td>
+<td>CSI mounts a share using SMB or NFS from the node</td>
+<td>File endpoint DNS, network access and permissions</td>
+</tr>
+</tbody>
+</table></div>
+<p>EndpointSlices publish backend addresses, ports and conditions to consumers such as kube-proxy. Packets do not traverse these API objects. An HTTP 502 comes from an HTTP-speaking component. An unhealthy Layer 4 path can still cause that component to fail upstream.</p>
+<p>AKS manages the Kubernetes control plane, but customers design VNet connectivity, IP capacity, security groups, DNS, load balancer exposure, CSI configuration, backups and disaster recovery. Azure Load Balancer is Layer 4; Layer 7 routing requires an appropriate ingress or gateway solution.</p>
+<h2 id="3-lab-1--verify-identity-and-cluster-network-profile">3. Lab 1 — Verify identity and cluster network profile</h2>
+<p>Use the existing private AKS Standard cluster from <a href="081-azure-aks-architecture-and-provisioning.html">Chapter 081</a>. Run sections 3–6 and 11 of that lesson in a fresh PowerShell session. Skip provisioning. Retain the verified Azure CLI account, subscription, isolated kubeconfig and helpers. This lab uses the Linux user pool <code>apps</code> reviewed in <a href="082-aks-node-pools-and-autoscaling.html">Chapter 082</a>.</p>
+<pre><code class="language-powershell">Confirm-Ch081Target
+Invoke-Ch081Kube auth whoami
+$aks = Get-Ch081Cluster
+$aks.id
+$aks.networkProfile
+$aks.apiServerAccessProfile
+$aks.nodeResourceGroup
+Invoke-Ch081Kube get nodes -L 'kubernetes.azure.com/agentpool,topology.kubernetes.io/zone' -o wide
+</code></pre>
+<p>Match the identity and cluster ID to the staging record. Stop on errors or mismatches. Keep identifiers and logs private. Record plugin, mode, dataplane, network policy provider, Pod and Service ranges, outbound type, DNS IP and API exposure. A private API does not make every workload endpoint private. Sections 7, 12 and 18 need explicit staging write access. Mark any unexecuted checks Not run.</p>
+<h2 id="4-lab-2--inspect-vnet-subnets-nsgs-and-routes">4. Lab 2 — Inspect VNet, subnets, NSGs and routes</h2>
+<pre><code class="language-powershell">$pools = Invoke-Ch081Azure aks nodepool list -g $resourceGroup --cluster-name $cluster | ConvertFrom-Json
+$subnetIds = foreach ($pool in $pools) {
+    $pool | Select-Object -Property @('name','vnetSubnetId','podSubnetId','maxPods','availabilityZones') | Out-Host
+    $pool.vnetSubnetId
+    $pool.podSubnetId
+}
+foreach ($id in ($subnetIds | Where-Object { $_ } | Sort-Object -Unique)) {
+    if (!$id.StartsWith("/subscriptions/$subscription/", [StringComparison]::OrdinalIgnoreCase)) { throw 'Check network subscription' }
+    $net = Invoke-Ch081Azure network vnet subnet show --ids $id | ConvertFrom-Json
+    $net | Select-Object -Property @('id','addressPrefix','addressPrefixes','networkSecurityGroup','routeTable','natGateway')
+}
+</code></pre>
+<p>Follow each actual subnet ID, even when the VNet is in another resource group. Missing IDs require reconciliation with the network owner and node NIC inventory. Review effective routes and security rules on representative NICs, including return routes, peering and propagated VPN routes. A linked route table alone cannot establish the actual path.</p>
+<h3 id="network-inventory">Network inventory</h3>
+<pre><code class="language-text">VNet and CIDR:
+Node subnet and available IPs:
+Pod subnet or overlay CIDR:
+Service CIDR / DNS IP:
+Availability zones:
+NSG and route table:
+NAT gateway / firewall / outbound type:
+Private endpoints and DNS zones:
+On-premises VPN/ExpressRoute:
+Load balancer frontend IPs:
+IP growth threshold and owner:
+</code></pre>
+<p><strong>Expected:</strong> a network dependency map with subnet capacity and route ownership.</p>
+<h2 id="5-lab-3--compare-azure-cni-overlay-and-pod-subnet">5. Lab 3 — Compare Azure CNI Overlay and Pod Subnet</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Pod IP model</th>
+<th>Primary risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure CNI Overlay</td>
+<td>Pods use separate overlay address space</td>
+<td>CIDR sizing, connectivity and supported feature constraints</td>
+</tr>
+<tr>
+<td>Azure CNI Pod Subnet</td>
+<td>Pods use VNet-routable subnet IPs</td>
+<td>Subnet IP exhaustion and Pod density</td>
+</tr>
+<tr>
+<td>Other supported modes</td>
+<td>Cluster-specific</td>
+<td>Compatibility and migration constraints</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="ip-planning-exercise">IP planning exercise</h3>
+<pre><code class="language-text">Max nodes per pool:
+Max Pods per node:
+System/DaemonSet overhead:
+Upgrade surge nodes:
+Availability-zone failure reserve:
+Node subnet free IPs:
+Pod subnet free IPs (where applicable):
+Overlay CIDR capacity (where applicable):
+NAT/egress capacity:
+Expected 12-month growth:
+</code></pre>
+<p><strong>Worked IPv4 example.</strong> Twelve workers, three simultaneous surge nodes and two recovery nodes need 17 node addresses. A /27 has 32 addresses, 27 usable after Azure reservations. With four other allocations that leaves six. Overlay needs a separate /24 Pod block per node. A /20 contains 16 blocks and fails this example despite spare node addresses. A /19 contains 32 blocks. Check ranges for overlap with connected networks and the Service CIDR.</p>
+<p>Overlay normally translates outbound Pod traffic to the node address before any additional egress translation. With a separate Pod subnet, budget its VNet addresses using the configured dynamic or static block allocation mode. Check connection and SNAT capacity independently of free subnet addresses.</p>
+<p>Do not assume changing the CNI mode is a harmless in-place operation. Evaluate Azure-supported migration paths and network policy compatibility before changes.</p>
+<h2 id="6-lab-4--inspect-cni-coredns-and-service-routing">6. Lab 4 — Inspect CNI, CoreDNS and Service routing</h2>
+<pre><code class="language-powershell">Invoke-Ch081Kube -n kube-system get pods -o wide
+Invoke-Ch081Kube -n kube-system get deployment coredns
+Invoke-Ch081Kube -n kube-system get service kube-dns
+Invoke-Ch081Kube get services -A
+Invoke-Ch081Kube get endpointslices -A
+Invoke-Ch081Kube -n kube-system logs deployment/coredns '--tail=100'
+</code></pre>
+<p>CNI component names differ by AKS network mode and dataplane; inspect the actual cluster rather than assuming a particular DaemonSet name.</p>
+<h3 id="dns-investigation">DNS investigation</h3>
+<ol>
+<li>Verify the Service selector and ready endpoints within each EndpointSlice.</li>
+<li>Inspect CoreDNS readiness, CPU and memory.</li>
+<li>Check Pod DNS policy and cluster DNS IP.</li>
+<li>Review network policy and NSG/route restrictions.</li>
+<li>Confirm Azure VNet DNS and private DNS zone linkage.</li>
+<li>Check upstream DNS latency and resolution of private endpoints.</li>
+</ol>
+<p>An ordinary ClusterIP Service can resolve even when it has no ready endpoints. Compare the same request by name, virtual IP and backend IP from one client. Check both UDP and TCP port 53 for DNS. Inspect the Pod resolver configuration before changing CoreDNS.</p>
+<h2 id="7-lab-5--deploy-an-isolated-clusterip-service">7. Lab 5 — Deploy an isolated ClusterIP Service</h2>
+<p>Use an exclusive new namespace with no concurrent editors. Review the files locally and use approved immutable BusyBox digests with the required applets throughout. Verify node placement, namespace creation, Pod execution permissions and budget. Save <code>ch083-service.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch083
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.azure.com/agentpool: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch083-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch083
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+  type: ClusterIP
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch081Target
+$labUid = Invoke-Ch081Kube create namespace ch083 -o 'jsonpath={.metadata.uid}'
+$ids = @{}
+function Confirm-Ch083Lab {
+    Confirm-Ch081Target
+    $uid = Invoke-Ch081Kube get namespace ch083 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $uid -cne $labUid) { throw 'Namespace changed' }
+}
+function New-Ch083Objects($file, $names) {
+    Confirm-Ch083Lab
+    Invoke-Ch081Kube -n ch083 create '--dry-run=server' -f $file
+    Invoke-Ch081Kube -n ch083 create -f $file
+    foreach ($name in $names) {
+        $ids[$name] = Invoke-Ch081Kube -n ch083 get $name -o 'jsonpath={.metadata.uid}'
+        if (!$ids[$name]) { throw 'Object identity missing' }
+    }
+}
+function Remove-Ch083Object($name) {
+    Confirm-Ch083Lab
+    $uid = Invoke-Ch081Kube -n ch083 get $name -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$name]) { throw 'Object changed' }
+    Invoke-Ch081Kube -n ch083 delete $name '--timeout=120s' '--cascade=foreground'
+}
+New-Ch083Objects '.\ch083-service.yaml' @('deployment/web','service/web')
+Invoke-Ch081Kube -n ch083 rollout status deployment/web '--timeout=180s'
+Invoke-Ch081Kube -n ch083 get pods -o wide
+Invoke-Ch081Kube -n ch083 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+</code></pre>
+<p>Expect two Ready Pods and two distinct ready backend IPs on port 8080. In this IPv4 lab use one web Pod as the client and the other as the direct backend. Inspect both Pods before running the checks.</p>
+<pre><code class="language-powershell">$pods = Invoke-Ch081Kube -n ch083 get pods -l 'app=web' -o json | ConvertFrom-Json
+if ($pods.items.Count -ne 2) { throw 'Check rollout' }
+$client = $pods.items[0].metadata.name
+$backend = $pods.items[1].status.podIP
+$vip = Invoke-Ch081Kube -n ch083 get service/web -o 'jsonpath={.spec.clusterIP}'
+if (!$client -or !$backend -or !$vip) { throw 'Check addresses' }
+foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
+    $reply = Invoke-Ch081Kube -n ch083 exec $client -c web '--' wget -T 5 -t 1 -qO- $url
+    if ($reply -cne 'ch083-ok') { throw "Unexpected response from $url" }
+    "$url returned $reply"
+}
+</code></pre>
+<p>If direct access fails, inspect the listener, Pod path and policies. If only direct access works, inspect the Service mapping and dataplane. If only the name fails, test DNS. The first failure stops the loop. Record later checks as untested. This ClusterIP test creates no Azure load balancer and cannot prove balanced traffic or corporate access. Reconcile partial runs with the owner. Never adopt an existing namespace.</p>
+<h2 id="8-lab-6--design-internal-and-external-azure-load-balancer-services">8. Lab 6 — Design internal and external Azure Load Balancer Services</h2>
+<p>Kubernetes <code>Service type=LoadBalancer</code> can provision Azure load balancer resources through the AKS cloud provider integration. Exact behavior depends on cluster configuration, annotations, networking and identity permissions.</p>
+<h3 id="internal-load-balancer-example--review-only">Internal load balancer example — review only</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: web-internal
+  namespace: ch083
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+</code></pre>
+<p><strong>Do not apply in this lab.</strong> Creating an internal load balancer can incur charges and may require subnet, frontend IP and identity configuration.</p>
+<p>For this Service the EXTERNAL-IP column can contain a private address. Removing the internal annotation can request a public frontend under the standard AKS integration. Treat public exposure as a separate design requiring source restrictions and authorization.</p>
+<p>Compare the Azure frontend and rule to the Service IP and port. With externalTrafficPolicy Cluster, a receiving node can forward to another node. Local preserves the original client address in the normal direct load balancer path and requires a local ready endpoint. Inspect the actual health probe protocol, port, path and backend health for the configured policy. The Azure probe and Pod readiness probe test different paths.</p>
+<p>For an approved existing frontend, run the following from the affected Windows client, then compare with an authorized client inside the VNet. Use the actual listener port.</p>
+<pre><code class="language-powershell">$privateName = Read-Host 'Approved internal DNS name'
+$listener = [int](Read-Host 'Approved listener port')
+if (!$privateName -or $listener -lt 1 -or $listener -gt 65535) { throw 'Check endpoint' }
+Resolve-DnsName -Name $privateName
+Test-NetConnection -ComputerName $privateName -Port $listener
+</code></pre>
+<p>Record the resolved address and TcpTestSucceeded. A successful TCP handshake cannot validate TLS or HTTP.</p>
+<h3 id="review-gates">Review gates</h3>
+<ul>
+<li>Internal versus public exposure.</li>
+<li>Correct VNet/subnet and frontend IP allocation.</li>
+<li>NSG, firewall, UDR and peering connectivity.</li>
+<li>Load balancer SKU and health probes.</li>
+<li>Azure identity permissions for LB/network operations.</li>
+<li>Client IP and traffic policy expectations.</li>
+<li>Cost, tags and cleanup ownership.</li>
+</ul>
+<h2 id="9-lab-7--review-ingress-and-tls-architecture">9. Lab 7 — Review ingress and TLS architecture</h2>
+<p>An Azure Standard Load Balancer is Layer 4. HTTP host/path routing, TLS termination and application-specific health checks are typically provided by an ingress controller or gateway implementation.</p>
+<h3 id="candidate-integrations">Candidate integrations</h3>
+<ul>
+<li>For new deployments, evaluate a supported Gateway API implementation. Upstream ingress-nginx maintenance ended in March 2026. Microsoft’s critical security patch window for NGINX in the AKS application routing add-on ran through November 2026. Inventory these installations and plan migration.</li>
+<li>Azure Application Gateway integration.</li>
+<li>Other approved service mesh or ingress implementations.</li>
+</ul>
+<p>Do not assume a specific ingress controller is installed.</p>
+<pre><code class="language-powershell">Invoke-Ch081Kube get ingressclasses
+Invoke-Ch081Kube get ingress -A
+$apis = Invoke-Ch081Kube api-resources -o name
+foreach ($kind in @('gatewayclasses','gateways','httproutes')) {
+    $api = "$kind.gateway.networking.k8s.io"
+    if ($apis -contains $api) { Invoke-Ch081Kube get $api -A }
+}
+Invoke-Ch081Kube get services -A
+</code></pre>
+<p>Gateway API discovery alone cannot prove a controller is running. Check the controller name, Gateway Accepted and Programmed conditions and the HTTPRoute parent conditions Accepted and ResolvedRefs. Verify a request with the intended DNS name and TLS hostname. Correlate the timestamp with the proxy access log and upstream response.</p>
+<h3 id="ingress-acceptance">Ingress acceptance</h3>
+<ul>
+<li>TLS certificate and renewal owner.</li>
+<li>Internal/public routing intent.</li>
+<li>DNS records and private zone resolution.</li>
+<li>Controller availability and version support.</li>
+<li>Health checks, timeouts and connection draining.</li>
+<li>WAF/security controls where required.</li>
+<li>No unintended public endpoints.</li>
+</ul>
+<h2 id="10-lab-8--networkpolicy-nsg-and-private-endpoint-security">10. Lab 8 — NetworkPolicy, NSG and private endpoint security</h2>
+<p>Network isolation requires understanding which enforcement mechanism is active. A NetworkPolicy manifest alone does not prove that AKS enforces it.</p>
+<pre><code class="language-powershell">$aks.networkProfile | Select-Object -Property @('networkPlugin','networkPluginMode','networkPolicy','networkDataplane')
+Invoke-Ch081Kube get networkpolicies -A
+Invoke-Ch081Kube get namespaces --show-labels
+</code></pre>
+<h3 id="layered-controls">Layered controls</h3>
+<ol>
+<li>Kubernetes NetworkPolicy for Pod-level traffic where enforced.</li>
+<li>Azure NSGs for subnet/NIC-level rules.</li>
+<li>Azure Firewall/UDRs for controlled egress.</li>
+<li>Private endpoints for supported Azure services.</li>
+<li>Private DNS zone linkage and resolver configuration.</li>
+<li>Managed identities for application authorization.</li>
+<li>Application TLS, authentication and audit logging.</li>
+</ol>
+<p>Use two approved test clients with different policy labels against the same ready backend on TCP 8080. Verify that both have a valid route and a working positive control. Compare the expected allow and deny with observed traffic and policy events. Check source egress and destination ingress together. A timeout alone is inconclusive. If no isolated policy fixture exists, record enforcement as unverified.</p>
+<h2 id="11-lab-9--inspect-azure-disk-csi-and-storageclasses">11. Lab 9 — Inspect Azure Disk CSI and StorageClasses</h2>
+<pre><code class="language-powershell">Invoke-Ch081Kube get csidrivers
+Invoke-Ch081Kube -n kube-system get pods -o wide
+Invoke-Ch081Kube get storageclasses -o yaml
+Invoke-Ch081Kube get pv
+Invoke-Ch081Kube get pvc -A
+$storageApis = Invoke-Ch081Kube api-resources -o name
+if ($storageApis -contains 'volumesnapshotclasses.snapshot.storage.k8s.io') {
+    Invoke-Ch081Kube get volumesnapshotclasses.snapshot.storage.k8s.io
+}
+</code></pre>
+<h3 id="azure-disk-characteristics">Azure Disk characteristics</h3>
+<ul>
+<li>Block storage generally used for ReadWriteOnce workloads.</li>
+<li>A zonal locally redundant disk needs a compatible node in its zone. A supported zone-redundant disk can attach across zones in its region. Verify the actual SKU, zones and PV affinity before diagnosing a conflict. Redundancy does not provide database failover.</li>
+<li>Disk size, performance tier, IOPS and throughput affect application latency.</li>
+<li>CSI identity/permissions and Azure resource quotas affect provisioning.</li>
+<li>WaitForFirstConsumer delays provisioning or binding until a schedulable consumer is considered. Avoid setting nodeName directly. ReadWriteOnce allows multiple Pods on the same node and cannot fence database writers.</li>
+<li>Reclaim policy <code>Delete</code> can delete the backing disk when the PV is released.</li>
+</ul>
+<p><strong>Expected:</strong> identify the CSI driver, default StorageClass, binding mode, reclaim policy and zone topology.</p>
+<h2 id="12-lab-10--provision-a-disposable-azure-disk-pvc">12. Lab 10 — Provision a disposable Azure Disk PVC</h2>
+<p><strong>Optional billable lab after section 7.</strong> Use a fresh dynamically provisioned disk in the AKS node resource group. Review the actual class, SKU, encryption, topology, cost and disposal authority before starting. If a different class is approved, replace <code>managed-csi</code> in both the manifest and check. Never use a production claim. Save <code>ch083-write.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: ch083
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: managed-csi
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writer
+  namespace: ch083
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.azure.com/agentpool: apps
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command:
+        - /bin/sh
+        - -ec
+        - |
+          set -C
+          printf 'ch083-aks-data-checkpoint\n' &gt; /data/checkpoint
+          sync
+          sha256sum /data/checkpoint
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: false
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data
+        readOnly: false
+</code></pre>
+<p>Save <code>ch083-read.yaml</code>. The reader mounts the claim read-only and cannot manufacture a missing checkpoint.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+  namespace: ch083
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.azure.com/agentpool: apps
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command:
+        - /bin/sh
+        - -ec
+        - |
+          test -f /data/checkpoint
+          sha256sum /data/checkpoint
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: true
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data
+        readOnly: true
+</code></pre>
+<p>Create the claim and writer together. Do not wait for a delayed-binding claim before creating its consumer.</p>
+<pre><code class="language-powershell">$scName = 'managed-csi'
+$sc = Invoke-Ch081Kube get storageclass $scName -o json | ConvertFrom-Json
+if ($sc.provisioner -ne 'disk.csi.azure.com' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete') { throw 'Check disk class' }
+$expectedHash = 'c3a8377cc6050affd2053e239bc33540fddf03074479efdce5f7b45d5cfb1388'
+function Test-Ch083Data($pod) {
+    Invoke-Ch081Kube -n ch083 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $line = Invoke-Ch081Kube -n ch083 logs $pod -c check
+    if (!$line -or ($line -split '\s+')[0] -cne $expectedHash) { throw 'Checkpoint mismatch' }
+    $line
+}
+New-Ch083Objects '.\ch083-write.yaml' @('pvc/data','pod/writer')
+Test-Ch083Data 'pod/writer'
+$claim = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
+if ($claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check PVC' }
+$pvName = $claim.spec.volumeName
+$pv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
+$diskId = $pv.spec.csi.volumeHandle
+$diskPrefix = "/subscriptions/$subscription/resourceGroups/$($aks.nodeResourceGroup)/providers/Microsoft.Compute/disks/"
+if (!$diskId -or !$diskId.StartsWith($diskPrefix,[StringComparison]::OrdinalIgnoreCase) -or $pv.spec.csi.driver -ne 'disk.csi.azure.com' -or $pv.spec.claimRef.uid -cne $claim.metadata.uid) { throw 'Disk ownership mismatch' }
+$disk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
+if ($disk.id -ne $diskId -or !$disk.uniqueId) { throw 'Check disk identity' }
+$disk | Select-Object -Property @('id','uniqueId','sku','zones','diskState','managedBy','encryption')
+$pv.spec.nodeAffinity
+Invoke-Ch081Kube -n ch083 get pod/writer -o wide
+</code></pre>
+<p>Record the disk ID and unique ID, PV UID, node and zone. Verify they belong to this run. After removing the completed writer, verify the same claim before starting the reader.</p>
+<pre><code class="language-powershell">Remove-Ch083Object 'pod/writer'
+$check = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
+if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName) { throw 'Claim changed' }
+New-Ch083Objects '.\ch083-read.yaml' @('pod/reader')
+Test-Ch083Data 'pod/reader'
+Invoke-Ch081Kube -n ch083 get pod/reader -o wide
+</code></pre>
+<p>Both hashes must match the known fixture including its final LF. This demonstrates persistence across Pod replacement. The reader may use the same node. Require separate evidence for detach and reattach, cross-zone recovery and database restore. A failed wait or expired Pod leaves the disk billable. Preserve events and reconcile partial runs before cleanup.</p>
+<h2 id="13-lab-11--evaluate-azure-files-csi-shared-storage">13. Lab 11 — Evaluate Azure Files CSI shared storage</h2>
+<p>Azure Files CSI supports shared filesystem use cases, commonly including ReadWriteMany access modes. The design must account for SMB/NFS protocol choice, access permissions, networking, throughput, cost and workload consistency.</p>
+<pre><code class="language-powershell">Invoke-Ch081Kube get csidrivers
+Invoke-Ch081Kube get storageclasses
+$storageGroup = Read-Host 'Approved storage resource group'
+$storageName = Read-Host 'Approved storage account'
+if (!$storageGroup -or !$storageName) { throw 'Missing storage scope' }
+Invoke-Ch081Azure storage account show -g $storageGroup -n $storageName --query '{Id:id,Public:publicNetworkAccess,Rules:networkRuleSet,Endpoints:primaryEndpoints}'
+</code></pre>
+<p>Use the actual resource group in the approved subscription. From the mounting node path verify the file endpoint resolves to the intended address. Check TCP 445 for SMB or TCP 2049 for NFS, then inspect share permissions and CSI mount events. A private endpoint does not by itself turn off public access. Never print storage keys or Secret values.</p>
+<h3 id="azure-files-evaluation">Azure Files evaluation</h3>
+<ul>
+<li>Shared file access and supported protocols.</li>
+<li>Private endpoint and DNS requirements.</li>
+<li>Storage account firewall and identity model.</li>
+<li>Performance tier, quota, latency and throttling.</li>
+<li>Backup/snapshot and restore capabilities.</li>
+<li>POSIX/SMB permission semantics.</li>
+<li>Database workload compatibility.</li>
+</ul>
+<p><strong>Expected:</strong> choose Azure Files only when application filesystem semantics and performance requirements fit.</p>
+<h2 id="14-lab-12--network-and-storage-incident-tabletop">14. Lab 12 — Network and storage incident tabletop</h2>
+<p><strong>Scenario.</strong> After a pool expansion the scheduler reports a volume node affinity conflict for PostgreSQL. The bound disk is zonal and the only eligible workers are in another zone. An on-premises client also cannot reach the internal listener. A Pod resolves the private hostname successfully.</p>
+<h3 id="investigation-sequence">Investigation sequence</h3>
+<ol>
+<li>Confirm Azure subscription, AKS cluster and node pool context.</li>
+<li>Inspect Pod Events, PVC/PV topology and node zone labels.</li>
+<li>With no assigned node, first resolve the scheduling constraint. For a scheduled Pod with FailedAttachVolume inspect VolumeAttachment, prior attachments and node disk limits. For FailedMount inspect CSI node logs and filesystem events.</li>
+<li>Restore eligible capacity in the disk zone. If unavailable, fence the old writer and use the approved database failover or restore path. Verify replay and the recovery point before accepting writes.</li>
+<li>Resolve the name from the affected corporate client and compare it with the frontend IP. Check probes and compare the same connection from inside the VNet.</li>
+<li>Trace VPN/ExpressRoute, VNet peering, NSGs and UDRs.</li>
+<li>Verify application readiness and EndpointSlices.</li>
+<li>Review Azure CNI subnet capacity and Pod IP availability.</li>
+<li>Avoid force-detaching active database volumes.</li>
+<li>Validate data integrity and application SLIs after recovery.</li>
+</ol>
+<p><strong>Expected:</strong> separate DNS success from network reachability and storage topology failures.</p>
+<h2 id="15-lab-13--observability-and-cost-acceptance">15. Lab 13 — Observability and cost acceptance</h2>
+<h3 id="operational-signals">Operational signals</h3>
+<ul>
+<li>Subnet free IPs and Pod IP allocation failures.</li>
+<li>CoreDNS errors, latency and restart counts.</li>
+<li>Service EndpointSlice readiness.</li>
+<li>Load balancer frontend/backend health.</li>
+<li>Ingress 4xx/5xx, connection failures and TLS errors.</li>
+<li>Azure Disk attach/provision latency and disk performance.</li>
+<li>Azure Files latency, throughput and throttling.</li>
+<li>PVC Pending duration and disk topology conflicts.</li>
+<li>Azure Activity Log, Kubernetes Events and CSI logs.</li>
+<li>Unused public IPs, disks, snapshots and load balancers.</li>
+</ul>
+<h3 id="cost-worksheet">Cost worksheet</h3>
+<pre><code class="language-text">Azure Load Balancer and frontend IP:
+Application Gateway/ingress:
+NAT Gateway and outbound data:
+Cross-zone/cross-region transfer:
+Azure Managed Disk tier/size/IOPS:
+Azure Files capacity and throughput:
+Snapshots and backup retention:
+Azure Monitor / Log Analytics:
+Owner and budget alert:
+</code></pre>
+<p>For example, alert the network owner if the usable node address reserve drops below the approved surge requirement. Separately track free Overlay blocks. Page the application team for sustained synthetic failures from an affected client network. Agree on thresholds and verify delivery before acceptance.</p>
+<h2 id="16-production-troubleshooting-runbooks">16. Production troubleshooting runbooks</h2>
+<h3 id="a-pod-networking-failure">A. Pod networking failure</h3>
+<ol>
+<li>Distinguish FailedScheduling on an unassigned Pod from FailedCreatePodSandBox on an assigned node. Only attribute sandbox failure to CNI after checking the error.</li>
+<li>Check node growth failures against the node subnet. For existing nodes check Pod IP allocation, pool mode and max Pods.</li>
+<li>Check node Ready state and CNI dataplane.</li>
+<li>Review NSGs, routes and network policy.</li>
+<li>Test DNS separately from TCP connectivity.</li>
+<li>Validate application recovery and Pod readiness.</li>
+</ol>
+<h3 id="b-internal-loadbalancer-unreachable">B. Internal LoadBalancer unreachable</h3>
+<ol>
+<li>Inspect Service annotations and external/internal IP assignment.</li>
+<li>Confirm frontend/backend health and probes.</li>
+<li>Validate NSGs, UDRs and corporate connectivity.</li>
+<li>Check application endpoints and listening ports.</li>
+<li>Confirm private DNS resolves to expected IP.</li>
+<li>Validate source-to-destination path and SLO recovery.</li>
+</ol>
+<h3 id="c-azure-disk-attach-or-mount-failure">C. Azure Disk attach or mount failure</h3>
+<ol>
+<li>Inspect PVC, PV, Pod and VolumeAttachment Events.</li>
+<li>Confirm CSI driver and Azure identity permissions.</li>
+<li>Check node/disk AZ compatibility.</li>
+<li>Review disk attachment limits and resource state.</li>
+<li>Use approved rescheduling or recovery procedure.</li>
+<li>Validate filesystem and database consistency.</li>
+</ol>
+<h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod IP allocation fails</td>
+<td>Subnet/CNI limits</td>
+<td>AKS network profile, node events</td>
+</tr>
+<tr>
+<td>DNS timeout</td>
+<td>CoreDNS, NSG, upstream DNS</td>
+<td>CoreDNS and VNet DNS</td>
+</tr>
+<tr>
+<td>Service has no endpoints</td>
+<td>Selector/readiness</td>
+<td>EndpointSlices</td>
+</tr>
+<tr>
+<td>LoadBalancer IP Pending</td>
+<td>Identity/quota/subnet</td>
+<td>Service Events, Azure Activity Log</td>
+</tr>
+<tr>
+<td>Internal LB unreachable</td>
+<td>NSG, route, peering</td>
+<td>Azure LB and network path</td>
+</tr>
+<tr>
+<td>Ingress 502/503</td>
+<td>Backend health, routing</td>
+<td>Controller logs, Pods</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>Waiting for consumer, CSI, quota</td>
+<td>PVC Events</td>
+</tr>
+<tr>
+<td>Volume affinity conflict</td>
+<td>No eligible node in disk zone</td>
+<td>PV topology, scheduler events</td>
+</tr>
+<tr>
+<td>Disk multi-attach</td>
+<td>Prior attachment still active</td>
+<td>VolumeAttachment and writer ownership</td>
+</tr>
+<tr>
+<td>Azure Files mount timeout</td>
+<td>Firewall, DNS, protocol</td>
+<td>CSI logs, private endpoint</td>
+</tr>
+<tr>
+<td>Storage cost spike</td>
+<td>Orphaned disks/snapshots</td>
+<td>Cost Management and tags</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="18-cleanup-and-data-protection">18. Cleanup and data protection</h2>
+<p>Save the evidence and confirm exclusive ownership in the same session. Stop on unexpected objects, changed identities or concurrent edits. The UID checks cannot prevent a simultaneous replacement. For a partial run, reconcile the actual inventory with the owner before removing anything.</p>
+<pre><code class="language-powershell">Confirm-Ch083Lab
+Invoke-Ch081Kube -n ch083 get 'deployments,pods,services,pvc,ingresses' -o wide
+</code></pre>
+<p>Only for a successful section 12 run, confirm that no other consumer or recovery dependency exists. The Delete reclaim policy authorizes the storage controller to remove the Azure disk when the claim is released. Run only with explicit disposal approval.</p>
+<pre><code class="language-powershell">Confirm-Ch083Lab
+$now = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
+$bound = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
+if (!$diskId -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -ne $diskId -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
+$liveDisk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
+if (!$disk.uniqueId -or $liveDisk.uniqueId -ne $disk.uniqueId) { throw 'Disk replaced' }
+if ((Read-Host 'Enter approved disposable disk resource ID') -ine $diskId) { throw 'Cancelled' }
+Remove-Ch083Object 'pod/reader'
+Remove-Ch083Object 'pvc/data'
+Invoke-Ch081Kube get pv $pvName '--ignore-not-found'
+Invoke-Ch081Azure disk list -g $aks.nodeResourceGroup --query '[].{Id:id,Unique:uniqueId}'
+</code></pre>
+<p>After reconciliation verify the PV is absent and the recorded disk is missing from a successful inventory. A failed query is inconclusive. Investigate residual charges with the storage owner. Never strip finalizers. Remove the application independently after reviewing the inventory.</p>
+<pre><code class="language-powershell">Remove-Ch083Object 'service/web'
+Remove-Ch083Object 'deployment/web'
+Invoke-Ch081Kube -n ch083 get 'deployments,pods,services,pvc'
+</code></pre>
+<p>Leave namespace retirement to the owner after full inventory. Retire the dedicated kubeconfig under workstation policy. Preserve shared networking, Azure Files, snapshots and backups.</p>
+<h2 id="19-chapter-acceptance-checklist">19. Chapter acceptance checklist</h2>
+<ul>
+<li>☐ Subscription, AKS cluster and context verified.</li>
+<li>☐ VNet/subnet, CNI and IP capacity inventoried.</li>
+<li>☐ CoreDNS and Service routing validated.</li>
+<li>☐ ClusterIP staging Service test completed or marked Not run.</li>
+<li>☐ Internal/external load balancer design reviewed.</li>
+<li>☐ Ingress/TLS architecture and security gates reviewed.</li>
+<li>☐ NetworkPolicy, NSG and private endpoint boundaries documented.</li>
+<li>☐ Azure Disk CSI, StorageClass and reclaim policy inspected.</li>
+<li>☐ Writer and read-only reader checksums verified or marked Not run.</li>
+<li>☐ Azure Files CSI suitability assessed.</li>
+<li>☐ Multi-layer network/storage incident tabletop completed.</li>
+<li>☐ Monitoring, runbooks and cost ownership documented.</li>
+<li>☐ Cleanup and remaining charges reconciled or marked Not run.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<h2 id="20-references">20. References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">AKS Networking Concepts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">Azure CNI Overlay</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/load-balancer-standard">AKS Configure Load Balancer</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/internal-lb">AKS Internal Load Balancer</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-network-policies">AKS Network Policy</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">AKS Storage Concepts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk">AKS Azure Disks CSI</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/azure-files-aks">AKS Azure Files CSI</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes Persistent Volumes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Kubernetes Storage Classes</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">AKS IP address planning</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/app-routing">AKS application routing lifecycle</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy semantics</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy">Azure Disk redundancy</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/files/storage-files-networking-overview">Azure Files networking</a></li>
+<li><a href="https://learn.microsoft.com/en-us/troubleshoot/azure/azure-storage/files/security/files-troubleshoot-linux-nfs">NFS mount troubleshooting</a></li>
+</ul>
+<hr/>
+<p><a href="082-aks-node-pools-and-autoscaling.html">← Previous · 082</a> · <a href="../index.html">Chapter index</a> · <a href="084-aks-identity-security-monitoring-and-upgrades.html">Next · Chapter 084 — AKS Identity, Security, Monitoring and Upgrades →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/083-aks-networking-load-balancing-and-storage.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,574 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 009 — Containerd, CNI and CoreDNS Configuration · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-from-pod-specification-to-networked-container">2. Architecture: from Pod specification to networked container</a><a href="#3-containerd-and-cri-fundamentals">3. Containerd and CRI fundamentals</a><a href="#4-cni-and-pod-networking-fundamentals">4. CNI and Pod networking fundamentals</a><a href="#5-coredns-and-service-discovery">5. CoreDNS and service discovery</a><a href="#6-prerequisites-and-safety">6. Prerequisites and safety</a><a href="#7-lab-a--create-and-inspect-a-two-node-kind-cluster">7. Lab A — Create and inspect a two-node kind cluster</a><a href="#8-lab-b--inspect-containerd-and-cri">8. Lab B — Inspect containerd and CRI</a><a href="#9-lab-c--deploy-workloads-and-inspect-pod-ip-routing">9. Lab C — Deploy workloads and inspect Pod IP routing</a><a href="#10-lab-d--validate-coredns-and-cluster-dns">10. Lab D — Validate CoreDNS and cluster DNS</a><a href="#11-lab-e--simulate-dns-misconfiguration-safely">11. Lab E — Simulate DNS misconfiguration safely</a><a href="#12-troubleshooting-runbook">12. Troubleshooting runbook</a><a href="#13-production-configuration-and-change-management">13. Production configuration and change management</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#17-chapter-status-and-next-chapter">17. Chapter status and next chapter</a></aside><main><div class="kicker">Part 02 — Cluster Installation and Setup</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-009--containerd-cni-and-coredns-configuration">Chapter 009 — Containerd, CNI and CoreDNS Configuration</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 02 — Cluster Installation and Setup · <strong>Level:</strong> Intermediate–Advanced · <strong>Status:</strong> Draft — lab execution pending</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter, you will be able to:</p>
+<ol>
+<li>Explain how kubelet, the Container Runtime Interface (CRI), containerd, the Container Network Interface (CNI), and CoreDNS work together.</li>
+<li>Inspect containerd runtime configuration, cgroup drivers, CRI sockets, images, and Pod sandboxes.</li>
+<li>Describe Pod CIDRs, Service CIDRs, node routing, CNI plugins, and Kubernetes DNS resolution.</li>
+<li>Diagnose <code>ContainerCreating</code>, <code>FailedCreatePodSandBox</code>, <code>ImagePullBackOff</code>, and DNS failures.</li>
+<li>Perform read-only runtime and networking checks in a disposable kind cluster.</li>
+<li>Simulate and recover from a DNS configuration error without changing cluster-wide CoreDNS settings.</li>
+<li>Apply production change-control and rollback practices to runtime, CNI, and DNS configuration.</li>
+</ol>
+<h2 id="2-architecture-from-pod-specification-to-networked-container">2. Architecture: from Pod specification to networked container</h2>
+<p>A learner reports that <code>web</code> resolves but the page times out. Before restarting CoreDNS, separate the steps that create a Pod from those that carry a request.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Component and action</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Placement</td>
+<td>The scheduler records a node assignment through the API.</td>
+<td>Node name and PodScheduled condition</td>
+</tr>
+<tr>
+<td>Sandbox</td>
+<td>The kubelet calls CRI. For a regular Linux Pod, containerd prepares a sandbox and invokes CNI plugins.</td>
+<td>Sandbox inventory, Pod IP and creation events</td>
+</tr>
+<tr>
+<td>Startup</td>
+<td>The runtime obtains the workload image and starts processes through an OCI runtime.</td>
+<td>Container status and logs</td>
+</tr>
+<tr>
+<td>Discovery</td>
+<td>The client resolver queries DNS for the Service name.</td>
+<td>Returned address compared with the Service IP</td>
+</tr>
+<tr>
+<td>Forwarding</td>
+<td>Service rules direct traffic to eligible backends.</td>
+<td>EndpointSlice conditions and HTTP to the numeric ClusterIP</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>The backend process receives the request and replies.</td>
+<td>HTTP status and body from the Pod IP</td>
+</tr>
+</tbody>
+</table></div>
+<p>The last three rows describe a client request. DNS and Service forwarding are independent of the sandbox setup sequence. The labs test them separately.</p>
+<h2 id="3-containerd-and-cri-fundamentals">3. Containerd and CRI fundamentals</h2>
+<h3 id="31-responsibilities">3.1 Responsibilities</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Responsibility</th>
+<th>Typical diagnostic tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kubelet</td>
+<td>Reconcile assigned Pods and report node/container status</td>
+<td><code>kubectl describe node</code>, kubelet logs</td>
+</tr>
+<tr>
+<td>CRI</td>
+<td>Standard runtime API for Kubernetes</td>
+<td><code>crictl</code></td>
+</tr>
+<tr>
+<td>containerd</td>
+<td>Image lifecycle, sandboxes, containers, snapshots</td>
+<td><code>crictl</code>, <code>ctr</code></td>
+</tr>
+<tr>
+<td>runc</td>
+<td>Low-level OCI container execution</td>
+<td>Runtime logs, containerd diagnostics</td>
+</tr>
+<tr>
+<td>CNI</td>
+<td>Attach Pod networking and configure routes/interfaces</td>
+<td>CNI agent logs, node network tools</td>
+</tr>
+<tr>
+<td>CoreDNS</td>
+<td>Cluster DNS service discovery and forwarding</td>
+<td><code>kubectl logs</code>, DNS query tools</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-cri-sockets-and-cgroup-drivers">3.2 CRI sockets and cgroup drivers</h3>
+<p>A common containerd socket is <code>unix:///run/containerd/containerd.sock</code>. Paths can differ by distribution. On systemd-based Linux nodes, the recommended configuration is for kubelet and containerd's OCI runtime to use compatible systemd cgroup handling.</p>
+<p>Containerd <strong>1.x and 2.x configuration schemas differ</strong>. Do not copy a <code>SystemdCgroup</code> TOML snippet from one major version to another without checking the generated configuration and vendor guidance.</p>
+<h3 id="33-containerd-namespaces-are-not-kubernetes-namespaces">3.3 Containerd namespaces are not Kubernetes namespaces</h3>
+<p>Kubernetes CRI workloads commonly appear in containerd's <code>k8s.io</code> namespace. This is an internal containerd namespace, unrelated to the Kubernetes <code>metadata.namespace</code> field. <code>ctr -n k8s.io</code> is a low-level debugging command and not a substitute for the CRI API.</p>
+<h2 id="4-cni-and-pod-networking-fundamentals">4. CNI and Pod networking fundamentals</h2>
+<p>Containers in an ordinary Pod share a network namespace and Pod IPs. A host-networked Pod uses the node network namespace. CNI defines how plugins configure networking. Some implementations also enforce NetworkPolicy or implement Service forwarding. Creating a NetworkPolicy alone cannot establish enforcement.</p>
+<h3 id="41-address-spaces">4.1 Address spaces</h3>
+<ul>
+<li><strong>Node subnet:</strong> host VM or cloud VPC/VNet addresses.</li>
+<li><strong>Pod CIDR:</strong> address range allocated to Pods; implementation and assignment vary.</li>
+<li><strong>Service CIDR:</strong> virtual Service IP range.</li>
+<li><strong>DNS Service IP:</strong> the ClusterIP assigned to the cluster DNS Service.</li>
+</ul>
+<p>The DNS Service IP belongs to the Service range. Some cloud designs intentionally use VPC addresses for Pods. In this kind lab, use distinct node, Pod and Service ranges that avoid route conflicts. A CNI's routing or encapsulation strategy determines how Pod traffic crosses nodes.</p>
+<h3 id="42-networking-implementations-and-provider-options">4.2 Networking implementations and provider options</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>CNI</th>
+<th>Common design characteristics</th>
+<th>Operational focus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flannel</td>
+<td>Simple Pod networking, often VXLAN</td>
+<td>Pod CIDR, encapsulation, host firewall</td>
+</tr>
+<tr>
+<td>Calico</td>
+<td>Routing and network policy capabilities</td>
+<td>BGP/VXLAN/IPIP modes, policy</td>
+</tr>
+<tr>
+<td>Cilium</td>
+<td>eBPF-based networking and observability</td>
+<td>Kernel support, agent health, policy</td>
+</tr>
+<tr>
+<td>AWS VPC CNI</td>
+<td>AWS VPC-integrated Pod addressing</td>
+<td>IP capacity, ENIs, IAM, subnet sizing</td>
+</tr>
+<tr>
+<td>Azure CNI options</td>
+<td>Azure-integrated Pod networking</td>
+<td>VNet/subnet design, dataplane mode</td>
+</tr>
+<tr>
+<td>GKE networking</td>
+<td>Provider-managed GKE networking</td>
+<td>VPC-native ranges, policies, dataplane</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not assume every implementation uses an overlay or requires kube-proxy. Consult the exact version and installation mode.</p>
+<h2 id="5-coredns-and-service-discovery">5. CoreDNS and service discovery</h2>
+<p>CoreDNS commonly runs as a Deployment in <code>kube-system</code> and is reached through the <code>kube-dns</code> Service (the historical Service name is not the name of the implementation).</p>
+<p>In namespace <code>ch009</code>, the resolver can expand <code>web</code> using the search list in <code>/etc/resolv.conf</code>. With the standard kind domain, the absolute name is <code>web.ch009.svc.cluster.local.</code>. The final dot prevents further search suffixes. From another namespace, use <code>web.ch009</code> with a suitable search list or the absolute name.</p>
+<h3 id="dns-request-flow">DNS request flow</h3>
+<ol>
+<li>The kubelet supplies resolver settings according to the Pod’s DNS policy. The nameserver in this lab normally matches the <code>kube-dns</code> ClusterIP. NodeLocal DNSCache can introduce a local address instead.</li>
+<li>The CoreDNS <code>kubernetes</code> plugin watches API objects. An ordinary IPv4 ClusterIP Service typically resolves to its virtual IP. A headless Service instead publishes eligible endpoint addresses.</li>
+<li>A typical Corefile forwards queries outside the configured zones to upstream resolvers. Internal lookups can work even when upstream resolution fails.</li>
+</ol>
+<p>A normal Service record can exist with no ready backends. Some DNS configurations suppress empty Services, so inspect the actual Corefile and EndpointSlices before diagnosing a failure.</p>
+<h3 id="dns-policies">DNS policies</h3>
+<ul>
+<li><code>ClusterFirst</code>: usual default for Pods.</li>
+<li><code>Default</code>: inherit node resolver configuration.</li>
+<li><code>None</code>: use explicitly supplied <code>dnsConfig</code>.</li>
+<li><code>ClusterFirstWithHostNet</code>: often needed for Pods using host networking.</li>
+</ul>
+<p>An incorrect <code>dnsPolicy</code> or <code>dnsConfig</code> can break application DNS even when CoreDNS is healthy.</p>
+<h2 id="6-prerequisites-and-safety">6. Prerequisites and safety</h2>
+<p>Use <strong>Windows PowerShell</strong>, Docker Desktop, <code>kind</code>, and <code>kubectl</code>. This chapter uses a disposable <strong>two-node kind cluster</strong> to inspect containerd, CNI, and CoreDNS without modifying a production node.</p>
+<p>Use Linux containers and the Docker provider for kind. Confirm Docker targets your local engine. Run one block at a time in one session and stop on unexpected errors. The lab uses the default IPv4 kind network. Unlike Chapter 008, it requires no kubeadm VM or Flannel installation.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p><strong>Guardrails:</strong> Never restart production containerd, modify a CNI DaemonSet, or edit the CoreDNS ConfigMap solely to follow this tutorial. Such actions can disrupt workloads across a node or cluster. All failure simulation is scoped to a disposable namespace and Pod.</p>
+<p>Create a private working folder outside Git. The helper pins all API calls to a dedicated kubeconfig and context. Keep the file private.</p>
+<pre><code class="language-powershell">$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch009') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch009 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+function Invoke-Ch009Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab file' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch009 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+function Assert-Ch009Engine {
+    $current = docker context show
+    if ($LASTEXITCODE -ne 0 -or !$labEngine -or $current -ne $labEngine) { throw 'Docker context changed' }
+}
+</code></pre>
+<h2 id="7-lab-a--create-and-inspect-a-two-node-kind-cluster">7. Lab A — Create and inspect a two-node kind cluster</h2>
+<h3 id="step-a1--define-the-topology">Step A1 — Define the topology</h3>
+<pre><code class="language-powershell">@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\kind-ch009.yaml
+
+Assert-Ch009Engine
+kind create cluster --name k8s-admin-ch009 --config .\kind-ch009.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch009Kubectl wait --for=condition=Ready node/k8s-admin-ch009-control-plane node/k8s-admin-ch009-worker --timeout=180s
+Invoke-Ch009Kubectl get nodes -o wide
+</code></pre>
+<p><strong>Expected:</strong> context <code>kind-k8s-admin-ch009</code>, with control-plane and worker nodes reporting Ready.</p>
+<p><strong>Safety gate:</strong> Stop if the current context does not match <code>kind-k8s-admin-ch009</code>.</p>
+<h3 id="step-a2--inspect-system-components">Step A2 — Inspect system components</h3>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl -n kube-system get pods -o wide
+Invoke-Ch009Kubectl -n kube-system get daemonsets
+Invoke-Ch009Kubectl -n kube-system rollout status deployment/coredns --timeout=180s
+Invoke-Ch009Kubectl -n kube-system get service kube-dns
+Invoke-Ch009Kubectl get nodes -o custom-columns='NAME:.metadata.name,RUNTIME:.status.nodeInfo.containerRuntimeVersion,KUBELET:.status.nodeInfo.kubeletVersion'
+</code></pre>
+<p><strong>Expected:</strong> CoreDNS Deployment and kube-dns Service exist, and nodes show a CRI runtime. In typical kind clusters, kindnet and kube-proxy run as DaemonSets, but names and implementations vary by version/configuration.</p>
+<h2 id="8-lab-b--inspect-containerd-and-cri">8. Lab B — Inspect containerd and CRI</h2>
+<p>kind nodes are Docker containers with their own containerd runtime.</p>
+<h3 id="step-b1--read-only-runtime-inspection">Step B1 — Read-only runtime inspection</h3>
+<pre><code class="language-powershell">Assert-Ch009Engine
+docker exec k8s-admin-ch009-worker containerd --version
+docker exec k8s-admin-ch009-worker sh -c 'ls -l /run/containerd/containerd.sock'
+docker exec k8s-admin-ch009-worker containerd config dump | Select-String 'SystemdCgroup|disabled_plugins'
+docker exec k8s-admin-ch009-worker grep cgroupDriver /var/lib/kubelet/config.yaml
+docker exec k8s-admin-ch009-worker crictl --runtime-endpoint unix:///run/containerd/containerd.sock info
+</code></pre>
+<p><strong>Expected:</strong> inspect <code>RuntimeReady</code> and <code>NetworkReady</code> in the CRI response. Both should be true on this initialized worker. Compare the runc options with the kubelet’s configured cgroup driver. A configuration dump shows settings read from disk. A running process might use a different configuration path or a runtime-detected driver. Missing grep output is inconclusive. Some kind node images may store runtime configuration in a different location; inspect the installed version before interpreting a missing config file.</p>
+<h3 id="step-b2--compare-cri-and-containerd-views">Step B2 — Compare CRI and containerd views</h3>
+<pre><code class="language-powershell">Assert-Ch009Engine
+docker exec k8s-admin-ch009-worker crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock images
+docker exec k8s-admin-ch009-worker crictl --runtime-endpoint unix:///run/containerd/containerd.sock pods
+docker exec k8s-admin-ch009-worker ctr -n k8s.io images ls
+</code></pre>
+<p><strong>Expected:</strong> image and Pod sandbox inventories. <code>crictl</code> output is CRI-oriented; <code>ctr</code> shows lower-level containerd objects.</p>
+<p><strong>Production note:</strong> Use <code>ctr</code> for diagnostics only unless you understand its runtime namespace and object lifecycle. Avoid deleting images or containers directly under kubelet management.</p>
+<h2 id="9-lab-c--deploy-workloads-and-inspect-pod-ip-routing">9. Lab C — Deploy workloads and inspect Pod IP routing</h2>
+<h3 id="step-c1--create-a-namespace-and-application">Step C1 — Create a namespace and application</h3>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl create namespace ch009
+Invoke-Ch009Kubectl -n ch009 create deployment web --image=nginx:stable --replicas=2
+Invoke-Ch009Kubectl -n ch009 rollout status deployment/web --timeout=180s
+Invoke-Ch009Kubectl -n ch009 expose deployment web --port=80 --target-port=80 --type=ClusterIP
+Invoke-Ch009Kubectl -n ch009 get pods -o wide
+Invoke-Ch009Kubectl -n ch009 get service web -o wide
+Invoke-Ch009Kubectl -n ch009 get endpointslices -l kubernetes.io/service-name=web
+</code></pre>
+<p><strong>Expected:</strong> two Ready NGINX Pods, Pod IPs, a ClusterIP Service, and an EndpointSlice for the Service.</p>
+<h3 id="step-c2--inspect-pod-cidrs-and-node-networking">Step C2 — Inspect Pod CIDRs and node networking</h3>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl get nodes -o 'custom-columns=NAME:.metadata.name,PODCIDR:.spec.podCIDR'
+Assert-Ch009Engine
+docker exec k8s-admin-ch009-worker sh -c 'ip -brief address'
+docker exec k8s-admin-ch009-worker sh -c 'ip route'
+</code></pre>
+<p>Compare each web Pod’s IP with its node’s Pod CIDR and inspect the worker routes. If both backends and the client run on the same worker, HTTP success cannot establish cross-node reachability.</p>
+<h3 id="step-c3--inspect-service-endpoints">Step C3 — Inspect Service endpoints</h3>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl -n ch009 describe service web
+Invoke-Ch009Kubectl -n ch009 get endpointslices -l kubernetes.io/service-name=web -o yaml
+</code></pre>
+<p>Match the two addresses with <code>get pods -o wide</code>. Check <code>conditions.ready: true</code> and port 80. This generated Deployment has no HTTP readiness probe, so test the application separately.</p>
+<h2 id="10-lab-d--validate-coredns-and-cluster-dns">10. Lab D — Validate CoreDNS and cluster DNS</h2>
+<h3 id="step-d1--inspect-dns-service-and-coredns-configuration">Step D1 — Inspect DNS Service and CoreDNS configuration</h3>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl -n kube-system get service kube-dns -o wide
+Invoke-Ch009Kubectl -n kube-system get configmap coredns -o yaml
+Invoke-Ch009Kubectl -n kube-system get endpointslices -l kubernetes.io/service-name=kube-dns
+Invoke-Ch009Kubectl -n kube-system logs -l k8s-app=kube-dns --tail=50 --prefix=true
+</code></pre>
+<p><strong>Expected:</strong> kube-dns has a ClusterIP and CoreDNS configuration contains a Kubernetes plugin and forwarding configuration. Find the cluster domain in the <code>kubernetes</code> stanza and inspect <code>forward</code>. Query logging may be disabled, so an empty log tail cannot rule out requests. Leave the ConfigMap unchanged.</p>
+<h3 id="step-d2--create-a-dns-client-pod">Step D2 — Create a DNS client Pod</h3>
+<p>Use a versioned BusyBox image with <code>nslookup</code>:</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dns-client
+  namespace: ch009
+spec:
+  containers:
+    - name: toolbox
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 3600"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 64Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\dns-client.yaml
+
+Invoke-Ch009Kubectl apply -f .\dns-client.yaml
+Invoke-Ch009Kubectl -n ch009 wait --for=condition=Ready pod/dns-client --timeout=180s
+</code></pre>
+<p><strong>Expected:</strong> Pod becomes Ready.</p>
+<h3 id="step-d3--inspect-resolver-and-query-service-records">Step D3 — Inspect resolver and query service records</h3>
+<pre><code class="language-powershell">$webIP = Invoke-Ch009Kubectl -n ch009 get service web -o jsonpath='{.spec.clusterIP}'
+$webName = 'web.ch009.svc.cluster.local.'
+Invoke-Ch009Kubectl -n ch009 exec dns-client '--' cat /etc/resolv.conf
+Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup kubernetes.default.svc.cluster.local.
+Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup $webName
+Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup web
+$webIP
+</code></pre>
+<p>Compare the <strong>answer</strong> for web with <code>$webIP</code>. The server line identifies the resolver. If the absolute lookup works and the short name fails, inspect the search domains and client resolver behavior. These commands assume the default kind domain.</p>
+<h3 id="step-d4--test-each-http-path">Step D4 — Test each HTTP path</h3>
+<pre><code class="language-powershell">$backends = (Invoke-Ch009Kubectl -n ch009 get pods -l app=web -o json | ConvertFrom-Json).items
+if ($backends.Count -ne 2 -or !$webIP) { throw 'Check the rollout and Service' }
+foreach ($backend in $backends) {
+    $address = $backend.status.podIP
+    if (!$address) { throw 'Missing Pod IP' }
+    Invoke-Ch009Kubectl -n ch009 exec dns-client '--' wget -T 8 -S -O - "http://$address/"
+}
+Invoke-Ch009Kubectl -n ch009 exec dns-client '--' wget -T 8 -S -O - "http://$webIP/"
+Invoke-Ch009Kubectl -n ch009 exec dns-client '--' wget -T 8 -S -O - 'http://web/'
+</code></pre>
+<p>Expect HTTP 200 and NGINX content on each path. If a request fails, record the address and error. Run the remaining read-only checks individually to narrow the cause.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Next investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One Pod IP fails</td>
+<td>Compare that Pod’s logs, listener, node and policy with its peer.</td>
+</tr>
+<tr>
+<td>Both Pod IPs work but ClusterIP fails</td>
+<td>Check the target port, ready EndpointSlices, policy and Service forwarding rules.</td>
+</tr>
+<tr>
+<td>ClusterIP works but the short name fails</td>
+<td>Compare the DNS answer and search suffixes with the known working address.</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are diagnostic clues. A successful request to one Service IP does not test every backend.</p>
+<h2 id="11-lab-e--simulate-dns-misconfiguration-safely">11. Lab E — Simulate DNS misconfiguration safely</h2>
+<p>This exercise creates <strong>one misconfigured Pod</strong>; it does not change cluster-wide DNS.</p>
+<h3 id="step-e1--point-one-client-at-an-unused-loopback-resolver">Step E1 — Point one client at an unused loopback resolver</h3>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-dns-client
+  namespace: ch009
+spec:
+  dnsPolicy: "None"
+  dnsConfig:
+    nameservers:
+      - 127.0.0.1
+    searches:
+      - ch009.svc.cluster.local
+  containers:
+    - name: toolbox
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 3600"]
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\bad-dns-client.yaml
+
+Invoke-Ch009Kubectl apply -f .\bad-dns-client.yaml
+Invoke-Ch009Kubectl -n ch009 wait --for=condition=Ready pod/bad-dns-client --timeout=180s
+Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' cat /etc/resolv.conf
+Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' wget -T 8 -S -O - "http://$webIP/"
+</code></pre>
+<p>Expect the numeric request to work even with a broken resolver. The sleeping container has no readiness probe, so it can report Ready without resolving names. Now run the deliberately failing lookup. The direct command preserves its exit code for inspection.</p>
+<pre><code class="language-powershell">&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch009 -n ch009 exec bad-dns-client -- nslookup $webName
+$lookupExit = $LASTEXITCODE
+if ($lookupExit -eq 0) { throw 'Unexpected DNS success. Inspect the resolver before continuing.' }
+</code></pre>
+<p>Look for a resolver timeout or refusal. Loopback belongs to this Pod, and no DNS server is listening there. An API error, missing binary or failed exec session is inconclusive. Compare the same query in the healthy client before blaming cluster DNS.</p>
+<h3 id="step-e2--recreate-the-affected-client-with-working-dns">Step E2 — Recreate the affected client with working DNS</h3>
+<p>Preserve the broken manifest as evidence. Generate a second file with the same Pod name and container specification. Remove the custom resolver and use <code>ClusterFirst</code>. Changing these settings requires replacing the standalone Pod.</p>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup $webName
+$oldUid = Invoke-Ch009Kubectl -n ch009 get pod bad-dns-client -o jsonpath='{.metadata.uid}'
+$fixed = Invoke-Ch009Kubectl create --dry-run=client -f .\bad-dns-client.yaml -o json | ConvertFrom-Json
+$fixed.spec.PSObject.Properties.Remove('dnsConfig')
+$fixed.spec.dnsPolicy = 'ClusterFirst'
+$fixed | ConvertTo-Json -Depth 30 | Set-Content -Encoding ascii -ErrorAction Stop .\fixed-client.json
+Get-Content .\fixed-client.json
+</code></pre>
+<p>Verify the target is <code>ch009/bad-dns-client</code>, the policy is ClusterFirst and no loopback override remains. Delete only that disposable client.</p>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl -n ch009 delete pod bad-dns-client --timeout=90s
+Invoke-Ch009Kubectl -n ch009 create -f .\fixed-client.json
+Invoke-Ch009Kubectl -n ch009 wait --for=condition=Ready pod/bad-dns-client --timeout=180s
+$newUid = Invoke-Ch009Kubectl -n ch009 get pod bad-dns-client -o jsonpath='{.metadata.uid}'
+if (!$oldUid -or !$newUid -or $oldUid -eq $newUid) { throw 'Verify Pod replacement' }
+Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' cat /etc/resolv.conf
+Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' nslookup $webName
+Invoke-Ch009Kubectl -n ch009 exec bad-dns-client '--' wget -T 8 -S -O - 'http://web/'
+</code></pre>
+<p>The replacement retains the old name for comparison. Confirm a new UID, the cluster resolver, the expected Service IP and HTTP 200. CoreDNS stayed unchanged throughout.</p>
+<h2 id="12-troubleshooting-runbook">12. Troubleshooting runbook</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First evidence</th>
+<th>Investigate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ContainerCreating</code></td>
+<td><code>kubectl describe pod</code> events</td>
+<td>CRI, CNI, volumes, sandbox creation</td>
+</tr>
+<tr>
+<td><code>FailedCreatePodSandBox</code></td>
+<td>Pod events, kubelet logs</td>
+<td>Runtime socket, CNI binary/config, IP allocation</td>
+</tr>
+<tr>
+<td><code>ImagePullBackOff</code></td>
+<td>Pod events, runtime image inventory</td>
+<td>Registry connectivity, credentials, DNS</td>
+</tr>
+<tr>
+<td><code>NetworkPluginNotReady</code></td>
+<td>Node conditions, kubelet logs</td>
+<td>CNI DaemonSet/config and host networking</td>
+</tr>
+<tr>
+<td>Pod-to-Pod traffic fails</td>
+<td>Pod IPs, routes, policies</td>
+<td>CNI health, firewall, encapsulation</td>
+</tr>
+<tr>
+<td>Service resolves but cannot connect</td>
+<td>EndpointSlices, Service selectors</td>
+<td>Readiness, ports, dataplane/network policy</td>
+</tr>
+<tr>
+<td>DNS lookup times out</td>
+<td>Pod <code>/etc/resolv.conf</code>, CoreDNS logs</td>
+<td>DNS policy, kube-dns Service, network reachability</td>
+</tr>
+<tr>
+<td>External DNS fails but internal works</td>
+<td>CoreDNS forwarding config and upstream reachability</td>
+<td>Node DNS, upstream resolvers, egress rules</td>
+</tr>
+<tr>
+<td>Runtime errors after config change</td>
+<td>containerd/kubelet logs</td>
+<td>CRI plugin, cgroups, version compatibility</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="useful-diagnostics">Useful diagnostics</h3>
+<pre><code class="language-powershell">Invoke-Ch009Kubectl get nodes
+Invoke-Ch009Kubectl get pods -A -o wide
+Invoke-Ch009Kubectl get events -A --sort-by=.metadata.creationTimestamp
+Invoke-Ch009Kubectl -n kube-system logs deployment/coredns --tail=100
+Invoke-Ch009Kubectl -n ch009 describe pod dns-client
+</code></pre>
+<p>For a real Linux node, use <code>journalctl -u kubelet</code>, <code>systemctl status containerd</code>, <code>crictl info</code>, and approved CNI diagnostics. Do not restart runtime or networking components without understanding disruption scope.</p>
+<h2 id="13-production-configuration-and-change-management">13. Production configuration and change management</h2>
+<h3 id="containerd">Containerd</h3>
+<ul>
+<li>Use supported containerd and Kubernetes versions; verify CRI compatibility and cgroup driver settings.</li>
+<li>Maintain approved registry mirrors, image-pull credentials, and disk/image garbage-collection policies.</li>
+<li>Alert on containerd failures, image-pull latency, ephemeral disk pressure, and Pod sandbox errors.</li>
+<li>Drain or replace nodes in a controlled manner before disruptive runtime upgrades, respecting PodDisruptionBudgets and storage constraints.</li>
+</ul>
+<h3 id="cni">CNI</h3>
+<ul>
+<li>Maintain a documented Pod CIDR/Service CIDR/VPC/VNet plan.</li>
+<li>Validate CNI version, kernel support, IP address capacity, policy enforcement, and cross-node connectivity.</li>
+<li>Review CNI upgrades and configuration changes in staging before production.</li>
+<li>Monitor IP exhaustion, routing errors, packet drops, policy denials, and CNI agent readiness.</li>
+</ul>
+<h3 id="coredns">CoreDNS</h3>
+<ul>
+<li>Monitor query latency, error rates, upstream health, DNS Pod readiness, and Service availability.</li>
+<li>Size DNS replicas and resources to workload query rates and failure domains.</li>
+<li>Avoid direct unreviewed CoreDNS ConfigMap changes; use source control and a rollback plan.</li>
+<li>Distinguish DNS resolution, Service dataplane, and application readiness before remediation.</li>
+</ul>
+<h3 id="rollback-decision">Rollback decision</h3>
+<p>Before a runtime or networking change, record the approved configuration, component versions and baseline results for the four HTTP requests in D4. If new sandbox errors appear, DNS latency rises or a previously working path fails, pause the rollout. Compare an affected node with an unchanged one. Follow the component’s tested rollback procedure and rerun the same checks. A CNI downgrade may require migration steps, so verify version compatibility before restoring an older manifest.</p>
+<h3 id="incident-evidence-checklist">Incident evidence checklist</h3>
+<p>Record cluster/context, namespace, timestamps, Pod UID, node, runtime version, CNI implementation/version, Pod IP, DNS Service IP, relevant events, CoreDNS logs, and a reproducible query. Redact credentials and sensitive data.</p>
+<h2 id="14-cleanup">14. Cleanup</h2>
+<p>Use the same PowerShell session. Confirm both lab nodes and inspect the namespace before deleting the cluster. Deletion removes all workloads and local data in this cluster.</p>
+<pre><code class="language-powershell">Assert-Ch009Engine
+kind get nodes --name k8s-admin-ch009
+Invoke-Ch009Kubectl get nodes
+Invoke-Ch009Kubectl -n ch009 get pods -o wide
+</code></pre>
+<p>Only proceed if the original two nodes and lab resources match your record.</p>
+<pre><code class="language-powershell">Assert-Ch009Engine
+kind delete cluster --name k8s-admin-ch009 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch009') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the manifests for comparison. If the private kubeconfig remains, verify its path under the lab folder before removing just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
+<ul>
+<li>☐ Verified Docker, kind, kubectl and the exact lab context.</li>
+<li>☐ Created two-node disposable cluster.</li>
+<li>☐ Inspected containerd version, CRI socket, images, and sandboxes.</li>
+<li>☐ Inspected CNI and kube-proxy components where present.</li>
+<li>☐ Deployed NGINX and verified Pod IPs and EndpointSlices.</li>
+<li>☐ Inspected CoreDNS configuration and kube-dns Service.</li>
+<li>☐ Resolved Kubernetes and application Service DNS names.</li>
+<li>☐ Tested both backend IPs, the ClusterIP and the Service name separately.</li>
+<li>☐ Reproduced a Pod-scoped DNS failure.</li>
+<li>☐ Verified a new client UID, DNS resolution and HTTP after recovery without changing CoreDNS.</li>
+<li>☐ Cleaned up all disposable resources.</li>
+</ul>
+<h2 id="16-knowledge-check">16. Knowledge check</h2>
+<ol>
+<li>How does kubelet communicate with containerd?</li>
+<li>Why is containerd's <code>k8s.io</code> namespace different from a Kubernetes namespace?</li>
+<li>What is the difference between Pod CIDR and Service CIDR?</li>
+<li>Which components provide Pod networking, Service forwarding, and DNS resolution?</li>
+<li>Why can a DNS lookup succeed while HTTP access still fails?</li>
+<li>What does <code>dnsPolicy: None</code> change?</li>
+<li>How would you distinguish a CNI problem from a container runtime problem?</li>
+<li>Why can restarting containerd or changing CoreDNS be disruptive in production?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>The kubelet sends CRI requests to the runtime endpoint, commonly a local Unix socket.</li>
+<li>The containerd namespace groups runtime objects. A Kubernetes namespace scopes API resources. Multiple Kubernetes namespaces can share one containerd namespace.</li>
+<li>Pod ranges supply workload addresses. The Service range supplies virtual addresses, including the DNS Service IP.</li>
+<li>The runtime invokes CNI plugins for Pod networking. kube-proxy or a replacement implements Service forwarding. CoreDNS provides DNS records.</li>
+<li>A virtual address can resolve even if no backend is ready, a target port is wrong or traffic is blocked.</li>
+<li>None starts with an empty DNS configuration and uses the supplied dnsConfig. In Lab E the only resolver pointed back to the client itself.</li>
+<li>Check the CRI endpoint first. If it responds, inspect runtime and network conditions, sandbox creation events and CNI logs. A sandbox failure alone cannot identify the failing component.</li>
+<li>A runtime change can affect all Pods on a node. A DNS change can affect every client that depends on the cluster resolver. Validate each change on a small scope and prepare a recovery plan.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">Container runtimes and cgroups</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">CRI diagnostics</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/">Kubernetes network model</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">Pod DNS policies and Service names</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">DNS troubleshooting</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlice conditions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Service forwarding</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/">NodeLocal DNSCache</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy enforcement</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod sandbox lifecycle</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind quick start</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/configuration/">kind networking and topology</a></li>
+<li><a href="https://coredns.io/plugins/kubernetes/">CoreDNS Kubernetes plugin</a></li>
+<li><a href="https://coredns.io/plugins/forward/">CoreDNS forwarding</a></li>
+</ul>
+<h2 id="17-chapter-status-and-next-chapter">17. Chapter status and next chapter</h2>
+<p><strong>Draft written; lab execution has not been independently verified.</strong> Mark <strong>Lab Validated</strong> after successful acceptance checks and <strong>Complete</strong> after review.</p>
+<hr/>
+<p><a href="008-kubeadm-cluster-installation.html">← Previous · 008</a> · <a href="../index.html">Chapter index</a> · <a href="010-cluster-installation-and-verification-project.html">Next · Chapter 010 — Cluster Installation and Verification Project →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/009-containerd-cni-and-coredns-configuration.md">Markdown source</a></footer></main></div></body></html>

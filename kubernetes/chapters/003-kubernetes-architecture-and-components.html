@@ -1,0 +1,481 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 003 — Kubernetes Architecture and Components · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-overview">2. Architecture overview</a><a href="#3-control-plane-components">3. Control-plane components</a><a href="#4-node-components">4. Node components</a><a href="#5-add-ons-versus-core-components">5. Add-ons versus core components</a><a href="#6-request-flow-deployment-to-running-pod">6. Request flow: Deployment to running Pod</a><a href="#7-prerequisites-and-lab-safety">7. Prerequisites and lab safety</a><a href="#8-hands-on-lab-a--inspect-the-control-plane">8. Hands-on lab A — Inspect the control plane</a><a href="#9-hands-on-lab-b--trace-workload-reconciliation">9. Hands-on lab B — Trace workload reconciliation</a><a href="#10-hands-on-lab-c--diagnose-an-unschedulable-pod">10. Hands-on lab C — Diagnose an unschedulable Pod</a><a href="#11-troubleshooting-playbook">11. Troubleshooting playbook</a><a href="#12-managed-kubernetes-eks-aks-gke">12. Managed Kubernetes: EKS, AKS, GKE</a><a href="#13-production-sre-practices">13. Production SRE practices</a><a href="#14-acceptance-checklist">14. Acceptance checklist</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#17-status-and-next-chapter">17. Status and next chapter</a></aside><main><div class="kicker">Part 01 — Kubernetes Fundamentals</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-003--kubernetes-architecture-and-components">Chapter 003 — Kubernetes Architecture and Components</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 01 — Kubernetes Fundamentals · <strong>Level:</strong> Beginner–Intermediate · <strong>Status:</strong> Draft (lab validation pending)</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter you should be able to:</p>
+<ol>
+<li>Explain the separation of Kubernetes control plane and worker-node responsibilities.</li>
+<li>Describe the API server, etcd, scheduler, controller manager, kubelet, container runtime, kube-proxy, CNI, and CoreDNS.</li>
+<li>Trace the lifecycle of a Deployment from API submission to a running Pod.</li>
+<li>Inspect architecture and component health using <code>kubectl</code> and a disposable kind cluster.</li>
+<li>Diagnose a scheduling failure using Pod conditions, events, and node state.</li>
+<li>Distinguish self-managed cluster components from managed EKS, AKS, and GKE responsibilities.</li>
+</ol>
+<h2 id="2-architecture-overview">2. Architecture overview</h2>
+<p>Imagine that the API accepts a request for two web replicas, yet neither Pod has started. Which component should you investigate? First find the last change recorded in the API. Each component reads the state it needs and writes back the result of its work.</p>
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow1.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+    Client["kubectl or CI"] --&gt;|Submits desired state| API["API server"]
+    API &lt;--&gt;|Reads and persists state| DB["etcd"]
+    Controllers["Controllers"] &lt;--&gt;|Watch and reconcile objects| API
+    Scheduler["Scheduler"] &lt;--&gt;|Watch Pods and submit bindings| API
+    Kubelet["Kubelet on each node"] &lt;--&gt;|Watch assignments and report status| API
+    Kubelet --&gt;|CRI| Runtime["Node runtime"]
+    Runtime --&gt;|Starts| App["Application containers"]
+</code></pre></details>
+<p>The <strong>control plane</strong> coordinates the cluster. <strong>Worker nodes</strong> supply compute resources. A single kind node performs both roles. The diagram shows logical interactions, so each box need not occupy its own machine. In a highly available deployment, multiple API servers can share an etcd cluster.</p>
+<p>The scheduler records a placement through the API. The kubelet discovers that placement independently. This explains how a Pod can have a node assigned even when an image download prevents startup.</p>
+<h2 id="3-control-plane-components">3. Control-plane components</h2>
+<h3 id="31-kube-apiserver">3.1 kube-apiserver</h3>
+<p>The API server is the front door to Kubernetes. It authenticates and authorizes requests, validates API objects, runs applicable admission control, and persists supported cluster state. Controllers and clients watch API resources to react to changes.</p>
+<p>Lab A checks API discovery and readiness. A successful <code>/readyz</code> check tells you that the responding API server is ready to accept traffic. It cannot establish whether the scheduler is making progress or an application can serve requests.</p>
+<h3 id="32-etcd">3.2 etcd</h3>
+<p>etcd is a strongly consistent distributed key-value store used to persist Kubernetes API state. Protect etcd access, monitor latency and quorum, and test backup/restore procedures. <strong>Never directly modify etcd keys</strong> to repair an ordinary workload problem.</p>
+<p>In kind and kubeadm clusters, etcd commonly runs as a static Pod. In EKS, AKS, and GKE, etcd is normally provider-managed and not exposed for direct administration.</p>
+<h3 id="33-kube-scheduler">3.3 kube-scheduler</h3>
+<p>The scheduler watches for Pods without a node assignment, filters eligible nodes using constraints and resource requests relative to node allocatable capacity, scores feasible placements, and binds Pods to selected nodes.</p>
+<p>A node can show low live CPU usage yet lack room for another request because scheduled Pods have already requested its allocatable CPU. Scheduling constraints include resource requests, taints and tolerations, affinity, topology, volume requirements, and other policies. The scheduler does not run containers itself.</p>
+<h3 id="34-kube-controller-manager">3.4 kube-controller-manager</h3>
+<p>Controllers continuously reconcile actual state toward desired state. Examples include Deployment, ReplicaSet, Node, Job, EndpointSlice, and namespace controllers. The controller manager is not a single monolithic controller; it hosts multiple control loops.</p>
+<p><strong>Example:</strong> If a Deployment requests three replicas but only two exist, its controllers arrange for another Pod. The scheduler chooses a node, and kubelet starts its containers.</p>
+<h3 id="35-cloud-controller-manager">3.5 cloud-controller-manager</h3>
+<p>On supported cloud integrations, cloud-controller-manager connects Kubernetes objects and nodes to provider services such as cloud load balancers and node lifecycle information. Its availability and implementation vary by platform; local kind clusters generally do not require a cloud controller manager.</p>
+<h2 id="4-node-components">4. Node components</h2>
+<h3 id="41-kubelet">4.1 kubelet</h3>
+<p>kubelet runs on nodes, watches Pod assignments, coordinates container creation through CRI, executes probes, mounts volumes through relevant integrations, and reports Pod/node status.</p>
+<h3 id="42-container-runtime-and-cri">4.2 Container runtime and CRI</h3>
+<p>A CRI implementation such as containerd or CRI-O manages images and containers. The kubelet requests operations via CRI; a low-level OCI runtime such as runc may create the processes.</p>
+<h3 id="43-kube-proxy-and-service-dataplane">4.3 kube-proxy and service dataplane</h3>
+<p>kube-proxy commonly programs node networking rules to implement Kubernetes Service forwarding. Some CNI/eBPF solutions replace kube-proxy's dataplane functionality, so do not assume kube-proxy is present in every cluster.</p>
+<h3 id="44-cni-networking">4.4 CNI networking</h3>
+<p>The Container Network Interface ecosystem supplies Pod networking through plugins such as Calico, Cilium, or cloud-provider implementations. Kubernetes specifies networking requirements but does not prescribe one universal CNI implementation.</p>
+<h3 id="45-coredns">4.5 CoreDNS</h3>
+<p>CoreDNS typically runs as a cluster add-on and provides DNS-based service discovery, such as <code>my-service.my-namespace.svc.cluster.local</code> when the cluster domain is <code>cluster.local</code>. It is not a built-in binary of the API server.</p>
+<h2 id="5-add-ons-versus-core-components">5. Add-ons versus core components</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Responsibility</th>
+<th>Common location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API server</td>
+<td>Kubernetes API and admission</td>
+<td>Control plane</td>
+</tr>
+<tr>
+<td>etcd</td>
+<td>Durable API state</td>
+<td>Control plane</td>
+</tr>
+<tr>
+<td>Scheduler</td>
+<td>Pod placement</td>
+<td>Control plane</td>
+</tr>
+<tr>
+<td>Controller manager</td>
+<td>Reconciliation</td>
+<td>Control plane</td>
+</tr>
+<tr>
+<td>kubelet</td>
+<td>Node-level Pod lifecycle</td>
+<td>Each node</td>
+</tr>
+<tr>
+<td>containerd / CRI-O</td>
+<td>Container lifecycle</td>
+<td>Each node</td>
+</tr>
+<tr>
+<td>kube-proxy or replacement</td>
+<td>Service forwarding</td>
+<td>Node dataplane</td>
+</tr>
+<tr>
+<td>CNI plugin</td>
+<td>Pod networking</td>
+<td>Node add-on</td>
+</tr>
+<tr>
+<td>CoreDNS</td>
+<td>Cluster DNS</td>
+<td>System add-on</td>
+</tr>
+<tr>
+<td>Metrics Server</td>
+<td>Resource metrics API</td>
+<td>Optional add-on</td>
+</tr>
+<tr>
+<td>Ingress controller</td>
+<td>HTTP routing</td>
+<td>Optional add-on</td>
+</tr>
+<tr>
+<td>CSI driver</td>
+<td>Persistent volume integration</td>
+<td>Optional add-on</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Operational principle:</strong> Not every cluster uses the same implementation or placement. Inspect the actual distribution and managed-service documentation before making assumptions.</p>
+<h2 id="6-request-flow-deployment-to-running-pod">6. Request flow: Deployment to running Pod</h2>
+<ol>
+<li>Operator applies a Deployment manifest.</li>
+<li>The API server checks identity and permissions. An accepted write passes applicable admission and validation checks before persistence.</li>
+<li>Deployment controller reconciles the Deployment and creates or updates a ReplicaSet.</li>
+<li>ReplicaSet controller creates Pods.</li>
+<li>Scheduler selects a node for each eligible unscheduled Pod.</li>
+<li>The kubelet observes the assignment and coordinates volume setup and Pod sandbox creation. In this lab, the runtime invokes CNI plugins to configure Pod networking.</li>
+<li>Once prerequisites are ready, the runtime obtains the image according to the pull policy and starts the application container at the kubelet’s request.</li>
+<li>The kubelet reports status as startup progresses and runs any configured probes. For a matching Service, the EndpointSlice controller tracks backend addresses and readiness.</li>
+<li>Controllers continue watching for changes. A successful API write can precede a usable application by seconds or minutes.</li>
+</ol>
+<p><strong>Important distinction:</strong> A Pod's <code>Running</code> phase does not guarantee application readiness. Inspect readiness conditions and the Service's endpoints before claiming the application is serving traffic.</p>
+<h2 id="7-prerequisites-and-lab-safety">7. Prerequisites and lab safety</h2>
+<p>This chapter uses <strong>Windows PowerShell</strong>, Docker Desktop, <code>kind</code>, and <code>kubectl</code>. A local kind cluster is disposable and does not represent a production HA architecture.</p>
+<p>Use Docker Desktop in Linux container mode and keep the same PowerShell session throughout. Run one block at a time. Confirm the Docker context points to a local engine. Stop on errors. This exercise uses a mutable NGINX tag for convenience and requires access to the node and application images.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>You need a working container engine and sufficient local resources (approximately 2 CPU cores and 4 GiB of free memory is a reasonable starting point; requirements vary). Never run destructive lab steps against EKS, AKS, GKE or production.</p>
+<h2 id="8-hands-on-lab-a--inspect-the-control-plane">8. Hands-on lab A — Inspect the control plane</h2>
+<h3 id="step-a1--create-a-disposable-cluster">Step A1 — Create a disposable cluster</h3>
+<pre><code class="language-powershell">$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch003') {
+    throw 'Check kind and existing clusters before continuing'
+}
+$labDir = New-Item -ItemType Directory -Path .\k8s-ch003 -ErrorAction Stop
+$labConfig = Join-Path $labDir.FullName 'kind.kubeconfig'
+$manifest = Join-Path $labDir.FullName 'ch003-unschedulable.yaml'
+kind create cluster --name k8s-admin-ch003 --kubeconfig $labConfig --wait 120s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+
+function Invoke-Ch003Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch003 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect the kubectl error before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch003Kubectl wait --for=condition=Ready node/k8s-admin-ch003-control-plane --timeout=120s
+Invoke-Ch003Kubectl get nodes -o wide
+</code></pre>
+<p>Confirm context <code>kind-k8s-admin-ch003</code> and one Ready node named <code>k8s-admin-ch003-control-plane</code>. Use the helper for every cluster request. It pins both the private configuration file and the context. Keep the file out of source control. If a lab folder or cluster already exists, inspect it before starting a new exercise.</p>
+<h3 id="step-a2--inspect-cluster-endpoints-and-api-discovery">Step A2 — Inspect cluster endpoints and API discovery</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl cluster-info
+Invoke-Ch003Kubectl get --raw /readyz
+Invoke-Ch003Kubectl api-versions
+Invoke-Ch003Kubectl api-resources --namespaced=true
+</code></pre>
+<p><strong>Expected:</strong> cluster information, readiness response <code>ok</code>, and lists of API groups and namespaced resources. API discovery output varies by version and installed add-ons.</p>
+<h3 id="step-a3--inspect-control-plane-pods">Step A3 — Inspect control-plane Pods</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl -n kube-system get pods -o wide
+Invoke-Ch003Kubectl -n kube-system get pods -l component=kube-apiserver
+Invoke-Ch003Kubectl -n kube-system get pods -l component=kube-scheduler
+Invoke-Ch003Kubectl -n kube-system get pods -l component=kube-controller-manager
+Invoke-Ch003Kubectl -n kube-system get pods -l component=etcd
+</code></pre>
+<p><strong>Expected:</strong> In a typical kind cluster, the kubelet runs the API server, scheduler, controller manager and etcd as static Pods from local manifests. The API shows mirror Pods. Deleting a mirror object would leave the underlying static Pod running. Label selectors are common in kind/kubeadm but may differ elsewhere.</p>
+<p>Inspect a component's logs:</p>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl -n kube-system logs -l component=kube-scheduler --tail=30 --prefix=true
+</code></pre>
+<p>If the selector matches nothing, list Pods and use the actual Pod name instead.</p>
+<h3 id="step-a4--inspect-node-details">Step A4 — Inspect node details</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl describe node k8s-admin-ch003-control-plane
+Invoke-Ch003Kubectl get nodes -o 'custom-columns=NAME:.metadata.name,RUNTIME:.status.nodeInfo.containerRuntimeVersion,KUBELET:.status.nodeInfo.kubeletVersion'
+Invoke-Ch003Kubectl -n kube-system get daemonsets
+</code></pre>
+<p><strong>Expected:</strong> kubelet version, runtime version, node capacity/allocatable resources and node conditions. The kube-proxy DaemonSet may be present; do not assume all cluster distributions use it.</p>
+<h2 id="9-hands-on-lab-b--trace-workload-reconciliation">9. Hands-on lab B — Trace workload reconciliation</h2>
+<h3 id="step-b1--create-a-namespace-and-deployment">Step B1 — Create a namespace and Deployment</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl create namespace ch003
+Invoke-Ch003Kubectl -n ch003 create deployment architecture-web --image=nginx:stable --replicas=2
+Invoke-Ch003Kubectl -n ch003 rollout status deployment/architecture-web --timeout=180s
+Invoke-Ch003Kubectl -n ch003 get deployments,replicasets,pods -o wide
+</code></pre>
+<p><strong>Expected:</strong> Deployment <code>2/2</code> ready and two running Pods after image pull.</p>
+<h3 id="step-b2--trace-owner-references">Step B2 — Trace owner references</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl -n ch003 get deployment architecture-web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid'
+Invoke-Ch003Kubectl -n ch003 get replicasets -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[0].name,OWNER_UID:.metadata.ownerReferences[0].uid'
+Invoke-Ch003Kubectl -n ch003 get pods -l app=architecture-web -o 'custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,OWNER:.metadata.ownerReferences[0].name,OWNER_UID:.metadata.ownerReferences[0].uid'
+</code></pre>
+<p>Compare each Pod’s owner UID with the ReplicaSet UID. Then match the ReplicaSet’s owner UID to the Deployment UID. A similar name alone cannot prove ownership because a deleted object can be recreated under the same name. These fresh objects have one owner each. For objects with multiple references, inspect the one with <code>controller: true</code>.</p>
+<h3 id="step-b3--observe-scheduling-and-readiness">Step B3 — Observe scheduling and readiness</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl -n ch003 get events --sort-by=.metadata.creationTimestamp
+$pods = (Invoke-Ch003Kubectl -n ch003 get pods -l app=architecture-web -o json | ConvertFrom-Json).items
+foreach ($item in $pods) {
+    $item.metadata.name
+    $item.spec.nodeName
+    $item.status.conditions | Select-Object type,status,reason
+}
+</code></pre>
+<p>Look for <code>PodScheduled=True</code> and <code>Ready=True</code> for both Pods. Events can expire or repeat. Their creation timestamps are not a complete timeline. The generated Deployment has no HTTP readiness probe, so Ready here does not establish that a browser can fetch the page. Compare with Chapter 002, which tested the response body.</p>
+<h2 id="10-hands-on-lab-c--diagnose-an-unschedulable-pod">10. Hands-on lab C — Diagnose an unschedulable Pod</h2>
+<p>A healthy scheduler can correctly decline to place a Pod. Predict whether an image pull will occur if no node qualifies. First check that the selector matches zero nodes.</p>
+<pre><code class="language-powershell">$matchesFound = @(Invoke-Ch003Kubectl get nodes -l training.example.com/nonexistent=true -o name)
+if ($matchesFound.Count -gt 0) { throw 'A node matches the exercise selector' }
+@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unschedulable-demo
+  namespace: ch003
+spec:
+  nodeSelector:
+    training.example.com/nonexistent: "true"
+  containers:
+    - name: nginx
+      image: nginx:stable
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+'@ | Set-Content -Encoding ascii -LiteralPath $manifest -ErrorAction Stop
+
+Invoke-Ch003Kubectl apply --dry-run=server -f $manifest
+Invoke-Ch003Kubectl apply -f $manifest
+Invoke-Ch003Kubectl -n ch003 wait --for=condition=PodScheduled=False pod/unschedulable-demo --timeout=60s
+Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o wide
+Invoke-Ch003Kubectl -n ch003 describe pod unschedulable-demo
+Invoke-Ch003Kubectl -n ch003 get events --field-selector involvedObject.name=unschedulable-demo --sort-by=.metadata.creationTimestamp
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API accepts the manifest</td>
+<td>Valid syntax and admission do not guarantee placement.</td>
+</tr>
+<tr>
+<td>Phase is <code>Pending</code>, with no assigned node</td>
+<td>No kubelet has been assigned this Pod. No image pull for this Pod has begun.</td>
+</tr>
+<tr>
+<td><code>PodScheduled=False</code> with reason <code>Unschedulable</code></td>
+<td>The scheduler evaluated the Pod and found no feasible node.</td>
+</tr>
+<tr>
+<td><code>FailedScheduling</code> mentions node affinity or selectors</td>
+<td>Compare the required label with the node inventory. Adding CPU cannot fix a missing label.</td>
+</tr>
+</tbody>
+</table></div>
+<p>If the wait times out, run the read-only diagnostics above. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.</p>
+<h3 id="recover-safely">Recover safely</h3>
+<p>The node selector is generally immutable on an already created Pod. Generate a replacement from the original local manifest, preserving the name, image and resource requests. The first command uses a client dry run to produce JSON without saving a Pod. Inspect the replacement before deleting the standalone lab Pod.</p>
+<pre><code class="language-powershell">$replacement = Invoke-Ch003Kubectl create --dry-run=client -f $manifest -o json | ConvertFrom-Json
+$replacement.spec.PSObject.Properties.Remove('nodeSelector')
+$fixed = Join-Path $labDir.FullName 'ch003-fixed.json'
+$replacement | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $fixed -Encoding ascii -ErrorAction Stop
+Get-Content -LiteralPath $fixed
+</code></pre>
+<p>Confirm the name is <code>unschedulable-demo</code>, the namespace is <code>ch003</code> and the selector is absent.</p>
+<pre><code class="language-powershell">$oldUid = Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o jsonpath='{.metadata.uid}'
+Invoke-Ch003Kubectl -n ch003 delete pod unschedulable-demo --timeout=90s
+Invoke-Ch003Kubectl -n ch003 create -f $fixed
+Invoke-Ch003Kubectl -n ch003 wait --for=condition=Ready pod/unschedulable-demo --timeout=180s
+Invoke-Ch003Kubectl -n ch003 get pod unschedulable-demo -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,PHASE:.status.phase'
+$oldUid
+</code></pre>
+<p>Expect a different UID and an assigned node. The name still describes the original failure. If scheduling succeeds but startup stalls, inspect the new Pod’s container state. Events for the old UID may still appear under the reused name. No node labels or scheduler settings changed.</p>
+<h2 id="11-troubleshooting-playbook">11. Troubleshooting playbook</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First check</th>
+<th>Likely next investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubectl</code> cannot connect</td>
+<td>Current context and API endpoint</td>
+<td>API server reachability, certificates, network</td>
+</tr>
+<tr>
+<td>API server returns errors</td>
+<td><code>Invoke-Ch003Kubectl get --raw '/readyz?verbose'</code> where authorized</td>
+<td>API server dependencies and etcd health</td>
+</tr>
+<tr>
+<td>Pod stays Pending</td>
+<td><code>kubectl describe pod</code> and events</td>
+<td>Requests, taints, selectors, topology, PVCs</td>
+</tr>
+<tr>
+<td>Pod assigned but not running</td>
+<td><code>kubectl describe pod</code>, container status</td>
+<td>Image pull, CRI, volume mount, CNI</td>
+</tr>
+<tr>
+<td>Pod Running but not Ready</td>
+<td>Readiness conditions and application logs</td>
+<td>Probe failures, application dependencies</td>
+</tr>
+<tr>
+<td>Service has no healthy backends</td>
+<td><code>kubectl get endpointslices</code></td>
+<td>Selectors, Pod readiness, ports</td>
+</tr>
+<tr>
+<td>Node NotReady</td>
+<td><code>kubectl describe node</code></td>
+<td>kubelet, runtime, disk, memory, CNI</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Incident workflow:</strong> Record cluster/context, namespace, timestamps, affected workloads, events and node conditions before changing anything. Identify whether failure is in API/control plane, scheduling, node runtime, networking, storage or application readiness. Prefer narrowly scoped remediation with an explicit rollback.</p>
+<h3 id="useful-commands">Useful commands</h3>
+<pre><code class="language-powershell">Invoke-Ch003Kubectl get nodes
+Invoke-Ch003Kubectl get pods -A -o wide
+Invoke-Ch003Kubectl get events -A --sort-by=.metadata.creationTimestamp
+$webPod = Invoke-Ch003Kubectl -n ch003 get pods -l app=architecture-web -o jsonpath='{.items[0].metadata.name}'
+if (!$webPod) { throw 'Inspect the Deployment and ReplicaSet first' }
+Invoke-Ch003Kubectl -n ch003 describe pod $webPod
+Invoke-Ch003Kubectl -n ch003 logs $webPod --tail=30
+</code></pre>
+<p>Use <code>--previous</code> only when a prior container instance exists and its logs remain available. For an unassigned Pod, start with conditions and events.</p>
+<h2 id="12-managed-kubernetes-eks-aks-gke">12. Managed Kubernetes: EKS, AKS, GKE</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Self-managed/kubeadm</th>
+<th>EKS</th>
+<th>AKS</th>
+<th>GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control-plane lifecycle</td>
+<td>Operator responsibility</td>
+<td>AWS-managed</td>
+<td>Azure-managed</td>
+<td>Google-managed</td>
+</tr>
+<tr>
+<td>etcd operations</td>
+<td>Operator responsibility</td>
+<td>Provider-managed</td>
+<td>Provider-managed</td>
+<td>Provider-managed</td>
+</tr>
+<tr>
+<td>Node operations</td>
+<td>Operator responsibility</td>
+<td>Shared responsibility, depends on compute mode</td>
+<td>Shared responsibility, depends on node mode</td>
+<td>Shared responsibility, Standard vs Autopilot</td>
+</tr>
+<tr>
+<td>CNI/network integration</td>
+<td>Operator-selected</td>
+<td>AWS VPC CNI or supported alternatives</td>
+<td>Azure networking options</td>
+<td>GKE-managed networking choices</td>
+</tr>
+<tr>
+<td>Application reliability</td>
+<td>Workload owner</td>
+<td>Workload owner</td>
+<td>Workload owner</td>
+<td>Workload owner</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Do not infer</strong> that managed control planes eliminate responsibility for RBAC, workload identity, networking policy, resource sizing, observability, backup strategy, or application recovery.</p>
+<h2 id="13-production-sre-practices">13. Production SRE practices</h2>
+<ul>
+<li>Use at least the provider-supported HA design for critical workloads; a single-control-plane kind cluster is a learning tool.</li>
+<li>Protect Kubernetes API access with least privilege, audit logging, secure authentication, and approved network controls.</li>
+<li>Monitor API request latency/error rates, node readiness, scheduling latency, Pod restarts, DNS availability and Service-level indicators.</li>
+<li>Distinguish control-plane incidents from workload/node failures; they have different recovery owners.</li>
+<li>Maintain version compatibility across control plane, kubelet, CNI, CSI and add-ons.</li>
+<li>Never directly alter etcd state or restart control-plane services in production without an approved, tested recovery plan.</li>
+</ul>
+<h2 id="14-acceptance-checklist">14. Acceptance checklist</h2>
+<ul>
+<li>☐ Tooling verified and disposable cluster created.</li>
+<li>☐ Dedicated kubeconfig and context confirmed before modifying resources.</li>
+<li>☐ Control-plane components and API discovery inspected.</li>
+<li>☐ Node runtime and kubelet versions recorded.</li>
+<li>☐ Deployment, ReplicaSet and Pod ownership traced.</li>
+<li>☐ Scheduler-assigned node and Pod readiness verified.</li>
+<li>☐ Unschedulable Pod failure identified from events.</li>
+<li>☐ Replacement Pod successfully scheduled and became Ready.</li>
+<li>☐ Cleanup performed.</li>
+</ul>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Deleting this kind cluster removes every namespace and all local cluster data. Confirm the Docker engine and the single node belong to this exercise. Skip deletion if you cannot verify ownership.</p>
+<pre><code class="language-powershell">$currentEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine -or $currentEngine -ne $labEngine) { throw 'Check Docker context' }
+Invoke-Ch003Kubectl get nodes -o wide
+</code></pre>
+<p>Only after verifying <code>k8s-admin-ch003-control-plane</code>, run the following in the same session.</p>
+<pre><code class="language-powershell">kind delete cluster --name k8s-admin-ch003 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch003') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $labDir.FullName
+</code></pre>
+<p>Keep the two manifests for comparison. If the dedicated kubeconfig remains, verify its path in the lab folder before removing only that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="16-knowledge-check">16. Knowledge check</h2>
+<ol>
+<li>Why does the scheduler not directly launch containers?</li>
+<li>Which component persists Kubernetes API state?</li>
+<li>What is the relationship between Deployment, ReplicaSet and Pod?</li>
+<li>What does kubelet do after a Pod is assigned to its node?</li>
+<li>Why can a Pod be Running but not Ready?</li>
+<li>Which control-plane responsibilities are typically managed by EKS, AKS and GKE?</li>
+<li>Why is <code>kubectl describe pod</code> often more useful than restarting a Pending Pod?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>The scheduler chooses a feasible node and submits a binding. The node’s kubelet manages execution through the runtime.</li>
+<li>The API server writes the cluster’s API state to etcd. Application files in volumes require separate protection.</li>
+<li>The Deployment manages ReplicaSets. A ReplicaSet maintains the requested Pods. Use controller owner references and UIDs to trace the chain.</li>
+<li>The kubelet coordinates local prerequisites, asks the runtime to start containers, runs configured probes and reports status.</li>
+<li>Running describes lifecycle phase. A running process can still fail a readiness probe or depend on a readiness gate.</li>
+<li>Managed providers operate the API server and backing control-plane infrastructure. Check your service mode for node maintenance, upgrade choices and recovery responsibilities.</li>
+<li>Pending covers both placement delays and startup work. Node assignment, conditions and events distinguish the two. Recreating an unchanged Pod repeats an impossible selector.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/">Cluster architecture</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/control-plane-node-communication/">Control plane and node communication</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">API health endpoints</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/">Static and mirror Pods</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment reconciliation</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle and conditions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">Node selection</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">Owner references</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind cluster configuration</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/security.html">Amazon EKS security responsibilities</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts">AKS core concepts</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility">GKE shared responsibility</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">kubectl wait conditions</a></li>
+</ul>
+<h2 id="17-status-and-next-chapter">17. Status and next chapter</h2>
+<p><strong>Draft complete; lab execution has not been independently verified.</strong> Mark Lab Validated only after executing the lab, and Complete after review.</p>
+<hr/>
+<p><a href="002-containers-images-and-container-runtimes.html">← Previous · 002</a> · <a href="../index.html">Chapter index</a> · <a href="004-control-plane-worker-nodes-and-etcd.html">Next · Chapter 004 — Control Plane, Worker Nodes and etcd →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/003-kubernetes-architecture-and-components.md">Markdown source</a></footer></main></div></body></html>

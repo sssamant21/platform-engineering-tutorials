@@ -1,0 +1,548 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 054 — Multi-Zone Availability and Failure Domains · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-failure-domain-architecture">2. Failure-domain architecture</a><a href="#3-scheduling-primitives-and-design-tradeoffs">3. Scheduling primitives and design tradeoffs</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--inventory-nodes-zones-and-workloads">5. Lab 1 — Inventory nodes, zones and workloads</a><a href="#6-lab-2--review-topology-spread-and-anti-affinity">6. Lab 2 — Review topology spread and anti-affinity</a><a href="#7-lab-3--inventory-zonal-storage-and-statefulset-constraints">7. Lab 3 — Inventory zonal storage and StatefulSet constraints</a><a href="#8-lab-4--deploy-a-topology-aware-stateless-service">8. Lab 4 — Deploy a topology-aware stateless service</a><a href="#9-lab-5--verify-distribution-and-diagnose-pending-replicas">9. Lab 5 — Verify distribution and diagnose Pending replicas</a><a href="#10-lab-6--calculate-zone-loss-capacity">10. Lab 6 — Calculate zone-loss capacity</a><a href="#11-lab-7--availability-zone-outage-tabletop">11. Lab 7 — Availability-zone outage tabletop</a><a href="#12-multi-zone-design-patterns">12. Multi-zone design patterns</a><a href="#13-production-zone-failure-runbook">13. Production zone-failure runbook</a><a href="#14-acceptance-checklist">14. Acceptance checklist</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 11 — High Availability and Resilience</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-054--multi-zone-availability-and-failure-domains">Chapter 054 — Multi-Zone Availability and Failure Domains</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 11 — High Availability and Disaster Recovery</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 021–025 and 046–053, kubectl, Windows PowerShell and an approved staging cluster with at least two zones for comparison or three for the placement target</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A Kubernetes platform runs across three availability zones. A cloud-networking failure removes one zone from service. The control plane remains available, but application replicas were concentrated on nodes in the affected zone, persistent volumes are zone-bound, and the cluster autoscaler cannot provision enough replacement capacity. Some applications become unavailable despite having multiple replicas.</p>
+<p><strong>Goal:</strong> design, inspect and validate multi-zone workload resilience while understanding the boundaries of Kubernetes scheduling, storage topology, networking, database quorum and capacity.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Identify node, rack, zone and region failure domains.</li>
+<li>Understand zone labels and scheduler topology spread constraints.</li>
+<li>Apply Pod anti-affinity and topology spread to replicated workloads.</li>
+<li>Distinguish hard and soft placement requirements and scheduling tradeoffs.</li>
+<li>Evaluate zone-local PVs, CSI topology, and StatefulSet failover.</li>
+<li>Assess zone-loss capacity, autoscaling and traffic routing.</li>
+<li>Build a zone-failure tabletop and production recovery runbook.</li>
+</ol>
+<h2 id="2-failure-domain-architecture">2. Failure-domain architecture</h2>
+<p>Assume a regional cluster with one API replica and one voting database member in each of three zones. Each voter writes to a separate zonal disk. If zone B becomes unreachable, a request succeeds only if the client can reach a healthy ingress, the ingress can route to a surviving API replica, and that replica can reach the database. A working Kubernetes API proves none of those paths.</p>
+<p><strong>Design target for this chapter</strong> — retain at least two Ready application replicas immediately after losing any single zone, before replacements start. The two remaining database voters must also be able to communicate, elect a leader and commit writes. Check these conditions separately. The stateless lab measures placement. Database recovery and regional disaster recovery require separate exercises.</p>
+<h3 id="failure-domains">Failure domains</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Failure domain</th>
+<th>Examples</th>
+<th>Typical mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Container / Pod</td>
+<td>Crash, OOM, liveness restart</td>
+<td>Multiple healthy replicas</td>
+</tr>
+<tr>
+<td>Worker node</td>
+<td>Hardware, OS, kubelet, runtime</td>
+<td>Replicas on different nodes</td>
+</tr>
+<tr>
+<td>Availability zone</td>
+<td>Power/network/storage impairment</td>
+<td>Replicas and capacity across zones</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>Regional cloud outage</td>
+<td>Separate regional DR architecture</td>
+</tr>
+<tr>
+<td>Shared dependency</td>
+<td>DNS, ingress, database, identity</td>
+<td>Redundant dependency design</td>
+</tr>
+<tr>
+<td>Human/change</td>
+<td>Misconfiguration, bad rollout</td>
+<td>Progressive delivery, backups, change gates</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Key point:</strong> multiple replicas on one worker or one zone do not provide protection against that worker or zone failing.</p>
+<h2 id="3-scheduling-primitives-and-design-tradeoffs">3. Scheduling primitives and design tradeoffs</h2>
+<h3 id="topology-spread-constraints">Topology spread constraints</h3>
+<p>A domain groups nodes with the same value for a topology key. For example, <code>topology.kubernetes.io/zone</code> groups nodes by zone. The scheduler counts Pods matching the constraint selector in the incoming Pod's namespace. Include the incoming Pod's labels in that selector. Scheduling counts and Ready replica counts answer different questions.</p>
+<ul>
+<li>With <code>DoNotSchedule</code>, add the incoming matching Pod to the candidate domain's count and subtract the <strong>pre-placement global minimum</strong>. Reject the candidate if this exceeds <code>maxSkew</code>. Other scheduling filters must also pass.</li>
+<li>With <code>ScheduleAnyway</code>, reducing skew is one scoring preference. Other scores can outweigh it.</li>
+<li><code>minDomains</code> is valid only with <code>DoNotSchedule</code>. It defaults to one. When fewer eligible domains exist than requested, the global minimum becomes zero. Otherwise use the smallest matching count across eligible domains, including empty ones.</li>
+<li><code>nodeAffinityPolicy</code> defaults to <code>Honor</code> for node selectors and required node affinity. <code>nodeTaintsPolicy</code> defaults to <code>Ignore</code> for spread calculations. Setting it to <code>Honor</code> accounts for tolerations. Ignoring taints for counting never grants permission to schedule onto a tainted node.</li>
+</ul>
+<p>An eligible domain can have no free CPU. A failed zone may still have Node objects and count toward skew. Conversely, a pool scaled to zero can disappear from the scheduler's view. Check actual nodes, labels, taints and events. Scheduling rules do not move existing Pods back into balance after recovery.</p>
+<h3 id="pod-anti-affinity">Pod anti-affinity</h3>
+<p><code>requiredDuringSchedulingIgnoredDuringExecution</code> prevents placement alongside selected Pods in a topology domain. <code>preferredDuringSchedulingIgnoredDuringExecution</code> expresses a preference. For example, required hostname anti-affinity against the same application needs three distinct hostnames for three replicas. Three hosts can still share one zone. A surge replica may need a fourth host. The lab uses hard zone spread and preferred hostname anti-affinity so host separation can yield when capacity is tight.</p>
+<h3 id="storage-topology">Storage topology</h3>
+<p>A dynamically provisioned PV may be tied to one zone. <code>WaitForFirstConsumer</code> volume binding helps coordinate scheduling and volume provisioning, but it <strong>does not</strong> make a zonal volume portable during a zone outage. Stateful HA typically requires application-level replication, appropriately designed storage, and a safe failover process.</p>
+<h2 id="4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</h2>
+<p>Labs 1–3 and 5 inspect resources. Lab 4 creates a dedicated namespace and workloads. Labs 6–7 use local calculations and a tabletop. No lab deliberately interrupts a node or zone. Use an approved sandbox with Linux workers, Kubernetes 1.33 or newer for stable node inclusion policies, compatible kubectl and a single PowerShell session. Python 3 is optional for Lab 6.</p>
+<pre><code class="language-powershell">$ctx = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "No cluster context" }
+$ctx
+kubectl version
+kubectl get nodes -L topology.kubernetes.io/zone
+kubectl auth can-i create namespaces
+kubectl auth can-i create deployments.apps -n ch054
+kubectl auth can-i create services -n ch054
+kubectl auth can-i create poddisruptionbudgets.policy -n ch054
+</code></pre>
+<p>Verify the context against the sandbox inventory before continuing. Confirm permission to read the listed resources and delete the lab namespace. Stop before creating resources if permissions are missing. Verify zone labels against provider placement. Two usable zones allow a comparison. Three are needed for three replicas to meet the stated target. In a single zone, use the offline worksheet only.</p>
+<h2 id="5-lab-1--inventory-nodes-zones-and-workloads">5. Lab 1 — Inventory nodes, zones and workloads</h2>
+<pre><code class="language-powershell">kubectl get nodes -L topology.kubernetes.io/zone
+kubectl get nodes -L topology.kubernetes.io/region
+function Get-Ch054Items {
+    param([string[]]$Query)
+    $raw = kubectl --context $ctx @Query -o json
+    if ($LASTEXITCODE -ne 0) { throw "Inventory failed" }
+    ($raw | ConvertFrom-Json).items
+}
+$nodes = @(Get-Ch054Items -Query @('get','nodes'))
+foreach ($n in $nodes) {
+    $ready = $n.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    [pscustomobject]@{
+        Node = $n.metadata.name
+        Zone = $n.metadata.labels.'topology.kubernetes.io/zone'
+        Ready = $ready.status
+        Cordoned = [bool]$n.spec.unschedulable
+    }
+}
+kubectl get pods -A -o wide
+kubectl get deployments,statefulsets -A
+</code></pre>
+<p>A missing Ready condition or zone is unknown. Verify labels, taints, worker-pool membership and allocatable resources before counting usable workers. Keep the helper function for Lab 5.</p>
+<h3 id="record">Record</h3>
+<ul>
+<li>number of Ready worker nodes in each zone;</li>
+<li>critical workloads with all replicas in one zone;</li>
+<li>singleton controllers or ingress endpoints;</li>
+<li>worker pools and instance-type availability;</li>
+<li>zone-specific storage and network dependencies.</li>
+</ul>
+<h2 id="6-lab-2--review-topology-spread-and-anti-affinity">6. Lab 2 — Review topology spread and anti-affinity</h2>
+<pre><code class="language-powershell">kubectl get deployments,statefulsets -A
+kubectl get pods -A -o wide
+kubectl get pdb -A -o wide
+</code></pre>
+<p>For a selected workload, inspect just its scheduling fields. Substitute the namespace, kind and name.</p>
+<pre><code class="language-powershell">$raw = kubectl -n LAB_NAMESPACE get deployment WORKLOAD_NAME -o json
+if ($LASTEXITCODE -ne 0) { throw "Check workload identity" }
+$template = ($raw | ConvertFrom-Json).spec.template.spec
+$template | Select-Object topologySpreadConstraints,affinity,nodeSelector,tolerations | ConvertTo-Json -Depth 20
+$template.containers | Select-Object name,resources
+</code></pre>
+<h3 id="predict-where-the-third-matching-pod-can-go">Predict where the third matching Pod can go</h3>
+<p>Assume hard zone spread with skew one, no other matching Pods beyond those shown and no competing scheduling restrictions.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Existing counts</th>
+<th style="text-align:right">Minimum domains</th>
+<th style="text-align:right">Global minimum</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A=1, B=1, C=0</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
+<td>Only C passes. If C is full the Pod waits.</td>
+</tr>
+<tr>
+<td>A=1, B=1, C absent</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td>A or B passes. A 2–1 split leaves one survivor in the worst case.</td>
+</tr>
+<tr>
+<td>A=1, B=1, C absent</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">0</td>
+<td>Neither passes. Adding to either gives skew two.</td>
+</tr>
+</tbody>
+</table></div>
+<p>With three eligible zones and one Pod in each, losing any zone leaves two. A PDB with <code>minAvailable: 2</code> can restrict subsequent voluntary evictions. It cannot prevent an outage or choose where a replacement lands.</p>
+<h2 id="7-lab-3--inventory-zonal-storage-and-statefulset-constraints">7. Lab 3 — Inventory zonal storage and StatefulSet constraints</h2>
+<pre><code class="language-powershell">kubectl get storageclasses -o wide
+kubectl get pv -o wide
+kubectl get pvc -A
+kubectl get statefulsets -A -o wide
+kubectl get csinodes
+kubectl get csidrivers
+</code></pre>
+<p>For a selected PV, inspect <code>spec.nodeAffinity</code>, access modes, reclaim policy and CSI driver:</p>
+<pre><code class="language-powershell">$pv = "REPLACE_WITH_SELECTED_PV"
+kubectl describe pv $pv
+</code></pre>
+<p><strong>Expected:</strong> understand which volumes can attach only in specific zones and which applications depend on them. Do not detach, delete or rebind production PVs as a lab.</p>
+<h3 id="dbre-acceptance-questions">DBRE acceptance questions</h3>
+<ol>
+<li>Does the database replicate across independent zones?</li>
+<li>Can a surviving replica be safely promoted?</li>
+<li>What happens to quorum if a zone is lost?</li>
+<li>Are backups and restore targets available outside the affected zone?</li>
+<li>Which replica or verified backup supplies the data for a new volume, and how much committed state could be lost?</li>
+<li>What are the application's actual RPO and RTO?</li>
+</ol>
+<p>Trace a StatefulSet ordinal to its PVC, bound PV, driver and allowed zones. Compare those with the storage provider's attachment rules. A replacement Pod normally reuses its claim. An empty new volume cannot recover existing data. Before promotion, verify the database's own membership, replication position and fencing of an isolated former writer.</p>
+<h2 id="8-lab-4--deploy-a-topology-aware-stateless-service">8. Lab 4 — Deploy a topology-aware stateless service</h2>
+<p>Create the namespace once. Stop if it already exists. Keep its UID for cleanup. Save the following three resources as <code>ch054-app.yaml</code>.</p>
+<pre><code class="language-powershell">$created = kubectl --context $ctx create namespace ch054 -o json
+if ($LASTEXITCODE -ne 0) { throw "Namespace creation failed" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Missing namespace UID" }
+</code></pre>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zone-aware-api
+  namespace: ch054
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: zone-aware-api
+  template:
+    metadata:
+      labels:
+        app: zone-aware-api
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: zone-aware-api
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 1
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: zone-aware-api
+      containers:
+        - name: web
+          image: nginx:stable-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: zone-aware-api
+  namespace: ch054
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: zone-aware-api
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zone-aware-api
+  namespace: ch054
+spec:
+  selector:
+    app: zone-aware-api
+  ports:
+    - port: 80
+      targetPort: 80
+</code></pre>
+<pre><code class="language-powershell">kubectl --context $ctx create -f .\ch054-app.yaml
+if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
+kubectl -n ch054 rollout status deployment/zone-aware-api --timeout=180s
+kubectl -n ch054 get pods -o wide
+kubectl -n ch054 get pdb zone-aware-api -o wide
+kubectl -n ch054 get endpointslices -l kubernetes.io/service-name=zone-aware-api
+</code></pre>
+<p>The lab deliberately permits a 2–1 split on two zones. The image tag is mutable. Record the resolved image ID and pin an approved digest for repeatable runs. A successful rollout shows readiness at that moment. Verify the failure target separately.</p>
+<h2 id="9-lab-5--verify-distribution-and-diagnose-pending-replicas">9. Lab 5 — Verify distribution and diagnose Pending replicas</h2>
+<pre><code class="language-powershell">kubectl -n ch054 get pods -o wide
+kubectl -n ch054 describe deployment zone-aware-api
+kubectl -n ch054 get events --sort-by=.lastTimestamp
+kubectl get nodes -L topology.kubernetes.io/zone
+</code></pre>
+<p>Refresh the node map and count only nonterminating Ready Pods on Ready nodes. Investigate missing labels or unknown nodes before using the result.</p>
+<pre><code class="language-powershell">$zones = @{}
+foreach ($n in (Get-Ch054Items -Query @('get','nodes'))) {
+    $condition = $n.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    if ($condition.status -eq 'True') {
+        $zones[$n.metadata.name] = $n.metadata.labels.'topology.kubernetes.io/zone'
+    }
+}
+$pods = @(Get-Ch054Items -Query @('-n','ch054','get','pods','-l','app=zone-aware-api'))
+$rows = @(foreach ($p in $pods) {
+    $node = $p.spec.nodeName
+    $zone = if ($node) { $zones[$node] } else { $null }
+    $condition = $p.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    [pscustomobject]@{
+        Pod = $p.metadata.name
+        Node = $node
+        Zone = $zone
+        ImageID = ($p.status.containerStatuses | Select-Object -First 1).imageID
+        Counted = [bool]($zone -and !$p.metadata.deletionTimestamp -and $condition.status -eq 'True')
+    }
+})
+$rows | Format-Table Pod,Node,Zone,Counted
+$rows | Select-Object Pod,ImageID
+$healthy = @($rows | Where-Object { $_.Counted })
+$healthy | Group-Object Zone | Select-Object Name,Count
+if ($rows.Count -ne 3 -or $healthy.Count -ne 3) { throw "Investigate before scoring" }
+$largest = ($healthy | Group-Object Zone | Measure-Object Count -Maximum).Maximum
+$survivors = $healthy.Count - $largest
+"Worst-case immediate survivors = $survivors"
+if ($survivors -lt 2) { throw "Placement misses the two-survivor objective" }
+</code></pre>
+<p>A 1–1–1 placement passes this placement check. Repeat after rollout settles because the two API reads are separate snapshots. Include zones with zero replicas in the capacity worksheet. Verify EndpointSlice readiness, ingress health and client success separately.</p>
+<h3 id="troubleshooting">Troubleshooting</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pods Pending</td>
+<td>Hard spread cannot be satisfied</td>
+<td>Scheduler events and eligible zones</td>
+</tr>
+<tr>
+<td>All Pods in one zone</td>
+<td>Missing labels or constraints</td>
+<td>Node labels, Pod selector</td>
+</tr>
+<tr>
+<td>Replicas not Ready</td>
+<td>Image/probe/network issue</td>
+<td>Pod describe, logs</td>
+</tr>
+<tr>
+<td>No replacement capacity</td>
+<td>Autoscaler/pool limit</td>
+<td>Node groups, quotas, cloud capacity</td>
+</tr>
+<tr>
+<td>Pod stuck attaching volume</td>
+<td>Zonal PV restriction</td>
+<td>PV node affinity and CSI</td>
+</tr>
+<tr>
+<td>PDB blocks maintenance</td>
+<td>Healthy replicas below minimum</td>
+<td>PDB status and readiness</td>
+</tr>
+<tr>
+<td>Traffic still fails</td>
+<td>Ingress or endpoint routing</td>
+<td>Service/EndpointSlice and LB health</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Do not remove hard spread rules blindly.</strong> Decide whether temporary concentration is acceptable under an approved degraded-mode policy.</p>
+<h2 id="10-lab-6--calculate-zone-loss-capacity">10. Lab 6 — Calculate zone-loss capacity</h2>
+<p>Use <strong>allocatable</strong> CPU from the surviving nodes. Kubelet reservations already reflected in allocatable must not be deducted twice. For this simplified example, each zone has 16 allocatable cores. One core per zone is reserved in the worksheet for DaemonSet requests, leaving 15 for movable workloads. Assume all 30 cores of movable requests must be restored.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State</th>
+<th style="text-align:right">Allocatable cores</th>
+<th style="text-align:right">DaemonSet requests</th>
+<th style="text-align:right">Movable requests</th>
+<th style="text-align:right">Margin</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All three zones</td>
+<td style="text-align:right">48</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">+15</td>
+</tr>
+<tr>
+<td>Any two zones</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Two zones plus 2 cores of rollout surge</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">−2</td>
+</tr>
+</tbody>
+</table></div>
+<p>The two surviving API Pods must each handle 50% more traffic if demand stays fixed and traffic was and remains evenly balanced. Measure whether each can do so within the latency objective. CPU requests alone cannot establish that.</p>
+<h3 id="offline-worksheet">Offline worksheet</h3>
+<p>Save as <code>zone_check.py</code> and run <code>python zone_check.py</code>. Each tuple gives the zone name, Ready replicas of the service, and net CPU in millicores after fixed local overhead. Demand covers all required movable workloads, including this service. The model assumes immediate loss of all replicas in one zone, no secondary failures and no scale-up.</p>
+<pre><code class="language-python">def zone_check(zones, demand, minimum=2, surge=0):
+    if len(zones) &lt; 2:
+        raise ValueError("Use at least two zones")
+    names = [z[0] for z in zones]
+    if any(not isinstance(n, str) or not n.strip() for n in names) or len(set(names)) != len(names):
+        raise ValueError("Use distinct nonempty zone names")
+    values = [demand, minimum, surge]
+    for _, ready, cpu in zones:
+        values.extend([ready, cpu])
+    if any(type(v) is not int or v &lt; 0 for v in values) or minimum == 0:
+        raise ValueError("Use nonnegative integers and a positive survivor target")
+    total_ready = sum(z[1] for z in zones)
+    total_cpu = sum(z[2] for z in zones)
+    results = []
+    for name, ready, cpu in zones:
+        left = total_ready - ready
+        margin = total_cpu - cpu - demand - surge
+        results.append((name, left, margin, left &gt;= minimum, margin &gt;= 0))
+    return results
+
+
+if __name__ == "__main__":
+    zones = [("A", 1, 15000), ("B", 1, 15000), ("C", 1, 15000)]
+    for surge in (0, 2000):
+        print("surge", surge, "lost zone, survivors, margin mCPU, placement OK, CPU fits")
+        for row in zone_check(zones, 30000, surge=surge):
+            print(*row)
+</code></pre>
+<p>Expect two survivors in every row. The first run has zero margin and the surge run is short by 2,000 millicores. Change the replica counts to 2, 1 and 0. Losing A now fails placement even without surge. Zero margin means the arithmetic just fits. Require measured operating headroom and repeat the analysis for memory, per-node fit, Pod slots, volume limits, network capacity and IPs before approving maintenance.</p>
+<h3 id="capacity-questions">Capacity questions</h3>
+<ol>
+<li>Can surviving zones run the <strong>required critical workload</strong>, not necessarily every low-priority Pod?</li>
+<li>Can the autoscaler add nodes in surviving zones quickly enough?</li>
+<li>Are cloud quotas, instance types and subnet IPs sufficient?</li>
+<li>Can affinity, spread and PV topology be satisfied on the remaining nodes? Which voluntary evictions are now blocked?</li>
+<li>Are ingress, NAT, DNS, databases and storage independently resilient?</li>
+<li>Does the cluster preserve latency and throughput SLOs at degraded capacity?</li>
+</ol>
+<p><strong>Expected:</strong> a capacity worksheet with normal, one-zone-loss and recovery states, plus an explicit degraded-mode policy.</p>
+<h2 id="11-lab-7--availability-zone-outage-tabletop">11. Lab 7 — Availability-zone outage tabletop</h2>
+<p><strong>Scenario:</strong> Zone B becomes unavailable. One of three API Pods, one of three database voters, and a zonal PV are lost. The remaining API Pods are Ready, but the autoscaler cannot provision replacement nodes because a subnet is out of IP addresses. A database client reports timeouts.</p>
+<h3 id="read-only-investigation">Read-only investigation</h3>
+<pre><code class="language-powershell">kubectl get nodes -L topology.kubernetes.io/zone
+kubectl get pods -A -o wide
+kubectl get pdb -A -o wide
+kubectl get pvc -A
+kubectl get pv
+kubectl get events -A --sort-by=.lastTimestamp
+</code></pre>
+<p>If the API endpoint is impaired, use independent provider metrics and monitoring rather than assuming all applications have stopped.</p>
+<h3 id="response-sequence">Response sequence</h3>
+<ol>
+<li>Declare incident and identify affected zone and customer SLIs.</li>
+<li>Confirm surviving control-plane and etcd quorum separately from application health.</li>
+<li>Identify unavailable Pods, zonal PVs, ingress endpoints and database voters.</li>
+<li>Freeze unnecessary maintenance and preserve surviving database quorum.</li>
+<li>Resolve subnet IP/capacity blockers or activate preapproved standby capacity.</li>
+<li>Allow stateless replicas to recover within safe placement constraints.</li>
+<li>For stateful workloads, execute DB-approved promotion/recovery; do not force-mount unavailable volumes.</li>
+<li>Verify database reads/writes, replication and application request success.</li>
+<li>Assess whether the recovered cluster can withstand another failure.</li>
+<li>Document actual RTO, RPO, capacity gaps and prevention actions.</li>
+</ol>
+<p><strong>Decision</strong> — pause further disruptions. Two reachable voters out of three can retain majority only if they can communicate and commit. If the leader was lost, check election progress and database client routing before considering intervention. Verify the subnet used by the failed provisioning request and distinguish node addressing from CNI Pod address exhaustion. Free CPU cannot solve an address shortage. Require successful application transactions, replication within the agreed loss limit and restored spare capacity before resuming maintenance. Record unknowns rather than claiming zero data loss.</p>
+<h2 id="12-multi-zone-design-patterns">12. Multi-zone design patterns</h2>
+<h3 id="stateless-apis">Stateless APIs</h3>
+<p>Deploy multiple replicas, topology spread, readiness probes, safe shutdown, PDBs and adequate surviving capacity. Validate load balancer health and cross-zone traffic routing.</p>
+<h3 id="stateful-databases">Stateful databases</h3>
+<p>Use database-native replication and quorum across zones, anti-affinity where feasible, verified backups and documented promotion. PV topology must match the database's recovery design.</p>
+<h3 id="ingress-and-networking">Ingress and networking</h3>
+<p>Ensure ingress controllers and load balancers span failure domains, backend endpoints update correctly, network policies remain functional, and DNS dependencies are not concentrated in one zone.</p>
+<h3 id="cluster-autoscaler-and-node-pools">Cluster autoscaler and node pools</h3>
+<p>Maintain capacity options in multiple zones, sufficient quotas/subnet IPs, compatible node images, and a defined time-to-recover objective. A scale-up mechanism is not a substitute for guaranteed spare capacity when recovery time is strict.</p>
+<h3 id="multi-region-disaster-recovery">Multi-region disaster recovery</h3>
+<p>A multi-zone regional cluster does not meet a regional disaster recovery objective. Cross-region replication, backups, DNS failover, infrastructure recreation and application consistency require a separate design.</p>
+<h2 id="13-production-zone-failure-runbook">13. Production zone-failure runbook</h2>
+<h3 id="prepare">Prepare</h3>
+<ol>
+<li>Map critical workloads, storage and node pools to zones.</li>
+<li>Define tolerated failure domain and degraded-mode SLOs.</li>
+<li>Verify placement policies, PDBs, replacement capacity and quotas.</li>
+<li>Confirm DB quorum, failover and backup/restore procedures.</li>
+<li>Validate ingress, DNS and observability independence.</li>
+</ol>
+<h3 id="respond">Respond</h3>
+<ol>
+<li>Identify zone failure and freeze maintenance.</li>
+<li>Verify control-plane/etcd quorum and surviving nodes.</li>
+<li>Check application readiness, endpoints and data replication.</li>
+<li>Restore capacity in surviving zones if possible.</li>
+<li>Recover stateful services through application-approved procedures.</li>
+<li>Monitor error rate, latency, replication lag and resource pressure.</li>
+</ol>
+<h3 id="recover-and-close">Recover and close</h3>
+<ol>
+<li>Rebalance workloads only after the zone and storage are stable.</li>
+<li>Validate data consistency and safe return of database members.</li>
+<li>Confirm PDBs, topology spread and spare capacity are restored.</li>
+<li>Record incident RTO/RPO, lost capacity, customer impact and corrective actions.</li>
+</ol>
+<h2 id="14-acceptance-checklist">14. Acceptance checklist</h2>
+<ul>
+<li>☐ Node, zone, region and shared-dependency failure domains mapped.</li>
+<li>☐ Worker nodes and critical Pods inventoried by zone.</li>
+<li>☐ Topology spread and anti-affinity policies reviewed.</li>
+<li>☐ Hard versus soft scheduling tradeoffs documented.</li>
+<li>☐ Zonal PV and StatefulSet recovery constraints assessed.</li>
+<li>☐ Staging Deployment and PDB created.</li>
+<li>☐ Actual Pod-to-zone distribution verified.</li>
+<li>☐ One-zone-loss capacity and autoscaler limits calculated.</li>
+<li>☐ Zone outage tabletop and database recovery decisions completed.</li>
+<li>☐ Application SLI, RPO and RTO acceptance criteria documented.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Only run this for the dedicated namespace created in Lab 4. Verify no unrelated resources have been added. Namespace deletion removes all contents.</p>
+<pre><code class="language-powershell">kubectl -n ch054 get deployment,pdb,service,pods
+$uid = kubectl --context $ctx get namespace ch054 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+kubectl --context $ctx delete namespace ch054 --timeout=120s
+</code></pre>
+<p>Do not remove node zone labels, PVs, StorageClasses or shared node-pool settings as part of this lab. The read-only exercises created no resources.</p>
+<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<h2 id="16-references">16. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">Running in multiple zones</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/">Node allocatable and system reservations</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">Pod Topology Spread Constraints</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">Assigning Pods to Nodes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Storage Classes and Volume Binding</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Persistent Volumes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">PodDisruptionBudgets</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">StatefulSets</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">Kubernetes Cluster Autoscaling</a></li>
+</ul>
+<hr/>
+<p><a href="053-poddisruptionbudgets-and-graceful-shutdown.html">← Previous · 053</a> · <a href="../index.html">Chapter index</a> · <a href="055-high-availability-failure-simulation-project.html">Next · Chapter 055 — High Availability Failure Simulation Project →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/054-multi-zone-availability-and-failure-domains.md">Markdown source</a></footer></main></div></body></html>

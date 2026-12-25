@@ -1,0 +1,662 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 005 — Kubernetes Objects, YAML and Declarative Management · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-kubernetes-api-object-model">2. Kubernetes API object model</a><a href="#3-yaml-fundamentals">3. YAML fundamentals</a><a href="#4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</a><a href="#5-prerequisites-and-safety">5. Prerequisites and safety</a><a href="#6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</a><a href="#7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</a><a href="#8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</a><a href="#9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</a><a href="#10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</a><a href="#11-cleanup-and-rollback">11. Cleanup and rollback</a><a href="#12-acceptance-checklist">12. Acceptance checklist</a><a href="#13-knowledge-check">13. Knowledge check</a><a href="#14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</a></aside><main><div class="kicker">Part 01 — Kubernetes Fundamentals</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-005--kubernetes-objects-yaml-and-declarative-management">Chapter 005 — Kubernetes Objects, YAML and Declarative Management</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 01 — Kubernetes Fundamentals · <strong>Level:</strong> Beginner–Intermediate · <strong>Status:</strong> Draft — hands-on lab not independently executed</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter, you should be able to:</p>
+<ol>
+<li>Identify Kubernetes object identity, metadata, desired state, observed status, and API versions.</li>
+<li>Read and write valid multi-document Kubernetes YAML.</li>
+<li>Distinguish imperative commands from declarative configuration.</li>
+<li>Apply, inspect, diff, update, and safely delete namespaced resources.</li>
+<li>Explain reconciliation, labels/selectors, annotations, owner references, finalizers, and field ownership.</li>
+<li>Use client-side validation, server-side dry runs, and server-side apply responsibly.</li>
+<li>Diagnose common YAML, API validation, and resource ownership problems.</li>
+</ol>
+<h2 id="2-kubernetes-api-object-model">2. Kubernetes API object model</h2>
+<p>A Kubernetes object is a durable API resource representing desired state or an observed cluster concept. Use this Deployment as a reading example. Lab A supplies the complete files. Applying both examples would target the same Deployment.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch005
+  labels:
+    app: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - containerPort: 80
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Operational note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apiVersion</code></td>
+<td>API group and version</td>
+<td>E.g. <code>v1</code>, <code>apps/v1</code>, <code>batch/v1</code></td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>Resource type</td>
+<td>Deployment, Service, ConfigMap, Pod</td>
+</tr>
+<tr>
+<td><code>metadata.name</code></td>
+<td>Name within resource scope</td>
+<td>Namespaced resources use namespace + name</td>
+</tr>
+<tr>
+<td><code>metadata.namespace</code></td>
+<td>Target namespace</td>
+<td>Omit for cluster-scoped resources</td>
+</tr>
+<tr>
+<td><code>metadata.labels</code></td>
+<td>Selectable key/value metadata</td>
+<td>Used by selectors and policy</td>
+</tr>
+<tr>
+<td><code>metadata.annotations</code></td>
+<td>Non-identifying metadata</td>
+<td>Useful for tooling and descriptions</td>
+</tr>
+<tr>
+<td><code>spec</code></td>
+<td>Desired configuration</td>
+<td>Controllers reconcile toward this</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>Reported observed state</td>
+<td>Usually set by controllers/kubelet, not Git</td>
+</tr>
+</tbody>
+</table></div>
+<p>Some resource types do not have <code>spec</code> or <code>status</code>. Do not assume every object has identical schema.</p>
+<h3 id="21-identity-scope-and-discovery">2.1 Identity, scope, and discovery</h3>
+<p>An object is identified by its API group, resource type, namespace when applicable, and name. A Service and a Deployment can both be called <code>web</code> in <code>ch005</code>. Different API versions can represent the same object. Deleting and recreating a Deployment under the same name gives it a new UID.</p>
+<p>A Namespace is cluster-scoped. A Deployment belongs to one namespace. Lab A uses API discovery to inspect the resources served by this cluster, including any installed custom resource definitions (CRDs).</p>
+<h3 id="22-desired-state-versus-observed-state">2.2 Desired state versus observed state</h3>
+<ul>
+<li><code>spec.replicas: 3</code> is a desired replica count.</li>
+<li><code>status.readyReplicas: 2</code> indicates observed readiness at a point in time.</li>
+<li>The Deployment and ReplicaSet controllers work to reconcile discrepancies.</li>
+<li>A healthy API request does not imply the application is ready; inspect status, events, and endpoints.</li>
+</ul>
+<h3 id="23-labels-annotations-selectors">2.3 Labels, annotations, selectors</h3>
+<p>Labels support grouping and selecting resources. A Deployment selector must match its Pod template labels. A Service with a selector can be accepted even when it matches zero Pods. It selects Pods in its own namespace, regardless of which controller created them. Annotations hold auxiliary metadata and are not intended for selecting Pods.</p>
+<p><strong>Important:</strong> An <code>apps/v1</code> Deployment’s <code>spec.selector</code> is immutable after creation; changing it is not a routine rolling update. Plan label contracts carefully.</p>
+<h3 id="24-owner-references-and-finalizers">2.4 Owner references and finalizers</h3>
+<p>Owner references help Kubernetes garbage collection manage dependent objects. When a delete request meets a finalizer, the API sets <code>metadata.deletionTimestamp</code>. The object remains until the responsible controllers finish cleanup and remove their finalizers. A resource stuck in <code>Terminating</code> can indicate a failed cleanup controller; removing finalizers manually can orphan infrastructure or data. Never strip production finalizers as a first troubleshooting step.</p>
+<h2 id="3-yaml-fundamentals">3. YAML fundamentals</h2>
+<p>YAML uses indentation to express nesting. In this fragment, <code>labels</code> is a mapping, <code>containers</code> is a sequence and <code>replicas</code> is an integer scalar. The fragment omits required fields and is for reading only.</p>
+<pre><code class="language-yaml">metadata:
+  labels:
+    app: web
+    tier: frontend
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+</code></pre>
+<ul>
+<li>Use spaces, not tabs, for indentation.</li>
+<li>Use <code>-</code> to introduce sequence items.</li>
+<li>Quote ambiguous scalar strings (for example, values that might be interpreted as booleans or numbers).</li>
+<li>Use <code>---</code> to separate multiple resources in one file.</li>
+<li>Store secrets in an approved secret-management system; Kubernetes Secret YAML using base64 is <strong>not encryption</strong>.</li>
+<li>Keep environment-specific names and values explicit and reviewed.</li>
+</ul>
+<h3 id="what-each-validation-step-proves">What each validation step proves</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What you learn</th>
+<th>What remains unknown</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>YAML parsing</td>
+<td>The document can be decoded.</td>
+<td>A quoted string can be legal YAML and still violate the API schema.</td>
+</tr>
+<tr>
+<td>Client dry run</td>
+<td>kubectl can prepare the request. It may contact the cluster for discovery or schema information.</td>
+<td>Admission decisions and live workload behavior.</td>
+</tr>
+<tr>
+<td>Server dry run</td>
+<td>The API processes an authorized request through applicable validation and admission without saving the result. Incompatible webhooks can block it.</td>
+<td>Whether controllers will schedule Pods and the application will serve requests.</td>
+</tr>
+<tr>
+<td>Apply and observe</td>
+<td>The API stores accepted changes. Inspect rollout, conditions and endpoints next.</td>
+<td>End-to-end availability still needs a client test.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A multi-document file results in separate requests. If one fails, earlier writes can remain. A server dry run of a Namespace cannot create the namespace needed by the next request. Lab A handles that dependency explicitly.</p>
+<h2 id="4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Example</th>
+<th>Best use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Imperative</td>
+<td><code>kubectl create namespace ch005</code></td>
+<td>Quick disposable labs, one-off tasks</td>
+</tr>
+<tr>
+<td>Declarative</td>
+<td><code>kubectl apply -f file.yaml</code></td>
+<td>Repeatable desired state</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td><code>kubectl diff -f file.yaml</code></td>
+<td>Review changes before apply</td>
+</tr>
+<tr>
+<td>Server-side apply</td>
+<td><code>kubectl apply --server-side -f file.yaml</code></td>
+<td>Explicit field ownership / collaborative controllers</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Reconciler applies approved Git state</td>
+<td>Auditable continuous delivery</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="field-management-and-apply-conflicts">Field management and apply conflicts</h3>
+<p>Client-side apply traditionally uses the <code>kubectl.kubernetes.io/last-applied-configuration</code> annotation for change calculations. Server-side apply tracks field managers in <code>metadata.managedFields</code>. Two managers can share ownership when they apply the same value. Changing a field owned by another manager can produce a conflict. For example, a release pipeline that insists on two replicas can compete with a horizontal autoscaler. Agree on a single writer for the count. A field manager is a client-supplied identifier, not a user identity or permission boundary.</p>
+<p><strong>Do not automatically use <code>--force-conflicts</code> in production.</strong> Determine which controller or team should own the field, and coordinate changes rather than overriding ownership blindly.</p>
+<h2 id="5-prerequisites-and-safety">5. Prerequisites and safety</h2>
+<p>This lab targets <strong>Windows PowerShell</strong>, Docker Desktop, <code>kind</code>, and <code>kubectl</code>. Use a disposable local cluster with enough available CPU/memory. Commands intentionally create, modify, and delete resources; do not run them against production.</p>
+<p>Use Docker Desktop in Linux container mode. Confirm the active Docker context targets a disposable local engine. Keep the same PowerShell session throughout and stop after unexpected errors. The lab uses a mutable NGINX tag for convenience. For Lab B, kubectl needs an external diff executable. The PowerShell alias <code>diff</code> alone cannot satisfy that dependency. Use a trusted GNU-compatible <code>diff.exe</code> on PATH or a reviewed <code>KUBECTL_EXTERNAL_DIFF</code> configuration.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>Check for collisions and create a fresh working directory. Keep the dedicated kubeconfig private.</p>
+<pre><code class="language-powershell">$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check the Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch005') { throw 'Check existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch005 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+</code></pre>
+<h2 id="6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</h2>
+<h3 id="step-a1--create-and-verify-the-lab-cluster">Step A1 — Create and verify the lab cluster</h3>
+<pre><code class="language-powershell">kind create cluster --name k8s-admin-ch005 --kubeconfig $labConfig --wait 120s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect cluster creation errors' }
+function Invoke-Ch005Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Check kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch005Kubectl wait --for=condition=Ready node/k8s-admin-ch005-control-plane --timeout=120s
+Invoke-Ch005Kubectl get nodes
+</code></pre>
+<p>Verify context <code>kind-k8s-admin-ch005</code> and one Ready node. Use the helper below for normal requests. Commands that expect nonzero exit codes explicitly pass the same configuration and context.</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl api-resources --namespaced=true
+Invoke-Ch005Kubectl api-resources --namespaced=false
+Invoke-Ch005Kubectl explain deployment.spec.template.spec.containers
+Invoke-Ch005Kubectl explain deployment.spec.replicas
+</code></pre>
+<p>Find Deployments in the first list and Namespaces in the second. Record the type of <code>replicas</code> for Lab D.</p>
+<h3 id="step-a2--write-the-multi-document-yaml">Step A2 — Write the multi-document YAML</h3>
+<p>Write two files. The first declares the Namespace. The second groups the three namespaced resources.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ch005
+  labels:
+    purpose: training
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-namespace.yaml
+
+@'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-settings
+  namespace: ch005
+  labels:
+    app: web
+data:
+  MESSAGE: "hello-kubernetes"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch005
+  labels:
+    app: web
+  annotations:
+    training.example.com/owner: "platform-team"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        tier: frontend
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          env:
+            - name: MESSAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: web-settings
+                  key: MESSAGE
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch005
+  labels:
+    app: web
+spec:
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  type: ClusterIP
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-resources.yaml
+</code></pre>
+<p><strong>Why these objects?</strong> The Namespace groups lab objects but provides no network isolation by itself; ConfigMap provides a value; Deployment manages replicated Pods; Service provides a stable in-cluster endpoint. The NGINX image does not automatically render the <code>MESSAGE</code> environment variable, so do not expect it on the HTTP page.</p>
+<h3 id="step-a3--validate-and-apply">Step A3 — Validate and apply</h3>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-namespace.yaml
+Invoke-Ch005Kubectl apply -f .\ch005-namespace.yaml
+Invoke-Ch005Kubectl wait '--for=jsonpath={.status.phase}=Active' namespace/ch005 --timeout=60s
+Invoke-Ch005Kubectl apply --dry-run=client -f .\ch005-resources.yaml
+Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-resources.yaml
+Invoke-Ch005Kubectl apply -f .\ch005-resources.yaml
+Invoke-Ch005Kubectl -n ch005 rollout status deployment/web --timeout=180s
+Invoke-Ch005Kubectl -n ch005 get 'deployment,replicaset,pods,service,configmap'
+</code></pre>
+<p><strong>Expected:</strong> namespace and resources created, Deployment <code>2/2</code> ready, Service and ConfigMap visible. Exact Pod names differ between runs.</p>
+<h3 id="step-a4--inspect-labels-selectors-and-status">Step A4 — Inspect labels, selectors and status</h3>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl -n ch005 get pods --show-labels
+Invoke-Ch005Kubectl -n ch005 get pods -l app=web
+Invoke-Ch005Kubectl -n ch005 get deployment web -o jsonpath='{.spec.replicas}'
+Invoke-Ch005Kubectl -n ch005 get deployment web -o jsonpath='{.status.readyReplicas}'
+Invoke-Ch005Kubectl -n ch005 describe service web
+Invoke-Ch005Kubectl -n ch005 get endpointslices -l kubernetes.io/service-name=web -o yaml
+</code></pre>
+<p><strong>Expected:</strong> two Pods with <code>app=web</code>, desired and ready replica counts of 2, and EndpointSlices associated with the Service. Look for two addresses with <code>conditions.ready: true</code> across the slices. This checks routing eligibility. It does not test traffic through the Service.</p>
+<h3 id="step-a5--verify-configmap-injection">Step A5 — Verify ConfigMap injection</h3>
+<pre><code class="language-powershell">$pod = Invoke-Ch005Kubectl -n ch005 get pods -l app=web -o jsonpath='{.items[0].metadata.name}'
+Invoke-Ch005Kubectl -n ch005 exec $pod '--' printenv MESSAGE
+</code></pre>
+<p><strong>Expected:</strong> <code>hello-kubernetes</code>. Environment variables sourced from a ConfigMap are resolved when the container starts; updating the ConfigMap alone does <strong>not</strong> dynamically change those existing process environment variables.</p>
+<h2 id="7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</h2>
+<h3 id="step-b1--inspect-and-modify-desired-state">Step B1 — Inspect and modify desired state</h3>
+<p>Preview the current Deployment:</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl -n ch005 get deployment web -o yaml
+</code></pre>
+<p>Keep the original two-replica file unchanged for rollback. Generate a separate three-replica version. This targeted text replacement is specific to the supplied file. Use a manifest-aware tool for general automation.</p>
+<pre><code class="language-powershell">$source = Get-Content -Raw .\ch005-resources.yaml -ErrorAction Stop
+if ([regex]::Matches($source, 'replicas: 2').Count -ne 1) { throw 'Check the baseline' }
+$source.Replace('replicas: 2','replicas: 3') | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-scaled.yaml
+Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-scaled.yaml
+</code></pre>
+<p>Preview the change. kubectl diff returns 0 for no difference, 1 for differences and a value greater than 1 for an error. The helper expects a difference for both the scale and rollback steps. Inspect the output even when the code is 1.</p>
+<pre><code class="language-powershell">function Show-Ch005Change($file) {
+    if (!$env:KUBECTL_EXTERNAL_DIFF -and !(Get-Command diff.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        throw 'Configure a trusted diff executable before continuing'
+    }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 diff -f $file
+    $code = $LASTEXITCODE
+    if ($code -eq 0) { throw 'No change detected. Check the live and desired counts.' }
+    if ($code -ne 1) { throw 'Diff failed. Check the executable, permissions and API output.' }
+}
+Show-Ch005Change .\ch005-scaled.yaml
+</code></pre>
+<p>Continue only if the intended change is from two to three replicas. Check any accompanying last-applied annotation changes.</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl apply -f .\ch005-scaled.yaml
+Invoke-Ch005Kubectl -n ch005 rollout status deployment/web --timeout=180s
+Invoke-Ch005Kubectl -n ch005 get deployment web
+</code></pre>
+<p>Expect <strong>3/3</strong> ready. Scaling changes the desired count without changing the Pod template, so it does not create a new Deployment revision.</p>
+<h3 id="step-b2--demonstrate-reconciliation">Step B2 — Demonstrate reconciliation</h3>
+<p>Delete one disposable replica. Compare UIDs before and after so you can recognize a replacement even if it starts quickly.</p>
+<pre><code class="language-powershell">$before = (Invoke-Ch005Kubectl -n ch005 get pods -l app=web -o json | ConvertFrom-Json).items
+if ($before.Count -ne 3) { throw 'Wait for three stable replicas' }
+$pod = $before[0].metadata.name
+Invoke-Ch005Kubectl -n ch005 delete pod $pod --timeout=90s
+$recovered = $false
+for ($i = 0; $i -lt 36; $i++) {
+    $after = (Invoke-Ch005Kubectl --request-timeout=10s -n ch005 get pods -l app=web -o json | ConvertFrom-Json).items
+    $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
+    if ($after.Count -eq 3 -and $new.Count -eq 1 -and $ready.Count -eq 3) {
+        $recovered = $true
+        break
+    }
+    Start-Sleep -Seconds 5
+}
+if (!$recovered) { throw 'Inspect events, Pod readiness and rollout activity' }
+$new[0].metadata | Select-Object name,uid
+</code></pre>
+<p>Two original UIDs remain and one is new. The ReplicaSet replaced a Pod because its target stayed at three. Deleting a Pod does not change the desired count.</p>
+<h3 id="step-b3--inspect-owner-references-and-managed-fields">Step B3 — Inspect owner references and managed fields</h3>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl -n ch005 get replicasets
+Invoke-Ch005Kubectl -n ch005 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].name,NODE:.spec.nodeName'
+Invoke-Ch005Kubectl -n ch005 get deployment web -o yaml --show-managed-fields
+</code></pre>
+<p><strong>Expected:</strong> Pods are owned by a ReplicaSet and managed fields identify API field managers. Exact managers and field sets vary by version and apply mode.</p>
+<h2 id="8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</h2>
+<p>To avoid conflicting with the client-side-managed Deployment, create a separate ConfigMap managed through server-side apply.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: server-side-demo
+  namespace: ch005
+data:
+  mode: "declarative"
+  owner: "platform-team"
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-server-side.yaml
+
+Invoke-Ch005Kubectl apply --server-side --field-manager=chapter005-lab -f .\ch005-server-side.yaml
+Invoke-Ch005Kubectl -n ch005 get configmap server-side-demo -o yaml --show-managed-fields
+</code></pre>
+<p><strong>Expected:</strong> ConfigMap created; <code>chapter005-lab</code> appears among the managed-field managers with operation <code>Apply</code>.</p>
+<p>Repeat the same apply:</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl apply --server-side --field-manager=chapter005-lab -f .\ch005-server-side.yaml
+</code></pre>
+<p><strong>Expected:</strong> no unintended change. Declarative apply is designed to be repeatable, though external controllers and defaulting can affect observed state.</p>
+<h3 id="compare-two-field-managers-without-overwriting-data">Compare two field managers without overwriting data</h3>
+<p>Create a second proposal for the same ConfigMap. Submit it only as a server dry run with a different manager.</p>
+<pre><code class="language-powershell">$demo = Get-Content -Raw .\ch005-server-side.yaml -ErrorAction Stop
+$demo.Replace('mode: "declarative"','mode: "alternative"') | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-conflict.yaml
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 apply --server-side --dry-run=server --field-manager=chapter005-review -f .\ch005-conflict.yaml
+if ($LASTEXITCODE -eq 0) { throw 'Expected a field ownership conflict' }
+</code></pre>
+<p>Look for a conflict naming <code>chapter005-lab</code> and <code>data.mode</code>. An authorization or connection failure is inconclusive. Verify that the original value is still <code>declarative</code> before continuing.</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl -n ch005 get configmap server-side-demo -o jsonpath='{.data.mode}'
+</code></pre>
+<h2 id="9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</h2>
+<p>The next file is syntactically valid YAML. Predict which field violates the Deployment schema. Use dry runs only.</p>
+<pre><code class="language-powershell">@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invalid-demo
+  namespace: ch005
+spec:
+  replicas: "three"
+  selector:
+    matchLabels:
+      app: invalid-demo
+  template:
+    metadata:
+      labels:
+        app: invalid-demo
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-invalid.yaml
+
+&amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 apply --dry-run=server -f .\ch005-invalid.yaml
+if ($LASTEXITCODE -eq 0) { throw 'Expected the string replica count to be rejected' }
+</code></pre>
+<p><strong>Expected:</strong> validation or decoding error because <code>spec.replicas</code> requires an integer, not <code>"three"</code>. The exact error text varies by Kubernetes version.</p>
+<p>Fix the file and validate again:</p>
+<pre><code class="language-powershell">(Get-Content .\ch005-invalid.yaml -Raw) -replace 'replicas: "three"', 'replicas: 1' | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-invalid.yaml
+Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-invalid.yaml
+</code></pre>
+<p><strong>Expected:</strong> server-side dry-run succeeds. Neither dry run persists the Deployment. Confirm with <code>Invoke-Ch005Kubectl -n ch005 get deployment invalid-demo --ignore-not-found -o name</code>. Expect no name.</p>
+<h2 id="10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Evidence</th>
+<th>Safe next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>no matches for kind</code></td>
+<td>API version / CRD availability</td>
+<td><code>kubectl api-resources</code>, check CRD installation</td>
+</tr>
+<tr>
+<td>Unknown field or invalid type</td>
+<td>Server-side validation output</td>
+<td><code>kubectl explain</code>, correct schema</td>
+</tr>
+<tr>
+<td>Deployment has zero Ready Pods</td>
+<td>Events, Pod describe, container logs</td>
+<td>Diagnose scheduling, pulls, probes, limits</td>
+</tr>
+<tr>
+<td>Service has no endpoints</td>
+<td>Service selector, Pod labels/readiness</td>
+<td>Correct selector/labels and verify readiness</td>
+</tr>
+<tr>
+<td>Apply conflict</td>
+<td>Managed fields and error details</td>
+<td>Resolve field ownership with responsible controller</td>
+</tr>
+<tr>
+<td>Changes overwritten by GitOps</td>
+<td>Reconciler status and source revision</td>
+<td>Change Git source of truth, not only live object</td>
+</tr>
+<tr>
+<td>Resource stuck Terminating</td>
+<td>Finalizers and controller logs</td>
+<td>Diagnose cleanup controller; avoid blindly removing finalizers</td>
+</tr>
+<tr>
+<td>ConfigMap update not reflected</td>
+<td>Pod env/volume consumption method</td>
+<td>Restart Pods if environment variables must refresh</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="production-safe-change-sequence">Production-safe change sequence</h3>
+<ol>
+<li>Verify cluster, context, namespace, and intended target.</li>
+<li>Review source-controlled manifest and ownership.</li>
+<li>Run schema checks and <code>kubectl diff</code> against the intended environment.</li>
+<li>Obtain approvals for risky changes and ensure rollback artifacts exist.</li>
+<li>Apply through the designated controller/GitOps process.</li>
+<li>Validate rollout, readiness, endpoints, and application SLIs.</li>
+<li>Record changes and rollback if acceptance criteria fail.</li>
+</ol>
+<p><strong>Important:</strong> <code>kubectl apply</code> and <code>kubectl delete</code> can cause real outages if run against the wrong cluster. <code>kubectl delete -f</code> only deletes objects defined in the file, but deleting a Namespace cascades to its namespaced resources.</p>
+<h2 id="11-cleanup-and-rollback">11. Cleanup and rollback</h2>
+<h3 id="restore-the-original-replica-count">Restore the original replica count</h3>
+<p>Use the saved two-replica file. Deployment rollout history tracks Pod template changes, so <code>rollout undo</code> cannot reliably reverse a scale operation. For GitOps, restore the intended configuration in the source repository and let its reconciler apply it.</p>
+<pre><code class="language-powershell">Show-Ch005Change .\ch005-resources.yaml
+</code></pre>
+<p>Verify that the change restores three replicas to two, then run the following block.</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl apply -f .\ch005-resources.yaml
+Invoke-Ch005Kubectl -n ch005 rollout status deployment/web --timeout=180s
+Invoke-Ch005Kubectl -n ch005 get deployment web
+Invoke-Ch005Kubectl -n ch005 get pods -l app=web
+</code></pre>
+<p>Expect 2/2 ready. A third Pod may briefly show Terminating. If the count changes again, inspect field managers and active reconcilers before retrying.</p>
+<h3 id="remove-the-disposable-resources">Remove the disposable resources</h3>
+<p>Verify the original Docker context and node name. Check the namespace label and contents before deleting anything. Deleting the cluster also removes everything outside the lab namespace on that cluster.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine -or $current -ne $labEngine) { throw 'Check the Docker context' }
+Invoke-Ch005Kubectl get nodes
+Invoke-Ch005Kubectl get namespace ch005 --show-labels
+Invoke-Ch005Kubectl -n ch005 get 'deployment,replicaset,pods,service,configmap'
+</code></pre>
+<p>Proceed only for your own <code>k8s-admin-ch005-control-plane</code> node and <code>ch005</code> namespace labeled <code>purpose=training</code>. Stop if anything unexpected is present.</p>
+<pre><code class="language-powershell">Invoke-Ch005Kubectl delete namespace ch005 --timeout=120s
+kind delete cluster --name k8s-admin-ch005 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch005') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName
+</code></pre>
+<p>Keep your manifests for comparison. If the private kubeconfig remains, confirm the path in the lab folder before removing it with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="12-acceptance-checklist">12. Acceptance checklist</h2>
+<ul>
+<li>☐ Tooling verified and kind context checked.</li>
+<li>☐ Namespace, ConfigMap, Deployment and Service defined declaratively.</li>
+<li>☐ Client and server dry-runs succeeded.</li>
+<li>☐ Deployment reached 2/2 Ready.</li>
+<li>☐ Labels, selectors, status, EndpointSlices and ConfigMap env inspected.</li>
+<li>☐ Diff reviewed and Deployment scaled to 3/3.</li>
+<li>☐ Deleted Pod was replaced by reconciliation.</li>
+<li>☐ Owner references and managed fields inspected.</li>
+<li>☐ Repeated server-side apply and confirmed the conflicting dry run left the original ConfigMap unchanged.</li>
+<li>☐ String replica count rejected during validation and corrected manifest accepted in dry run.</li>
+<li>☐ Saved baseline restored 2/2 ready replicas.</li>
+<li>☐ All lab resources cleaned up.</li>
+</ul>
+<h2 id="13-knowledge-check">13. Knowledge check</h2>
+<ol>
+<li>What is the difference between <code>spec</code> and <code>status</code>?</li>
+<li>Why are label selectors essential to Deployments and Services?</li>
+<li>How do annotations differ from labels?</li>
+<li>Why is <code>kubectl diff</code> useful before <code>kubectl apply</code>?</li>
+<li>What problem does server-side apply field ownership solve?</li>
+<li>Why can a resource remain in <code>Terminating</code>?</li>
+<li>Why does a ConfigMap environment variable not update automatically in an existing process?</li>
+<li>What are the dangers of deleting a Namespace?</li>
+<li>Why should GitOps-managed objects be changed through Git?</li>
+<li>How can you confirm a YAML file is valid without persisting resources?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>The spec records intent. Status reports observations that can lag behind a write.</li>
+<li>The Deployment uses its selector to manage replicas. The Service independently finds matching backends. A label error can leave healthy Pods without traffic.</li>
+<li>Labels support selection. Annotations can carry details such as a team name or release record without participating in selection.</li>
+<li>A diff previews proposed changes against live state. Review it before writing because a valid change can still target the wrong workload.</li>
+<li>Server-side apply identifies which manager owns a field and detects conflicting changes. Managers can agree on a value.</li>
+<li>A controller may still owe cleanup. Investigate outstanding finalizers and controller errors before intervening.</li>
+<li>An existing process keeps the environment it received at startup. Plan a controlled replacement to pick up a new ConfigMap value.</li>
+<li>Namespace deletion can remove unrelated workloads, claims and other namespaced objects. Check ownership and storage reclaim behavior first.</li>
+<li>A GitOps reconciler can overwrite direct edits. Changing the reviewed source preserves intent and history.</li>
+<li>Parse the document and run client and server dry runs against the intended cluster. Existing dependencies must be available. Test runtime behavior separately.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">Object names and UIDs</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">API dry runs and authorization</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">Server-side apply and conflicts</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">kubectl diff and exit codes</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/">Declarative configuration</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment scaling and revisions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">ConfigMap consumption</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">Finalizers</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/">kubectl get output options</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/">Labels and selectors</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">kubectl apply options</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind cluster configuration</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">Namespace lifecycle admission</a></li>
+</ul>
+<h2 id="14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</h2>
+<p>Part 01 contains five foundational chapters:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Title</th>
+<th>Writing status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>001</td>
+<td>What Is Kubernetes?</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>002</td>
+<td>Containers, Images and Container Runtimes</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>003</td>
+<td>Kubernetes Architecture and Components</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>004</td>
+<td>Control Plane, Worker Nodes and etcd</td>
+<td>Draft</td>
+</tr>
+<tr>
+<td>005</td>
+<td>Kubernetes Objects, YAML and Declarative Management</td>
+<td>Draft</td>
+</tr>
+</tbody>
+</table></div>
+<p>All five chapters have received a first content review. Live lab execution and independent acceptance remain open. See the <a href="../PROGRESS-TRACKER.html">validation tracker</a> for evidence and limitations.</p>
+<hr/>
+<p><a href="004-control-plane-worker-nodes-and-etcd.html">← Previous · 004</a> · <a href="../index.html">Chapter index</a> · <a href="006-kubectl-installation-and-kubeconfig.html">Next · Chapter 006 — kubectl Installation and kubeconfig →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/005-kubernetes-objects-yaml-and-declarative-management.md">Markdown source</a></footer></main></div></body></html>

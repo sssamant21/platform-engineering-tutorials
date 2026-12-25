@@ -1,0 +1,559 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 004 — Control Plane, Worker Nodes and etcd · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-failure-domains">2. Architecture and failure domains</a><a href="#3-control-plane-components">3. Control-plane components</a><a href="#4-worker-node-components">4. Worker-node components</a><a href="#5-etcd-fundamentals">5. etcd fundamentals</a><a href="#6-prerequisites-and-environment">6. Prerequisites and environment</a><a href="#7-lab-a--build-a-control-plane--worker-cluster">7. Lab A — Build a control-plane + worker cluster</a><a href="#8-lab-b--inspect-control-plane-health-and-etcd-safely">8. Lab B — Inspect control-plane health and etcd safely</a><a href="#9-lab-c--pod-placement-and-worker-node-disruption">9. Lab C — Pod placement and worker-node disruption</a><a href="#10-etcd-and-control-plane-troubleshooting-runbook">10. etcd and control-plane troubleshooting runbook</a><a href="#11-managed-platform-operational-boundaries">11. Managed platform operational boundaries</a><a href="#12-production-reliability-and-security-practices">12. Production reliability and security practices</a><a href="#13-acceptance-checklist">13. Acceptance checklist</a><a href="#14-cleanup-and-rollback">14. Cleanup and rollback</a><a href="#15-knowledge-check">15. Knowledge check</a><a href="#16-chapter-status">16. Chapter status</a></aside><main><div class="kicker">Part 01 — Kubernetes Fundamentals</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-004--control-plane-worker-nodes-and-etcd">Chapter 004 — Control Plane, Worker Nodes and etcd</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 01 — Kubernetes Fundamentals · <strong>Level:</strong> Intermediate · <strong>Status:</strong> Draft — lab execution pending</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you should be able to:</p>
+<ol>
+<li>Explain control-plane and worker-node responsibilities, failure domains, and operational ownership.</li>
+<li>Understand how API server, scheduler, controller manager, kubelet, runtime, and etcd interact.</li>
+<li>Explain etcd consistency, quorum, membership, snapshots, and safe recovery boundaries.</li>
+<li>Inspect control-plane and node health using Kubernetes APIs and a disposable kind cluster.</li>
+<li>Simulate a worker-node outage without changing a production cluster.</li>
+<li>Interpret node conditions, Pod placement, controller reconciliation, and workload availability.</li>
+<li>Differentiate self-managed Kubernetes from EKS, AKS, and GKE operations.</li>
+</ol>
+<h2 id="2-architecture-and-failure-domains">2. Architecture and failure domains</h2>
+<p>Suppose the API server responds immediately, but both web replicas disappear from service at the same time. Where were they running? A <strong>failure domain</strong> is a set of resources that can fail together. In this lab two Pods share one worker, and both kind nodes share one Docker host.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>What may keep working</th>
+<th>What to check first</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One application container exits</td>
+<td>A second ready replica can serve while the kubelet restarts the failed container</td>
+<td>Restart count, previous logs and readiness</td>
+</tr>
+<tr>
+<td>The only eligible worker stops</td>
+<td>The API server and controllers on the control-plane node can still respond</td>
+<td>Worker Lease renewal, node conditions and placement rules</td>
+</tr>
+<tr>
+<td>API server is unreachable</td>
+<td>Existing containers and previously programmed network rules may continue working</td>
+<td>Scope of client errors, endpoint reachability and API readiness</td>
+</tr>
+<tr>
+<td>etcd loses its voting majority</td>
+<td>Running workloads may continue, but the API cannot reliably persist changes</td>
+<td>Member connectivity, leader and storage health</td>
+</tr>
+<tr>
+<td>The Docker host fails</td>
+<td>Neither lab node has an independent host</td>
+<td>Host health and the availability of external backups</td>
+</tr>
+</tbody>
+</table></div>
+<p>As in Chapter 003, the scheduler records assignments through the API. The kubelet observes those assignments and manages containers locally. Only the API server normally talks directly to etcd among these core components. This separation explains how application traffic and API health can disagree.</p>
+<h2 id="3-control-plane-components">3. Control-plane components</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Function</th>
+<th>Failure signals</th>
+<th>Operator focus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kube-apiserver</td>
+<td>Authenticates, authorizes, validates and serves API requests</td>
+<td>API errors, high latency, readiness failure</td>
+<td>Endpoint reachability, audit/errors, etcd dependency</td>
+</tr>
+<tr>
+<td>etcd</td>
+<td>Strongly consistent API-state store</td>
+<td>Quorum loss, latency, disk pressure, failed proposals</td>
+<td>Member health, storage, snapshots, tested restore</td>
+</tr>
+<tr>
+<td>kube-scheduler</td>
+<td>Chooses nodes for eligible Pods</td>
+<td>Unassigned Pods without recent scheduling decisions</td>
+<td>Scheduler leadership, API access, then placement constraints</td>
+</tr>
+<tr>
+<td>kube-controller-manager</td>
+<td>Runs reconciliation loops</td>
+<td>Delayed reconciliation, missing replacements</td>
+<td>Controller health, API connectivity, work queues</td>
+</tr>
+<tr>
+<td>cloud-controller-manager</td>
+<td>Cloud-specific node and load balancer integrations</td>
+<td>Cloud resource reconciliation failures</td>
+<td>Provider permissions, API quotas, controller logs</td>
+</tr>
+</tbody>
+</table></div>
+<p>A fresh <code>FailedScheduling</code> event can indicate a working scheduler rejecting an impossible request. Check its reason before diagnosing a scheduler outage.</p>
+<p>Control-plane processes are often static Pods in kubeadm/kind. Managed platforms hide or abstract much of this infrastructure.</p>
+<h2 id="4-worker-node-components">4. Worker-node components</h2>
+<ul>
+<li><strong>kubelet:</strong> receives assigned Pod specifications and reports node/Pod status.</li>
+<li><strong>Container runtime:</strong> containerd or CRI-O handles images, sandboxes, and containers through CRI.</li>
+<li><strong>CNI:</strong> provisions Pod networking, with implementation depending on the cluster.</li>
+<li><strong>Service dataplane:</strong> commonly kube-proxy, or an alternative eBPF-based implementation.</li>
+<li><strong>CSI node plugin:</strong> where installed, stages and publishes volumes on a node. Controller-side components handle attachment where required.</li>
+</ul>
+<h3 id="node-status-and-conditions">Node status and conditions</h3>
+<p>The kubelet reports Node status and periodically renews a Lease in <code>kube-node-lease</code>. Inspect both when diagnosing a silent node.</p>
+<ul>
+<li><code>Ready=True</code> means the node reports healthy. A cordoned node can still be Ready, and placement constraints can still exclude it.</li>
+<li><code>Ready=False</code> indicates an unhealthy node. <code>Ready=Unknown</code> typically means the control plane has stopped hearing from it.</li>
+<li>The summary from <code>kubectl get nodes</code> can display <strong>NotReady</strong> for either False or Unknown. Inspect the underlying condition, its reason and the Lease renewal time.</li>
+<li>Check <code>MemoryPressure</code>, <code>DiskPressure</code> and <code>PIDPressure</code> separately. Verify workload availability with application-level checks.</li>
+</ul>
+<h3 id="control-plane-nodes-can-run-pods">Control-plane nodes can run Pods</h3>
+<p>A Kubernetes node with the control-plane role still has kubelet and a runtime. It may be tainted to discourage regular workloads, but this is a scheduling policy, not a hard architectural separation. This chapter uses a two-node kind cluster: one control-plane node and one worker.</p>
+<h2 id="5-etcd-fundamentals">5. etcd fundamentals</h2>
+<h3 id="51-what-etcd-stores">5.1 What etcd stores</h3>
+<p>etcd stores Kubernetes cluster API objects and metadata, not application database files or container image layers. Kubernetes resource objects may include Secrets, so access to etcd data and snapshots must be tightly controlled and encrypted at rest according to policy.</p>
+<h3 id="52-consensus-and-quorum">5.2 Consensus and quorum</h3>
+<p>etcd uses Raft consensus. A cluster of <strong>N voting members</strong> generally requires a majority: <code>floor(N/2)+1</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Voting members</th>
+<th style="text-align:right">Quorum</th>
+<th style="text-align:right">Tolerated voting-member failures</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+</tr>
+</tbody>
+</table></div>
+<p>A three-member etcd cluster tolerates one member failure, assuming remaining members can communicate and are healthy. More members do not automatically improve performance; network latency and disk fsync performance matter.</p>
+<p><strong>Worked example.</strong> A partition splits five voting members into groups of three and two. Only the group of three can form a majority and commit updates after any necessary leader election. Four voters require three votes, so moving from three to four adds no failure tolerance. A learner replicates data but does not count toward quorum until promoted. Count voting members separately from workers. This two-node kind cluster has one etcd voter and no tolerance for losing that voter.</p>
+<h3 id="53-operational-risks">5.3 Operational risks</h3>
+<ul>
+<li>Slow disks and fsync latency can increase API write latency.</li>
+<li>Without quorum, etcd cannot commit new writes. Recovering connectivity to the existing majority can avoid a restore.</li>
+<li>Defragmentation, compaction, membership changes, and restore operations require version-specific procedures and maintenance controls.</li>
+<li>Snapshot creation and <strong>restoration</strong> are separate competencies. A snapshot that has never been restored in a test environment is not a proven recovery strategy.</li>
+<li>A restored etcd snapshot represents a <strong>point-in-time</strong> API state. It does not automatically restore application data stored in external databases or persistent volumes.</li>
+</ul>
+<p><strong>Recovery planning.</strong> Suppose the last snapshot is from 09:00 and a Deployment changed at 09:10. Restoring that snapshot can bring back the old Deployment while an external database still contains newer writes. A recovery rehearsal should verify API objects, encryption keys, volume data and application consistency together. For Kubernetes consumers, the etcd 3.6 recovery guide recommends a revision bump and marking revisions compacted so cached watchers can resynchronize. Follow the procedure for the installed version.</p>
+<p><strong>Production warning:</strong> Never experiment with <code>etcdctl member remove</code>, direct key writes, snapshot restoration, or stopping etcd members on a live cluster. The hands-on lab below is deliberately read-only with respect to etcd.</p>
+<h2 id="6-prerequisites-and-environment">6. Prerequisites and environment</h2>
+<p>Use Windows PowerShell with:</p>
+<ul>
+<li>Docker Desktop running Linux containers with kind using the Docker provider</li>
+<li><code>kind</code> and <code>kubectl</code></li>
+<li>Approximately 4 CPUs and 6 GiB available RAM recommended for the two-node lab; requirements vary</li>
+<li>Internet access to pull the kind node image and NGINX image, unless cached</li>
+</ul>
+<p>Use one PowerShell session. Run each block separately and stop on errors. Verify the active Docker context points to your disposable local engine. This exercise uses a mutable NGINX tag for convenience.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+kind version
+kubectl version --client
+</code></pre>
+<p>This is a disposable local exercise. Do not reuse an EKS, AKS, GKE, staging, or production context.</p>
+<h2 id="7-lab-a--build-a-control-plane--worker-cluster">7. Lab A — Build a control-plane + worker cluster</h2>
+<h3 id="step-a1--write-the-cluster-configuration">Step A1 — Write the cluster configuration</h3>
+<p>Start in a writable parent directory. The commands create a fresh lab folder. If the cluster or folder already exists, inspect it before starting a new run.</p>
+<pre><code class="language-powershell">$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch004') { throw 'Check existing clusters' }
+$labDir = New-Item -ItemType Directory -Path .\k8s-ch004 -ErrorAction Stop
+$labConfig = Join-Path $labDir.FullName 'kind.kubeconfig'
+Set-Location -LiteralPath $labDir.FullName -ErrorAction Stop
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\kind-ch004.yaml
+</code></pre>
+<h3 id="step-a2--create-and-inspect">Step A2 — Create and inspect</h3>
+<pre><code class="language-powershell">kind create cluster --name k8s-admin-ch004 --config .\kind-ch004.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect cluster creation errors' }
+function Invoke-Ch004Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch004 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+function Assert-Ch004Engine {
+    $current = docker context show
+    if ($LASTEXITCODE -ne 0 -or !$labEngine -or $current -ne $labEngine) { throw 'Docker context changed' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch004Kubectl wait --for=condition=Ready node/k8s-admin-ch004-control-plane node/k8s-admin-ch004-worker --timeout=180s
+Invoke-Ch004Kubectl get nodes -o wide
+Invoke-Ch004Kubectl get nodes --show-labels
+</code></pre>
+<p>Verify the context is <code>kind-k8s-admin-ch004</code>, both nodes are Ready and the worker has <code>kubernetes.io/hostname=k8s-admin-ch004-worker</code>. The helper pins every cluster request to this configuration and context. Keep the kubeconfig private.</p>
+<h3 id="step-a3--identify-node-components">Step A3 — Identify node components</h3>
+<pre><code class="language-powershell">Invoke-Ch004Kubectl describe node k8s-admin-ch004-worker
+Invoke-Ch004Kubectl get nodes -o custom-columns='NAME:.metadata.name,RUNTIME:.status.nodeInfo.containerRuntimeVersion,KUBELET:.status.nodeInfo.kubeletVersion'
+Invoke-Ch004Kubectl -n kube-system get pods -o wide
+Invoke-Ch004Kubectl -n kube-system get daemonsets
+</code></pre>
+<p><strong>Expected:</strong> runtime and kubelet versions, node capacity and conditions, control-plane static Pods, and cluster add-ons. The exact DaemonSet list depends on the kind/Kubernetes release.</p>
+<h2 id="8-lab-b--inspect-control-plane-health-and-etcd-safely">8. Lab B — Inspect control-plane health and etcd safely</h2>
+<h3 id="step-b1--api-health-and-component-visibility">Step B1 — API health and component visibility</h3>
+<pre><code class="language-powershell">Invoke-Ch004Kubectl cluster-info
+Invoke-Ch004Kubectl get --raw /livez
+Invoke-Ch004Kubectl get --raw /readyz
+Invoke-Ch004Kubectl -n kube-system get pods -l component=kube-apiserver
+Invoke-Ch004Kubectl -n kube-system get pods -l component=kube-scheduler
+Invoke-Ch004Kubectl -n kube-system get pods -l component=kube-controller-manager
+Invoke-Ch004Kubectl -n kube-system get pods -l component=etcd
+</code></pre>
+<p><strong>Expected:</strong> healthy API endpoints return <code>ok</code>; control-plane Pods appear in kube-system on a typical kind installation. The liveness check reports whether the API server is alive. Readiness checks whether it can accept traffic. Neither establishes that workloads are reachable. Some distributions restrict these endpoints or use different Pod labels.</p>
+<h3 id="step-b2--inspect-etcd-pod-and-logs-read-only">Step B2 — Inspect etcd Pod and logs (read-only)</h3>
+<pre><code class="language-powershell">Invoke-Ch004Kubectl -n kube-system get pod -l component=etcd -o wide
+Invoke-Ch004Kubectl -n kube-system logs -l component=etcd --tail=40 --prefix=true
+Invoke-Ch004Kubectl -n kube-system describe pod -l component=etcd
+</code></pre>
+<p><strong>Expected:</strong> one etcd static Pod in this single-control-plane kind cluster. The API displays a mirror Pod. A short log tail may omit startup or election activity. Log lines vary by release and may include benign warnings; interpret them in context.</p>
+<h3 id="step-b3--optional-local-only-etcd-endpoint-status">Step B3 — Optional local-only etcd endpoint status</h3>
+<p>Run the client in the etcd container, where the binary and mounted certificates are commonly available. First check the Pod name and volume mounts in B2. Skip this step if the layout differs, access is denied or the client is missing. Do not copy private keys out of the container or disable TLS verification.</p>
+<pre><code class="language-powershell">$etcdArgs = @(
+    '--endpoints=https://127.0.0.1:2379'
+    '--cacert=/etc/kubernetes/pki/etcd/ca.crt'
+    '--cert=/etc/kubernetes/pki/etcd/healthcheck-client.crt'
+    '--key=/etc/kubernetes/pki/etcd/healthcheck-client.key'
+    '--write-out=table'
+)
+Invoke-Ch004Kubectl -n kube-system exec etcd-k8s-admin-ch004-control-plane -c etcd '--' etcdctl @etcdArgs endpoint status
+</code></pre>
+<p>Record the member ID, version, database size and leader flag. A healthy single voter should report itself as leader after election. This status sample describes one endpoint. It cannot demonstrate failover, prove write availability across a partition or validate a backup.</p>
+<h2 id="9-lab-c--pod-placement-and-worker-node-disruption">9. Lab C — Pod placement and worker-node disruption</h2>
+<h3 id="step-c1--deploy-an-application-on-the-worker">Step C1 — Deploy an application on the worker</h3>
+<pre><code class="language-powershell">Invoke-Ch004Kubectl create namespace ch004
+@'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-web
+  namespace: ch004
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: worker-web
+  template:
+    metadata:
+      labels:
+        app: worker-web
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k8s-admin-ch004-worker
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch004-worker-web.yaml
+
+Invoke-Ch004Kubectl apply --dry-run=server -f .\ch004-worker-web.yaml
+Invoke-Ch004Kubectl apply -f .\ch004-worker-web.yaml
+Invoke-Ch004Kubectl -n ch004 rollout status deployment/worker-web --timeout=180s
+Invoke-Ch004Kubectl -n ch004 get pods -o wide
+</code></pre>
+<p><strong>Expected:</strong> two Pods are Ready on <code>k8s-admin-ch004-worker</code>. If Pods remain Pending, inspect <code>Invoke-Ch004Kubectl -n ch004 describe pods -l app=worker-web</code> and verify the node hostname label. Node labels are implementation-specific, so confirm the actual value rather than guessing in other environments.</p>
+<h3 id="step-c2--simulate-a-worker-outage-disposable-cluster-only">Step C2 — Simulate a worker outage (disposable cluster only)</h3>
+<p>Record the worker identity and baseline. Verify the two replicas share the same node. The readiness probe tests HTTP on each Pod. No Service or external client is configured, so this exercise measures node and Pod state only.</p>
+<pre><code class="language-powershell">Assert-Ch004Engine
+$worker = 'k8s-admin-ch004-worker'
+$workerId = docker inspect --type container --format '{{.Id}}' $worker
+if ($LASTEXITCODE -ne 0 -or $workerId -notmatch '^[a-f0-9]{64}$') { throw 'Check worker identity' }
+$members = @(kind get nodes --name k8s-admin-ch004)
+if ($LASTEXITCODE -ne 0 -or $members -notcontains $worker) { throw 'Unexpected kind membership' }
+function Get-Ch004WorkerState {
+    $node = Invoke-Ch004Kubectl --request-timeout=10s get node $worker -o json | ConvertFrom-Json
+    $node.status.conditions | Where-Object { $_.type -eq 'Ready' } | Select-Object status,reason,lastTransitionTime
+    Invoke-Ch004Kubectl --request-timeout=10s -n kube-node-lease get lease $worker -o 'custom-columns=RENEWED:.spec.renewTime'
+    Invoke-Ch004Kubectl --request-timeout=10s -n ch004 get pods -o wide
+}
+Get-Ch004WorkerState
+</code></pre>
+<p>Run the next block as a unit. Docker requests a stop and may force termination after its grace period. This simulates a stopped worker, not every network partition or power failure. The loop samples the Ready condition for up to about two minutes plus API response time. The <code>finally</code> block attempts to restart the same container even if an inspection fails. Closing PowerShell or losing Docker can interrupt recovery.</p>
+<pre><code class="language-powershell">Assert-Ch004Engine
+$runningId = docker ps --no-trunc --filter 'name=^/k8s-admin-ch004-worker$' --format '{{.ID}}'
+if ($LASTEXITCODE -ne 0 -or !$workerId -or $runningId -ne $workerId) { throw 'Verify the running lab worker' }
+$observed = $false
+try {
+    docker stop $workerId
+    if ($LASTEXITCODE -ne 0) { throw 'Check Docker worker state' }
+    for ($i = 0; $i -lt 24; $i++) {
+        Start-Sleep -Seconds 5
+        $node = Invoke-Ch004Kubectl --request-timeout=10s get node $worker -o json | ConvertFrom-Json
+        $ready = $node.status.conditions | Where-Object { $_.type -eq 'Ready' }
+        if ($ready.status -in @('False','Unknown')) {
+            $observed = $true
+            break
+        }
+    }
+    Get-Ch004WorkerState
+    Invoke-Ch004Kubectl --request-timeout=10s -n ch004 get events --sort-by=.metadata.creationTimestamp
+} finally {
+    Assert-Ch004Engine
+    docker start $workerId
+    if ($LASTEXITCODE -ne 0) { throw 'Worker restart failed. Follow C3.' }
+}
+if (!$observed) { Write-Warning 'No Ready transition observed. Record this drill as inconclusive.' }
+</code></pre>
+<p>Compare Lease renewal times and condition reasons. API status can briefly remain Running after the worker stops. Node monitoring and taint tolerations can delay eviction. A short interruption may end without any replacement Pods. Even if replacements are created, the hard hostname selector excludes every other node.</p>
+<h3 id="step-c3--verify-recovery">Step C3 — Verify recovery</h3>
+<p>If the restart failed, check Docker Desktop and the original Docker context. Inspect <code>docker ps -a --no-trunc</code> and verify the saved ID belongs to this lab worker. If it is stopped, retry <code>docker start $workerId</code> only after confirming its identity. If the session was lost, verify the lab engine and container manually before restarting by ID.</p>
+<pre><code class="language-powershell">Invoke-Ch004Kubectl wait --for=condition=Ready node/k8s-admin-ch004-worker --timeout=240s
+Invoke-Ch004Kubectl -n ch004 rollout status deployment/worker-web --timeout=240s
+Invoke-Ch004Kubectl -n ch004 wait --for=condition=Ready pod -l app=worker-web --timeout=180s
+Get-Ch004WorkerState
+Invoke-Ch004Kubectl -n ch004 get deployment worker-web
+</code></pre>
+<p>Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Repeat the state check after 15 seconds to confirm the Lease advances. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.</p>
+<h3 id="step-c4--compare-with-a-scheduler-friendly-placement-policy">Step C4 — Compare with a scheduler-friendly placement policy</h3>
+<p><strong>Discussion exercise:</strong> In a real multi-worker cluster, replacing the hard <code>nodeSelector</code> with a topology-aware preference and sufficient spare capacity can allow relocation. Do not remove node constraints blindly: workload data locality, storage, security, GPU requirements, and compliance may require explicit placement.</p>
+<h2 id="10-etcd-and-control-plane-troubleshooting-runbook">10. etcd and control-plane troubleshooting runbook</h2>
+<h3 id="symptom-api-requests-fail-or-time-out">Symptom: API requests fail or time out</h3>
+<ol>
+<li>Confirm scope: one operator client or all API clients? Check DNS, network, authentication, and control-plane endpoint.</li>
+<li>Capture timestamp, exact errors, <code>kubectl cluster-info</code>, and provider health signals.</li>
+<li>On self-managed clusters, inspect API server and etcd logs and readiness.</li>
+<li>Check etcd disk space, fsync latency, leader stability, member reachability, and quorum using <strong>approved read-only</strong> diagnostics.</li>
+<li>Avoid restart loops and member removal. Escalate quorum loss or data corruption to a tested disaster-recovery procedure.</li>
+</ol>
+<h3 id="symptom-node-is-notready">Symptom: Node is NotReady</h3>
+<ol>
+<li><code>kubectl describe node &lt;node&gt;</code>: examine conditions, taints, events, and last heartbeat.</li>
+<li>Inspect node host reachability, kubelet, runtime, disk, memory, and CNI.</li>
+<li>Assess affected Pods, volumes and spare capacity. A PodDisruptionBudget constrains voluntary evictions through the eviction API. It cannot prevent a worker failure.</li>
+<li>If a drain/replacement is necessary, follow change control and workload-specific recovery steps.</li>
+</ol>
+<h3 id="symptom-pods-remain-pending">Symptom: Pods remain Pending</h3>
+<ol>
+<li>Inspect the Pod’s node assignment and events. If already assigned, investigate image pulls, sandbox creation and volume mounts. Otherwise inspect <code>FailedScheduling</code> reasons.</li>
+<li>Verify resource requests, nodeSelector, affinity, taints, topology constraints, and PVC bindings.</li>
+<li>Check actual node allocatable capacity and cluster-autoscaler behavior.</li>
+<li>Fix the constraint or capacity issue rather than repeatedly deleting Pods.</li>
+</ol>
+<h3 id="quick-reference">Quick reference</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Possible cause</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API readiness failure</td>
+<td>etcd dependency, admission issues, control-plane faults</td>
+<td>API readiness details, API logs</td>
+</tr>
+<tr>
+<td>etcd no leader/quorum</td>
+<td>member or network failures</td>
+<td>Approved endpoint/member status checks</td>
+</tr>
+<tr>
+<td>High etcd fsync latency</td>
+<td>Storage I/O bottleneck</td>
+<td>etcd metrics and disk telemetry</td>
+</tr>
+<tr>
+<td>Worker NotReady</td>
+<td>kubelet, runtime, CNI, resource pressure</td>
+<td>Node conditions and host diagnostics</td>
+</tr>
+<tr>
+<td>Pods Pending</td>
+<td>Scheduling constraints or capacity</td>
+<td>Pod events, scheduler diagnostics</td>
+</tr>
+<tr>
+<td>Pods Running but unavailable</td>
+<td>Network or application readiness</td>
+<td>Service endpoints, probes, application SLIs</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="11-managed-platform-operational-boundaries">11. Managed platform operational boundaries</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>kubeadm/self-managed</th>
+<th>Amazon EKS</th>
+<th>Azure AKS</th>
+<th>Google GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API server/etcd operation</td>
+<td>Your team</td>
+<td>AWS</td>
+<td>Azure</td>
+<td>Google</td>
+</tr>
+<tr>
+<td>Control-plane upgrade</td>
+<td>Your team</td>
+<td>AWS upgrade workflow and version support policy</td>
+<td>Manual upgrades or configured automatic channels</td>
+<td>Provider-managed workflow with release channels and upgrade policies</td>
+</tr>
+<tr>
+<td>Worker lifecycle</td>
+<td>Your team</td>
+<td>Depends on managed node groups, self-managed nodes, Fargate, etc.</td>
+<td>Depends on node pools/mode</td>
+<td>Depends on Standard/Autopilot</td>
+</tr>
+<tr>
+<td>Workload readiness, security, backups</td>
+<td>Your team</td>
+<td>Shared responsibility</td>
+<td>Shared responsibility</td>
+<td>Shared responsibility</td>
+</tr>
+<tr>
+<td>etcd direct access</td>
+<td>Possible with strict controls</td>
+<td>Typically unavailable</td>
+<td>Typically unavailable</td>
+<td>Typically unavailable</td>
+</tr>
+</tbody>
+</table></div>
+<p>Managed control-plane availability does not eliminate node, application, network, IAM, cost, or data-recovery responsibilities. Use provider-native metrics, events, and support escalation for inaccessible control-plane internals.</p>
+<h2 id="12-production-reliability-and-security-practices">12. Production reliability and security practices</h2>
+<ul>
+<li>Design control-plane and etcd quorum across independent failure domains where supported; avoid even-sized etcd membership without a specific reason.</li>
+<li>Use fast, reliable etcd storage; monitor WAL/fsync latency, leader changes, disk capacity, and request failures.</li>
+<li>Encrypt and access-control etcd snapshots. Test restore in isolated environments; maintain version-compatible recovery instructions.</li>
+<li>Maintain multiple workers across availability zones for critical workloads, with capacity headroom and topology spread.</li>
+<li>Use workload probes, disruption budgets, resource requests, and realistic node failure simulations.</li>
+<li>Separate read-only diagnosis from disruptive actions. Do not stop nodes or etcd members in production without approved maintenance or incident procedures.</li>
+<li>Understand that Kubernetes API-state backups are not substitutes for application data backups.</li>
+</ul>
+<h2 id="13-acceptance-checklist">13. Acceptance checklist</h2>
+<ul>
+<li>☐ Verified Docker, kind, kubectl and current context.</li>
+<li>☐ Created a disposable two-node cluster.</li>
+<li>☐ Inspected API health and control-plane Pods.</li>
+<li>☐ Inspected worker conditions, kubelet and runtime versions.</li>
+<li>☐ Inspected etcd logs without modifying cluster state.</li>
+<li>☐ Deployed two Pods constrained to the worker.</li>
+<li>☐ Observed Ready=False or Unknown during the stop and recorded Pod state.</li>
+<li>☐ Confirmed advancing Lease and two HTTP-ready replicas after restart.</li>
+<li>☐ Documented differences between self-managed and managed control planes.</li>
+<li>☐ Cleaned up local resources.</li>
+</ul>
+<h2 id="14-cleanup-and-rollback">14. Cleanup and rollback</h2>
+<p>Verify the Docker context, cluster membership and nodes. Only proceed if both names match the two nodes from A2 and this is the disposable cluster created in this session.</p>
+<pre><code class="language-powershell">Assert-Ch004Engine
+kind get nodes --name k8s-admin-ch004
+Invoke-Ch004Kubectl get nodes
+</code></pre>
+<p>Deletion permanently removes both node containers and all local workloads in this cluster.</p>
+<pre><code class="language-powershell">Assert-Ch004Engine
+kind delete cluster --name k8s-admin-ch004 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect remaining kind containers' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch004') { throw 'Verify cluster removal' }
+docker ps -a --filter name=k8s-admin-ch004
+Get-ChildItem -LiteralPath $labDir.FullName
+</code></pre>
+<p>Verify no lab nodes remain. Keep the manifests for comparison. If the private kubeconfig remains, verify the lab path before removing only that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="15-knowledge-check">15. Knowledge check</h2>
+<ol>
+<li>Why can running Pods continue briefly during an API-server outage?</li>
+<li>Why does a two-member etcd cluster tolerate zero voting-member failures?</li>
+<li>Which components make scheduling decisions and start containers?</li>
+<li>What does <code>Ready</code> mean for a worker node, and what does it not guarantee?</li>
+<li>Why did the Deployment in Lab C fail to relocate when the worker stopped?</li>
+<li>Why is an etcd snapshot not a complete application backup?</li>
+<li>How does operational ownership differ between kubeadm, EKS, AKS, and GKE?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol>
+<li>Existing containers run locally. New scheduling and API-driven reconciliation can stall while existing network rules still forward traffic.</li>
+<li>Two voters need two votes. Losing one leaves only one vote.</li>
+<li>The scheduler chooses a node. The kubelet asks its runtime to start containers.</li>
+<li>Ready reflects node health. It does not prove application readiness or eligibility for every workload.</li>
+<li>Both replicas require the same hostname. A replacement needs a matching healthy worker even if other nodes have spare capacity.</li>
+<li>etcd restores API state. A volume claim describes storage but contains none of the application files on that volume.</li>
+<li>A kubeadm operator owns control-plane maintenance. Managed providers run the control plane, while customers retain workload recovery and configuration responsibilities that vary by service mode.</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">Node conditions and heartbeats</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">Taints and tolerations</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Pod disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">API health checks</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">Operating etcd for Kubernetes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle and readiness</a></li>
+<li><a href="https://etcd.io/docs/v3.6/faq/">etcd quorum and membership</a></li>
+<li><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">etcd endpoint status</a></li>
+<li><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">etcd disaster recovery</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">kind quick start</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/container/stop/">Docker stop behavior</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">EKS upgrades</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/auto-upgrade-cluster">AKS automatic upgrades</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">GKE upgrades</a></li>
+<li><a href="https://kind.sigs.k8s.io/docs/user/configuration/">kind node configuration</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/">Kubernetes architecture</a></li>
+<li><a href="https://kubernetes.io/docs/setup/best-practices/certificates/">Kubernetes certificate paths</a></li>
+</ul>
+<h2 id="16-chapter-status">16. Chapter status</h2>
+<p><strong>Draft complete; lab execution has not been independently verified.</strong> Promote to <strong>Lab Validated</strong> after executing the acceptance checklist and to <strong>Complete</strong> after review.</p>
+<hr/>
+<p><a href="003-kubernetes-architecture-and-components.html">← Previous · 003</a> · <a href="../index.html">Chapter index</a> · <a href="005-kubernetes-objects-yaml-and-declarative-management.html">Next · Chapter 005 — Kubernetes Objects, YAML and Declarative Management →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/004-control-plane-worker-nodes-and-etcd.md">Markdown source</a></footer></main></div></body></html>

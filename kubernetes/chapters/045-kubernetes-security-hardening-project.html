@@ -1,0 +1,720 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 045 — Kubernetes Security Hardening Project · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-security-architecture-and-ownership">2. Security architecture and ownership</a><a href="#3-safety-prerequisites">3. Safety prerequisites</a><a href="#4-lab-1--measure-the-excessive-grant">4. Lab 1 — Measure the excessive grant</a><a href="#5-lab-2--preserve-one-legitimate-diagnostic-operation">5. Lab 2 — Preserve one legitimate diagnostic operation</a><a href="#6-lab-3--project-a-token-only-for-the-diagnostic-client">6. Lab 3 — Project a token only for the diagnostic client</a><a href="#7-lab-4--isolate-the-restricted-admission-decision">7. Lab 4 — Isolate the Restricted admission decision</a><a href="#8-lab-5--verify-the-process-and-the-application">8. Lab 5 — Verify the process and the application</a><a href="#9-lab-6--bind-an-image-policy-to-this-namespace">9. Lab 6 — Bind an image policy to this namespace</a><a href="#10-lab-7--recover-under-both-controls">10. Lab 7 — Recover under both controls</a><a href="#11-cloud-workload-identity-review">11. Cloud workload identity review</a><a href="#12-production-security-hardening-checklist">12. Production security hardening checklist</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-production-incident-runbook">14. Production incident runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-part-09-capstone-acceptance-checklist">16. Part 09 capstone acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 09 — Security Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-045--kubernetes-security-hardening-project">Chapter 045 — Kubernetes Security Hardening Project</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 09 — Kubernetes Security (final capstone)</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, platform engineers and Kubernetes administrators<br/>
+<strong>Prerequisites:</strong> Chapters 041–044; PowerShell 7.3+, Docker Desktop with Buildx, kind, kubectl and a disposable Linux Kubernetes 1.30+ cluster with Pod Security Admission and ValidatingAdmissionPolicy APIs enabled</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A patient-facing service exposes a health endpoint and never calls the Kubernetes API. A separate diagnostic process needs one ConfigMap. Both currently share an identity that can read Secrets. A new image rule could also block replacement Pods even while existing replicas remain healthy.</p>
+<p>Separate the identities, preserve the diagnostic read and demonstrate that a replacement can start under both Restricted Pod Security Admission (PSA) and an image ValidatingAdmissionPolicy (VAP). Use synthetic workloads only. The local HTTP check does not measure patient traffic.</p>
+<h2 id="2-security-architecture-and-ownership">2. Security architecture and ownership</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Decision</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application team</td>
+<td>Does this process need the Kubernetes API?</td>
+<td>No token on the service, explicit projection on the diagnostic client</td>
+</tr>
+<tr>
+<td>Access administrator</td>
+<td>Which resources may each identity read?</td>
+<td>Named ConfigMap read succeeds only for the client, Secret access denied</td>
+</tr>
+<tr>
+<td>Platform team</td>
+<td>Which Pod settings and image references are accepted?</td>
+<td>Independent negative controls for PSA and VAP</td>
+</tr>
+<tr>
+<td>SRE</td>
+<td>Can a replacement run under both policies?</td>
+<td>Verified HTTP body, process controls and unchanged enforcement</td>
+</tr>
+<tr>
+<td>Release team</td>
+<td>Is the content trusted?</td>
+<td>Approved digest, provenance, vulnerability and signature records</td>
+</tr>
+</tbody>
+</table></div>
+<p>A successful authorization review cannot prove that credentials are mounted. A mounted token cannot confer permissions by itself. Admission checks proposed API changes. Existing Pods and cloud permissions need separate review.</p>
+<h2 id="3-safety-prerequisites">3. Safety prerequisites</h2>
+<p>Use only a fresh kind cluster. The operator must be allowed to manage cluster-scoped admission policies and bindings. Never run these changes against a shared cluster. The operator also needs permission to impersonate both lab ServiceAccounts and their groups. Keep credentials, authorization headers and raw responses out of evidence. Use synthetic data only.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to <code>Docker Hub</code>. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.</p>
+<pre><code class="language-powershell">docker context show
+docker version
+docker buildx version
+kind version
+kubectl version --client
+</code></pre>
+<p>Run one block at a time and stop on unexpected errors.</p>
+<pre><code class="language-powershell">$engine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine) { throw 'Check Docker context' }
+$existing = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $existing -contains 'k8s-admin-ch045') { throw 'Inspect existing clusters' }
+$folder = New-Item -ItemType Directory -Path .\k8s-ch045 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$labConfig = Join-Path $folder.FullName 'kind.kubeconfig'
+@'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+'@ | Set-Content -Encoding ascii .\kind-config.yaml
+kind create cluster --name k8s-admin-ch045 --config .\kind-config.yaml --kubeconfig $labConfig --wait 180s
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind creation errors' }
+function Invoke-Ch045Kubectl {
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
+    &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+kubectl --kubeconfig $labConfig config current-context
+Invoke-Ch045Kubectl wait --for=condition=Ready nodes --all --timeout=180s
+Invoke-Ch045Kubectl get nodes -o wide
+Invoke-Ch045Kubectl version
+$clusterUid = Invoke-Ch045Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+</code></pre>
+<p>Verify <code>kind-k8s-admin-ch045</code>, one control plane and no workers. Use the default IPv4 kind network and cluster.local DNS domain. Stop if Docker lacks capacity, images are inaccessible, or the topology differs. Keep this session open through cleanup.</p>
+<pre><code class="language-powershell">$node = 'k8s-admin-ch045-control-plane'
+$inventory = Invoke-Ch045Kubectl get nodes -o json | ConvertFrom-Json
+if ($inventory.items.Count -ne 1 -or $inventory.items[0].metadata.name -ne $node) { throw 'Unexpected nodes' }
+Invoke-Ch045Kubectl create namespace ch045
+$nsUid = Invoke-Ch045Kubectl get namespace ch045 -o jsonpath='{.metadata.uid}'
+if (!$nsUid) { throw 'Missing namespace identity' }
+New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
+</code></pre>
+<h3 id="verify-policy-support-and-resolve-the-common-lab-image">Verify policy support and resolve the common lab image</h3>
+<pre><code class="language-powershell">$policyType = 'validatingadmissionpolicies.admissionregistration.k8s.io'
+$bindingType = 'validatingadmissionpolicybindings.admissionregistration.k8s.io'
+$policyName = 'ch045-image-policy'
+$bindingName = 'ch045-image-policy-binding'
+Invoke-Ch045Kubectl api-resources --api-group=admissionregistration.k8s.io
+foreach ($resource in @($policyType, $bindingType)) {
+    Invoke-Ch045Kubectl get $resource
+    foreach ($verb in @('create','get','patch','delete')) {
+        Invoke-Ch045Kubectl auth can-i $verb $resource
+    }
+}
+Invoke-Ch045Kubectl get namespace ch045 --show-labels
+</code></pre>
+<p>Confirm both resources are served at admissionregistration.k8s.io/v1, the two lab names are unused and the immutable namespace label kubernetes.io/metadata.name equals ch045. Discovery alone cannot prove that the admission plugin is enforcing requests.</p>
+<p>Resolve the top-level digest once. The tag is a discovery input only. Do not substitute a sample hash, a local image ID or a platform descriptor from a different image.</p>
+<pre><code class="language-powershell">$tag = 'docker.io/library/python:3.12-alpine'
+$inspection = @(docker buildx imagetools inspect $tag)
+if ($LASTEXITCODE -ne 0) { throw 'Check Buildx and registry access' }
+$inspection
+$digests = @($inspection | Where-Object { $_ -cmatch '^Digest:\s+sha256:[0-9a-f]{64}\s*$' })
+if ($digests.Count -ne 1) { throw 'Expected one top-level SHA-256 digest' }
+$digest = ($digests[0] -split '\s+')[1]
+$approved = "docker.io/library/python@$digest"
+$approved
+</code></pre>
+<p>Review the registry, repository and Linux platform support in the inspection output. Record the digest and UTC time. For this exercise, use the reviewed reference as the sole allowed value. In production, obtain that value from an independently approved and verified release record. Looking up a tag cannot establish who signed an artifact.</p>
+<h2 id="4-lab-1--measure-the-excessive-grant">4. Lab 1 — Measure the excessive grant</h2>
+<p>Create both identities before creating any workload. Save <code>identities.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app-identity
+  namespace: ch045
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app-reader
+  namespace: ch045
+automountServiceAccountToken: false
+</code></pre>
+<p>Save <code>excessive.yaml</code>. This temporary binding is confined to ch045. Never retrieve Secrets to demonstrate access.</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: excessive-reader
+  namespace: ch045
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: excessive-binding
+  namespace: ch045
+subjects:
+  - kind: ServiceAccount
+    name: app-identity
+    namespace: ch045
+roleRef:
+  kind: Role
+  name: excessive-reader
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch045Kubectl create -f .\identities.yaml
+Invoke-Ch045Kubectl -n ch045 create configmap app-settings --from-literal=mode=lab
+Invoke-Ch045Kubectl -n ch045 create configmap other-settings --from-literal=mode=control
+function Test-Ch045Access($account, $expected, $verb, $resource, $ns = 'ch045', $subresource = '') {
+    $reader = @("--as=system:serviceaccount:ch045:$account", '--as-group=system:authenticated',
+                '--as-group=system:serviceaccounts', '--as-group=system:serviceaccounts:ch045')
+    $PSNativeCommandUseErrorActionPreference = $false
+    $extra = @()
+    if ($subresource) { $extra = @("--subresource=$subresource") }
+    $answer = &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 auth can-i $verb $resource -n $ns @reader @extra
+    $code = $LASTEXITCODE
+    $line = ($answer -join ' ').Trim()
+    $allowed = $code -eq 0 -and $line -match '^yes(\s|$)'
+    $denied = $code -eq 1 -and $line -match '^no(\s|$)'
+    if (!(($expected -eq 'yes' -and $allowed) -or ($expected -eq 'no' -and $denied))) {
+        throw "Unexpected review for $verb $resource $subresource in $ns (exit $code, $line)"
+    }
+    "$ns $verb $resource $subresource =&gt; $line"
+}
+Test-Ch045Access app-identity no list secrets
+Test-Ch045Access app-reader no get configmaps/app-settings
+try {
+    Invoke-Ch045Kubectl create -f .\excessive.yaml
+    Test-Ch045Access app-identity yes list secrets
+    Test-Ch045Access app-identity yes get configmaps/app-settings
+    Invoke-Ch045Kubectl -n ch045 describe rolebinding excessive-binding
+} finally {
+    Invoke-Ch045Kubectl -n ch045 delete rolebinding excessive-binding --ignore-not-found
+}
+Test-Ch045Access app-identity no list secrets
+Invoke-Ch045Kubectl -n ch045 delete role excessive-reader
+</code></pre>
+<p>An impersonation error is a failed prerequisite. Confirm removal before starting any Pod. The exercise establishes a possible exposure. Actual past reads require audit evidence. In production, preserve legitimate client access during migration and review every applicable grant.</p>
+<h2 id="5-lab-2--preserve-one-legitimate-diagnostic-operation">5. Lab 2 — Preserve one legitimate diagnostic operation</h2>
+<p>Save <code>reader.yaml</code>. The web process receives no application RoleBinding. Kubernetes may still grant basic discovery or self-review access to authenticated identities.</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: configmap-observer
+  namespace: ch045
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["app-settings"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-configmap-observer
+  namespace: ch045
+subjects:
+  - kind: ServiceAccount
+    name: app-reader
+    namespace: ch045
+roleRef:
+  kind: Role
+  name: configmap-observer
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<pre><code class="language-powershell">Invoke-Ch045Kubectl create -f .\reader.yaml
+function Test-Ch045Boundary {
+    Test-Ch045Access app-reader yes get configmaps/app-settings
+    Test-Ch045Access app-reader no get configmaps/other-settings
+    Test-Ch045Access app-reader no list configmaps
+    Test-Ch045Access app-reader no get configmaps/app-settings default
+    Test-Ch045Access app-identity no get configmaps/app-settings
+    foreach ($account in @('app-reader','app-identity')) {
+        Test-Ch045Access $account no get secrets
+        Test-Ch045Access $account no list secrets
+        Test-Ch045Access $account no watch secrets
+        Test-Ch045Access $account no create pods
+        Test-Ch045Access $account no create "serviceaccounts/$account" ch045 token
+    }
+}
+Test-Ch045Boundary
+</code></pre>
+<p>RBAC grants are additive. A narrow Role cannot cancel an excessive binding. Record both identities, namespace, decision and timestamp. If a result differs, investigate matching groups, cluster-wide bindings and other authorizers.</p>
+<h2 id="6-lab-3--project-a-token-only-for-the-diagnostic-client">6. Lab 3 — Project a token only for the diagnostic client</h2>
+<p>Set the Restricted policy revision before creating workloads. This new namespace has no existing Pods. For a populated namespace, stage warning and audit first as in Chapter 043.</p>
+<pre><code class="language-powershell">$server = (Invoke-Ch045Kubectl version -o json | ConvertFrom-Json).serverVersion
+$minor = [regex]::Match($server.gitVersion, '^v1\.[0-9]+(?=\.)')
+if (!$minor.Success) { throw 'Review server version' }
+$revision = $minor.Value
+$key = 'pod-security.kubernetes.io'
+$labels = @("$key/enforce=restricted", "$key/enforce-version=$revision",
+            "$key/warn=restricted", "$key/warn-version=$revision",
+            "$key/audit=restricted", "$key/audit-version=$revision")
+Invoke-Ch045Kubectl label namespace ch045 @labels
+Invoke-Ch045Kubectl get namespace ch045 --show-labels
+</code></pre>
+<p>Save <code>diagnostic-template.yaml</code>. The kubelet obtains the Pod-bound token with the default API audience. The client has no permission to issue tokens itself.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: diagnostic
+  namespace: ch045
+spec:
+  serviceAccountName: app-reader
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: client
+      image: APPROVED_REFERENCE
+      command: ["sleep", "10800"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: api-identity
+          mountPath: /var/run/workload-identity
+          readOnly: true
+  volumes:
+    - name: api-identity
+      projected:
+        sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 600
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+                - key: ca.crt
+                  path: ca.crt
+</code></pre>
+<pre><code class="language-powershell">$diag = Get-Content .\diagnostic-template.yaml -Raw -ErrorAction Stop
+$diag.Replace('APPROVED_REFERENCE', $approved) | Set-Content .\diagnostic.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch045Kubectl create --dry-run=server --validate=strict -f .\diagnostic.yaml
+Invoke-Ch045Kubectl create -f .\diagnostic.yaml
+Invoke-Ch045Kubectl -n ch045 wait --for=condition=Ready pod/diagnostic --timeout=180s
+</code></pre>
+<p>Save the Python block from <a href="042-serviceaccounts-and-workload-identity.html#9-lab-5--verify-identity-access-and-rotation-inside-the-pod">Chapter 042, Lab 5</a> as <code>verify.py</code> in this private directory. The next block changes only the expected namespace and request paths. Inspect the script before streaming it to the client.</p>
+<pre><code class="language-powershell">$clientCode = (Get-Content .\verify.py -Raw -ErrorAction Stop).Replace('ch042','ch045')
+if (!$clientCode.Contains('system:serviceaccount:ch045:app-reader') -or
+    !$clientCode.Contains('/namespaces/ch045/configmaps/')) { throw 'Review verifier version' }
+function Test-Ch045Client {
+    $clientCode | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 -n ch045 exec -i diagnostic -- python -
+    if ($LASTEXITCODE -ne 0) { throw 'Diagnostic access failed' }
+}
+Test-Ch045Client
+</code></pre>
+<p>Expect the server-confirmed app-reader identity, HTTP 200 on app-settings and 403 on other-settings. To verify rotation, repeat with the rotate argument. The client checks for a changed credential in memory for up to 15 minutes and repeats the API tests.</p>
+<pre><code class="language-powershell">$clientCode | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 -n ch045 exec -i diagnostic -- python - rotate
+if ($LASTEXITCODE -ne 0) { throw 'Record rotation as unverified and investigate' }
+</code></pre>
+<h2 id="7-lab-4--isolate-the-restricted-admission-decision">7. Lab 4 — Isolate the Restricted admission decision</h2>
+<p>Save <code>web-template.yaml</code>. The server exposes only a synthetic status file from a dedicated scratch directory. It runs without API credentials. The readiness probe checks the HTTP status and the separate client in Lab 5 checks the body.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: web-primary
+  namespace: ch045
+spec:
+  serviceAccountName: app-identity
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: web
+      image: APPROVED_REFERENCE
+      command:
+        - python
+        - -B
+        - -c
+        - |
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          import os
+          os.chdir("/work")
+          Path("health").write_text("ready")
+          ThreadingHTTPServer(("0.0.0.0", 8080), SimpleHTTPRequestHandler).serve_forever()
+      ports:
+        - name: http
+          containerPort: 8080
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: http
+        periodSeconds: 5
+        timeoutSeconds: 2
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: scratch
+          mountPath: /work
+  volumes:
+    - name: scratch
+      emptyDir:
+        sizeLimit: 16Mi
+</code></pre>
+<p>Create a server dry-run control that changes just one security setting. The image remains pinned. Do not persist this negative case.</p>
+<pre><code class="language-powershell">$web = Get-Content .\web-template.yaml -Raw -ErrorAction Stop
+$primary = $web.Replace('APPROVED_REFERENCE', $approved)
+$primary | Set-Content .\primary.yaml -Encoding utf8 -ErrorAction Stop
+$negative = $primary.Replace('name: web-primary','name: psa-check').Replace('allowPrivilegeEscalation: false','allowPrivilegeEscalation: true')
+$negative | Set-Content .\psa-check.yaml -Encoding utf8 -ErrorAction Stop
+function Test-Ch045Restricted {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $detail = &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 create --dry-run=server -f .\psa-check.yaml 2&gt;&amp;1
+    $code = $LASTEXITCODE
+    $message = $detail -join ' '
+    $message
+    if ($code -eq 0 -or $message -notmatch 'violates PodSecurity.*restricted' -or
+        $message -notmatch 'allowPrivilegeEscalation') { throw 'Expected PSA rejection missing' }
+}
+Test-Ch045Restricted
+Invoke-Ch045Kubectl create --dry-run=server --validate=strict -f .\primary.yaml
+Invoke-Ch045Kubectl create -f .\primary.yaml
+Invoke-Ch045Kubectl -n ch045 wait --for=condition=Ready pod/web-primary --timeout=180s
+$primaryUid = Invoke-Ch045Kubectl -n ch045 get pod web-primary -o jsonpath='{.metadata.uid}'
+if (!$primaryUid) { throw 'Missing primary Pod identity' }
+</code></pre>
+<p>A denied Pod request has no container logs. For an admitted but unready Pod, inspect events and container status before changing the policy.</p>
+<h2 id="8-lab-5--verify-the-process-and-the-application">8. Lab 5 — Verify the process and the application</h2>
+<p>Use the diagnostic Pod to make an HTTP request to the web Pod IP within this IPv4 kind network. The endpoint is a lab fixture. There is no Service, production traffic switch or external availability measurement.</p>
+<pre><code class="language-powershell">function Test-Ch045Web($name) {
+    $obj = Invoke-Ch045Kubectl -n ch045 get pod $name -o json | ConvertFrom-Json
+    if ($obj.spec.serviceAccountName -ne 'app-identity' -or $obj.spec.automountServiceAccountToken -ne $false -or
+        $obj.spec.containers[0].image -cne $approved -or !$obj.status.podIP) { throw 'Inspect the admitted Pod' }
+    Invoke-Ch045Kubectl -n ch045 exec $name -- sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
+    Invoke-Ch045Kubectl -n ch045 exec $name -- id
+    Invoke-Ch045Kubectl -n ch045 exec $name -- grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+    Invoke-Ch045Kubectl -n ch045 exec $name -- python -c 'from pathlib import Path; print([r.split()[5] for r in Path("/proc/self/mountinfo").read_text().splitlines() if r.split()[4] == "/"])'
+    $url = "http://$($obj.status.podIP):8080/health"
+    $body = Invoke-Ch045Kubectl -n ch045 exec diagnostic -- python -c 'import sys,urllib.request; print(urllib.request.urlopen(sys.argv[1],timeout=5).read().decode())' $url
+    if ($body -cne 'ready') { throw 'Unexpected response' }
+    "$name returned ready"
+}
+$PSNativeCommandArgumentPassing = 'Standard'
+Test-Ch045Web web-primary
+</code></pre>
+<p>Record UID and primary GID 10001, a zero effective capability mask, NoNewPrivs 1, Seccomp 2 and the ro flag on the root mount. Compare the admitted RuntimeDefault setting with the observed filter mode. The mode number cannot identify a specific profile. The health file proves the app wrote to /work. A non-root write failure on / alone would not establish a read-only mount. Stop if any expected observation is missing.</p>
+<h2 id="9-lab-6--bind-an-image-policy-to-this-namespace">9. Lab 6 — Bind an image policy to this namespace</h2>
+<p>Prepare a new direct Pod request with the same hardened settings and a tag instead of the approved digest. Test it before binding so an unrelated rejection cannot be mistaken for successful enforcement.</p>
+<pre><code class="language-powershell">$candidate = $web.Replace('name: web-primary','name: image-check').Replace('APPROVED_REFERENCE', $tag)
+$candidate | Set-Content .\ch045-candidate.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch045Kubectl create --dry-run=server -f .\ch045-candidate.yaml
+</code></pre>
+<p>Save <code>ch045-policy-template.yaml</code>. The placeholder below is a CEL string literal. The script replaces it with the full reviewed reference before creating the policy.</p>
+<pre><code class="language-yaml">apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ch045-image-policy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["pods/ephemeralcontainers"]
+        scope: Namespaced
+  variables:
+    - name: approved
+      expression: "'APPROVED_REFERENCE'"
+  validations:
+    - expression: "object.spec.containers.all(c, c.image == variables.approved)"
+      message: "CH045 regular image must match the reviewed reference"
+    - expression: "!has(object.spec.initContainers) || object.spec.initContainers.all(c, c.image == variables.approved)"
+      message: "CH045 init image must match the reviewed reference"
+    - expression: "!has(object.spec.ephemeralContainers) || object.spec.ephemeralContainers.all(c, c.image == variables.approved)"
+      message: "CH045 ephemeral image must match the reviewed reference"
+</code></pre>
+<p>Each all expression checks every entry. The presence guards handle omitted optional lists. Ephemeral containers are added through a separate subresource, so matching pods alone is insufficient. This intentionally strict rule also rejects tag-plus-digest aliases and any injected sidecar with a different reference. Consider the impact on debugging, sidecars and updates to older Pods before using a similar rule.</p>
+<p>Save <code>ch045-binding.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ch045-image-policy-binding
+spec:
+  policyName: ch045-image-policy
+  validationActions: ["Warn", "Audit"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ch045
+</code></pre>
+<pre><code class="language-powershell">$template = Get-Content .\ch045-policy-template.yaml -Raw -ErrorAction Stop
+if ([regex]::Matches($template, 'APPROVED_REFERENCE').Count -ne 1 -or
+    $approved -cnotmatch '^docker[.]io/library/python@sha256:[0-9a-f]{64}$') { throw 'Check template and reference' }
+$template.Replace('APPROVED_REFERENCE', $approved) | Set-Content .\ch045-policy.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch045Kubectl create --dry-run=server --validate=strict -f .\ch045-policy.yaml
+Invoke-Ch045Kubectl create -f .\ch045-policy.yaml
+$limit = (Get-Date).AddSeconds(90)
+do {
+    $policy = Invoke-Ch045Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+    $checked = $policy.status.observedGeneration -eq $policy.metadata.generation -and $null -ne $policy.status.typeChecking
+    if ($checked) { break }
+    Start-Sleep -Seconds 3
+} while ((Get-Date) -lt $limit)
+if (!$checked) { throw 'Type checking has not completed. Inspect policy status' }
+if ($policy.status.typeChecking.expressionWarnings) {
+    $policy.status.typeChecking.expressionWarnings
+    throw 'Review CEL warnings before binding'
+}
+$policyUid = $policy.metadata.uid
+Invoke-Ch045Kubectl create -f .\ch045-binding.yaml
+$bindingUid = Invoke-Ch045Kubectl get $bindingType $bindingName -o jsonpath='{.metadata.uid}'
+if (!$policyUid -or !$bindingUid) { throw 'Missing admission resource identity' }
+</code></pre>
+<p>Type checking provides diagnostics. A clean status cannot prove the expected decisions. A false validation follows the binding's actions. With failurePolicy Fail, evaluation errors also follow those actions. Ignore can skip evaluation errors but does not turn a false rule into a pass.</p>
+<h3 id="promote-after-verifying-the-warning">Promote after verifying the warning</h3>
+<pre><code class="language-powershell">Invoke-Ch045Kubectl create --dry-run=server -f .\ch045-candidate.yaml
+</code></pre>
+<p>Expect a successful dry run and the CH045 regular image warning. Allow time for policy propagation and repeat the dry run if necessary. Stop if the warning never appears. Audit requests an audit annotation. Confirm capture only if you have access to an appropriate audit backend. Warn and Deny cannot share one binding's validationActions.</p>
+<p>Promote the same binding only after the warning is confirmed. Use a fresh Pod name so the admission request cannot become a no-op update.</p>
+<pre><code class="language-powershell">$PSNativeCommandArgumentPassing = 'Standard'
+Invoke-Ch045Kubectl patch $bindingType $bindingName --type=merge -p '{"spec":{"validationActions":["Deny","Audit"]}}'
+Invoke-Ch045Kubectl get $bindingType $bindingName -o yaml
+function Test-Ch045Denial($file, $reason) {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 create --dry-run=server -f $file 2&gt;&amp;1
+    $code = $LASTEXITCODE
+    $message = $output -join ' '
+    $message
+    if ($code -eq 0 -or !$message.Contains($policyName) -or !$message.Contains($bindingName) -or
+        !$message.Contains($reason)) { throw 'The expected policy denial was not confirmed' }
+}
+Test-Ch045Denial .\ch045-candidate.yaml 'CH045 regular image'
+</code></pre>
+<p>A successful dry run during propagation is inconclusive. Inspect the live binding and repeat the check before continuing. An unrelated denial, a malformed manifest or a transport error cannot satisfy this test.</p>
+<h2 id="10-lab-7--recover-under-both-controls">10. Lab 7 — Recover under both controls</h2>
+<p>A proposed replacement uses a mutable tag and fails admission. Preserve web-primary. Create a second Pod from the corrected input and keep the original denial case available for regression testing. Both the PSA and image controls must remain active.</p>
+<pre><code class="language-powershell">$replacement = $candidate.Replace('name: image-check','name: web-replacement').Replace($tag, $approved)
+$replacement | Set-Content .\replacement.yaml -Encoding utf8 -ErrorAction Stop
+Invoke-Ch045Kubectl create --dry-run=server --validate=strict -f .\replacement.yaml -o yaml
+</code></pre>
+<p>Confirm the expected image, ServiceAccount, token settings, scratch volume and container security context. Then run the acceptance checks.</p>
+<pre><code class="language-powershell">Invoke-Ch045Kubectl create -f .\replacement.yaml
+Invoke-Ch045Kubectl -n ch045 wait --for=condition=Ready pod/web-replacement --timeout=180s
+Test-Ch045Web web-replacement
+Test-Ch045Web web-primary
+$currentPrimary = Invoke-Ch045Kubectl -n ch045 get pod web-primary -o jsonpath='{.metadata.uid}'
+if ($currentPrimary -ne $primaryUid) { throw 'Primary Pod changed' }
+Test-Ch045Restricted
+Test-Ch045Denial .\ch045-candidate.yaml 'CH045 regular image'
+Test-Ch045Boundary
+Test-Ch045Client
+Invoke-Ch045Kubectl get namespace ch045 --show-labels
+Invoke-Ch045Kubectl get $bindingType $bindingName -o yaml
+Invoke-Ch045Kubectl -n ch045 get rolebindings,pods -o wide
+</code></pre>
+<p>Confirm the original revision pin, Restricted enforcement, Deny and Audit actions, and absence of excessive-binding. Record the identity of the control responsible for each rejection. A successful HTTP sample before and after recovery cannot prove uninterrupted service.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Report item</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity</td>
+<td>Separate ServiceAccounts, named read, rejected control read and rotation result</td>
+</tr>
+<tr>
+<td>Excessive access</td>
+<td>Before and after authorization reviews, binding removal and any gaps in audit history</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Primary UID, process controls, writable scratch path and response from both Pods</td>
+</tr>
+<tr>
+<td>Admission</td>
+<td>Independent PSA and VAP failures with the approved replacement accepted</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>Reviewed digest, source, UTC timestamps, approval owner and unresolved provenance checks</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Observed user impact or limits of observation, elapsed time, prevention owner and cleanup outcome</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="11-cloud-workload-identity-review">11. Cloud workload identity review</h2>
+<p>Cloud workload identity is a separate trust boundary from Kubernetes RBAC.</p>
+<ul>
+<li><strong>EKS:</strong> validate IRSA or Pod Identity association, IAM trust, scope and credential refresh.</li>
+<li><strong>AKS:</strong> validate OIDC issuer, federated credential, ServiceAccount annotation, Pod mutation and Azure RBAC.</li>
+<li><strong>GKE:</strong> validate Workload Identity Federation principal mapping, metadata server and Google Cloud IAM.</li>
+</ul>
+<p>This capstone's cloud review is <strong>design-only</strong> unless the cluster is configured with a cloud provider and the operator has authorized access. Never assume that <code>kubectl auth can-i</code> proves cloud IAM access. A cloud API <code>403</code> requires cloud audit and policy investigation.</p>
+<h2 id="12-production-security-hardening-checklist">12. Production security hardening checklist</h2>
+<ul>
+<li>Dedicated ServiceAccounts per workload/security boundary.</li>
+<li>Minimal namespace-scoped RBAC with periodic review of all additive grants.</li>
+<li>No automatic API token mounts where unused.</li>
+<li>Short-lived projected tokens and safe rotation where needed.</li>
+<li>Restricted PSA with staged warn/audit rollout and pinned policy versions.</li>
+<li>Non-root UID, <code>allowPrivilegeEscalation: false</code>, dropped capabilities and RuntimeDefault seccomp.</li>
+<li>Read-only root filesystem with explicit writable mounts where compatible.</li>
+<li>Digest-pinned images, trusted registries, vulnerability scans and signature verification.</li>
+<li>Admission policies scoped and tested before enforcement. Avoid broad exceptions.</li>
+<li>Separate cloud IAM review and audit logging.</li>
+<li>CI rendering, policy testing and production canary deployment.</li>
+<li>Documented emergency response and rollback that preserves security controls.</li>
+</ul>
+<h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Forbidden</code> Kubernetes API</td>
+<td>Authorization or admission</td>
+<td>Subject, verb, namespace, all bindings</td>
+</tr>
+<tr>
+<td>Unexpected Secret read</td>
+<td>Additive RBAC grant</td>
+<td>RoleBindings and ClusterRoleBindings</td>
+</tr>
+<tr>
+<td>Token absent in Pod</td>
+<td>Automatic mount disabled</td>
+<td>Pod/ServiceAccount settings</td>
+</tr>
+<tr>
+<td><code>violates PodSecurity</code></td>
+<td>PSA Restricted</td>
+<td>Namespace labels and Pod securityContext</td>
+</tr>
+<tr>
+<td>Pod runtime permission error</td>
+<td>UID/GID, read-only root</td>
+<td>Pod events, volume permissions</td>
+</tr>
+<tr>
+<td>Pod CREATE rejected by CEL</td>
+<td>Image reference policy</td>
+<td>VAP binding, message, rendered manifest</td>
+</tr>
+<tr>
+<td>Deployment exists, no Pods</td>
+<td>ReplicaSet Pod CREATE denied</td>
+<td>ReplicaSet events</td>
+</tr>
+<tr>
+<td>Cloud API <code>403</code></td>
+<td>Federation/IAM</td>
+<td>Cloud trust, audit, role policy</td>
+</tr>
+<tr>
+<td>ImagePullBackOff</td>
+<td>Registry/digest/network</td>
+<td>Pod events and image reference</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="14-production-incident-runbook">14. Production incident runbook</h2>
+<ol>
+<li><strong>Scope and impact:</strong> identify cluster, namespace, workload, rollout, user-facing SLIs and security risk.</li>
+<li><strong>Preserve evidence:</strong> API errors, policy versions, RBAC grants, Pod spec, controller events and cloud audit references. Redact credentials.</li>
+<li><strong>Classify:</strong> authentication, authorization, admission, scheduling, image pull, runtime or cloud IAM.</li>
+<li><strong>Contain:</strong> freeze competing changes and prevent new overprivileged deployments without deleting healthy workloads.</li>
+<li><strong>Remediate narrowly:</strong> remove excessive bindings, correct securityContext and use approved image digests.</li>
+<li><strong>Validate both directions:</strong> legitimate application actions succeed and prohibited actions remain denied.</li>
+<li><strong>Review external identity:</strong> ensure no compromised token or cloud key remains valid after RBAC changes.</li>
+<li><strong>Close:</strong> timeline, impact, recovery duration against any agreed target, control failures, ownership, CI checks, access recertification and follow-up tests.</li>
+</ol>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Save sanitized evidence outside the cluster. Retain only object names, review outcomes, versions, timings and redacted events. Deleting this disposable kind cluster removes every workload on it. Verify the local engine, single node and original kube-system namespace UID.</p>
+<pre><code class="language-powershell">$current = docker context show
+if ($LASTEXITCODE -ne 0 -or !$engine -or $current -ne $engine) { throw 'Docker context changed' }
+$nodes = @(kind get nodes --name k8s-admin-ch045)
+if ($LASTEXITCODE -ne 0 -or $nodes.Count -ne 1 -or $nodes[0] -ne $node) {
+    throw 'Unexpected cluster membership'
+}
+Invoke-Ch045Kubectl get nodes
+$currentUid = Invoke-Ch045Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity changed' }
+$currentNs = Invoke-Ch045Kubectl get namespace ch045 -o jsonpath='{.metadata.uid}'
+if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
+Invoke-Ch045Kubectl get pods -A
+Invoke-Ch045Kubectl -n ch045 get deployments,replicasets,pods
+$liveBinding = Invoke-Ch045Kubectl get $bindingType $bindingName -o json | ConvertFrom-Json
+$livePolicy = Invoke-Ch045Kubectl get $policyType $policyName -o json | ConvertFrom-Json
+if (!$bindingUid -or !$policyUid -or $liveBinding.metadata.uid -ne $bindingUid -or
+    $livePolicy.metadata.uid -ne $policyUid -or $liveBinding.spec.policyName -ne $policyName) {
+    throw 'Review admission object identities'
+}
+</code></pre>
+<p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
+<pre><code class="language-powershell">Invoke-Ch045Kubectl -n ch045 delete pod web-primary web-replacement diagnostic --timeout=120s
+$remainingWork = @(Invoke-Ch045Kubectl -n ch045 get deployments,replicasets,pods -o name)
+if ($remainingWork.Count) { throw 'Check remaining workloads before unbinding' }
+Invoke-Ch045Kubectl delete $bindingType $bindingName
+Invoke-Ch045Kubectl delete $policyType $policyName
+Invoke-Ch045Kubectl get $bindingType $bindingName --ignore-not-found -o name
+Invoke-Ch045Kubectl get $policyType $policyName --ignore-not-found -o name
+</code></pre>
+<p>Expect no names from the final two queries. If a lab stopped early, reconcile the inventory against the objects actually created. Never delete a same-named policy of uncertain ownership. Delete only the verified disposable cluster.</p>
+<pre><code class="language-powershell">kind delete cluster --name k8s-admin-ch045 --kubeconfig $labConfig
+if ($LASTEXITCODE -ne 0) { throw 'Inspect kind cleanup' }
+$remaining = @(kind get clusters)
+if ($LASTEXITCODE -ne 0 -or $remaining -contains 'k8s-admin-ch045') { throw 'Verify cluster removal' }
+Get-ChildItem -LiteralPath $folder.FullName -Force
+</code></pre>
+<p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
+<h2 id="16-part-09-capstone-acceptance-checklist">16. Part 09 capstone acceptance checklist</h2>
+<ul>
+<li>☐ Chapter 041: RBAC overgrant reproduced, remediated and verified.</li>
+<li>☐ Chapter 042: dedicated ServiceAccount and token-mount behavior verified.</li>
+<li>☐ Chapter 043: Restricted PSA rejection and compliant security context demonstrated.</li>
+<li>☐ Chapter 044: VAP image-reference denial demonstrated and limitations documented.</li>
+<li>☐ Positive and negative authorization tests recorded.</li>
+<li>☐ No bearer tokens, real Secrets or cloud credentials exposed.</li>
+<li>☐ Image digest obtained from trusted source, not fabricated.</li>
+<li>☐ Incident drill and recovery report completed.</li>
+<li>☐ Lab cluster-scoped admission resources cleaned up safely.</li>
+<li>☐ Independent technical review and actual execution completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Part 09 writing milestone:</strong> Chapters 041–045 drafted. Runtime validation and technical review remain pending.</p>
+<h2 id="17-references">17. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">Kubernetes ServiceAccounts</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">ValidatingAdmissionPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes Images</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">Docker Buildx image inspection</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">Configure a security context</a></li>
+<li><a href="https://docs.sigstore.dev/">Sigstore</a></li>
+</ul>
+<hr/>
+<p><a href="044-admission-policies-and-image-security.html">← Previous · 044</a> · <a href="../index.html">Chapter index</a> · <a href="046-node-architecture-kubelet-and-node-conditions.html">Next · Chapter 046 — Node Architecture, Kubelet and Node Conditions →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/045-kubernetes-security-hardening-project.md">Markdown source</a></footer></main></div></body></html>

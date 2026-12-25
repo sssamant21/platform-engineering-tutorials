@@ -1,0 +1,432 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 099 — Production Change Management and SRE Runbooks · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-production-change-management-principles">1. Production change management principles</a><a href="#2-change-classification-and-risk-scoring">2. Change classification and risk scoring</a><a href="#3-lab-01--establish-the-change-boundary">3. Lab 01 — Establish the change boundary</a><a href="#4-lab-02--write-a-complete-change-request">4. Lab 02 — Write a complete change request</a><a href="#5-lab-03--preflight-health-and-capacity">5. Lab 03 — Preflight health and capacity</a><a href="#6-lab-04--validate-manifests-and-configuration">6. Lab 04 — Validate manifests and configuration</a><a href="#7-lab-05--plan-deployment-waves-and-blast-radius">7. Lab 05 — Plan deployment waves and blast radius</a><a href="#8-lab-06--safe-deployment-rollout">8. Lab 06 — Safe Deployment rollout</a><a href="#9-lab-07--verify-application-slos">9. Lab 07 — Verify application SLOs</a><a href="#10-lab-08--rollback-and-forward-fix-decision">10. Lab 08 — Rollback and forward-fix decision</a><a href="#11-lab-09--node-maintenance-and-draining">11. Lab 09 — Node maintenance and draining</a><a href="#12-lab-10--stateful-change-readiness">12. Lab 10 — Stateful change readiness</a><a href="#13-lab-11--network-dns-and-admission-changes">13. Lab 11 — Network, DNS and admission changes</a><a href="#14-lab-12--change-communications-and-command-roles">14. Lab 12 — Change communications and command roles</a><a href="#15-lab-13--incident-during-a-change">15. Lab 13 — Incident during a change</a><a href="#16-lab-14--write-a-reusable-sre-runbook">16. Lab 14 — Write a reusable SRE runbook</a><a href="#17-lab-15--game-day-and-tabletop-review">17. Lab 15 — Game day and tabletop review</a><a href="#18-lab-16--final-change-acceptance">18. Lab 16 — Final change acceptance</a><a href="#19-production-runbook-change-failure-response">19. Production runbook: change failure response</a><a href="#20-cleanup-and-handoff">20. Cleanup and handoff</a><a href="#references">References</a></aside><main><div class="kicker">Part 20 — Advanced Platform Engineering</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-099--production-change-management-and-sre-runbooks">Chapter 099 — Production Change Management and SRE Runbooks</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 20 — Advanced Platform Engineering and Production Operations</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SREs, Kubernetes administrators, platform engineers, incident commanders, change approvers<br/>
+<strong>Prerequisites:</strong> Chapters 011–020, 041–050, 071–098; kubectl, PowerShell 7.4 or newer, Git, approved GitOps workflow, observability dashboards, and a disposable staging cluster.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Classify change risk, prepare evidence-based change requests, design safe deployment waves, perform production preflight checks, observe rollout health, decide rollback versus forward-fix, coordinate incident response, author actionable runbooks, and conduct post-change reviews. Practice the workflow in 16 hands-on labs without making unapproved production changes.</p>
+<h2 id="1-production-change-management-principles">1. Production change management principles</h2>
+<p>A production change is any intentional modification that can affect availability, latency, data integrity, security, capacity or cost. Examples include Kubernetes upgrades, node pool changes, storage modifications, policy enforcement, network changes, application rollouts and operator upgrades.</p>
+<p><strong>A successful <code>kubectl rollout status</code> means a Deployment rollout completed according to Kubernetes readiness rules. It does not prove end-to-end customer health.</strong> Validate service-level indicators and dependencies separately.</p>
+<p>Plan the change and its recovery together. Approve the exact scope, repeat preflight immediately before each wave, observe the result and record who decided to proceed, hold or recover. Close only after a sustained verification window.</p>
+<p>Distinguish <strong>standard</strong> (preapproved low-risk), <strong>normal</strong> (reviewed) and <strong>emergency</strong> (time-critical with retrospective review) changes according to organizational policy. Never use emergency classification merely to bypass routine controls.</p>
+<h2 id="2-change-classification-and-risk-scoring">2. Change classification and risk scoring</h2>
+<p>Assess blast radius, reversibility, state/data impact, customer criticality, timing, dependency count, prior test evidence, security exposure and operational familiarity.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Typical risk</th>
+<th>Special control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stateless Deployment with canary</td>
+<td>Lower, if proven</td>
+<td>SLO-based promotion</td>
+</tr>
+<tr>
+<td>Node group right-sizing</td>
+<td>Medium</td>
+<td>PDB/capacity validation</td>
+</tr>
+<tr>
+<td>CNI or DNS configuration</td>
+<td>High</td>
+<td>Network recovery plan</td>
+</tr>
+<tr>
+<td>CRD/operator upgrade</td>
+<td>High</td>
+<td>API compatibility and conversion plan</td>
+</tr>
+<tr>
+<td>StatefulSet/storage migration</td>
+<td>High</td>
+<td>Backup/restore, data integrity</td>
+</tr>
+<tr>
+<td>Control-plane upgrade</td>
+<td>High</td>
+<td>Supported version-skew and provider runbook</td>
+</tr>
+<tr>
+<td>RBAC/admission policy enforcement</td>
+<td>Medium–high</td>
+<td>Positive/negative authorization tests</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are examples, not universal risk ratings. Document who may approve each risk class and what independent review is required.</p>
+<p>For this exercise rate impact and likelihood from 1 to 3 each. Multiply them. Treat scores 1–2 as low, 3–4 as medium and 6–9 as high. A shared DNS change with fleet-wide impact (3) and plausible failure (2) scores 6. Require specialist review for irreversible data or security changes regardless of score. Missing recovery evidence blocks promotion at any score.</p>
+<h2 id="3-lab-01--establish-the-change-boundary">3. Lab 01 — Establish the change boundary</h2>
+<p>Work only on a disposable staging cluster with a dedicated <code>ch099</code> namespace provisioned by its owner. Confirm the provider account, cluster resource ID, namespace owner, workload, on-call coverage and UTC window against the approved change. Obtain the API URL, username and namespace UID independently from the enrollment record. Use a trusted, protected kubeconfig. Inspect credential plugins before use.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$file099 = Read-Host 'Absolute path to trusted staging kubeconfig'
+$context099 = Read-Host 'Approved context'
+$url099 = Read-Host 'Approved HTTPS API URL'
+$user099 = Read-Host 'Expected Kubernetes username'
+$uid099 = Read-Host 'Expected ch099 namespace UID'
+if (!$context099 -or !$user099 -or !$uid099 -or $url099 -notlike 'https://*' -or
+    !(Test-Path -LiteralPath $file099 -PathType Leaf)) { throw 'Incomplete target' }
+$file099 = (Resolve-Path -LiteralPath $file099).Path
+$target099 = @('--kubeconfig', $file099, '--context', $context099, '--namespace', 'ch099')
+function Invoke-Ch099 {
+    kubectl @target099 '--request-timeout=20s' @args
+    if ($LASTEXITCODE -ne 0) { throw "kubectl failed ($LASTEXITCODE)" }
+}
+function Confirm-Ch099 {
+    $cfg = Invoke-Ch099 config view --minify -o json | ConvertFrom-Json
+    $cluster = $cfg.clusters[0].cluster
+    if ($cluster.server -cne $url099 -or $cluster.'insecure-skip-tls-verify') { throw 'Check URL and TLS' }
+    $who = Invoke-Ch099 auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($who -cne $user099) { throw 'Unexpected principal' }
+    $uid = Invoke-Ch099 get namespace ch099 -o 'jsonpath={.metadata.uid}'
+    if ($uid -cne $uid099) { throw 'Namespace identity changed' }
+}
+Confirm-Ch099
+Invoke-Ch099 get 'deployments,statefulsets,daemonsets'
+</code></pre>
+<p>Keep the same session. Stop on any mismatch, inaccessible evidence or unapproved workload. The namespace UID detects recreation. A restored copy can retain the UID, so verify the provider identity separately. These functions scope the examples but do not restrict permissions. Use least privilege and request scoped reports from the owner for restricted cluster-wide checks.</p>
+<h2 id="4-lab-02--write-a-complete-change-request">4. Lab 02 — Write a complete change request</h2>
+<p>Use this template:</p>
+<pre><code class="language-text">Change ID:
+Title:
+Owner / technical reviewer / approver:
+Environment, cluster and namespace:
+Business purpose:
+Scope and excluded systems:
+Current state / desired state:
+Risk and blast radius:
+Dependencies and customer impact:
+Implementation window (time zone):
+Preflight checks:
+Validation and SLO thresholds:
+Rollback trigger and latest safe rollback time:
+Rollback procedure and data implications:
+Communication / escalation:
+Evidence and audit links:
+</code></pre>
+<p>Include Git revision, image digest, IaC plan, affected Kubernetes resources, deployment method, expected duration and decision checkpoints. Avoid vague acceptance statements such as "looks good."</p>
+<p><strong>Worked checkpoint.</strong> The window ends at 21:00 UTC. Reserve 12 minutes for recovery, eight for verification and five for uncertainty. Decide by 20:35 UTC or earlier if a schema or data transition would close the recovery path. A ten-minute soak starting at 20:30 cannot finish in time. Hold the release.</p>
+<h2 id="5-lab-03--preflight-health-and-capacity">5. Lab 03 — Preflight health and capacity</h2>
+<pre><code class="language-powershell">Confirm-Ch099
+Invoke-Ch099 get nodes -L topology.kubernetes.io/zone
+Invoke-Ch099 get pods --field-selector=status.phase=Pending
+Invoke-Ch099 get 'pdb,hpa,pvc'
+Invoke-Ch099 get events --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p>Check node Ready and pressure conditions, taints, affinity, quota, requests, storage topology and surge headroom. With two replicas requesting 100m CPU each and one surge Pod, budget at least 300m for the three Pods plus system overhead and any overlapping terminating Pods. Check placement per eligible node. A Pending Pod may be waiting on storage or image pulls. Inspect its conditions and events. Event creation time may precede repeated occurrences.</p>
+<p>Where the resource metrics API is available, use <code>Invoke-Ch099 top nodes</code> for recent usage. Record missing telemetry as unknown. Compare application latency, errors, traffic, saturation, queues and dependency health to the agreed baseline. Stop for active freezes, conflicting work, degraded service, insufficient capacity, missing recovery evidence or unavailable responders.</p>
+<h2 id="6-lab-04--validate-manifests-and-configuration">6. Lab 04 — Validate manifests and configuration</h2>
+<p>Save this example as <code>demo.yaml</code> in a private scratch directory outside watched Git paths. Replace the zero digest with an approved image digest supporting BusyBox sh and httpd for the target architecture before delivery. Check signature, provenance, policy and runtime compatibility. Use a fresh namespace with no competing selector or existing demo objects.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-api
+  namespace: ch099
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: ch099-demo}
+  template:
+    metadata:
+      labels: {app: ch099-demo}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: busybox@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: ["sh", "-ec", "echo release-a &gt; /tmp/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          startupProbe:
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api
+  namespace: ch099
+spec:
+  selector: {app: ch099-demo}
+  ports:
+    - port: 80
+      targetPort: 8080
+</code></pre>
+<p>Use a trusted diff utility on PATH. On Windows install a compatible diff utility first. Review only these two non-secret objects. Diff output can expose sensitive values. The preview uses server-side apply with a lab field manager. Repeat validation with the delivery controller’s actual identity, field ownership and apply mode in the approved pipeline.</p>
+<pre><code class="language-powershell">function Test-Ch099Manifest {
+    Confirm-Ch099
+    if ($env:KUBECTL_EXTERNAL_DIFF) { throw 'Review external diff configuration first' }
+    Get-Command diff -CommandType Application -ErrorAction Stop | Out-Null
+    foreach ($kind in @('deployments.apps','services')) {
+        Invoke-Ch099 auth can-i patch $kind
+    }
+    Invoke-Ch099 apply --server-side --field-manager=ch099-preview --dry-run=server -f ./demo.yaml
+    kubectl @target099 '--request-timeout=20s' diff --server-side --field-manager=ch099-preview -f ./demo.yaml
+    $rc = $LASTEXITCODE
+    switch ($rc) {
+        0 { 'No difference. Verify the expected target and revision.' }
+        1 { 'Differences found. Review every field before approval.' }
+        default { throw "Diff failed ($rc)" }
+    }
+}
+Test-Ch099Manifest
+</code></pre>
+<p>A permission check covers one verb and resource. It cannot predict admission. Server dry-run evaluates supported admission paths without persisting the requested objects. Webhooks may run. Reject unexpected changes, ownership conflicts and failed checks. Never force conflicts to pass this exercise. Neither preview proves Pods will start.</p>
+<h2 id="7-lab-05--plan-deployment-waves-and-blast-radius">7. Lab 05 — Plan deployment waves and blast radius</h2>
+<p>Use section 5 to verify capacity and disruption budgets. Start in isolated staging. The section 6 Deployment performs a rolling update. It has no separate control group or traffic weighting. For a production canary, define separate stable and candidate backends, tested routing controls, a decision owner, telemetry by release and a safe way to return traffic to stable.</p>
+<p>Example waves are 5%, 25%, then full traffic with a fresh decision after each soak. Measure actual requests per backend. Session affinity, retries and long-lived connections can skew the distribution. For infrastructure changes, isolate one failure domain at a time and preserve recovery capacity.</p>
+<h2 id="8-lab-06--safe-deployment-rollout">8. Lab 06 — Safe Deployment rollout</h2>
+<p>Deliver release-a through the approved staging reconciler. Record the applied Git commit, Deployment UID, generation, Pod template and controller-assigned revision. Match the owned ReplicaSet to the reviewed template before trusting the revision. A Git commit and a Deployment revision are different identifiers.</p>
+<pre><code class="language-powershell">function Test-Ch099Release([ValidateRange(1,2147483647)][int]$revision) {
+    Confirm-Ch099
+    Invoke-Ch099 rollout history deployment/demo-api
+    kubectl @target099 rollout status deployment/demo-api "--revision=$revision" --timeout=180s
+    if ($LASTEXITCODE -ne 0) { throw 'Hold promotion and inspect rollout' }
+    Invoke-Ch099 get deployment/demo-api -o yaml
+    Invoke-Ch099 get 'replicasets,pods' -l app=ch099-demo -o wide
+    Invoke-Ch099 get endpointslices -l kubernetes.io/service-name=demo-api -o yaml
+}
+Test-Ch099Release -revision (Read-Host 'Verified positive Deployment revision')
+</code></pre>
+<p>Pinning prevents silently following a newer rollout. Check the UID, observed generation, expected updated and available counts, actual container image IDs and ready endpoints. From an authorized in-cluster client, request <code>http://demo-api.ch099.svc:80/</code> and verify HTTP 200 and body <code>release-a</code>. Keep this test private.</p>
+<p>Change only <code>echo release-a</code> to <code>echo release-b</code>. Repeat section 6, review the diff, sync through GitOps and run the check with the new verified revision. Expect <code>release-b</code> after convergence. A client timeout stops the watch. A progress deadline failure is reported in Deployment status. Neither automatically rolls the release back. Hold further waves at the delivery system and inspect events.</p>
+<h2 id="9-lab-07--verify-application-slos">9. Lab 07 — Verify application SLOs</h2>
+<p>Before promotion, compare baseline and canary:</p>
+<ul>
+<li>Availability and HTTP error rate.</li>
+<li>p50/p95/p99 latency.</li>
+<li>Request throughput and saturation.</li>
+<li>CPU throttling, memory, restarts and Pending Pods.</li>
+<li>Database connection errors, queue lag and downstream health.</li>
+<li>Customer-critical synthetic transactions.</li>
+</ul>
+<p>Define explicit abort thresholds and measurement windows in the change request; do not invent thresholds during an incident. Consider low traffic, seasonality and sample size before interpreting canary data.</p>
+<p><strong>Decision exercise.</strong> For this example require ten complete minutes, fresh telemetry and at least 1,000 requests per cohort. Hold for missing data or an expired decision window. Abort for a failed critical transaction, a candidate 5xx rate of at least 1% or candidate p95 above 300 ms. Escalate data integrity failures immediately regardless of sample size. Set real thresholds against the service objective and error budget before approval.</p>
+<p>With 4 errors in 2,000 stable requests and 15 in 1,200 candidate requests, rates are 0.20% and 1.25%. Abort even if rollout status passed. At 0 errors in 20 requests, hold for insufficient volume. Compare equivalent request mixes and inspect dependency changes before attributing cause.</p>
+<h2 id="10-lab-08--rollback-and-forward-fix-decision">10. Lab 08 — Rollback and forward-fix decision</h2>
+<p>First contain impact and check the latest safe decision time. Compare the last known-good template, referenced configuration, schema compatibility, external side effects and available recovery artifacts. When compatible, revert the specific release-b change through the owning GitOps workflow. Review the rendered diff for unrelated changes. Confirm the reconciler applied the recovery commit, identify its resulting Deployment revision, rerun section 8 and verify release-a and sustained service health.</p>
+<p>For a separately managed, disposable Deployment with retained history, inspect a verified earlier revision and preview its undo only.</p>
+<pre><code class="language-powershell">Confirm-Ch099
+$prior = Read-Host 'Verified compatible earlier revision'
+if ($prior -notmatch '^[1-9][0-9]*$') { throw 'Positive revision required' }
+Invoke-Ch099 rollout history deployment/demo-api "--revision=$prior"
+Invoke-Ch099 rollout undo deployment/demo-api "--to-revision=$prior" --dry-run=server
+</code></pre>
+<p>Stop if history was pruned or the template no longer matches the known-good release. Deployment undo restores a Pod template. It cannot restore Service selectors, external ConfigMaps, Secrets, database contents or CRDs. If old binaries cannot read new writes, isolate affected traffic and engage the data owner for a tested forward fix or coordinated restore. Do not race the reconciler with an imperative undo.</p>
+<h2 id="11-lab-09--node-maintenance-and-draining">11. Lab 09 — Node maintenance and draining</h2>
+<p>Use a dedicated disposable worker in a multi-node lab. Record its provider ID, UID, readiness and original scheduling state. Stop if already cordoned, shared, under maintenance or needed for quorum. Obtain cluster-wide inventory through the approved operator.</p>
+<pre><code class="language-powershell">Confirm-Ch099
+$worker = Read-Host 'Approved disposable worker name'
+if ($worker -notmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Invalid node name' }
+Invoke-Ch099 get node $worker -o yaml
+Invoke-Ch099 get pods -A "--field-selector=spec.nodeName=$worker" -o wide
+Invoke-Ch099 get pdb -A
+</code></pre>
+<ol>
+<li>Map every Pod to its controller, storage and matching budgets. Check allowed disruptions, replacement capacity, placement and application quorum. A PDB limits voluntary evictions through the eviction API. It cannot guarantee replacement placement or prevent involuntary failure.</li>
+<li>Reconfirm the node UID and maintenance ownership. In the approved disposable exercise use <code>Invoke-Ch099 cordon $worker</code>. Verify unschedulable state. Existing Pods stay on the node.</li>
+<li>If safe, run <code>kubectl @target099 drain $worker --ignore-daemonsets --timeout=5m</code> and immediately check <code>$LASTEXITCODE</code>. Stop on any failure. DaemonSet Pods remain and mirror Pods cannot be removed through the API. Never bypass eviction safeguards or authorize local data loss just to finish the lab.</li>
+<li>On a blocked or partial drain, inspect remaining Pods, events, budgets and replacement readiness. A timeout can leave the node cordoned with some Pods already evicted. Escalate unresolved ownership, local data or capacity issues. Do not begin maintenance until all expected evictions and service checks pass.</li>
+<li>After maintenance and node health verification, recheck identity and ownership. Only if this exercise cordoned a previously schedulable worker and the owner releases it, run <code>Invoke-Ch099 uncordon $worker</code>. Verify scheduling state and service health. Uncordoning does not automatically move workloads back.</li>
+</ol>
+<h2 id="12-lab-10--stateful-change-readiness">12. Lab 10 — Stateful change readiness</h2>
+<p>For database/storage changes, add:</p>
+<ul>
+<li>Verified recoverable backup and restore point.</li>
+<li>Replication lag and failover ownership.</li>
+<li>Storage capacity, IOPS and throughput headroom.</li>
+<li>Data migration order and application compatibility.</li>
+<li>Fencing/split-brain prevention when relevant.</li>
+<li>Tested rollback boundaries and recovery time.</li>
+<li>Post-change consistency checks.</li>
+</ul>
+<pre><code class="language-powershell">Confirm-Ch099
+Invoke-Ch099 get 'statefulsets,pvc'
+Invoke-Ch099 get storageclass
+Invoke-Ch099 get pods -o wide
+</code></pre>
+<p>Do not treat a healthy StatefulSet as proof that application data is consistent. Prefer database-native validation.</p>
+<p>For a schema change, rehearse adding a compatible field, rolling out dual-compatible readers and writers, verifying the backfill and retiring the old field in a later change. Identify the exact point where the old writer becomes unsafe. Compare transaction checkpoints and application invariants after a restore into isolation.</p>
+<h2 id="13-lab-11--network-dns-and-admission-changes">13. Lab 11 — Network, DNS and admission changes</h2>
+<p>High-blast-radius changes require independent access paths and narrowly scoped tests. For NetworkPolicy, verify permitted and blocked traffic. For CoreDNS/CNI changes, verify resolution, service routing and external connectivity. For admission changes, test compliant and noncompliant manifests before enforcement.</p>
+<pre><code class="language-powershell">Confirm-Ch099
+Invoke-Ch099 get networkpolicy
+Invoke-Ch099 get 'validatingwebhookconfigurations,mutatingwebhookconfigurations'
+Invoke-Ch099 get events --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p>Never disable all admission controls or open all network traffic as a routine rollback.</p>
+<p>Keep the destination and port fixed while changing only the caller. Correlate denied traffic with enforcement logs. A DNS failure is inconclusive. Verify webhook selectors, failure policy, certificate validity and service endpoints. Distinguish an expected policy denial from an unreachable webhook or missing RBAC permission.</p>
+<h2 id="14-lab-12--change-communications-and-command-roles">14. Lab 12 — Change communications and command roles</h2>
+<p>For a planned high-risk change, assign:</p>
+<ul>
+<li>Change lead: implementation and stop/go decisions.</li>
+<li>Technical operator: executes approved steps.</li>
+<li>Independent verifier: validates SLOs and safety gates.</li>
+<li>Incident commander: takes over if the change becomes an incident.</li>
+<li>Communications lead: publishes stakeholder updates.</li>
+<li>Scribe: records timeline and decisions.</li>
+</ul>
+<p>Example update:</p>
+<pre><code class="language-text">Change: CHG-1234
+Window: 2026-12-24 20:00–21:00 UTC
+Scope: staging Kubernetes node pool
+Current phase: preflight at 20:05 UTC
+Customer impact: none observed
+Next checkpoint: 20:20 UTC
+Rollback trigger: failed critical transaction or lost redundancy
+Owner: platform on-call
+</code></pre>
+<p>Use actual timestamps, time zones and evidence in live communications.</p>
+<h2 id="15-lab-13--incident-during-a-change">15. Lab 13 — Incident during a change</h2>
+<p>Start with a healthy release-a and a private synthetic monitor routed only to the lab receiver. Capture a successful request, the Service selector and ready EndpointSlices. Arrange a timed recovery and assign an operator and verifier. Stop if any real customer traffic shares the path.</p>
+<p>In a dedicated staging commit change only the Service selector value from <code>ch099-demo</code> to <code>ch099-no-match</code> after confirming no Pods have that label. Leave the Deployment unchanged. Sync only the lab path.</p>
+<pre><code class="language-powershell">Confirm-Ch099
+Invoke-Ch099 get service/demo-api -o yaml
+Invoke-Ch099 get pods -l app=ch099-demo --show-labels
+Invoke-Ch099 get endpointslices -l kubernetes.io/service-name=demo-api -o yaml
+</code></pre>
+<p>After convergence expect no ready backends for the Service, a failed fresh request and a lab alert. Pods may remain Ready. If the request succeeds, inspect cached connections, alternative routes and actual reconciliation before drawing conclusions. If the alert is missing, record a monitoring gap and recover promptly.</p>
+<p>Freeze promotion, name the incident commander and revert the selector commit through Git. Deployment undo cannot repair this fault. Verify the restored selector, ready addresses, successful fresh requests, alert resolution and an unchanged Deployment revision. Record UTC detection and recovery times, handoff, impact and evidence. Redact tokens, customer data and sensitive configuration.</p>
+<h2 id="16-lab-14--write-a-reusable-sre-runbook">16. Lab 14 — Write a reusable SRE runbook</h2>
+<p>Runbook template:</p>
+<pre><code class="language-text">Title / owner / last review date
+Trigger and severity
+Symptoms and user impact
+Prerequisites and required permissions
+Safety warnings and stop conditions
+Diagnosis commands and expected interpretation
+Decision tree and escalation contacts
+Mitigation and rollback commands
+Data integrity and security checks
+Post-recovery validation
+Evidence to capture
+Known limitations / references
+</code></pre>
+<p>A runbook must specify what the operator should expect from each command and what to do if the result differs. Avoid unexplained copy-paste commands, broad wildcards and unbounded delete operations.</p>
+<p><strong>Example decision.</strong> When the synthetic check fails, compare the Service selector with the Pod labels and inspect all matching EndpointSlices. If they disagree after a Service-only release, restore the reviewed selector. If ready addresses exist, investigate target ports, DNS, network policy and application responses before changing the selector. Escalate unexplained discrepancies to the service owner.</p>
+<h2 id="17-lab-15--game-day-and-tabletop-review">17. Lab 15 — Game day and tabletop review</h2>
+<p>Simulate these scenarios without impacting production:</p>
+<ol>
+<li>Deployment rollout passes but p95 latency worsens.</li>
+<li>Node drain is blocked by PDBs.</li>
+<li>GitOps restores an undesired manifest after manual rollback.</li>
+<li>CRD/operator upgrade leaves a conversion webhook unavailable.</li>
+<li>Stateful change completes but replication/data checks fail.</li>
+</ol>
+<p>For each, record decision owner, stop condition, diagnostic evidence, rollback/forward-fix choice and recovery outcome. Evaluate whether the runbook worked for an engineer who did not author it.</p>
+<h2 id="18-lab-16--final-change-acceptance">18. Lab 16 — Final change acceptance</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authorization</td>
+<td>Change ID, reviewer and approval</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td>Cluster/context, namespace, revision, resources</td>
+</tr>
+<tr>
+<td>Readiness</td>
+<td>Baseline SLO, capacity, backups and dependencies</td>
+</tr>
+<tr>
+<td>Deployment</td>
+<td>GitOps sync or rollout evidence</td>
+</tr>
+<tr>
+<td>Monitoring</td>
+<td>Latency, errors, throughput, saturation</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Tested rollback and latest safe decision point</td>
+</tr>
+<tr>
+<td>Communications</td>
+<td>Timestamped updates and escalation</td>
+</tr>
+<tr>
+<td>Verification</td>
+<td>Application, security and data checks</td>
+</tr>
+<tr>
+<td>Closure</td>
+<td>Outcome, exceptions and follow-up owners</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Acceptance checklist:</strong></p>
+<ul>
+<li>☐ Change classification and blast radius reviewed.</li>
+<li>☐ Preflight completed and stop conditions understood.</li>
+<li>☐ Implementation and rollback steps independently reviewed.</li>
+<li>☐ Canary/wave promotion tied to observed SLOs.</li>
+<li>☐ On-call and stakeholder communications exercised.</li>
+<li>☐ Failure simulation detected and mitigated in staging.</li>
+<li>☐ Post-change application and data validation completed.</li>
+<li>☐ Audit trail, timeline and lessons learned captured.</li>
+<li>☐ Runbook independently tested.</li>
+<li>☐ Runtime evidence and technical review recorded.</li>
+</ul>
+<h2 id="19-production-runbook-change-failure-response">19. Production runbook: change failure response</h2>
+<ol>
+<li><strong>Stop</strong> promotion and freeze related changes.</li>
+<li><strong>Assess</strong> user impact, severity and safety of rollback.</li>
+<li><strong>Stabilize</strong> by restoring known-good behavior or isolating the failing component.</li>
+<li><strong>Communicate</strong> incident ownership, impact and next update time.</li>
+<li><strong>Diagnose</strong> with metrics, logs, events, traces and recent changes.</li>
+<li><strong>Recover</strong> through approved rollback or forward-fix, preserving data integrity.</li>
+<li><strong>Verify</strong> service SLOs, dependencies, security and capacity.</li>
+<li><strong>Close</strong> only after monitoring confirms sustained recovery.</li>
+<li><strong>Review</strong> timeline, contributing factors, detection gaps and prevention actions without blame.</li>
+</ol>
+<h2 id="20-cleanup-and-handoff">20. Cleanup and handoff</h2>
+<p>Remove disposable test workloads through their owning GitOps repository. Confirm scheduling state matches the approved baseline, no test-only routing/policy remains active and no temporary resources incur ongoing cost. Preserve evidence and update runbook ownership/review dates. Never perform production drains, rollback or policy changes solely to complete these labs.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">kubectl diff</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">kubectl apply</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/">kubectl rollout status</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">kubectl rollout undo</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">kubectl drain</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl auth can-i</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely drain a node</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes API concepts and dry-run</a></li>
+<li><a href="https://sre.google/workbook/canarying-releases/">Google SRE Workbook — Canarying Releases</a></li>
+<li><a href="https://sre.google/workbook/incident-response/">Google SRE Workbook — Incident Response</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
+</ul>
+<p><strong>Draft.</strong> Local API and offline checks cover part of this chapter. Full staging exercises and independent review remain open.</p>
+<hr/>
+<p><a href="098-multi-cluster-administration-and-fleet-management.html">← Previous · 098</a> · <a href="../index.html">Chapter index</a> · <a href="100-advanced-production-recovery-project.html">Next · Chapter 100 — Advanced Production Recovery Project →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/099-production-change-management-and-sre-runbooks.md">Markdown source</a></footer></main></div></body></html>

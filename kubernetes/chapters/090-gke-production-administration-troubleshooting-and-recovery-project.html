@@ -1,0 +1,1019 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 090 — GKE Production Administration, Troubleshooting and Recovery Project · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-exercise-charter-and-safety-gates">3. Exercise charter and safety gates</a><a href="#4-lab-1--verify-project-identity-and-cluster">4. Lab 1 — Verify project, identity and cluster</a><a href="#5-lab-2--inventory-standardautopilot-capacity">5. Lab 2 — Inventory Standard/Autopilot capacity</a><a href="#6-lab-3--vpc-native-networking-and-dns-assessment">6. Lab 3 — VPC-native networking and DNS assessment</a><a href="#7-lab-4--deploy-an-isolated-staging-application">7. Lab 4 — Deploy an isolated staging application</a><a href="#8-lab-5--hpa-and-scheduling-review">8. Lab 5 — HPA and scheduling review</a><a href="#9-lab-6--ingress-and-load-balancer-review">9. Lab 6 — Ingress and load balancer review</a><a href="#10-lab-7--persistent-disk-csi-and-integrity-smoke-test">10. Lab 7 — Persistent Disk CSI and integrity smoke test</a><a href="#11-lab-8--iam-rbac-and-workload-identity-federation">11. Lab 8 — IAM, RBAC and Workload Identity Federation</a><a href="#12-lab-9--logging-monitoring-and-slo-baseline">12. Lab 9 — Logging, monitoring and SLO baseline</a><a href="#13-lab-10--multi-domain-incident-tabletop">13. Lab 10 — Multi-domain incident tabletop</a><a href="#14-lab-11--gke-upgrade-readiness">14. Lab 11 — GKE upgrade readiness</a><a href="#15-lab-12--dr-data-recovery-and-failure-domain-tabletop">15. Lab 12 — DR, data recovery and failure-domain tabletop</a><a href="#16-lab-13--cost-quota-and-capacity-acceptance">16. Lab 13 — Cost, quota and capacity acceptance</a><a href="#17-lab-14--final-operational-handover">17. Lab 14 — Final operational handover</a><a href="#18-production-runbooks">18. Production runbooks</a><a href="#19-troubleshooting-matrix">19. Troubleshooting matrix</a><a href="#20-cleanup-and-safety">20. Cleanup and safety</a><a href="#21-acceptance-checklist">21. Acceptance checklist</a><a href="#22-references">22. References</a></aside><main><div class="kicker">Part 18 — Google GKE Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-090--gke-production-administration-troubleshooting-and-recovery-project">Chapter 090 — GKE Production Administration, Troubleshooting and Recovery Project</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 18 — Google Kubernetes Engine (final capstone)</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, GKE platform, networking, security, application and FinOps engineers<br/>
+<strong>Prerequisites:</strong> Chapters 086–089, earlier Kubernetes incident/DR labs, Google Cloud CLI, gke-gcloud-auth-plugin, kubectl and Windows PowerShell; approved GKE staging project</p>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>A production-like GKE platform runs a customer-facing API, a background worker and a stateful component. During a simulated peak event, requests return HTTP 503, HPA requests additional replicas, new Pods remain Pending, a private backend is unreachable over hybrid networking, and a zonal Persistent Disk is unavailable to a replacement Pod. Meanwhile, an application identity loses Secret Manager access and an upgrade window is approaching.</p>
+<p><strong>Mission:</strong> perform a coordinated GKE operational assessment, isolate failures by domain, demonstrate safe staging recovery and deliver an evidence-based reliability acceptance report.</p>
+<p><strong>Safety:</strong> all commands are read-only unless explicitly labeled as approved staging changes. No production cluster upgrades, force drains, IAM grants, firewall edits, disk detachments, destructive chaos tests or cross-region cutovers. A tabletop does not constitute a validated recovery test.</p>
+<p>The optional hands-on path deploys only a ClusterIP web application, an HPA and disposable disk fixtures. Workers, public and hybrid paths, cloud identities, upgrades and DR require existing approved evidence or remain tabletop exercises. Record each result separately.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Validate Google Cloud project, GKE cluster and kubeconfig identity.</li>
+<li>Review Standard/Autopilot architecture and node capacity.</li>
+<li>Diagnose scheduling, HPA and autoscaling constraints.</li>
+<li>Verify VPC-native Pod/Service networking and private connectivity.</li>
+<li>Inspect ingress, load balancing and health checks.</li>
+<li>Validate Persistent Disk/Filestore CSI and data integrity.</li>
+<li>Audit IAM, Kubernetes RBAC and Workload Identity Federation.</li>
+<li>Verify Cloud Logging, Monitoring, alerts and SLOs.</li>
+<li>Execute controlled incident simulations and tabletop recovery.</li>
+<li>Prepare upgrades, DR, cost and operational handover.</li>
+</ol>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Components</th>
+<th>Verification boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Customer HTTP</td>
+<td>DNS, TLS, Google Cloud proxy and application backend</td>
+<td>Correlate a request ID across proxy and application logs. Ingress and Gateway configure routing.</td>
+</tr>
+<tr>
+<td>In-cluster HTTP</td>
+<td>Service VIP, dataplane and ready Pod IPs</td>
+<td>Compare direct, VIP and name-based requests. EndpointSlices describe eligible backends.</td>
+</tr>
+<tr>
+<td>Hybrid</td>
+<td>On-premises client, VPN or Interconnect, internal frontend</td>
+<td>Inspect both directions from the affected source. Cloud NAT does not provide inbound access.</td>
+</tr>
+<tr>
+<td>Capacity</td>
+<td>HPA, workload controller, scheduler and GKE capacity management</td>
+<td>Compare requested replicas with created, scheduled and ready Pods.</td>
+</tr>
+<tr>
+<td>State</td>
+<td>PVC, PV, CSI driver and zonal disk or shared Filestore</td>
+<td>Verify placement, access semantics and recoverability separately.</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Kubernetes ServiceAccount, federation and target IAM policy</td>
+<td>Check the effective workload principal and the exact resource.</td>
+</tr>
+</tbody>
+</table></div>
+<p>GKE manages its control plane. The platform team still owns application availability, Kubernetes access, VPC and data protection configuration, cost, observability and operational recovery.</p>
+<h2 id="3-exercise-charter-and-safety-gates">3. Exercise charter and safety gates</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Incident commander</td>
+<td>Severity, communications and decision log</td>
+</tr>
+<tr>
+<td>GKE platform SRE</td>
+<td>Cluster, nodes, scheduling and upgrades</td>
+</tr>
+<tr>
+<td>Network engineer</td>
+<td>VPC, DNS, load balancers and hybrid routes</td>
+</tr>
+<tr>
+<td>DBRE/storage owner</td>
+<td>CSI, backup and data integrity</td>
+</tr>
+<tr>
+<td>Security engineer</td>
+<td>IAM, RBAC, workload identity and audit</td>
+</tr>
+<tr>
+<td>Application owner</td>
+<td>Synthetic checks and customer SLIs</td>
+</tr>
+<tr>
+<td>FinOps owner</td>
+<td>Quotas, resource cost and budget</td>
+</tr>
+<tr>
+<td>Observer</td>
+<td>Evidence, timestamps and scoring</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="illustrative-acceptance-targets">Illustrative acceptance targets</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Objective</th>
+<th>Example target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Availability</td>
+<td>99.9% monthly SLO</td>
+</tr>
+<tr>
+<td>Incident detection</td>
+<td>Within 5 minutes</td>
+</tr>
+<tr>
+<td>Staging restoration</td>
+<td>Within 30 minutes</td>
+</tr>
+<tr>
+<td>Data integrity</td>
+<td>Exact checksum match</td>
+</tr>
+<tr>
+<td>Node readiness</td>
+<td>No unexplained NotReady nodes</td>
+</tr>
+<tr>
+<td>Pending Pods</td>
+<td>No unexplained sustained Pending Pods</td>
+</tr>
+<tr>
+<td>Privilege</td>
+<td>Least privilege and auditable changes</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Within approved staging budget</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start the detection and restoration clocks at the first confirmed impact. Record the first actionable alert and the first sustained recovery confirmed by client checks and data validation. Agree on a stability window before starting. A short smoke test cannot establish monthly availability.</p>
+<p>Targets are examples and must not be reported as measured achievements.</p>
+<p><strong>Stop conditions:</strong> wrong project/context, missing change approval, unexpected production risk, missing backups, unknown PVC reclaim policy, inadequate budget/quota or loss of break-glass access.</p>
+<h2 id="4-lab-1--verify-project-identity-and-cluster">4. Lab 1 — Verify project, identity and cluster</h2>
+<p>In a fresh PowerShell session follow <a href="086-google-gke-architecture-control-plane-and-cluster-provisioning.html">Chapter 086</a> sections 3, 4, 8 and 12 for an existing private regional IPv4 VPC-native staging cluster. Skip provisioning. Reuse the account, project, region, cluster ID, dedicated kubeconfig and command wrappers throughout. Reconfirm after interruptions. Stop on errors and record permission gaps as unverified. Keep only sanitized evidence.</p>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+$gke = Get-Ch086Cluster
+$auto = $gke.autopilot.enabled -eq $true
+$apis = Invoke-Ch086Kube api-resources -o name
+$gke | Select-Object -Property @('name','id','location','currentMasterVersion','releaseChannel','autopilot') | ConvertTo-Json -Depth 5
+Invoke-Ch086Kube get nodes -o wide
+</code></pre>
+<p><strong>Expected:</strong> verified project, identity, cluster, mode, release channel and context.</p>
+<h2 id="5-lab-2--inventory-standardautopilot-capacity">5. Lab 2 — Inventory Standard/Autopilot capacity</h2>
+<pre><code class="language-powershell">if (!$auto) {
+    Invoke-Ch086Cloud container node-pools list --cluster $cluster --location $region '--format=table(name,version,config.machineType,autoscaling)'
+}
+Invoke-Ch086Kube get nodes -L 'cloud.google.com/gke-nodepool,topology.kubernetes.io/zone'
+Invoke-Ch086Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch086Kube get pdb -A
+if ($apis -contains 'nodes.metrics.k8s.io') { Invoke-Ch086Kube top nodes }
+</code></pre>
+<p>Autopilot does not expose customer-managed node pools like Standard; record Not applicable for Standard-specific operations. <code>kubectl top</code> requires a working metrics source.</p>
+<p>Use <a href="087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html">Chapter 087</a> to distinguish per-zone from total pool limits. Compare admitted requests with remaining allocatable capacity on eligible nodes. Include system and DaemonSet reservations without counting them twice. Low current CPU usage cannot prove that the scheduler can fit a new Pod.</p>
+<h3 id="capacity-worksheet">Capacity worksheet</h3>
+<pre><code class="language-text">Cluster mode:
+Region/zones:
+Standard pool count/SKU/autoscaler bounds:
+Autopilot workload classes/constraints:
+Node allocatable CPU/memory:
+Pod requests and limits:
+Spot capacity and fallback:
+VM quota and Pod secondary IP headroom:
+PDB and upgrade surge headroom:
+Peak traffic capacity target:
+</code></pre>
+<p><strong>Expected:</strong> capacity risks with owners and approved mitigation paths.</p>
+<h2 id="6-lab-3--vpc-native-networking-and-dns-assessment">6. Lab 3 — VPC-native networking and DNS assessment</h2>
+<pre><code class="language-powershell">Invoke-Ch086Cloud container clusters describe $cluster --location $region '--format=yaml(network,subnetwork,ipAllocationPolicy,privateClusterConfig,networkPolicy,networkConfig.datapathProvider,dnsConfig)'
+Invoke-Ch086Kube -n kube-system get services
+Invoke-Ch086Kube get services -A
+Invoke-Ch086Kube get endpointslices -A
+</code></pre>
+<p>Use <a href="088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html">Chapter 088</a> sections 4–6 to match the exact subnet, effective firewall policies and routes. Obtain Shared VPC evidence from the host project owner. Calculate remaining Pod blocks by pool, including upgrade surge. Establish whether Service IPs use a GKE-managed or user-supplied range.</p>
+<h3 id="network-acceptance">Network acceptance</h3>
+<ol>
+<li>Node primary range, Pod ranges and Service allocation source documented.</li>
+<li>IP capacity supports autoscaling and upgrade surge.</li>
+<li>DNS and Service endpoints healthy.</li>
+<li>Dataplane/NetworkPolicy enforcement understood.</li>
+<li>Cloud NAT, Private Google Access and egress reviewed.</li>
+<li>VPN/Interconnect and private DNS dependencies documented.</li>
+<li>Private control-plane endpoint access approved and tested.</li>
+</ol>
+<h2 id="7-lab-4--deploy-an-isolated-staging-application">7. Lab 4 — Deploy an isolated staging application</h2>
+<p><strong>Approved staging change.</strong> Use an exclusive new namespace with no concurrent editors. Replace every example image tag before creation. Review the files locally and use approved immutable BusyBox digests with the required applets throughout. Verify node placement, namespace creation, Pod execution permissions and budget. Save <code>ch090-app.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch090
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: web
+      containers:
+        - name: web
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch090-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch090
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  namespace: ch090
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: web
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+$labUid = Invoke-Ch086Kube create namespace ch090 -o 'jsonpath={.metadata.uid}'
+$ids = @{}
+function Confirm-Ch090Lab {
+    Confirm-Ch086Operator
+    $uid = Invoke-Ch086Kube get namespace ch090 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $uid -cne $labUid) { throw 'Namespace changed' }
+}
+function New-Ch090Objects($file, $names) {
+    Confirm-Ch090Lab
+    Invoke-Ch086Kube -n ch090 create '--dry-run=server' -f $file
+    Invoke-Ch086Kube -n ch090 create -f $file
+    foreach ($name in $names) {
+        $ids[$name] = Invoke-Ch086Kube -n ch090 get $name -o 'jsonpath={.metadata.uid}'
+        if (!$ids[$name]) { throw 'Object identity missing' }
+    }
+}
+function Remove-Ch090Object($name) {
+    Confirm-Ch090Lab
+    $uid = Invoke-Ch086Kube -n ch090 get $name -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$name]) { throw 'Object changed' }
+    Invoke-Ch086Kube -n ch090 delete $name '--timeout=120s' '--cascade=foreground'
+}
+New-Ch090Objects '.\ch090-app.yaml' @('deployment/web','service/web','pdb/web')
+Invoke-Ch086Kube -n ch090 rollout status deployment/web '--timeout=180s'
+Invoke-Ch086Kube -n ch090 get 'pods,pdb' -o wide
+Invoke-Ch086Kube -n ch090 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+</code></pre>
+<p>Wait for the EndpointSlices to converge before testing. Expect three Ready Pods and three distinct ready backend IPs on port 8080. In this IPv4 lab use one web Pod as the client and another as the direct backend. Inspect all Pods before running the checks.</p>
+<pre><code class="language-powershell">$pods = Invoke-Ch086Kube -n ch090 get pods -l 'app=web' -o json | ConvertFrom-Json
+if ($pods.items.Count -ne 3) { throw 'Check rollout' }
+$slices = Invoke-Ch086Kube -n ch090 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json
+$readyIPs = foreach ($slice in $slices.items) {
+    if ($slice.addressType -ne 'IPv4' -or $slice.ports.port -notcontains 8080) { throw 'Review endpoint ports and family' }
+    foreach ($ep in $slice.endpoints) {
+        if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) { $ep.addresses }
+    }
+}
+$observed = @($readyIPs | Sort-Object -Unique)
+$expected = @($pods.items.status.podIP | Sort-Object -Unique)
+if ($observed.Count -ne 3 -or $expected.Count -ne 3 -or (Compare-Object $expected $observed)) { throw 'Ready endpoints differ from web Pods' }
+$client = $pods.items[0].metadata.name
+$backend = $pods.items[1].status.podIP
+$vip = Invoke-Ch086Kube -n ch090 get service/web -o 'jsonpath={.spec.clusterIP}'
+if (!$client -or !$backend -or !$vip) { throw 'Check addresses' }
+foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
+    $reply = Invoke-Ch086Kube -n ch090 exec $client -c web '--' wget -T 5 -t 1 -qO- $url
+    if (@($reply).Count -ne 1 -or $reply -cne 'ch090-ok') { throw "Unexpected response from $url" }
+    "$url returned $reply"
+}
+</code></pre>
+<p>If direct access fails, inspect the listener, Pod path and policies. If only direct access works, inspect the Service mapping and dataplane. If only the name fails, test DNS. The first failure stops the loop. Record later checks as untested. This ClusterIP test creates no Google Cloud load balancer and cannot prove balanced traffic or corporate access. Reconcile partial runs with the owner. Never adopt an existing namespace.</p>
+<p>Compare Pod node names with the zone labels from section 5. ScheduleAnyway permits co-location. With three healthy replicas, minAvailable of two normally allows one voluntary disruption. Verify currentHealthy, desiredHealthy and disruptionsAllowed on the live PDB before drawing conclusions.</p>
+<h2 id="8-lab-5--hpa-and-scheduling-review">8. Lab 5 — HPA and scheduling review</h2>
+<p><strong>Optional approved staging change after section 7.</strong> Check budget for six replicas and rollout overhead. Save <code>ch090-hpa.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+  namespace: ch090
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch090Lab
+if ($apis -notcontains 'pods.metrics.k8s.io') { throw 'Pod metrics unavailable' }
+Invoke-Ch086Kube -n ch090 top pods
+New-Ch090Objects '.\ch090-hpa.yaml' @('hpa/web')
+Invoke-Ch086Kube -n ch090 get hpa
+Invoke-Ch086Kube -n ch090 describe hpa web
+Invoke-Ch086Kube -n ch090 get 'deployments,replicasets,pods' -o wide
+Invoke-Ch086Kube -n ch090 get events '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<p>HPA requires CPU metrics; this exercise does not generate load. The absence of scale-up is not failure.</p>
+<p>After metrics settle, check AbleToScale, ScalingActive, ScalingLimited and the actual admitted CPU requests. Avoid reapplying a fixed replica count while HPA owns scaling. With three Ready Pods requesting 100m each and averaging 90m each, the simplified recommendation is ceil(3 × 90 / 65) = 5. At 150m it is 7, capped at 6. Missing samples, readiness, tolerance and stabilization affect actual decisions.</p>
+<p>If desired replicas rise but Pods are absent, inspect ReplicaSet creation failures, quota and admission. For unassigned Pods check FailedScheduling. For assigned Pending Pods check sandbox creation, image pulls and mounts. GKE cluster autoscaling evaluates unschedulable Pods and feasible capacity. An HPA recommendation alone does not trigger node creation.</p>
+<h3 id="scheduling-incident-classification">Scheduling incident classification</h3>
+<ul>
+<li>Insufficient requested CPU/memory.</li>
+<li>Taints, selectors, affinity or topology constraints.</li>
+<li>Standard autoscaler bounds or Autopilot admission restrictions.</li>
+<li>VM quota, regional capacity or Pod IP exhaustion.</li>
+<li>Persistent Disk topology mismatch.</li>
+<li>ResourceQuota or LimitRange.</li>
+</ul>
+<h2 id="9-lab-6--ingress-and-load-balancer-review">9. Lab 6 — Ingress and load balancer review</h2>
+<pre><code class="language-powershell">Invoke-Ch086Kube get ingressclasses
+Invoke-Ch086Kube get ingress -A
+Invoke-Ch086Kube get services -A
+foreach ($resource in @('gatewayclasses','gateways','httproutes')) {
+    $kind = "$resource.gateway.networking.k8s.io"
+    if ($apis -notcontains $kind) { "$kind unavailable in discovery" }
+    elseif ($resource -eq 'gatewayclasses') { Invoke-Ch086Kube get $kind }
+    else { Invoke-Ch086Kube get $kind -A }
+}
+</code></pre>
+<p>Review an existing approved frontend. Verify controller reconciliation, Gateway Accepted and Programmed conditions, HTTPRoute parent references and actual backend health. Trace a 503 to the application or HTTP proxy. A passthrough network load balancer operates at layer 4. Test TCP reachability separately. For an internal passthrough frontend check regional access, hybrid attachment region, routes and return path. Missing discovery and denied access require separate investigation.</p>
+<h3 id="acceptance-gates">Acceptance gates</h3>
+<ul>
+<li>External versus internal exposure approved.</li>
+<li>TLS, DNS and certificate ownership documented.</li>
+<li>Backend health and readiness probes validated.</li>
+<li>Firewall and hybrid routing reviewed.</li>
+<li>Cloud Armor/WAF reviewed where applicable.</li>
+<li>4xx/5xx and backend health dashboards available.</li>
+<li>No unapproved billable load balancer created for the lab.</li>
+</ul>
+<h2 id="10-lab-7--persistent-disk-csi-and-integrity-smoke-test">10. Lab 7 — Persistent Disk CSI and integrity smoke test</h2>
+<pre><code class="language-powershell">Invoke-Ch086Kube get csidrivers
+Invoke-Ch086Kube get storageclasses -o yaml
+Invoke-Ch086Kube get pv
+Invoke-Ch086Kube get pvc -A
+Invoke-Ch086Kube get nodes -L topology.kubernetes.io/zone
+</code></pre>
+<p>For a shared filesystem requirement, review Filestore CSI, NFS reachability, concurrent writer locking and restore evidence separately. The following zonal disk exercise covers only Persistent Disk.</p>
+<p><strong>Optional billable staging change after section 7.</strong> Use a fresh dynamically provisioned disk in the cluster project with zonal balanced Persistent Disk. Review the actual class, SKU, encryption, topology, cost and disposal authority before starting. Skip this exercise if standard-rwo, the permissions to describe and list disks, or the Delete policy are unsuitable. Never use a production claim. Save <code>ch090-write.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: ch090
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writer
+  namespace: ch090
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command:
+        - /bin/sh
+        - -ec
+        - |
+          set -C
+          printf 'ch090-gke-data-checkpoint\n' &gt; /data/checkpoint
+          sync
+          sha256sum /data/checkpoint
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: false
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data
+        readOnly: false
+</code></pre>
+<p>Save <code>ch090-read.yaml</code>. The reader mounts the claim read-only and cannot manufacture a missing checkpoint.</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+  namespace: ch090
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+  automountServiceAccountToken: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: busybox:1.36
+      command:
+        - /bin/sh
+        - -ec
+        - |
+          test -f /data/checkpoint
+          sha256sum /data/checkpoint
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: true
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: data
+        readOnly: true
+</code></pre>
+<p>Create the claim and writer together. Do not wait for a delayed-binding claim before creating its consumer.</p>
+<pre><code class="language-powershell">$scName = 'standard-rwo'
+$sc = Invoke-Ch086Kube get storageclass $scName -o json | ConvertFrom-Json
+if ($sc.provisioner -ne 'pd.csi.storage.gke.io' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete') { throw 'Check disk class' }
+$expectedHash = 'e95dc38bdcb95a0ba9d673b03a3a832935e9d9a27e5d910f324b610b25dcd569'
+function Test-Ch090Data($pod) {
+    Invoke-Ch086Kube -n ch090 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $line = Invoke-Ch086Kube -n ch090 logs $pod -c check
+    if (!$line -or ($line -split '\s+')[0] -cne $expectedHash) { throw 'Checkpoint mismatch' }
+    $line
+}
+New-Ch090Objects '.\ch090-write.yaml' @('pvc/data','pod/writer')
+Test-Ch090Data 'pod/writer'
+$claim = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
+if ($claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check PVC' }
+$pvName = $claim.spec.volumeName
+$pv = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
+$diskId = $pv.spec.csi.volumeHandle
+$parts = $diskId -split '/'
+if ($parts.Count -ne 6 -or $parts[0] -cne 'projects' -or $parts[1] -cne $project -or $parts[2] -cne 'zones' -or $parts[4] -cne 'disks' -or $pv.spec.csi.driver -ne 'pd.csi.storage.gke.io' -or $pv.spec.claimRef.uid -cne $claim.metadata.uid -or $pv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Check zonal disk ownership' }
+$diskZone = $parts[3]
+$diskName = $parts[5]
+if (!$diskName -or $diskZone -notlike "$region-*") { throw 'Check disk location' }
+$disk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone '--format=json(id,name,zone,type,sizeGb,users,status)' | ConvertFrom-Json
+if (!$disk.id -or $disk.name -cne $diskName -or $disk.zone -notlike "*/$diskZone") { throw 'Check disk identity' }
+$disk
+$pv.metadata.uid
+$pv.spec.nodeAffinity
+Invoke-Ch086Kube -n ch090 get pod/writer -o wide
+</code></pre>
+<p>Record the volume handle and numeric disk ID, PV UID, node and zone. Verify they belong to this run. After removing the completed writer, verify the same claim before starting the reader.</p>
+<pre><code class="language-powershell">Remove-Ch090Object 'pod/writer'
+$check = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
+if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName) { throw 'Claim changed' }
+New-Ch090Objects '.\ch090-read.yaml' @('pod/reader')
+Test-Ch090Data 'pod/reader'
+Invoke-Ch086Kube -n ch090 get pod/reader -o wide
+</code></pre>
+<p>Both hashes must match the known fixture including its final LF. This demonstrates persistence across Pod replacement. The reader may use the same node. Require separate evidence for detach and reattach, cross-zone recovery and database restore. A failed wait or expired Pod leaves the disk billable. Preserve events and reconcile partial runs before cleanup.</p>
+<h2 id="11-lab-8--iam-rbac-and-workload-identity-federation">11. Lab 8 — IAM, RBAC and Workload Identity Federation</h2>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+$gke.workloadIdentityConfig
+Invoke-Ch086Kube get clusterrolebindings
+Invoke-Ch086Kube get rolebindings -A
+</code></pre>
+<p>For an approved existing workload use <a href="089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html">Chapter 089</a> sections 4, 6, 7 and 9. Trace the running Pod's namespace and ServiceAccount through the cluster project pool to the secret's project. Compare the direct principal or linked IAM service account with the effective resource policy. Check Standard node pool metadata mode. Use permitted and denied synthetic fixtures only. A failed connection or an operator's successful CLI read cannot establish workload permissions. The web lab requires no secret access.</p>
+<h3 id="identity-acceptance">Identity acceptance</h3>
+<ol>
+<li>Human Google Cloud IAM and Kubernetes RBAC mapped.</li>
+<li>Break-glass and cluster-admin access controlled.</li>
+<li>Workload Identity Federation principal/namespace bindings verified.</li>
+<li>Secret Manager permissions scoped to resources.</li>
+<li>No long-lived service account keys embedded in Pods.</li>
+<li>Audit events available for privilege changes.</li>
+<li>Negative authorization tests documented.</li>
+</ol>
+<p>Do not print secret values or change shared IAM bindings during the lab.</p>
+<h2 id="12-lab-9--logging-monitoring-and-slo-baseline">12. Lab 9 — Logging, monitoring and SLO baseline</h2>
+<pre><code class="language-powershell">Invoke-Ch086Cloud container clusters describe $cluster --location $region '--format=yaml(loggingConfig,monitoringConfig)'
+Invoke-Ch086Kube get nodes
+Invoke-Ch086Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch086Kube get events -A '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<p>In Logs Explorer select the verified project and UTC incident window. Substitute the cluster, location and affected application namespace. Look up the request ID in application logs and compare with frontend logs. Verify ingestion and exclusions before interpreting an empty result.</p>
+<pre><code class="language-text">resource.type="k8s_container"
+resource.labels.cluster_name="CLUSTER"
+resource.labels.location="REGION"
+resource.labels.namespace_name="APP_NAMESPACE"
+</code></pre>
+<p>For a 99.9% request success objective, 45 failed requests out of 10,000 eligible requests consume budget at 4.5 times the allowed rate for that interval. Define which failures count, compare short and long windows, and verify alert delivery through the approved test path.</p>
+<h3 id="monitoring-scorecard">Monitoring scorecard</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Signal</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application</td>
+<td>Availability, 5xx, latency</td>
+<td>App/SRE</td>
+</tr>
+<tr>
+<td>Nodes</td>
+<td>Ready, pressure, CPU/memory</td>
+<td>Platform</td>
+</tr>
+<tr>
+<td>Scheduling</td>
+<td>Pending Pods, autoscaler capacity</td>
+<td>Platform</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>DNS, load balancer backend health</td>
+<td>Network</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>PVC/CSI errors, backup freshness</td>
+<td>DBRE</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>IAM changes, access denials</td>
+<td>Security</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>VM, disk, NAT, LB, logging</td>
+<td>FinOps</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> actionable alerts, dashboard links, thresholds, on-call owner and runbook per critical signal.</p>
+<h2 id="13-lab-10--multi-domain-incident-tabletop">13. Lab 10 — Multi-domain incident tabletop</h2>
+<p><strong>Injects (no destructive changes):</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Inject</th>
+<th>Expected diagnosis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HPA increases desired replicas</td>
+<td>Application load versus metrics</td>
+</tr>
+<tr>
+<td>Pods Pending at capacity</td>
+<td>Autoscaler, quota, IPs, topology</td>
+</tr>
+<tr>
+<td>Internal LB unreachable</td>
+<td>Firewall, routes, hybrid DNS</td>
+</tr>
+<tr>
+<td>HTTP 503</td>
+<td>Proxy or application logs, backend health, ready endpoints</td>
+</tr>
+<tr>
+<td>Persistent Disk unavailable</td>
+<td>Scheduler affinity conflict versus CSI attach or mount events</td>
+</tr>
+<tr>
+<td>Secret Manager AccessDenied</td>
+<td>Workload identity/IAM</td>
+</tr>
+<tr>
+<td>Admission webhook rejects Pods</td>
+<td>Policy, TLS, compatibility</td>
+</tr>
+<tr>
+<td>Node upgrade stalled</td>
+<td>PDB, quota, surge and API changes</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="worked-exercise-with-synthetic-observations">Worked exercise with synthetic observations</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>UTC</th>
+<th>Evidence</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14:00</td>
+<td>First HTTP failures. Two of three production API backends fail readiness.</td>
+<td>Trace the failed readiness dependency and place the upgrade on hold.</td>
+</tr>
+<tr>
+<td>14:04</td>
+<td>Alert arrives. The production HPA reports five desired replicas. Two new Pods have no assigned node.</td>
+<td>Check scheduler events before blaming the backend network.</td>
+</tr>
+<tr>
+<td>14:08</td>
+<td>Events show insufficient CPU. Eligible pool is at its total maximum.</td>
+<td>Record capacity as a barrier to recovery. Check quota and available Pod blocks before proposing expansion.</td>
+</tr>
+<tr>
+<td>14:12</td>
+<td>Audit events show the new namespace principal lacks access to a required fixture.</td>
+<td>Compare the known-good deployment and identity. Seek approval for a compatible rollback without broad grants.</td>
+</tr>
+<tr>
+<td>14:23</td>
+<td>Simulated rollback restores client success and data checks.</td>
+<td>Hold until the agreed five-minute stability window ends at 14:28.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Detection took four minutes and confirmed service recovery took 28 minutes in the scenario. Both meet the sample targets. Keep the independent hybrid and disk incidents open until their own checks pass. These timestamps provide no runtime evidence.</p>
+<h3 id="incident-command-sequence">Incident command sequence</h3>
+<ol>
+<li>Declare severity and start UTC timeline.</li>
+<li>Identify customer symptoms and SLO impact.</li>
+<li>Verify Google Cloud project and kubeconfig context.</li>
+<li>Separate network, scheduling, storage and identity failures.</li>
+<li>Capture Events, cloud operations, metrics and logs.</li>
+<li>Select approved reversible remediation.</li>
+<li>Validate application recovery and data integrity.</li>
+<li>Publish RCA, contributing factors and preventive work.</li>
+</ol>
+<h2 id="14-lab-11--gke-upgrade-readiness">14. Lab 11 — GKE upgrade readiness</h2>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+Invoke-Ch086Cloud container clusters describe $cluster --location $region '--format=yaml(currentMasterVersion,releaseChannel,maintenancePolicy,autopilot)'
+Invoke-Ch086Cloud container clusters get-upgrade-info $cluster --location $region
+if (!$auto) {
+    Invoke-Ch086Cloud container node-pools list --cluster $cluster --location $region '--format=table(name,version,management.autoUpgrade,upgradeSettings.strategy)'
+}
+Invoke-Ch086Kube get pdb -A
+Invoke-Ch086Kube get apiservices
+Invoke-Ch086Kube get crds
+</code></pre>
+<p>Check real deprecated API use and rehearse admission, conversion and rollback on the target version. During GKE surge upgrades, remaining Pods can be forcibly evicted after the one-hour drain allowance. Never rely on a PDB to fence database writers. Confirm the actual strategy and pause additional changes on quorum risk, failed restore evidence or sustained SLO burn.</p>
+<h3 id="upgrade-gates">Upgrade gates</h3>
+<ul>
+<li>Supported target and release-channel policy.</li>
+<li>Deprecated API and webhook compatibility.</li>
+<li>Dataplane, CSI, ingress and observability agent readiness.</li>
+<li>Standard node pool surge/blue-green capacity as applicable.</li>
+<li>Autopilot workload and admission compatibility.</li>
+<li>VM quota and secondary IP headroom.</li>
+<li>PDB, StatefulSet and storage topology review.</li>
+<li>Backup, synthetic tests and change window.</li>
+<li>Recovery plan acknowledging control-plane downgrade limitations.</li>
+</ul>
+<p><strong>Expected:</strong> staged change plan; no upgrade executed.</p>
+<h2 id="15-lab-12--dr-data-recovery-and-failure-domain-tabletop">15. Lab 12 — DR, data recovery and failure-domain tabletop</h2>
+<p><strong>Tabletop only.</strong> Inventory the Kubernetes resources and supported volume data included in the backup. Plan separately for cluster provisioning, external databases, images, DNS, IAM and secret versions. Verify consistency across volumes and transaction logs. A regional control plane cannot make a zonal disk available in another zone.</p>
+<p>For an outage at 15:00 UTC, a latest verified recoverable transaction at 14:53 implies a seven-minute recovery point gap. If clients and integrity checks pass at 15:26, recovery took 26 minutes. Against a five-minute RPO and 30-minute RTO the data loss target fails even though the time target passes. Use actual transaction evidence in a future drill.</p>
+<h3 id="recovery-design">Recovery design</h3>
+<ol>
+<li>Define application and database RPO/RTO.</li>
+<li>Inventory backup tools, retention and restore owners.</li>
+<li>Verify Persistent Disk snapshots and application-consistent backup methods.</li>
+<li>Document zonal/regional storage recovery choices.</li>
+<li>Plan replacement cluster, VPC, IAM and secret dependencies.</li>
+<li>Confirm image/artifact registry availability.</li>
+<li>Establish database writer fencing and cutover authority.</li>
+<li>Plan a separately approved isolated restore with outbound integrations disabled and the old writer fenced before cutover.</li>
+<li>Measure recovery and validate application integrity.</li>
+</ol>
+<p><strong>Expected:</strong> DR readiness record with Not tested clearly distinguished from Passed.</p>
+<h2 id="16-lab-13--cost-quota-and-capacity-acceptance">16. Lab 13 — Cost, quota and capacity acceptance</h2>
+<pre><code class="language-text">GKE Standard or Autopilot mode:
+Regional/zonal footprint:
+Node VM / Autopilot workload cost:
+Spot use and on-demand fallback:
+Pod IP range and node headroom:
+Upgrade surge capacity:
+Load balancing and egress:
+Persistent Disk/Filestore and snapshots:
+Cloud NAT / VPN / Interconnect:
+Logging, Monitoring and Prometheus:
+Secret Manager and backup:
+Budget threshold and owner:
+</code></pre>
+<p>The submitted web requests total 300m CPU and 384Mi at three replicas, or 600m and 768Mi at six. Recompute from admitted Pods and include rollout overlap, sidecars, disk fixtures and billing minimums. For a Standard pool upgrading in three zones with one surge node per zone, check up to three extra VMs, their primary IPs and Pod blocks separately.</p>
+<h3 id="finops-questions">FinOps questions</h3>
+<ul>
+<li>Are requests sized from measured usage and SLOs?</li>
+<li>Are Standard pools bounded and appropriately scaled?</li>
+<li>Are Autopilot resource constraints reflected in cost forecasts?</li>
+<li>Are orphaned disks, load balancers and logs reviewed?</li>
+<li>Is there budget headroom for zone failure and upgrades?</li>
+<li>Does every resource have a service and cost owner?</li>
+</ul>
+<h2 id="17-lab-14--final-operational-handover">17. Lab 14 — Final operational handover</h2>
+<h3 id="evidence-template">Evidence template</h3>
+<pre><code class="language-text">Google Cloud project / billing owner:
+GKE cluster / location / mode:
+Architecture and VPC diagram:
+Node capacity / autoscaler bounds:
+Pod ranges and Service allocation source:
+Ingress/LB and DNS:
+StorageClasses, PV/PVC and backups:
+IAM / Kubernetes RBAC / Workload Identity:
+Secret Manager controls:
+Cloud Logging / Monitoring / alerts:
+Application SLIs/SLOs:
+Incident timeline and fault tree:
+Upgrade readiness and blockers:
+DR RPO/RTO and drill evidence:
+Cost forecast and budget:
+Known risks, owners and deadlines:
+On-call and escalation:
+Independent technical reviewer:
+Outcome: Pass / Fail / Not run
+</code></pre>
+<h3 id="scoring-rubric">Scoring rubric</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Weight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity and architecture</td>
+<td style="text-align:right">10%</td>
+</tr>
+<tr>
+<td>Capacity and scheduling</td>
+<td style="text-align:right">15%</td>
+</tr>
+<tr>
+<td>Networking and load balancing</td>
+<td style="text-align:right">15%</td>
+</tr>
+<tr>
+<td>Storage and data integrity</td>
+<td style="text-align:right">15%</td>
+</tr>
+<tr>
+<td>Security and workload identity</td>
+<td style="text-align:right">15%</td>
+</tr>
+<tr>
+<td>Monitoring and incident response</td>
+<td style="text-align:right">15%</td>
+</tr>
+<tr>
+<td>Upgrade, DR and FinOps</td>
+<td style="text-align:right">15%</td>
+</tr>
+</tbody>
+</table></div>
+<p>Agree on required checks per domain in advance. Award the domain weight multiplied by passed checks divided by required checks. Report evidence coverage separately. A domain with three passes and one untested required check earns 11.25 of 15 points and remains incomplete. Mark missing evidence Not run and any failed required check Fail. Require all mandatory checks to pass before an overall Pass. Tabletop points cannot substitute for live evidence. Critical data integrity, security or unauthorized-access failures block an overall Pass regardless of weighted score.</p>
+<h2 id="18-production-runbooks">18. Production runbooks</h2>
+<h3 id="a-pending-pods-during-load">A. Pending Pods during load</h3>
+<ol>
+<li>Inspect scheduler Events and Pod requests.</li>
+<li>Review HPA desired/current replicas.</li>
+<li>Check Standard pool limits or Autopilot constraints.</li>
+<li>Inspect VM quota, Pod IP capacity and topology.</li>
+<li>Apply approved scaling or scheduling changes.</li>
+<li>Confirm application SLIs and cost recovery.</li>
+</ol>
+<h3 id="b-internal-load-balancer-outage">B. Internal load balancer outage</h3>
+<ol>
+<li>Confirm frontend, backend health and ready EndpointSlices.</li>
+<li>Inspect VPC firewall and hybrid routes.</li>
+<li>Verify private DNS and TLS configuration.</li>
+<li>Check NetworkPolicy and dataplane enforcement.</li>
+<li>Run approved client connectivity tests.</li>
+<li>Confirm transport recovery from the affected source and HTTP success where applicable.</li>
+</ol>
+<h3 id="c-persistent-disk-attach-failure">C. Persistent Disk attach failure</h3>
+<ol>
+<li>Inspect PVC/PV/Pod Events and VolumeAttachments.</li>
+<li>Check disk/node zones and CSI driver.</li>
+<li>Verify attachment limits and IAM.</li>
+<li>Avoid force-detaching an active stateful volume.</li>
+<li>Recover eligible capacity in the disk zone or fence the writer and follow the approved restore plan. Never alter PV affinity to disguise location.</li>
+<li>Validate filesystem and database consistency.</li>
+</ol>
+<h3 id="d-workload-identity-authorization-failure">D. Workload identity authorization failure</h3>
+<ol>
+<li>Verify namespace and Kubernetes service account.</li>
+<li>Inspect Workload Identity Federation pool and IAM binding.</li>
+<li>Check Secret Manager resource-level permissions.</li>
+<li>Validate DNS/network path to Google APIs.</li>
+<li>Review audit logs without exposing secrets.</li>
+<li>Confirm restored least-privilege access.</li>
+</ol>
+<h2 id="19-troubleshooting-matrix">19. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Domain</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kubectl Unauthorized/Forbidden</td>
+<td>Authentication or authorization</td>
+<td>Check credentials for 401 and access decisions for 403</td>
+</tr>
+<tr>
+<td>Nodes NotReady</td>
+<td>GKE/VM/network</td>
+<td>Node conditions, operations</td>
+</tr>
+<tr>
+<td>Pods Pending</td>
+<td>Scheduler/autoscaler</td>
+<td>Events, quotas, IP ranges</td>
+</tr>
+<tr>
+<td>DNS timeouts</td>
+<td>Cloud DNS, kube-dns or VPC</td>
+<td>DNS and route evidence</td>
+</tr>
+<tr>
+<td>Load balancer 503</td>
+<td>Backend/ingress</td>
+<td>Health checks, endpoints</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>CSI/topology</td>
+<td>Consumer placement, binding mode and PVC events</td>
+</tr>
+<tr>
+<td>Disk attach conflict</td>
+<td>CSI attachment</td>
+<td>VolumeAttachment, disk users and limits</td>
+</tr>
+<tr>
+<td>Secret Manager denied</td>
+<td>Workload identity</td>
+<td>Principal and IAM binding</td>
+</tr>
+<tr>
+<td>Upgrade blocked</td>
+<td>PDB/API/quota</td>
+<td>GKE operation, Events</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Compute/network/storage</td>
+<td>Billing and resource inventory</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="20-cleanup-and-safety">20. Cleanup and safety</h2>
+<p><strong>Approved staging cleanup after section 7.</strong> Save the evidence and confirm exclusive ownership in the same session. Stop on unexpected objects, changed identities or concurrent edits. The UID checks cannot prevent a simultaneous replacement. For a partial run, reconcile the actual inventory with the owner before removing anything.</p>
+<pre><code class="language-powershell">Confirm-Ch090Lab
+Invoke-Ch086Kube -n ch090 get 'deployments,pods,services,hpa,pdb,pvc,ingresses' -o wide
+</code></pre>
+<p>Only for a successful section 10 run, confirm that no other consumer or recovery dependency exists. The Delete reclaim policy authorizes the storage controller to remove the Persistent Disk when the claim is released. Run only with explicit disposal approval.</p>
+<pre><code class="language-powershell">Confirm-Ch090Lab
+$now = Invoke-Ch086Kube -n ch090 get pvc/data -o json | ConvertFrom-Json
+$bound = Invoke-Ch086Kube get pv $pvName -o json | ConvertFrom-Json
+if (!$diskId -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -ne $diskId -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
+$liveDisk = Invoke-Ch086Cloud compute disks describe $diskName --zone $diskZone '--format=json(id,name,zone)' | ConvertFrom-Json
+if (!$disk.id -or $liveDisk.id -cne $disk.id) { throw 'Disk replaced' }
+if ((Read-Host 'Enter approved disposable disk volume handle') -cne $diskId) { throw 'Cancelled' }
+Remove-Ch090Object 'pod/reader'
+Remove-Ch090Object 'pvc/data'
+Invoke-Ch086Kube get pv $pvName '--ignore-not-found'
+Invoke-Ch086Cloud compute disks list "--filter=name=$diskName" '--format=table(name,id,zone)'
+</code></pre>
+<p>After reconciliation verify the PV is absent and the recorded disk is missing from a successful inventory. A failed query is inconclusive. Investigate residual charges with the storage owner. Never strip finalizers. Remove the application independently after reviewing the inventory.</p>
+<pre><code class="language-powershell">if ($ids.ContainsKey('hpa/web')) { Remove-Ch090Object 'hpa/web' }
+Remove-Ch090Object 'service/web'
+Remove-Ch090Object 'deployment/web'
+Remove-Ch090Object 'pdb/web'
+Invoke-Ch086Kube -n ch090 get 'deployments,pods,services,hpa,pdb,pvc'
+</code></pre>
+<p>Leave namespace retirement to the owner after full inventory. Retire the dedicated kubeconfig under workstation policy. Preserve shared networking, Filestore, snapshots and backups.</p>
+<h2 id="21-acceptance-checklist">21. Acceptance checklist</h2>
+<ul>
+<li>☐ Charter, owners, budget and stop conditions approved.</li>
+<li>☐ Project, identity, GKE cluster and kubeconfig verified.</li>
+<li>☐ Standard/Autopilot and capacity inventory completed.</li>
+<li>☐ VPC, secondary CIDRs and DNS inspected.</li>
+<li>☐ Isolated application smoke test completed or marked Not run.</li>
+<li>☐ HPA, scheduling and PDB behavior assessed.</li>
+<li>☐ Ingress/load balancing architecture reviewed.</li>
+<li>☐ Writer and replacement reader integrity test completed or marked Not run.</li>
+<li>☐ IAM, RBAC and Workload Identity Federation audited.</li>
+<li>☐ Logging, Monitoring and alert coverage reviewed.</li>
+<li>☐ Multi-domain incident tabletop completed.</li>
+<li>☐ Upgrade compatibility and change plan documented.</li>
+<li>☐ DR dependencies and restore status recorded.</li>
+<li>☐ Cost, quotas and operational owners reviewed.</li>
+<li>☐ Handover report and acceptance score documented.</li>
+<li>☐ Scoped cleanup, residual resources and cost ownership verified.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Part 18 milestone:</strong> Chapters 086–090 have received a first content review. Runtime validation and independent technical review remain pending.</p>
+<h2 id="22-references">22. References</h2>
+<ul>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">GKE Overview</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/best-practices">GKE Best Practices</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">GKE Standard and Autopilot</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">GKE Cluster Autoscaler</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">GKE VPC-native Clusters</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer">GKE Load Balancing</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">GKE Persistent Storage</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE Workload Identity Federation</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics">GKE Monitoring</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">GKE Release Channels</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">GKE Upgrades</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Disruption budgets</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">GKE node upgrade strategies</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">Backup for GKE scope</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">StorageClass binding modes</a></li>
+</ul>
+<hr/>
+<p><a href="089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html">← Previous · 089</a> · <a href="../index.html">Chapter index</a> · <a href="091-gitops-with-argo-cd-and-flux.html">Next · Chapter 091 — GitOps with Argo CD and Flux →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md">Markdown source</a></footer></main></div></body></html>

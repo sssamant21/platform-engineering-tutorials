@@ -1,0 +1,533 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 032 — StorageClasses and CSI Drivers · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture">2. Architecture</a><a href="#3-storageclass-design">3. StorageClass design</a><a href="#4-lab-environment-and-prerequisites">4. Lab environment and prerequisites</a><a href="#5-lab-1--inspect-csi-and-storageclass-capabilities">5. Lab 1 — Inspect CSI and StorageClass capabilities</a><a href="#6-lab-2--dynamic-pvc-provisioning">6. Lab 2 — Dynamic PVC provisioning</a><a href="#7-lab-3--schedule-a-consumer-and-verify-the-mount">7. Lab 3 — Schedule a consumer and verify the mount</a><a href="#8-lab-4--binding-mode-and-topology">8. Lab 4 — Binding mode and topology</a><a href="#9-lab-5--diagnose-an-unserved-provisioner">9. Lab 5 — Diagnose an unserved provisioner</a><a href="#10-lab-6--optional-online-expansion">10. Lab 6 — Optional online expansion</a><a href="#11-lab-7--csi-incident-investigation-and-recovery-acceptance">11. Lab 7 — CSI incident investigation and recovery acceptance</a><a href="#12-production-troubleshooting-matrix">12. Production troubleshooting matrix</a><a href="#13-production-design-and-observability">13. Production design and observability</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 07 — Storage Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-032--storageclasses-and-csi-drivers">Chapter 032 — StorageClasses and CSI Drivers</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 07 — Kubernetes Storage</strong><br/>
+<strong>Status:</strong> Draft — first content review complete, live validation pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapter 031, kubectl, PowerShell 7.3+, disposable Kubernetes cluster with an installed CSI provisioner for dynamic provisioning labs</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A database Pod managed by a StatefulSet remains Pending because its PVC cannot be provisioned. Another Pod has a bound claim but shows ContainerCreating with FailedAttachVolume events. An administrator must isolate whether the failure is in the StorageClass, external provisioner, cloud API permissions, topology constraints, CSI controller, CSI node plugin, or backend storage.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Explain StorageClass and CSI architecture.</li>
+<li>Inspect provisioner, reclaimPolicy, volumeBindingMode, allowVolumeExpansion, mountOptions and parameters.</li>
+<li>Understand CSI controller versus node responsibilities and sidecars.</li>
+<li>Provision a PVC dynamically and verify its backing PV.</li>
+<li>Compare Immediate and WaitForFirstConsumer binding.</li>
+<li>Diagnose provisioning, attachment, mounting and expansion problems.</li>
+<li>Complete seven labs, including failure injection, safe rollback and acceptance evidence.</li>
+</ol>
+<h2 id="2-architecture">2. Architecture</h2>
+<p>Follow a dynamically provisioned filesystem volume through two stages. The first creates and binds storage. The second makes it usable by a specific Pod.</p>
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow8.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+  C[PVC and StorageClass] --&gt; P[External provisioner]
+  S[Scheduler selects a candidate node] -. delayed binding .-&gt; P
+  P --&gt; D[CSI controller creates volume]
+  D --&gt; V[PV bound to PVC]
+  V --&gt; A{Attachment required?}
+  A --&gt;|Yes| H[Controller publishes to node]
+  H --&gt; N[Kubelet and CSI node plugin]
+  A --&gt;|No| N
+  N --&gt; M[Filesystem mounted for Pod]
+</code></pre></details>
+<p>The controller returns a volume identifier. The external provisioner creates a PV describing that storage and Kubernetes completes binding. Once the node plugin publishes the volume, the application reads and writes through the mounted filesystem. Its I/O does not pass through the provisioner.</p>
+<p>A StorageClass is cluster-scoped and defines <strong>how</strong> dynamically requested storage is provisioned. A PVC is namespaced and requests storage. A PV is cluster-scoped and represents the provisioned volume.</p>
+<p>CSI separates Kubernetes from storage vendors. The following components cooperate during that lifecycle.</p>
+<ul>
+<li><strong>CSI controller plugin:</strong> creates/deletes volumes and may attach/detach or expand them.</li>
+<li><strong>CSI node plugin:</strong> reports node information and handles NodePublishVolume for the workload. Drivers supporting staging also use NodeStageVolume before publishing.</li>
+<li><strong>external-provisioner:</strong> watches PVC/PV operations and calls CSI CreateVolume/DeleteVolume.</li>
+<li><strong>external-attacher:</strong> watches VolumeAttachment objects and requests ControllerPublishVolume or ControllerUnpublishVolume for drivers requiring attachment.</li>
+<li><strong>external-resizer:</strong> handles controller-side expansion when supported.</li>
+<li><strong>external-snapshotter:</strong> supports snapshot APIs when installed; snapshots are covered later.</li>
+<li><strong>node-driver-registrar:</strong> registers CSI node plugin with kubelet.</li>
+</ul>
+<p>Not every driver implements every capability or uses every sidecar. Inspect actual driver deployments rather than assuming a standard topology.</p>
+<h2 id="3-storageclass-design">3. StorageClass design</h2>
+<p>Example only; replace provisioner and parameters with those supported by your CSI driver:</p>
+<pre><code class="language-yaml">apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: example-csi
+provisioner: example.csi.invalid
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+parameters: {}
+</code></pre>
+<p><strong>Do not apply this example.</strong> <code>example.csi.invalid</code> is deliberately nonfunctional.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Production implication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>provisioner</td>
+<td>Driver/provisioner identity</td>
+<td>Must match installed controller</td>
+</tr>
+<tr>
+<td>reclaimPolicy</td>
+<td>Delete or Retain for new PVs</td>
+<td>Controls backend deletion behavior</td>
+</tr>
+<tr>
+<td>volumeBindingMode</td>
+<td>Immediate or WaitForFirstConsumer</td>
+<td>Determines when topology is selected</td>
+</tr>
+<tr>
+<td>allowVolumeExpansion</td>
+<td>Enables PVC request increase</td>
+<td>Driver/filesystem must support expansion</td>
+</tr>
+<tr>
+<td>parameters</td>
+<td>Driver-specific options</td>
+<td>May control performance, encryption, tier</td>
+</tr>
+<tr>
+<td>mountOptions</td>
+<td>Filesystem mount options</td>
+<td>Invalid options may cause mount failures</td>
+</tr>
+</tbody>
+</table></div>
+<p>A default StorageClass is indicated by <code>storageclass.kubernetes.io/is-default-class: "true"</code>. If multiple defaults exist, Kubernetes uses the most recently created default for claims that need defaulting. Keep one intentional default. <code>storageClassName: ""</code> explicitly requests no class, whereas omitting the field can trigger default-class assignment.</p>
+<p>When omitted, the StorageClass reclaim policy defaults to Delete and the binding mode defaults to Immediate. Review the actual bound PV before cleanup. Changing a default affects class selection for eligible claims and does not migrate existing storage. Kubernetes does not validate individual mount options for the driver. An unsupported option can surface only at mount time.</p>
+<h2 id="4-lab-environment-and-prerequisites">4. Lab environment and prerequisites</h2>
+<p>Use a dedicated disposable cluster with a working native CSI driver, its supported StorageClass, and permission to create a test namespace and one temporary cluster-scoped StorageClass. A default kind local-path class does not establish CSI behavior. The hostPath PV from Chapter 031 cannot satisfy this lab. If no compatible CSI lab exists, perform the conceptual review and mark execution blocked.</p>
+<p>Use a class supporting 1Gi ReadWriteOnce filesystem claims. Confirm the minimum billable size, quotas, encryption, approved cost and disposal procedure before provisioning. Managed drivers can hide controller Pods. Record the provider's driver version and health evidence in that case. Never install or modify a shared driver for this exercise.</p>
+<p>Run the blocks in order from one PowerShell session. Supply a dedicated kubeconfig containing only the approved lab context. Compare the endpoint and kube-system namespace UID against your lab inventory before continuing. Stop on an unexpected result.</p>
+<pre><code class="language-powershell">$labConfig = (Resolve-Path -LiteralPath (Read-Host 'Lab kubeconfig path') -ErrorAction Stop).Path
+$ctx = Read-Host 'Exact disposable cluster context'
+$contexts = @(kubectl --kubeconfig $labConfig config get-contexts -o name)
+if ($LASTEXITCODE -ne 0 -or !$ctx -or $contexts.Count -ne 1 -or $contexts[0] -cne $ctx) {
+    throw 'Check dedicated kubeconfig and context'
+}
+function Invoke-Ch032Kubectl {
+    &amp; kubectl --kubeconfig $labConfig --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'Inspect kubectl output before continuing' }
+}
+Invoke-Ch032Kubectl cluster-info
+Invoke-Ch032Kubectl version
+Invoke-Ch032Kubectl get nodes -o wide
+$clusterUid = Invoke-Ch032Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+if (!$clusterUid) { throw 'Missing cluster identity' }
+Write-Host "Cluster UID $clusterUid"
+Invoke-Ch032Kubectl get storageclasses
+Invoke-Ch032Kubectl get csidrivers
+Invoke-Ch032Kubectl get csinodes
+</code></pre>
+<h2 id="5-lab-1--inspect-csi-and-storageclass-capabilities">5. Lab 1 — Inspect CSI and StorageClass capabilities</h2>
+<p>Choose an existing native CSI class. Record its parameters, published driver support for expansion and topology, and whether its controller requires attachment. A CSIDriver object describes integration settings. A CSINode entry shows registration on that node. Neither alone demonstrates a working provisioner.</p>
+<pre><code class="language-powershell">$sc = Read-Host 'Approved lab StorageClass'
+if ($sc -notmatch '^[a-z0-9][a-z0-9.-]*$' -or $sc -eq 'ch032-broken') { throw 'Invalid choice' }
+$class = Invoke-Ch032Kubectl get storageclass $sc -o json | ConvertFrom-Json
+$driver = $class.provisioner
+$mode = $class.volumeBindingMode
+Invoke-Ch032Kubectl get storageclass $sc -o yaml
+Invoke-Ch032Kubectl get csidriver $driver -o yaml
+Invoke-Ch032Kubectl get csinodes -o wide
+if ($mode -notin 'Immediate','WaitForFirstConsumer' -or $class.reclaimPolicy -notin 'Delete','Retain') {
+    throw 'Review class defaults and effective settings'
+}
+$inventory = (Invoke-Ch032Kubectl get pv -o json | ConvertFrom-Json).items
+$priorIds = @($inventory | ForEach-Object { $_.metadata.uid })
+if ($inventory | Where-Object { $_.spec.storageClassName -in $sc,'ch032-broken' }) {
+    throw 'Use an isolated class without existing volumes'
+}
+$folder = New-Item -ItemType Directory -Path .\k8s-ch032 -ErrorAction Stop
+Set-Location -LiteralPath $folder.FullName -ErrorAction Stop
+$lab = Invoke-Ch032Kubectl create namespace ch032 -o json | ConvertFrom-Json
+$nsUid = $lab.metadata.uid
+function Assert-Ch032Lab {
+    $current = Invoke-Ch032Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
+    $ns = Invoke-Ch032Kubectl get namespace ch032 -o jsonpath='{.metadata.uid}'
+    $currentClass = Invoke-Ch032Kubectl get storageclass $sc -o jsonpath='{.metadata.uid}'
+    if (!$nsUid -or $ns -ne $nsUid -or $current -ne $clusterUid -or $currentClass -ne $class.metadata.uid) {
+        throw 'Lab identity changed'
+    }
+}
+Assert-Ch032Lab
+</code></pre>
+<p>The empty inventory for the selected class is a lab control. A pre-existing matching PV could otherwise satisfy a claim without creating a volume. Record the inventory time. Keep the working directory private.</p>
+<h2 id="6-lab-2--dynamic-pvc-provisioning">6. Lab 2 — Dynamic PVC provisioning</h2>
+<p>Set the class explicitly. The double-quoted here-string inserts the verified class name. Quoting the value in YAML also preserves class names that resemble booleans or numbers.</p>
+<pre><code class="language-powershell">@"
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dynamic-data
+  namespace: ch032
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeMode: Filesystem
+  storageClassName: "$sc"
+  resources:
+    requests:
+      storage: 1Gi
+"@ | Set-Content -Encoding ascii .\ch032-pvc.yaml
+Assert-Ch032Lab
+Invoke-Ch032Kubectl create --dry-run=server -f .\ch032-pvc.yaml
+$claim = Invoke-Ch032Kubectl create -f .\ch032-pvc.yaml -o json | ConvertFrom-Json
+$claimUid = $claim.metadata.uid
+if (!$claimUid -or $claim.spec.storageClassName -ne $sc) { throw 'Inspect admitted claim' }
+if ($mode -eq 'Immediate') {
+    Invoke-Ch032Kubectl -n ch032 wait '--for=jsonpath={.status.phase}=Bound' pvc/dynamic-data --timeout=300s
+}
+Invoke-Ch032Kubectl -n ch032 get pvc dynamic-data -o wide
+Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
+</code></pre>
+<p>With Immediate, investigate provisioning events if binding times out. With WaitForFirstConsumer, a Pending claim without a consumer is expected. Continue to Lab 3 instead of waiting for binding. A server dry run checks API admission only. It does not contact the storage backend to provision a disk.</p>
+<h2 id="7-lab-3--schedule-a-consumer-and-verify-the-mount">7. Lab 3 — Schedule a consumer and verify the mount</h2>
+<p>Start a sleeping Pod. Do not write until you have checked the binding, the driver and the volume identity.</p>
+<pre><code class="language-powershell">@'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writer
+  namespace: ch032
+spec:
+  containers:
+    - name: writer
+      image: busybox:1.36.1
+      command: ["sh", "-c", "sleep 36000"]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: dynamic-data
+'@ | Set-Content -Encoding ascii .\ch032-consumer.yaml
+Assert-Ch032Lab
+$writer = Invoke-Ch032Kubectl create -f .\ch032-consumer.yaml -o json | ConvertFrom-Json
+$writerUid = $writer.metadata.uid
+Invoke-Ch032Kubectl -n ch032 wait '--for=jsonpath={.status.phase}=Bound' pvc/dynamic-data --timeout=300s
+$pvName = Invoke-Ch032Kubectl -n ch032 get pvc dynamic-data -o jsonpath='{.spec.volumeName}'
+if (!$pvName) { throw 'Missing PV' }
+$pv = Invoke-Ch032Kubectl get pv $pvName -o json | ConvertFrom-Json
+$pvUid = $pv.metadata.uid
+$handle = $pv.spec.csi.volumeHandle
+$policy = $pv.spec.persistentVolumeReclaimPolicy
+function Assert-Ch032Volume {
+    Assert-Ch032Lab
+    $c = Invoke-Ch032Kubectl -n ch032 get pvc dynamic-data -o json | ConvertFrom-Json
+    $v = Invoke-Ch032Kubectl get pv $pvName -o json | ConvertFrom-Json
+    if (!$pvUid -or !$handle -or $priorIds -contains $pvUid -or
+        $c.metadata.uid -ne $claimUid -or $c.spec.volumeName -ne $pvName -or
+        $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
+        $v.metadata.uid -ne $pvUid -or $v.spec.claimRef.uid -ne $claimUid -or
+        $v.spec.claimRef.namespace -ne 'ch032' -or $v.spec.claimRef.name -ne 'dynamic-data' -or
+        $v.spec.storageClassName -ne $sc -or $v.spec.csi.driver -ne $driver -or
+        $v.spec.csi.volumeHandle -cne $handle -or $policy -ne $class.reclaimPolicy -or
+        $v.spec.persistentVolumeReclaimPolicy -ne $policy) { throw 'Unexpected storage identity or policy' }
+}
+function Assert-Ch032Writer {
+    Assert-Ch032Volume
+    $w = Invoke-Ch032Kubectl -n ch032 get pod writer -o json | ConvertFrom-Json
+    $dataVolume = @($w.spec.volumes | Where-Object name -eq data)
+    $dataMount = @($w.spec.containers[0].volumeMounts | Where-Object mountPath -eq /data)
+    if (!$writerUid -or $w.metadata.uid -ne $writerUid -or $dataVolume.Count -ne 1 -or
+        $dataMount.Count -ne 1 -or $dataMount[0].name -ne 'data' -or
+        $dataVolume[0].persistentVolumeClaim.claimName -ne 'dynamic-data') { throw 'Unexpected writer' }
+}
+Assert-Ch032Volume
+Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
+Invoke-Ch032Kubectl get pv $pvName -o yaml
+Invoke-Ch032Kubectl -n ch032 wait --for=condition=Ready pod/writer --timeout=300s
+Assert-Ch032Writer
+</code></pre>
+<p>Correlate the new PV UID and CSI handle with a successful provisioning event or provider creation record for this claim. A CSI source alone can also describe a static PV. Stop if origin or ownership is uncertain. Redact backend identifiers before sharing evidence.</p>
+<pre><code class="language-powershell">Assert-Ch032Writer
+$token = [guid]::NewGuid().ToString()
+Invoke-Ch032Kubectl -n ch032 exec writer '--' sh -ec 'test ! -e /data/probe.txt &amp;&amp; echo "$1" &gt; /data/probe.txt' writer $token
+function Test-Ch032Marker {
+    $value = Invoke-Ch032Kubectl -n ch032 exec writer '--' cat /data/probe.txt
+    if (!$token -or $value -cne $token) { throw 'Marker mismatch' }
+    Invoke-Ch032Kubectl -n ch032 exec writer '--' df -Pk /data
+}
+Test-Ch032Marker
+</code></pre>
+<p>Record the filesystem block count before expansion. A successful read establishes access to the mounted path. It does not test crash recovery or database consistency.</p>
+<h2 id="8-lab-4--binding-mode-and-topology">8. Lab 4 — Binding mode and topology</h2>
+<pre><code class="language-powershell">$node = Invoke-Ch032Kubectl -n ch032 get pod writer -o jsonpath='{.spec.nodeName}'
+Invoke-Ch032Kubectl get node $node --show-labels
+$registration = Invoke-Ch032Kubectl get csinode $node -o json | ConvertFrom-Json
+$registration.spec.drivers | Where-Object name -eq $driver | Format-List name,topologyKeys,allocatable
+$pv.spec.nodeAffinity | ConvertTo-Json -Depth 15
+$attachments = (Invoke-Ch032Kubectl get volumeattachments -o json | ConvertFrom-Json).items
+$attachments | Where-Object { $_.spec.source.persistentVolumeName -eq $pvName } |
+    Select-Object -ExpandProperty status
+</code></pre>
+<p>Compare the driver's topology keys, node label values and PV affinity. A zonal disk provisioned immediately in zone A can strand a Pod constrained to zone B. With delayed binding, the scheduler considers the consumer's constraints before provisioning. Setting Pod <code>nodeName</code> bypasses the scheduler and can leave the claim pending. Use a node selector or affinity for deliberate placement.</p>
+<p>If the driver sets <code>attachRequired: false</code>, no VolumeAttachment is expected. A network filesystem may have no zonal affinity. Record the mode you observed. To claim a live comparison, repeat the exercise on a fresh lab with a compatible class using the other mode.</p>
+<h2 id="9-lab-5--diagnose-an-unserved-provisioner">9. Lab 5 — Diagnose an unserved provisioner</h2>
+<p>Create a separate class with an intentionally nonexistent provisioner. It is never marked default. Use create so an existing class cannot be overwritten. If cluster policy disallows this experiment, record it as Blocked.</p>
+<pre><code class="language-powershell">@'
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ch032-broken
+provisioner: ch032.example.invalid
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+'@ | Set-Content -Encoding ascii .\broken-class.yaml
+@'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: broken-data
+  namespace: ch032
+spec:
+  storageClassName: ch032-broken
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+'@ | Set-Content -Encoding ascii .\broken-claim.yaml
+Assert-Ch032Writer
+$brokenClass = Invoke-Ch032Kubectl create -f .\broken-class.yaml -o json | ConvertFrom-Json
+if ($brokenClass.metadata.annotations.'storageclass.kubernetes.io/is-default-class' -eq 'true' -or
+    $brokenClass.provisioner -ne 'ch032.example.invalid') { throw 'Unexpected class admission' }
+$broken = Invoke-Ch032Kubectl create -f .\broken-claim.yaml -o json | ConvertFrom-Json
+foreach ($attempt in 1..3) {
+    Start-Sleep 5
+    Invoke-Ch032Kubectl -n ch032 get pvc broken-data -o wide
+}
+Invoke-Ch032Kubectl -n ch032 describe pvc broken-data
+Invoke-Ch032Kubectl get storageclass ch032-broken -o yaml
+Test-Ch032Marker
+</code></pre>
+<p>Compare the class provisioner with the installed controllers. Unlike a delayed claim, this Immediate claim needs no consumer. A short Pending observation by itself is inconclusive. Record the event text, absent provisioner and successful original marker read. Remove only the two objects created for this test.</p>
+<pre><code class="language-powershell">Assert-Ch032Lab
+$b = Invoke-Ch032Kubectl -n ch032 get pvc broken-data -o json | ConvertFrom-Json
+$bc = Invoke-Ch032Kubectl get storageclass ch032-broken -o json | ConvertFrom-Json
+if (!$broken.metadata.uid -or $b.metadata.uid -ne $broken.metadata.uid -or
+    !$brokenClass.metadata.uid -or $bc.metadata.uid -ne $brokenClass.metadata.uid -or
+    $b.spec.storageClassName -ne 'ch032-broken' -or $b.status.phase -ne 'Pending' -or
+    $b.spec.volumeName -or $bc.provisioner -ne 'ch032.example.invalid') { throw 'Stop and investigate' }
+Invoke-Ch032Kubectl -n ch032 delete pvc broken-data --timeout=120s
+Invoke-Ch032Kubectl delete storageclass ch032-broken --timeout=120s
+Assert-Ch032Writer
+Test-Ch032Marker
+</code></pre>
+<h2 id="10-lab-6--optional-online-expansion">10. Lab 6 — Optional online expansion</h2>
+<p>Run this exercise only for a driver and filesystem documented to support <strong>online</strong> expansion from 1Gi to 2Gi, with approved cost and quota. If offline expansion is required, record Skipped and follow the provider's maintenance procedure separately. Do not run this patch on an offline-only driver. A class flag alone does not guarantee success.</p>
+<pre><code class="language-powershell">Assert-Ch032Writer
+$liveClass = Invoke-Ch032Kubectl get storageclass $sc -o json | ConvertFrom-Json
+$current = Invoke-Ch032Kubectl -n ch032 get pvc dynamic-data -o json | ConvertFrom-Json
+$currentPv = Invoke-Ch032Kubectl get pv $pvName -o json | ConvertFrom-Json
+if ($liveClass.allowVolumeExpansion -ne $true -or $current.spec.resources.requests.storage -cne '1Gi' -or
+    $current.status.capacity.storage -cne '1Gi' -or $currentPv.spec.capacity.storage -cne '1Gi') {
+    throw 'Skip this fixed-size exercise for a different capacity or unsupported class'
+}
+Test-Ch032Marker
+$ops = @(
+    @{op='test'; path='/metadata/uid'; value=$claimUid}
+    @{op='test'; path='/spec/resources/requests/storage'; value='1Gi'}
+    @{op='replace'; path='/spec/resources/requests/storage'; value='2Gi'}
+)
+$ops | ConvertTo-Json | Set-Content -Encoding ascii .\resize.json
+Invoke-Ch032Kubectl -n ch032 patch pvc dynamic-data --type=json --patch-file .\resize.json
+Invoke-Ch032Kubectl -n ch032 wait '--for=jsonpath={.status.capacity.storage}=2Gi' pvc/dynamic-data --timeout=300s
+Assert-Ch032Writer
+Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
+Invoke-Ch032Kubectl get pv $pvName -o wide
+Test-Ch032Marker
+</code></pre>
+<p>Compare the requested size, PV capacity, PVC status, conditions and the total block count from both filesystem readings. Require growth and an unchanged marker. Filesystem overhead means usable space can be below nominal capacity. If the provider rounds capacity, inspect the actual quantities before classifying a timeout. The fixed wait checks exactly 2Gi.</p>
+<p>A timeout does not cancel a resize. Inspect events, resizer logs, quota and node-side filesystem progress. Never edit PV capacity to simulate completion. Kubernetes does not support shrinking an allocated volume. Where supported, a failed expansion request can be retried with a smaller target that still exceeds the current capacity. This is distinct from undoing a successful expansion.</p>
+<h2 id="11-lab-7--csi-incident-investigation-and-recovery-acceptance">11. Lab 7 — CSI incident investigation and recovery acceptance</h2>
+<p>Use the Lab 5 evidence to explain the Pending claim. Then work through a second case on paper. A PVC is Bound, a node is assigned and the Pod reports FailedAttachVolume. Which components have already succeeded, and where should you look next?</p>
+<pre><code class="language-powershell">Assert-Ch032Writer
+Invoke-Ch032Kubectl -n ch032 get pod,pvc -o wide
+Invoke-Ch032Kubectl -n ch032 describe pod writer
+Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
+Invoke-Ch032Kubectl -n ch032 get events --sort-by=.metadata.creationTimestamp
+Invoke-Ch032Kubectl describe pv $pvName
+Invoke-Ch032Kubectl get csidriver $driver -o yaml
+Invoke-Ch032Kubectl get csinode $node -o yaml
+Invoke-Ch032Kubectl get volumeattachments -o wide
+Test-Ch032Marker
+</code></pre>
+<p>For a self-managed driver, identify the controller and the node plugin on the writer's node. Use the following optional read-only block for one relevant container at a time. For a managed controller, use provider diagnostics if direct access is unavailable.</p>
+<pre><code class="language-powershell">$driverNs = Read-Host 'Verified driver namespace'
+Invoke-Ch032Kubectl -n $driverNs get pods -o wide
+$driverPod = Read-Host 'Driver Pod from inventory'
+Invoke-Ch032Kubectl -n $driverNs get pod $driverPod -o jsonpath='{.spec.containers[*].name}'
+$container = Read-Host 'Relevant container name'
+Invoke-Ch032Kubectl -n $driverNs logs $driverPod -c $container --since=15m --tail=100
+</code></pre>
+<p>Binding and scheduling have completed in the second case. Check the specific VolumeAttachment, controller events, attachment limits and backend attachment state before investigating filesystem permissions. Preserve timestamps and redact credentials, tenant identifiers and volume handles.</p>
+<h3 id="recovery-guardrails">Recovery guardrails</h3>
+<ul>
+<li>Confirm the old writer is fenced before any exceptional detach. Follow the provider's recovery procedure.</li>
+<li>Preserve claims, PVs and protection finalizers while diagnosing the failure.</li>
+<li>Verify backup and restore evidence before storage cleanup.</li>
+<li>Recheck application consistency after recovery. A marker read tests only that file.</li>
+</ul>
+<h2 id="12-production-troubleshooting-matrix">12. Production troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Suspect</th>
+<th>First evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PVC Pending with Immediate</td>
+<td>Provisioner, class, quota, parameters</td>
+<td>PVC events, controller logs</td>
+</tr>
+<tr>
+<td>PVC Pending with WaitForFirstConsumer</td>
+<td>No schedulable consumer, topology</td>
+<td>Pod events, scheduler, PV affinity</td>
+</tr>
+<tr>
+<td>FailedAttachVolume</td>
+<td>Driver/cloud API, node conflict</td>
+<td>VolumeAttachment, controller logs</td>
+</tr>
+<tr>
+<td>FailedMount</td>
+<td>Node plugin, filesystem, permissions</td>
+<td>Pod events, node plugin logs</td>
+</tr>
+<tr>
+<td>Expansion stuck</td>
+<td>Resizer, quota, filesystem</td>
+<td>PVC conditions, controller/node logs</td>
+</tr>
+<tr>
+<td>Unexpected volume deletion</td>
+<td>Delete reclaim policy, automation</td>
+<td>PV spec, audit and cloud logs</td>
+</tr>
+<tr>
+<td>Bound PVC, app fails</td>
+<td>Mount path, app ownership, I/O errors</td>
+<td>Pod mount, app logs, node storage metrics</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-production-design-and-observability">13. Production design and observability</h2>
+<ul>
+<li>Choose CSI driver versions compatible with Kubernetes and provider releases.</li>
+<li>Define StorageClasses by workload needs: latency, IOPS, throughput, replication, topology, encryption and cost.</li>
+<li>Prefer <code>WaitForFirstConsumer</code> for topology-sensitive storage where supported.</li>
+<li>Choose <code>Retain</code> or <code>Delete</code> deliberately; record deletion ownership and approval.</li>
+<li>Monitor CSI controller and node plugin availability, provisioning latency, attach/mount failures, expansion failures, PVC capacity and backend I/O saturation.</li>
+<li>Track cloud API throttling, volume attachment limits, storage quota and zone outages.</li>
+<li>Maintain tested backup/restore, fencing, disaster recovery and rollback procedures.</li>
+<li>Treat encryption, key management and storage access permissions as separate controls.</li>
+<li>Do not change an existing StorageClass and assume already provisioned PVs inherit new settings.</li>
+</ul>
+<h2 id="14-cleanup">14. Cleanup</h2>
+<p>Only proceed for disposable data after saving evidence and confirming no resize is outstanding. Keep any required data under the owner's retention procedure. Check the actual PV policy and backend handle before stopping the writer.</p>
+<pre><code class="language-powershell">Assert-Ch032Writer
+Test-Ch032Marker
+Invoke-Ch032Kubectl -n ch032 describe pvc dynamic-data
+Invoke-Ch032Kubectl get pv $pvName -o yaml
+Write-Host "PV=$pvName policy=$policy"
+</code></pre>
+<p>For Delete, removing this claim can permanently destroy the underlying volume. For Retain, the asset usually remains billable. Record the responsible owner and the provider-side cleanup procedure before proceeding.</p>
+<pre><code class="language-powershell">Assert-Ch032Writer
+Invoke-Ch032Kubectl -n ch032 delete pod writer --timeout=180s
+Assert-Ch032Volume
+$remaining = @(Invoke-Ch032Kubectl -n ch032 get pods -o name)
+$claims = @(Invoke-Ch032Kubectl -n ch032 get pvc -o name)
+if ($remaining.Count -or $claims.Count -ne 1 -or $claims[0] -ne 'persistentvolumeclaim/dynamic-data') {
+    throw 'Unexpected workloads or claims'
+}
+Invoke-Ch032Kubectl -n ch032 delete pvc dynamic-data --timeout=180s
+if ($policy -eq 'Delete') {
+    Invoke-Ch032Kubectl wait --for=delete "pv/$pvName" --timeout=300s
+} elseif ($policy -eq 'Retain') {
+    Invoke-Ch032Kubectl wait '--for=jsonpath={.status.phase}=Released' "pv/$pvName" --timeout=180s
+    Invoke-Ch032Kubectl get pv $pvName -o wide
+}
+Assert-Ch032Lab
+Invoke-Ch032Kubectl -n ch032 get all,pvc
+</code></pre>
+<p>For Delete, independently verify removal in the storage provider's inventory. For Retain, confirm the Released PV and backing asset, then complete or track approved manual reclamation. Do not mark cleanup complete while an unwanted volume is outstanding. On timeout, inspect finalizers and provider state without forcing deletion.</p>
+<p>Delete the namespace only if it still belongs exclusively to this exercise. The inventory above is partial. Check for other resource types and active controllers first. Never remove the working StorageClass or CSI driver.</p>
+<pre><code class="language-powershell">Assert-Ch032Lab
+Invoke-Ch032Kubectl delete namespace ch032 --timeout=180s
+</code></pre>
+<h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
+<p>Record Pass, Fail, Blocked, Skipped or Not Run for each row with UTC timestamps, versions, actual outputs and any unresolved costs.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Lab</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Cluster and class identity, driver version, capabilities and initial PV inventory</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Claim UID, class and pre-consumer phase with events</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Provisioning evidence, new PV UID, matching claim reference and driver, Ready writer and marker read</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Observed mode, node registration, topology and attachment interpretation</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Pending negative control, cause, targeted removal and healthy original writer</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Before and after sizes, conditions and marker, or explicit reason for skipping</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Incident diagnosis, recovery plan and remaining uncertainty</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td>Actual PV policy, backend disposition, namespace state and remaining owner actions</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="knowledge-check-and-answers">Knowledge check and answers</h3>
+<ol>
+<li><strong>Can an existing volume satisfy a new claim?</strong> Yes. Confirm the PV identity and creation evidence before attributing binding to dynamic provisioning.</li>
+<li><strong>When can waiting for Bound cause a lab to stall?</strong> A delayed class needs a schedulable consumer first.</li>
+<li><strong>Why can a mounted volume have no VolumeAttachment?</strong> Some drivers skip the controller attachment stage.</li>
+<li><strong>Does an increased PVC request prove the filesystem grew?</strong> No. Check status capacity, events and the filesystem inside the consumer.</li>
+<li><strong>What survives a retained claim's deletion?</strong> Normally the Released PV and backing asset. Neither establishes data integrity or backup coverage.</li>
+</ol>
+<p><strong>Status:</strong> Draft. First content review complete. PowerShell execution, live provisioner behavior, expansion and backend cleanup remain unverified.</p>
+<h2 id="16-references">16. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Kubernetes StorageClasses</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">PersistentVolumes and expansion</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">CSIDriver API</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-node-v1/">CSINode API</a></li>
+<li><a href="https://github.com/kubernetes-csi/external-provisioner">CSI external provisioner</a></li>
+<li><a href="https://github.com/container-storage-interface/spec/blob/master/spec.md">CSI specification</a></li>
+</ul>
+<hr/>
+<p><a href="031-kubernetes-volumes-pvs-and-pvcs.html">← Previous · 031</a> · <a href="../index.html">Chapter index</a> · <a href="033-dynamic-provisioning-and-volume-access-modes.html">Next · Chapter 033 — Dynamic Provisioning and Volume Access Modes →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/032-storageclasses-and-csi-drivers.md">Markdown source</a></footer></main></div></body></html>

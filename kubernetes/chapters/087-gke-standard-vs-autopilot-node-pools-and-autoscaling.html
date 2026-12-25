@@ -1,0 +1,707 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture-and-scaling-layers">2. Architecture and scaling layers</a><a href="#3-lab-1--verify-project-cluster-and-operating-mode">3. Lab 1 — Verify project, cluster and operating mode</a><a href="#4-lab-2--compare-standard-and-autopilot">4. Lab 2 — Compare Standard and Autopilot</a><a href="#5-lab-3--inventory-standard-node-pools-and-machine-capacity">5. Lab 3 — Inventory Standard node pools and machine capacity</a><a href="#6-lab-4--identify-scheduler-constraints">6. Lab 4 — Identify scheduler constraints</a><a href="#7-lab-5--design-bounded-standard-cluster-autoscaling">7. Lab 5 — Design bounded Standard cluster autoscaling</a><a href="#8-lab-6--isolated-workload-scheduling-test">8. Lab 6 — Isolated workload scheduling test</a><a href="#9-lab-7--horizontal-pod-autoscaler">9. Lab 7 — Horizontal Pod Autoscaler</a><a href="#10-lab-8--vpa-and-resource-request-governance">10. Lab 8 — VPA and resource request governance</a><a href="#11-lab-9--spot-vm-and-interruption-tolerant-capacity">11. Lab 9 — Spot VM and interruption-tolerant capacity</a><a href="#12-lab-10--poddisruptionbudgets-and-maintenance-safety">12. Lab 10 — PodDisruptionBudgets and maintenance safety</a><a href="#13-lab-11--node-upgrades-and-release-channel-readiness">13. Lab 11 — Node upgrades and release channel readiness</a><a href="#14-lab-12--autoscaling-failure-tabletop">14. Lab 12 — Autoscaling failure tabletop</a><a href="#15-lab-13--capacity-and-finops-acceptance">15. Lab 13 — Capacity and FinOps acceptance</a><a href="#16-production-operations-runbook">16. Production operations runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 18 — Google GKE Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-087--gke-standard-vs-autopilot-node-pools-and-autoscaling">Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 18 — Google Kubernetes Engine</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes platform and Google Cloud FinOps engineers<br/>
+<strong>Prerequisites:</strong> Chapters 021–025 and 086; Windows PowerShell, Google Cloud CLI, gke-gcloud-auth-plugin, kubectl; approved staging project and GKE cluster</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A GKE platform hosts stateless APIs, batch consumers and a stateful database. A traffic spike increases desired replicas, but Pods remain Pending despite apparent idle CPU. The Standard cluster autoscaler has reached its node pool maximum, one node pool has a restrictive taint, and a PodDisruptionBudget blocks an upgrade. Meanwhile, the team is considering Autopilot to reduce node-management overhead, without yet verifying privileged-agent and GPU requirements.</p>
+<p><strong>Mission:</strong> compare Standard and Autopilot operating models, inventory capacity, validate scheduling, understand workload and node autoscaling, and deliver safe upgrade, Spot and cost-management procedures.</p>
+<p><strong>Safety:</strong> node pool changes, workload stress, drains and upgrades may incur costs or disrupt services. Perform mutations only in approved staging clusters with a defined budget, quota and rollback procedure. Do not force-delete stateful Pods.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Choose Standard or Autopilot based on operational requirements.</li>
+<li>Inventory Standard node pools, machine types, zones and autoscaler bounds.</li>
+<li>Understand Autopilot resource admission, workload constraints and provisioning.</li>
+<li>Distinguish HPA, VPA and cluster autoscaler responsibilities.</li>
+<li>Diagnose Pending Pods caused by requests, taints, topology, quota or IP exhaustion.</li>
+<li>Plan Spot VM capacity and interruption-tolerant workloads.</li>
+<li>Design safe PodDisruptionBudgets and maintenance procedures.</li>
+<li>Review node auto-upgrades, release channels and surge capacity.</li>
+<li>Forecast compute cost and capacity growth.</li>
+<li>Produce operational acceptance evidence.</li>
+</ol>
+<h2 id="2-architecture-and-scaling-layers">2. Architecture and scaling layers</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Input</th>
+<th>What to inspect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HPA changes replica count</td>
+<td>Measured workload demand and target</td>
+<td>Current and desired replicas, metrics and conditions</td>
+</tr>
+<tr>
+<td>VPA recommends resource changes</td>
+<td>Historical CPU and memory use</td>
+<td>Recommendation, update mode and admitted requests</td>
+</tr>
+<tr>
+<td>Scheduler selects a node</td>
+<td>Requests, available slots and placement constraints</td>
+<td>PodScheduled condition and events</td>
+</tr>
+<tr>
+<td>GKE provisions capacity</td>
+<td>Unschedulable demand that a candidate node can satisfy</td>
+<td>Pool limits, autoscaler decisions, cloud errors and node readiness</td>
+</tr>
+<tr>
+<td>GKE removes capacity</td>
+<td>Unneeded nodes and ability to relocate workloads</td>
+<td>Requests, minimum capacity, disruption budgets and placement</td>
+</tr>
+</tbody>
+</table></div>
+<p>The HPA can increase demand without triggering a node addition if there is already room. A larger CPU request can have two effects at once. It reduces the number of replicas that fit on a node and lowers reported utilization for the same CPU usage.</p>
+<p>On Standard, the cluster autoscaler can also remove unneeded workers when workloads can move safely. On Autopilot, GKE manages node infrastructure. Application owners still choose requests, availability targets and placement rules.</p>
+<h2 id="3-lab-1--verify-project-cluster-and-operating-mode">3. Lab 1 — Verify project, cluster and operating mode</h2>
+<p>Use an existing regional cluster with the internal IP endpoint from <a href="086-google-gke-architecture-control-plane-and-cluster-provisioning.html">Chapter 086</a>. Complete sections 3, 4, 8 and 12 there in a fresh PowerShell session. Keep the same project, region, verified cluster ID, direct user, isolated kubeconfig and helpers. Skip provisioning. Stop on a mismatch or failed prerequisite. Keep evidence private.</p>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+$location = $region
+$gke = Get-Ch086Cluster
+$auto = $gke.autopilot.enabled -eq $true
+$gke | Select-Object -Property @('id','name','location','autopilot','currentMasterVersion','releaseChannel','ipAllocationPolicy')
+Invoke-Ch086Cloud container clusters describe $cluster --location $location '--format=yaml(autoscaling,maintenancePolicy)'
+$apis = Invoke-Ch086Kube api-resources -o name
+Invoke-Ch086Kube get nodes -o wide
+</code></pre>
+<p>Record the mode, release channel and location. Standard pool administration in sections 5 and 7 is unsuitable for Autopilot clusters. On Standard, also check whether a workload requests an Autopilot ComputeClass. Use a conventional, dedicated Standard pool for the pool-specific exercise. All changes are optional. Set a spend ceiling and cleanup deadline before creating workloads.</p>
+<h2 id="4-lab-2--compare-standard-and-autopilot">4. Lab 2 — Compare Standard and Autopilot</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Standard</th>
+<th>Autopilot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Node pool configuration</td>
+<td>Customer-managed pools</td>
+<td>Platform-managed node infrastructure</td>
+</tr>
+<tr>
+<td>VM family control</td>
+<td>Broad supported machine-type choices</td>
+<td>Workload and compute-class driven</td>
+</tr>
+<tr>
+<td>Autoscaling</td>
+<td>Configurable cluster autoscaler</td>
+<td>Managed provisioning behavior</td>
+</tr>
+<tr>
+<td>Pod resource requests</td>
+<td>Customer-defined</td>
+<td>Admission/defaulting/minimums may apply</td>
+</tr>
+<tr>
+<td>Privileged/host access</td>
+<td>Possible with security review</td>
+<td>More restrictive</td>
+</tr>
+<tr>
+<td>Spot</td>
+<td>Supported node pool options</td>
+<td>Supported eligible Spot workload patterns</td>
+</tr>
+<tr>
+<td>Upgrade responsibility</td>
+<td>Control-plane and node pool planning</td>
+<td>More node lifecycle automation</td>
+</tr>
+<tr>
+<td>Billing</td>
+<td>Nodes and cluster-related resources</td>
+<td>Autopilot-specific workload/cluster pricing</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a general-purpose Autopilot Pod, inspect the admitted CPU, memory and ephemeral storage requests. GKE can supply defaults or raise requests to meet compute class minimums and CPU-to-memory ratios. Workloads selecting specific hardware can use node-based billing. Record the actual billing model before comparing costs.</p>
+<p><strong>Decision example.</strong> A stateless API without host access is a candidate for an Autopilot admission and latency test. A required host-level agent with unsupported privileges can justify a Standard pool. Confirm whether a supported partner integration can meet the same observability requirement. Validate the current support matrix for GPU, privileged DaemonSets, host networking, local SSD, CSI and specialized workloads.</p>
+<h3 id="decision-worksheet">Decision worksheet</h3>
+<pre><code class="language-text">Application type:
+Privileged/host access:
+Node-local observability agent:
+GPU / custom machine family:
+Spot tolerance:
+Stateful volume topology:
+Autoscaling requirements:
+SLO and failure-domain design:
+Cost model and budget:
+Chosen mode and justification:
+</code></pre>
+<h2 id="5-lab-3--inventory-standard-node-pools-and-machine-capacity">5. Lab 3 — Inventory Standard node pools and machine capacity</h2>
+<p><strong>Standard clusters only:</strong></p>
+<pre><code class="language-powershell">if (!$auto) {
+    Invoke-Ch086Cloud container node-pools list --cluster $cluster --location $location
+    $pool = Read-Host 'Approved existing Standard node pool name'
+    if (!$pool) { throw 'Missing pool name' }
+    function Get-Ch087Pool {
+        Confirm-Ch086Operator
+        $item = Invoke-Ch086Cloud container node-pools describe $pool --cluster $cluster --location $location '--format=json(name,status,locations,autoscaling,initialNodeCount,config.machineType,config.spot,config.preemptible,config.taints,config.labels,management,maxPodsConstraint,upgradeSettings)' | ConvertFrom-Json
+        if ($item.name -cne $pool -or $item.status -ne 'RUNNING') { throw 'Check pool state' }
+        return $item
+    }
+    $before = Get-Ch087Pool
+    $before | Select-Object -Property @('name','locations','autoscaling','management','maxPodsConstraint','upgradeSettings')
+    $before.config | Select-Object -Property @('machineType','spot','preemptible','taints','labels')
+    Invoke-Ch086Kube get nodes -l "cloud.google.com/gke-nodepool=$pool" -L 'topology.kubernetes.io/zone' -o wide
+}
+</code></pre>
+<p>Save original settings and actual node counts by zone in the restricted change record. The initialNodeCount field reflects initial configuration. Count current registered nodes separately and compare with provisioning operations. On Autopilot inspect workload requests, scheduling events and supported node observations instead.</p>
+<h3 id="capacity-evidence">Capacity evidence</h3>
+<ul>
+<li>Machine type and allocatable CPU/memory.</li>
+<li>DaemonSet overhead and reserved resources.</li>
+<li>Pod requests versus actual utilization.</li>
+<li>Nodes per zone and failure-domain distribution.</li>
+<li>Max Pods and VPC secondary range capacity.</li>
+<li>Node pool min/max and location policy.</li>
+<li>VM quota and regional capacity.</li>
+</ul>
+<h2 id="6-lab-4--identify-scheduler-constraints">6. Lab 4 — Identify scheduler constraints</h2>
+<pre><code class="language-powershell">Invoke-Ch086Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch086Kube get events -A '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch086Kube get nodes -L 'topology.kubernetes.io/zone,cloud.google.com/gke-nodepool'
+Invoke-Ch086Kube describe nodes
+Invoke-Ch086Kube get pdb -A
+Invoke-Ch086Kube get resourcequotas -A
+Invoke-Ch086Kube get limitranges -A
+if ($apis -contains 'nodes.metrics.k8s.io') { Invoke-Ch086Kube top nodes }
+</code></pre>
+<p>The resource metrics API shows usage. Events here sort by creation time, which can differ from the latest occurrence.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Next investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Desired replicas exceed created Pods</td>
+<td>Check ReplicaSet FailedCreate, admission, quota and LimitRange before troubleshooting the scheduler</td>
+</tr>
+<tr>
+<td>No node assigned and FailedScheduling</td>
+<td>Compare admitted requests with spare allocatable capacity per eligible node, including Pod slots, affinity, taints and PV topology</td>
+</tr>
+<tr>
+<td>No candidate template can fit the Pod</td>
+<td>Correct the request or choose compatible capacity. More identical nodes cannot help.</td>
+</tr>
+<tr>
+<td>Eligible pool at maximum</td>
+<td>Review bounds, regional quota, VM availability and Pod IP headroom before changing capacity</td>
+</tr>
+<tr>
+<td>Node assigned but Pod Pending</td>
+<td>Inspect image pulls, sandbox creation, volume attach and mount events</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked example.</strong> Two nodes each have 400m CPU free after scheduled requests. An incoming Pod requests 500m. It cannot combine the 800m across nodes even if actual usage is low. Check DaemonSet overhead once and avoid subtracting reservations already excluded from allocatable.</p>
+<h2 id="7-lab-5--design-bounded-standard-cluster-autoscaling">7. Lab 5 — Design bounded Standard cluster autoscaling</h2>
+<p><strong>Standard only.</strong> A regional pool in three zones with <code>--min-nodes 1 --max-nodes 3</code> permits one to three nodes <strong>per zone</strong>, or three to nine across those locations. The example below instead uses three to six <strong>total</strong>. A total minimum does not guarantee one worker in every zone. Choose one pair of flags and document the availability tradeoff.</p>
+<h3 id="review-the-proposed-change">Review the proposed change</h3>
+<pre><code class="language-powershell">if (!$auto) {
+    $baseline = Get-Ch087Pool
+    $baseline.locations
+    $baseline.autoscaling
+    $changeArgs = @(
+        'container','node-pools','update',$pool,'--cluster',$cluster,'--location',$location
+        '--enable-autoscaling','--total-min-nodes','3','--total-max-nodes','6'
+    )
+    $changeArgs
+}
+</code></pre>
+<p>Only proceed for an exclusive, approved, conventional Standard pool without concurrent editors. Check actual node counts and existing commitments. Skip the change if the current count is outside three to six, if the pool cannot safely shrink to three, or if another controller manages these settings. Review quota, zone capacity, budget and Pod CIDR at maximum plus surge. Do not enable Compute Engine autoscaling on the backing managed instance groups. Prepare restoration per section 18.</p>
+<h3 id="optional-billable-change">Optional billable change</h3>
+<pre><code class="language-powershell">if ($auto -or !$baseline -or !$changeArgs) { throw 'Standard review required' }
+if ($changeArgs[3] -cne $pool -or $changeArgs[5] -cne $cluster -or $changeArgs[7] -cne $location) { throw 'Change target drifted' }
+$current = Get-Ch087Pool
+if ($current.name -cne $baseline.name -or $current.config.spot -or $current.config.preemptible -or $current.autoscaling.autoprovisioned) { throw 'Review intended regular pool' }
+if (($current.autoscaling | ConvertTo-Json -Compress) -cne ($baseline.autoscaling | ConvertTo-Json -Compress)) { throw 'Scaling policy changed' }
+$nodes = Invoke-Ch086Kube get nodes -l "cloud.google.com/gke-nodepool=$pool" -o json | ConvertFrom-Json
+if ($nodes.items.Count -lt 3 -or $nodes.items.Count -gt 6) { throw 'Review live count' }
+$target = "$project/$location/$cluster/$pool"
+if ((Read-Host 'Enter the approved project/location/cluster/pool for total bounds 3 to 6') -cne $target) { throw 'Cancelled' }
+Confirm-Ch086Operator
+Invoke-Ch086Cloud @changeArgs
+$after = Get-Ch087Pool
+if (!$after.autoscaling.enabled -or $after.autoscaling.totalMinNodeCount -ne 3 -or $after.autoscaling.totalMaxNodeCount -ne 6) { throw 'Verify resulting policy' }
+</code></pre>
+<p>If a change times out, inspect GKE operations and current state before retrying. A healthy pool can stay at its current count until demand changes. Scale-down requires removable nodes and feasible rescheduling.</p>
+<h3 id="scaling-acceptance">Scaling acceptance</h3>
+<ul>
+<li>Autoscaler enabled for the intended Standard pool.</li>
+<li>Min/max match budget and SLO.</li>
+<li>Quota and secondary CIDR support growth.</li>
+<li>New nodes can join and reach Ready.</li>
+<li>System Pods retain stable capacity.</li>
+<li>Scale-down respects disruption and utilization constraints.</li>
+</ul>
+<h2 id="8-lab-6--isolated-workload-scheduling-test">8. Lab 6 — Isolated workload scheduling test</h2>
+<p>Use a new exclusive namespace. Verify that three replicas and the optional HPA maximum of six fit the budget. Use an approved immutable BusyBox digest with httpd support. Save <code>ch087-burst.yaml</code>. For the Standard pool test, add <code>cloud.google.com/gke-nodepool: YOUR_POOL_NAME</code> under nodeSelector with the exact section 5 pool name. On Autopilot leave that key absent. The preflight checks this choice before deployment.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: burst
+  namespace: ch087
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: burst
+  template:
+    metadata:
+      labels:
+        app: burst
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: burst
+      containers:
+        - name: burst
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch087-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+</code></pre>
+<p>ScheduleAnyway favors a smaller zone skew but can still place all replicas in one zone. The server is intentionally idle. The initial manifest requests 750m CPU and 768 MiB before admission changes.</p>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+$labUid = Invoke-Ch086Kube create namespace ch087 -o 'jsonpath={.metadata.uid}'
+$labIds = @{}
+function Confirm-Ch087Lab {
+    Confirm-Ch086Operator
+    $uid = Invoke-Ch086Kube get namespace ch087 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $uid -cne $labUid) { throw 'Namespace changed' }
+}
+function New-Ch087Object($file, $name) {
+    Confirm-Ch087Lab
+    $preview = Invoke-Ch086Kube -n ch087 create '--dry-run=server' -f $file -o json | ConvertFrom-Json
+    if ("$($preview.kind)/$($preview.metadata.name)" -ine $name -or $preview.metadata.namespace -cne 'ch087') { throw 'Unexpected object' }
+    if ($preview.kind -eq 'Deployment') {
+        $selector = $preview.spec.template.spec.nodeSelector.'cloud.google.com/gke-nodepool'
+        if (($auto -and $selector) -or (!$auto -and (!$pool -or $selector -cne $pool))) { throw 'Check node selector' }
+    }
+    $labIds[$name] = Invoke-Ch086Kube -n ch087 create -f $file -o 'jsonpath={.metadata.uid}'
+    if (!$labIds[$name]) { throw 'Missing UID' }
+}
+Invoke-Ch086Kube get nodes -o wide
+$start = [DateTime]::UtcNow
+New-Ch087Object '.\ch087-burst.yaml' 'deployment/burst'
+try {
+    Invoke-Ch086Kube -n ch087 rollout status deployment/burst '--timeout=300s'
+} finally {
+    Invoke-Ch086Kube -n ch087 get pods -o wide
+    Invoke-Ch086Kube -n ch087 get events '--sort-by=.metadata.creationTimestamp'
+    Invoke-Ch086Kube get nodes -L 'cloud.google.com/gke-nodepool,topology.kubernetes.io/zone'
+}
+([DateTime]::UtcNow - $start).TotalSeconds
+$running = Invoke-Ch086Kube -n ch087 get pods -l 'app=burst' -o json | ConvertFrom-Json
+if ($running.items.Count -ne 3) { throw 'Check replica count' }
+foreach ($pod in $running.items) {
+    $ready = $pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }
+    if (!$ready -or !$pod.spec.nodeName) { throw 'Pod not ready' }
+    $pod.spec.containers | Select-Object -Property @('name','resources')
+    if (!$auto) {
+        $node = Invoke-Ch086Kube get node $pod.spec.nodeName -o json | ConvertFrom-Json
+        if ($node.metadata.labels.'cloud.google.com/gke-nodepool' -cne $pool) { throw 'Unexpected placement' }
+    }
+}
+</code></pre>
+<p>Record the actual admitted requests and zone distribution. Elapsed time includes the observation commands. To claim scale-up, correlate the unschedulable Pod, GKE scaling decision, new Ready node and resulting placement. If everything fits, report placement verified and scale-up Not run. Do not increase demand just to obtain a scaling event. A timed-out rollout keeps running. Preserve evidence and follow section 18 on failure.</p>
+<h2 id="9-lab-7--horizontal-pod-autoscaler">9. Lab 7 — Horizontal Pod Autoscaler</h2>
+<p>Optional after section 8. Save <code>ch087-hpa.yaml</code>. Coordinate replica ownership with GitOps. Do not reapply a fixed replica count while the HPA owns it.</p>
+<pre><code class="language-yaml">apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: burst
+  namespace: ch087
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: burst
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch087Lab
+if ($apis -notcontains 'pods.metrics.k8s.io') { throw 'Skip HPA until metrics are available' }
+Invoke-Ch086Kube -n ch087 top pods
+New-Ch087Object '.\ch087-hpa.yaml' 'horizontalpodautoscaler/burst'
+Invoke-Ch086Kube -n ch087 get hpa
+Invoke-Ch086Kube -n ch087 describe hpa burst
+</code></pre>
+<p>Wait for valid samples and inspect AbleToScale, ScalingActive, ScalingLimited and events. Unknown metrics do not count as a successful test. Inspect requests on every relevant container, including injected sidecars.</p>
+<p><strong>Calculation.</strong> With three Ready replicas, complete metrics and equal 250m CPU requests, 200m average usage is 80%. The simplified desired count is ceil(3 × 80 / 60) = 4. If admission raises each request to 500m, the same usage becomes 40% and the raw result is two, bounded to three by minReplicas. The actual controller also accounts for tolerance, missing metrics, readiness and stabilization. Low traffic can leave the HPA at its minimum.</p>
+<h2 id="10-lab-8--vpa-and-resource-request-governance">10. Lab 8 — VPA and resource request governance</h2>
+<pre><code class="language-powershell">if ($apis -contains 'verticalpodautoscalers.autoscaling.k8s.io') {
+    Invoke-Ch086Kube get verticalpodautoscalers.autoscaling.k8s.io -A
+}
+Invoke-Ch086Kube get limitranges -A
+Invoke-Ch086Kube get resourcequotas -A
+</code></pre>
+<p>If no VPA API is served, record that observation. If present, verify controller health and recommendation history. Start with recommendation-only Off mode. Automatic CPU request changes can alter the denominator used by the CPU HPA in section 9. Avoid independent controllers changing the same CPU signal. Consider a tested external demand metric such as queue depth for HPA. Review restart, eviction and in-place resize behavior for the actual VPA mode before enabling changes.</p>
+<h3 id="request-sizing-principles">Request sizing principles</h3>
+<ul>
+<li>CPU requests affect scheduling and autoscaler calculations.</li>
+<li>Memory requests must cover normal working set with headroom.</li>
+<li>Memory limits can cause OOMKilled during spikes.</li>
+<li>Over-requesting drives excess node capacity and cost.</li>
+<li>Under-requesting increases contention and latency.</li>
+<li>Autopilot has mode-specific request rules and billing implications.</li>
+</ul>
+<p><strong>Expected:</strong> resource request and limit policy linked to SLO and cost evidence.</p>
+<h2 id="11-lab-9--spot-vm-and-interruption-tolerant-capacity">11. Lab 9 — Spot VM and interruption-tolerant capacity</h2>
+<pre><code class="language-powershell">if (!$auto) { Invoke-Ch086Cloud container node-pools list --cluster $cluster --location $location }
+Invoke-Ch086Kube get nodes -L 'cloud.google.com/gke-spot,cloud.google.com/gke-nodepool'
+Invoke-Ch086Kube get pods -A -o wide
+</code></pre>
+<p>On Standard, inspect pool labels and actual taints. A toleration permits placement but does not require it. A hard <code>cloud.google.com/gke-spot: "true"</code> selector requests Spot placement and excludes regular nodes. Autopilot can also provision eligible Spot Pods using this selector. A fallback requires an explicit alternative scheduling or queue strategy. Test a duplicate delivery after a worker commits output but loses its node before acknowledgement. Require one durable result even if the shutdown hook never runs.</p>
+<h3 id="spot-workload-acceptance">Spot workload acceptance</h3>
+<ol>
+<li>Job is retryable and idempotent.</li>
+<li>Checkpoints or durable queue protect progress.</li>
+<li>No database primary depends solely on Spot capacity.</li>
+<li>Node selectors/tolerations match actual Spot pool policy.</li>
+<li>Graceful termination and eviction handling are tested.</li>
+<li>On-demand fallback and capacity quotas are planned.</li>
+<li>SLO and cost tradeoff documented.</li>
+</ol>
+<p>Spot availability is not guaranteed. Do not use intentional production eviction as a tutorial exercise.</p>
+<h2 id="12-lab-10--poddisruptionbudgets-and-maintenance-safety">12. Lab 10 — PodDisruptionBudgets and maintenance safety</h2>
+<p>After a successful section 8 run, check for overlapping budgets and confirm at least three Ready replicas. Save <code>ch087-pdb.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: burst
+  namespace: ch087
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: burst
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch087Lab
+Invoke-Ch086Kube -n ch087 get pdb
+Invoke-Ch086Kube -n ch087 get deployment burst
+</code></pre>
+<p>Proceed only after reviewing the existing selectors and current health.</p>
+<pre><code class="language-powershell">New-Ch087Object '.\ch087-pdb.yaml' 'poddisruptionbudget/burst'
+Invoke-Ch086Kube -n ch087 get pdb burst -o yaml
+Invoke-Ch086Kube -n ch087 describe pdb burst
+</code></pre>
+<p>Wait for observedGeneration to match metadata.generation. With three healthy replicas, no evictions in progress and minAvailable 2, expect one allowed voluntary eviction. With two healthy replicas expect zero. This is why the HPA floor is three. PDBs do not block replica reductions, direct deletions or loss of a Spot VM.</p>
+<h3 id="drain-safety">Drain safety</h3>
+<ul>
+<li>Check Ready replicas and <code>disruptionsAllowed</code>.</li>
+<li>Ensure replacement capacity and correct zone placement.</li>
+<li>Protect stateful volume ownership and quorum.</li>
+<li>Respect graceful termination.</li>
+<li>Check autoscaler and upgrade maintenance policies.</li>
+<li>The drain force flag addresses unmanaged Pods. It does not override a PDB. Avoid bypassing eviction safeguards. GKE surge upgrades can forcibly evict remaining Pods after the documented one-hour drain window. Resolve blockers before maintenance.</li>
+</ul>
+<p><strong>Expected:</strong> maintenance plan and PDB evidence. No node drain is executed.</p>
+<h2 id="13-lab-11--node-upgrades-and-release-channel-readiness">13. Lab 11 — Node upgrades and release channel readiness</h2>
+<pre><code class="language-powershell">Invoke-Ch086Cloud container clusters describe $cluster --location $location '--format=yaml(currentMasterVersion,releaseChannel,maintenancePolicy)'
+if (!$auto) {
+    Get-Ch087Pool | Select-Object -Property @('locations','management','upgradeSettings')
+}
+Invoke-Ch086Kube get pdb -A
+Invoke-Ch086Kube get apiservices
+Invoke-Ch086Kube get crds
+</code></pre>
+<h3 id="upgrade-gates">Upgrade gates</h3>
+<ol>
+<li>Review supported Kubernetes target and release channel.</li>
+<li>Audit deprecated APIs, admission webhooks and CRDs.</li>
+<li>Validate CSI, CNI, ingress and metrics compatibility.</li>
+<li>Ensure surge/blue-green capacity where applicable.</li>
+<li>Review PDBs, quotas, IP ranges and node image policy.</li>
+<li>Test staging application and database recovery.</li>
+<li>Monitor during rollout and document rollback constraints.</li>
+</ol>
+<p>Autopilot manages the node lifecycle. Application owners still validate availability and compatibility. Check recent API usage and rendered manifests in addition to CRD lists. Rehearse recovery before rolling forward.</p>
+<p>For Standard, distinguish an interrupted node pool upgrade from a completed upgrade. Check supported rollback or downgrade targets and version skew separately. A control-plane patch downgrade requires an available earlier patch in the same minor. A minor rollback requires an eligible two-step upgrade after the binary step and before the emulated version advances. Once that step completes, plan a forward fix or tested replacement environment. No upgrade or rollback is performed here.</p>
+<h2 id="14-lab-12--autoscaling-failure-tabletop">14. Lab 12 — Autoscaling failure tabletop</h2>
+<p><strong>Scenario:</strong> API replicas double, but Pods remain Pending. A Standard pool is at maximum size, a zonal VM SKU is temporarily unavailable, and a database Pod is pinned to a zonal disk.</p>
+<h3 id="investigation">Investigation</h3>
+<ol>
+<li>Identify Pending Pods and scheduler reasons.</li>
+<li>Compare HPA desired/current replicas.</li>
+<li>Inspect node pool autoscaling limits.</li>
+<li>Check VM quotas, regional capacity and selected zones.</li>
+<li>Review taints, affinity and topology spread.</li>
+<li>Check VPC Pod secondary range capacity.</li>
+<li>Inspect PVC topology and storage constraints.</li>
+<li>Evaluate approved alternate pool/SKU and placement.</li>
+<li>Record recovery time, cost and application SLIs.</li>
+<li>Document preventive monitoring and forecast.</li>
+</ol>
+<p><strong>Decision example.</strong> A pool at its total maximum of six cannot grow. A prior stockout in one zone is a separate risk. Pause new batch work and evaluate whether an approved regular pool can accept the API replicas. An alternate pool in another zone cannot satisfy a zonal disk’s attachment requirement. Restore eligible capacity in the disk zone or use a rehearsed database recovery procedure with writer fencing. Confirm queue progress, application latency and data integrity before declaring recovery.</p>
+<h2 id="15-lab-13--capacity-and-finops-acceptance">15. Lab 13 — Capacity and FinOps acceptance</h2>
+<h3 id="forecast-worksheet">Forecast worksheet</h3>
+<pre><code class="language-text">Cluster mode:
+Region/zones:
+Peak concurrent Pods:
+CPU/memory requests:
+Standard node pool min/max:
+Autopilot resource classes:
+VM quota and IP headroom:
+Spot percentage and fallback:
+Upgrade surge allowance:
+Persistent storage:
+Logging/monitoring:
+Expected monthly spend:
+Budget owner and alert:
+</code></pre>
+<p><strong>Worked forecast.</strong> Three zones with a per-zone maximum of three permit nine workers. The six-worker total cap permits three fewer. At those ceilings for four hours the difference is 12 VM-hours, assuming identical machines and no surge. These are ceilings, not a savings forecast. Include maintenance surge, disks and egress separately.</p>
+<p>For Pod-based billing, six replicas at the unmodified section 8 requests total 1.5 vCPU and 1.5 GiB. Four hours at that size give 6 vCPU-hours and 6 GiB-hours of requested memory. Include ephemeral storage, any injected containers and admission changes. Use node prices and applicable premiums for node-based workloads. Compare both designs against the same workload trace and failure-domain target.</p>
+<h3 id="operational-signals">Operational signals</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Signal</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scheduling</td>
+<td>Pending Pods and FailedScheduling</td>
+<td>Check requests, constraints, quota</td>
+</tr>
+<tr>
+<td>Autoscaling</td>
+<td>Desired versus actual nodes</td>
+<td>Check pool bounds and cloud capacity</td>
+</tr>
+<tr>
+<td>Nodes</td>
+<td>Ready, pressure and eviction</td>
+<td>Review node health</td>
+</tr>
+<tr>
+<td>Workloads</td>
+<td>HPA desired/current replicas</td>
+<td>Check metrics and load</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>PVC Pending and disk topology</td>
+<td>Check CSI and zones</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Node-hours or Autopilot usage</td>
+<td>Rightsize and forecast</td>
+</tr>
+<tr>
+<td>Maintenance</td>
+<td>PDB and upgrade blockers</td>
+<td>Plan safe replacement capacity</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> documented scaling limits, alert thresholds, ownership and cost budget.</p>
+<h2 id="16-production-operations-runbook">16. Production operations runbook</h2>
+<h3 id="detect">Detect</h3>
+<ol>
+<li>Identify customer symptoms and SLO impact.</li>
+<li>Capture Pod, node and HPA state.</li>
+<li>Inspect scheduling Events and cloud node provisioning.</li>
+<li>Review quota, Pod IPs, node capacity and topology.</li>
+<li>Distinguish application load from infrastructure failure.</li>
+</ol>
+<h3 id="remediate">Remediate</h3>
+<ol>
+<li>Correct invalid requests or placement policies.</li>
+<li>Adjust approved Standard node pool bounds only if required.</li>
+<li>Avoid breaking PDBs or stateful quorum.</li>
+<li>Prefer reversible changes and monitor node readiness.</li>
+<li>Confirm application recovery and cost impact.</li>
+</ol>
+<h3 id="prevent">Prevent</h3>
+<ol>
+<li>Alert the platform owner on sustained unschedulable demand at the pool limit. For example, investigate after five minutes and escalate sooner if the application SLO is burning rapidly.</li>
+<li>Test Spot interruption and retry behavior.</li>
+<li>Review VPA/HPA request governance.</li>
+<li>Validate upgrade and node lifecycle plans.</li>
+<li>Review Standard versus Autopilot economics periodically.</li>
+</ol>
+<h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pods Pending</td>
+<td>Scheduling or startup</td>
+<td>Check node assignment and events</td>
+</tr>
+<tr>
+<td>No new Pods created</td>
+<td>Admission or quota rejection</td>
+<td>ReplicaSet FailedCreate</td>
+</tr>
+<tr>
+<td>Autoscaler at max</td>
+<td>Pool bounds</td>
+<td>Node pool configuration</td>
+</tr>
+<tr>
+<td>Nodes not provisioned</td>
+<td>Quota/SKU capacity</td>
+<td>GKE operations, quotas</td>
+</tr>
+<tr>
+<td>New nodes NotReady</td>
+<td>Network/bootstrap</td>
+<td>Node conditions</td>
+</tr>
+<tr>
+<td>Pod IP exhaustion</td>
+<td>Secondary range capacity</td>
+<td>VPC-native network plan</td>
+</tr>
+<tr>
+<td>HPA metrics unknown</td>
+<td>Metrics pipeline</td>
+<td>HPA describe, monitoring</td>
+</tr>
+<tr>
+<td>Upgrade stalled</td>
+<td>PDB, compatibility, quota</td>
+<td>Upgrade state, Events</td>
+</tr>
+<tr>
+<td>Spot job interrupted</td>
+<td>Capacity reclaim</td>
+<td>Retry/checkpoint logs</td>
+</tr>
+<tr>
+<td>Unexpected spend</td>
+<td>Oversizing or scaling</td>
+<td>Billing and requests</td>
+</tr>
+<tr>
+<td>Disk Pod Pending</td>
+<td>Zonal PV topology</td>
+<td>PV/node labels</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="18-cleanup">18. Cleanup</h2>
+<p>For the same exclusive run, inspect the inventory and save the evidence. Stop if names or UIDs changed, concurrent editors are present or a partially created object lacks a recorded UID. Reconcile exceptions with the owner. UID reads cannot prevent a simultaneous replacement.</p>
+<pre><code class="language-powershell">Confirm-Ch087Lab
+Invoke-Ch086Kube -n ch087 get 'deployments,pods,hpa,pdb'
+</code></pre>
+<p>After confirming ownership, remove the optional autoscaler and budget before the Deployment. Skip objects that were never created.</p>
+<pre><code class="language-powershell">foreach ($obj in @('horizontalpodautoscaler/burst','poddisruptionbudget/burst','deployment/burst')) {
+    if (!$labIds.ContainsKey($obj)) { continue }
+    Confirm-Ch087Lab
+    $uid = Invoke-Ch086Kube -n ch087 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $labIds[$obj]) { throw 'Object changed' }
+    Invoke-Ch086Kube -n ch087 delete $obj '--cascade=foreground' '--timeout=120s'
+}
+Invoke-Ch086Kube -n ch087 get 'deployments,pods,hpa,pdb'
+</code></pre>
+<p>Leave namespace retirement to its owner after full inventory. Even when the workload was skipped, reconcile any section 7 change separately. Under the approved restoration plan compare the live pool to the change record and stop on drift. Restore the original per-zone or total bounds and location policy if previously enabled. If originally manual, review <code>--no-enable-autoscaling</code> for the selected pool and verify the intended size before any separate resize. Confirm node counts, application health and remaining charges. Do not delete shared pools or edit underlying instance groups.</p>
+<h2 id="19-acceptance-checklist">19. Acceptance checklist</h2>
+<ul>
+<li>☐ Project, cluster and context verified.</li>
+<li>☐ Standard versus Autopilot decision documented.</li>
+<li>☐ Standard node pool inventory captured or marked Not applicable.</li>
+<li>☐ Requests, allocatable resources and topology analyzed.</li>
+<li>☐ Autoscaler bounds and quota/IP capacity reviewed.</li>
+<li>☐ Scaling change approved and executed or marked Not run.</li>
+<li>☐ Staging workload scheduling validated or marked Not run.</li>
+<li>☐ HPA and VPA responsibilities understood.</li>
+<li>☐ Spot recovery and fallback strategy documented.</li>
+<li>☐ PDB and safe maintenance plan reviewed.</li>
+<li>☐ Upgrade and release channel readiness documented.</li>
+<li>☐ Autoscaling failure tabletop completed.</li>
+<li>☐ Cost/capacity forecast and owners recorded.</li>
+<li>☐ Lab objects, original scaling policy and remaining costs reconciled or marked Not run.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<h2 id="20-references">20. References</h2>
+<ul>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">Choose a GKE Cluster Mode</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools">GKE Standard Node Pools</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">GKE Cluster Autoscaler</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview">GKE Autopilot Overview</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms">GKE Spot VMs</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">GKE Release Channels</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-auto-upgrades">GKE Node Auto-upgrades</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Kubernetes HPA</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes Pod Disruptions</a></li>
+<li><a href="https://cloud.google.com/sdk/gcloud/reference/container/node-pools">gcloud container node-pools</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools/update">Node pool update CLI</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">Autopilot resource admission</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/verticalpodautoscaler">Vertical Pod autoscaling</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/autopilot-spot-pods">Autopilot Spot Pods</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">Node upgrade strategies</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler">Per-zone and total scaling limits</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">GKE upgrade and recovery options</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/pricing">GKE billing models</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Disruption budget examples</a></li>
+</ul>
+<hr/>
+<p><a href="086-google-gke-architecture-control-plane-and-cluster-provisioning.html">← Previous · 086</a> · <a href="../index.html">Chapter index</a> · <a href="088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html">Next · Chapter 088 — GKE Networking, VPC-Native Clusters, Load Balancing and Storage →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md">Markdown source</a></footer></main></div></body></html>

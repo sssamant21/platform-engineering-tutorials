@@ -1,0 +1,529 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — Vertical Pod Autoscaler · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-a-recommendation-reaches-a-pod">2. How a recommendation reaches a Pod</a><a href="#3-requests-limits-and-scheduling">3. Requests, limits and scheduling</a><a href="#4-lab-1--check-the-installed-api">4. Lab 1 — Check the installed API</a><a href="#5-lab-2--define-the-baseline">5. Lab 2 — Define the baseline</a><a href="#6-lab-3--create-an-isolated-workload">6. Lab 3 — Create an isolated workload</a><a href="#7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</a><a href="#8-lab-5--interpret-vpa-recommendations">8. Lab 5 — Interpret VPA recommendations</a><a href="#9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</a><a href="#10-lab-7--analyze-resource-policy-and-limit-behavior">10. Lab 7 — Analyze resource policy and limit behavior</a><a href="#11-lab-8--vpa-and-hpa-interaction">11. Lab 8 — VPA and HPA interaction</a><a href="#12-lab-9--vpa-and-node-capacity-planning">12. Lab 9 — VPA and node capacity planning</a><a href="#13-lab-10--troubleshoot-missing-or-unexpected-recommendations">13. Lab 10 — Troubleshoot missing or unexpected recommendations</a><a href="#14-lab-11--stateful-database-adoption-tabletop">14. Lab 11 — Stateful database adoption tabletop</a><a href="#15-lab-12--production-rightsizing-incident-tabletop">15. Lab 12 — Production rightsizing incident tabletop</a><a href="#16-production-runbook">16. Production runbook</a><a href="#17-production-adoption-checklist">17. Production adoption checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Performance and Autoscaling</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-067--vertical-pod-autoscaler">Chapter 067 — Vertical Pod Autoscaler</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br/>
+<strong>Prerequisites:</strong> Chapter 066; kubectl; Windows PowerShell; isolated staging environment; VPA components installed for executable labs</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A Kubernetes application has been configured with CPU requests of 2 cores and memory requests of 8 GiB per Pod, yet typical usage is much lower. Meanwhile, a separate worker repeatedly experiences memory pressure during batch processing. The team needs reliable resource recommendations without unexpectedly restarting critical Pods or exceeding node capacity.</p>
+<p><strong>Goal:</strong> understand how Vertical Pod Autoscaler (VPA) recommends and, when configured, adjusts CPU/memory requests; adopt it safely through recommendation-only evaluation, staging validation and controlled rollout.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Explain VPA architecture: recommender, updater, admission controller and metrics history.</li>
+<li>Distinguish resource requests, limits, observed utilization and VPA recommendations.</li>
+<li>Interpret <code>lowerBound</code>, <code>target</code>, <code>upperBound</code> and <code>uncappedTarget</code>.</li>
+<li>Configure recommendation-only VPA and resource policies.</li>
+<li>Understand <code>Off</code>, <code>Initial</code>, <code>Recreate</code>, <code>InPlace</code> and <code>InPlaceOrRecreate</code> update modes and version support.</li>
+<li>Evaluate Pod disruption, eviction, scheduling, PDBs and stateful quorum.</li>
+<li>Plan VPA alongside HPA and node autoscaling.</li>
+<li>Apply production SRE/DBRE capacity and rollback controls.</li>
+</ol>
+<h2 id="2-how-a-recommendation-reaches-a-pod">2. How a recommendation reaches a Pod</h2>
+<p>VPA is a separately installed add-on. Its CustomResourceDefinition (CRD) defines the API. A namespaced VerticalPodAutoscaler object identifies a workload and stores its policy and status. A served API alone proves neither controller health nor metrics availability.</p>
+<ol>
+<li>The <strong>recommender</strong> uses container usage samples and history to estimate requests. The standard setup uses the resource metrics API and can retain historical aggregates in checkpoints. OOM events may influence memory recommendations.</li>
+<li>The <strong>admission webhook</strong> can adjust resources when a matching Pod is created, even during a routine rollout. The Deployment template can therefore differ from a live Pod.</li>
+<li>The <strong>updater</strong> evaluates existing Pods in active modes. It can request a resize or evict a Pod according to policy. After eviction the workload controller creates a replacement, which passes through admission and scheduling again.</li>
+</ol>
+<p>In <code>Off</code> mode the first step still runs. Inspect status to learn what VPA recommends and inspect Pod specs to learn what Kubernetes actually admitted. VPA does not rewrite the Deployment template.</p>
+<h2 id="3-requests-limits-and-scheduling">3. Requests, limits and scheduling</h2>
+<ul>
+<li><strong>CPU request:</strong> scheduler capacity reservation and CPU share weighting.</li>
+<li><strong>Memory request:</strong> scheduler capacity reservation and a factor in eviction behavior.</li>
+<li><strong>CPU limit:</strong> throttling ceiling where enforced.</li>
+<li><strong>Memory limit:</strong> container memory ceiling, potentially causing OOM kills.</li>
+<li><strong>VPA target:</strong> recommended request value based on observed workload behavior and policy.</li>
+</ul>
+<h3 id="example">Example</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Resource</th>
+<th style="text-align:right">Existing request</th>
+<th style="text-align:right">Observed pattern</th>
+<th style="text-align:right">Illustrative VPA target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td style="text-align:right">2000m</td>
+<td style="text-align:right">200–500m</td>
+<td style="text-align:right">600m</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td style="text-align:right">8 GiB</td>
+<td style="text-align:right">2–3 GiB</td>
+<td style="text-align:right">4 GiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are fictional numbers for learning. Do not apply them without workload-specific measurements and burst analysis.</p>
+<h2 id="4-lab-1--check-the-installed-api">4. Lab 1 — Check the installed API</h2>
+<p>Use one PowerShell session and a disposable staging cluster. Confirm the context and API endpoint with the platform owner. Stop on any failed prerequisite. The lab requires permission to create a fresh namespace and manage the two namespaced objects below.</p>
+<pre><code class="language-powershell">kubectl config get-contexts
+$lab = Read-Host 'Enter the approved staging context'
+if ([string]::IsNullOrWhiteSpace($lab)) { throw 'Context required' }
+kubectl --context $lab cluster-info
+if ($LASTEXITCODE -ne 0) { throw 'Check cluster access' }
+kubectl --context $lab explain verticalpodautoscaler.spec.updatePolicy.updateMode '--api-version=autoscaling.k8s.io/v1'
+if ($LASTEXITCODE -ne 0) { throw 'Check VPA API discovery and access' }
+kubectl --context $lab explain verticalpodautoscaler.spec.resourcePolicy.containerPolicies.controlledValues '--api-version=autoscaling.k8s.io/v1'
+if ($LASTEXITCODE -ne 0) { throw 'Check resource policy support' }
+</code></pre>
+<p>Confirm the installed VPA release, recommender health and metrics source with the operator. If discovery fails, distinguish missing permissions from a missing API. Use the worked examples if the add-on is unavailable. Keep cluster-wide installation outside this exercise.</p>
+<h2 id="5-lab-2--define-the-baseline">5. Lab 2 — Define the baseline</h2>
+<p>Prepare one row per container. Record the image, time window, traffic level, requests, limits, usage percentiles, peak working set, throttling, restarts, OOM events and customer latency. Include startup, normal traffic, peak load and recovery. A single <code>kubectl top</code> sample cannot capture these phases.</p>
+<p>For the scenario in section 3, moving from 2000m to 600m releases 1400m of requested CPU per Pod. Moving from 8 GiB to 4 GiB releases 4 GiB of requested memory. Actual consumption and the cloud bill could stay unchanged. Check whether smaller requests would still deliver the latency objective under contention.</p>
+<h2 id="6-lab-3--create-an-isolated-workload">6. Lab 3 — Create an isolated workload</h2>
+<p>After verifying the endpoint, create a new namespace. Stop if it already exists. Never reuse an existing namespace for this lab.</p>
+<pre><code class="language-powershell">$nsUid = kubectl --context $lab create namespace ch067 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$nsUid) { throw 'Fresh namespace required' }
+kubectl --context $lab -n ch067 get 'limitrange,resourcequota'
+</code></pre>
+<p>Save <code>ch067-workload.yaml</code>. The sleeping worker provides a low-usage baseline. It cannot simulate a production batch peak.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vpa-demo
+  namespace: ch067
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vpa-demo
+  template:
+    metadata:
+      labels:
+        app: vpa-demo
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: busybox:1.36
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+</code></pre>
+<pre><code class="language-powershell">kubectl --context $lab -n ch067 create -f .\ch067-workload.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Deployment creation failed' }
+kubectl --context $lab -n ch067 rollout status deployment/vpa-demo '--timeout=120s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect Pods and events' }
+kubectl --context $lab -n ch067 get pods -l app=vpa-demo -o yaml
+kubectl --context $lab -n ch067 top pods --containers
+</code></pre>
+<p>Expect two Ready Pods. Record each UID, restart count and admitted resources. Metrics can lag startup. Retry after a collection interval and investigate persistent gaps. The Deployment restarts workers after sleep exits, so clean up promptly.</p>
+<h2 id="7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</h2>
+<p><strong>Requires installed VPA CRD and recommender.</strong> Save <code>ch067-vpa.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: vpa-demo
+  namespace: ch067
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vpa-demo
+  updatePolicy:
+    updateMode: "Off"
+  resourcePolicy:
+    containerPolicies:
+      - containerName: worker
+        minAllowed:
+          cpu: 50m
+          memory: 64Mi
+        maxAllowed:
+          cpu: 500m
+          memory: 256Mi
+        controlledValues: RequestsOnly
+        controlledResources: ["cpu", "memory"]
+</code></pre>
+<pre><code class="language-powershell">kubectl --context $lab -n ch067 create '--dry-run=server' -f .\ch067-vpa.yaml
+if ($LASTEXITCODE -ne 0) { throw 'Check schema and admission' }
+kubectl --context $lab -n ch067 create -f .\ch067-vpa.yaml
+if ($LASTEXITCODE -ne 0) { throw 'VPA creation failed' }
+kubectl --context $lab -n ch067 get vpa vpa-demo
+kubectl --context $lab -n ch067 describe vpa vpa-demo
+kubectl --context $lab -n ch067 get vpa vpa-demo -o yaml
+</code></pre>
+<p><strong>Expected:</strong> VPA remains recommendation-only and does not automatically evict Pods. Recommendations may be absent initially until sufficient usage history is collected. If no recommendation appears, inspect VPA components and metrics availability rather than forcing Pod restarts.</p>
+<h2 id="8-lab-5--interpret-vpa-recommendations">8. Lab 5 — Interpret VPA recommendations</h2>
+<p>A typical VPA status contains a recommendation per container:</p>
+<pre><code class="language-yaml">status:
+  recommendation:
+    containerRecommendations:
+      - containerName: worker
+        lowerBound:
+          cpu: 100m
+          memory: 96Mi
+        target:
+          cpu: 500m
+          memory: 192Mi
+        upperBound:
+          cpu: 500m
+          memory: 256Mi
+        uncappedTarget:
+          cpu: 650m
+          memory: 192Mi
+</code></pre>
+<p>This hypothetical busy worker needs review. Its raw CPU estimate of 650m exceeds the 500m policy ceiling by 150m. Memory at 192Mi fits inside 64–256Mi and passes through unchanged. The sleeping demo may instead produce values near the floor. A capped target can hide demand, especially if throttling already suppresses measured usage.</p>
+<h3 id="meaning">Meaning</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td>Recommended resource request after applicable constraints</td>
+</tr>
+<tr>
+<td><code>lowerBound</code></td>
+<td>Below this estimate performance risk rises. It is no guarantee of stability.</td>
+</tr>
+<tr>
+<td><code>upperBound</code></td>
+<td>Above this estimate requests may be wasteful. This is no enforced limit.</td>
+</tr>
+<tr>
+<td><code>uncappedTarget</code></td>
+<td>Recommendation before configured min/max policy caps</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-powershell">kubectl --context $lab -n ch067 get vpa vpa-demo -o 'jsonpath={.status.recommendation.containerRecommendations}'
+kubectl --context $lab -n ch067 describe vpa vpa-demo
+</code></pre>
+<p>Repeat the Pod inspection from section 6. A new status alone should leave requests and UIDs unchanged in <code>Off</code>. Investigate other controllers or rollouts if they differ.</p>
+<p><strong>Expected:</strong> compare recommendation with real traffic, memory peaks and application performance. A recommendation is an input to engineering judgment, not an automatic production change authorization.</p>
+<h2 id="9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Update mode</th>
+<th>Operational behavior</th>
+<th>Production consideration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Off</code></td>
+<td>Recommendation only</td>
+<td>Preferred starting point</td>
+</tr>
+<tr>
+<td><code>Initial</code></td>
+<td>Applies on Pod creation</td>
+<td>No proactive eviction for resizing</td>
+</tr>
+<tr>
+<td><code>Recreate</code></td>
+<td>Updates through Pod replacement/eviction</td>
+<td>Disruption and rescheduling risk</td>
+</tr>
+<tr>
+<td><code>InPlaceOrRecreate</code></td>
+<td>Attempts in-place resize, may recreate</td>
+<td>Version and feature support required</td>
+</tr>
+<tr>
+<td><code>InPlace</code></td>
+<td>Updates at creation and attempts resize without eviction fallback</td>
+<td>Only on releases with support enabled. An infeasible change can remain unapplied.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Upstream deprecates <code>Auto</code> (currently equivalent to <code>Recreate</code>). Set the mode explicitly. Verify CRD, controller feature gates, API server and kubelet support together. In-place resizing preserves Pod QoS class and may restart a container under its resize policy. Compare Pod spec with container status resources, resize conditions and restart counts before declaring success.</p>
+<p>A PodDisruptionBudget (PDB) can block a voluntary eviction. It cannot guarantee replacement placement, protect against every restart or establish database health.</p>
+<h3 id="disruption-gates">Disruption gates</h3>
+<p>Before enabling automated updates:</p>
+<ol>
+<li>Confirm PodDisruptionBudget and sufficient healthy replicas.</li>
+<li>Verify readiness, graceful shutdown and termination behavior.</li>
+<li>Confirm node capacity for recommended requests.</li>
+<li>Assess storage attach/detach and topology constraints.</li>
+<li>Validate database quorum, replication lag and failover semantics.</li>
+<li>Establish rollback and observation window.</li>
+<li>Check VPA updater behavior against PDBs and deployment policies.</li>
+</ol>
+<p><strong>Do not enable automated eviction for production databases as a generic rightsizing exercise.</strong></p>
+<h2 id="10-lab-7--analyze-resource-policy-and-limit-behavior">10. Lab 7 — Analyze resource policy and limit behavior</h2>
+<p>Review this alternative fragment under VPA <code>spec</code> on paper. Identify why it is unsafe for the worker before reading the answer.</p>
+<pre><code class="language-yaml">resourcePolicy:
+  containerPolicies:
+    - containerName: worker
+      mode: "Auto"
+      minAllowed:
+        cpu: 100m
+        memory: 128Mi
+      maxAllowed:
+        cpu: "2"
+        memory: 2Gi
+      controlledResources:
+        - cpu
+        - memory
+      controlledValues: RequestsOnly
+</code></pre>
+<h3 id="policy-controls">Policy controls</h3>
+<ul>
+<li><code>minAllowed</code> prevents recommendations below an approved floor.</li>
+<li><code>maxAllowed</code> caps recommendations.</li>
+<li><code>controlledResources</code> selects CPU and/or memory.</li>
+<li><code>controlledValues: RequestsOnly</code> modifies requests rather than requests and limits, where supported.</li>
+<li>Container policy <code>mode: Off</code> can exclude a container from VPA resource adjustments.</li>
+</ul>
+<p><strong>Answer.</strong> This policy allows a request of 2 CPU and 2Gi against fixed limits of 500m and 256Mi. Kubernetes requires each request to fit its limit. Keep the section 7 ceilings or review higher limits separately. Container policy <code>Auto</code> selects participation and is distinct from the deprecated update mode.</p>
+<p>The upstream default <code>RequestsAndLimits</code> can scale existing limits proportionally. With a request of 200m and limit of 500m, a new request of 400m implies a 1000m limit at the same ratio before admission constraints. Check LimitRange, ResourceQuota and the resulting Pod. Policy bounds constrain requests, so they do not establish a hard usage ceiling.</p>
+<h2 id="11-lab-8--vpa-and-hpa-interaction">11. Lab 8 — VPA and HPA interaction</h2>
+<p>HPA typically changes <strong>replica count</strong>; VPA changes <strong>resource requests</strong>. Running both on the same workload can be appropriate or problematic depending on metrics and versions.</p>
+<h3 id="common-conflict">Common conflict</h3>
+<p>If HPA scales on CPU utilization relative to CPU requests while VPA changes CPU requests, the denominator changes. This can cause feedback and unstable scaling decisions.</p>
+<p>At 150m usage per Pod, changing every CPU request from 200m to 400m moves utilization from 75% to 37.5%. With four Ready replicas and a 60% target, the simplified HPA calculation changes from ceil(4 × 75 / 60) = 5 to ceil(4 × 37.5 / 60) = 3. This assumes complete metrics and ignores stabilization and scaling policies. Traffic has not changed.</p>
+<h3 id="safer-design-patterns">Safer design patterns</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Candidate approach</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU-based HPA</td>
+<td>VPA Off for CPU recommendations, or carefully separate resource ownership</td>
+</tr>
+<tr>
+<td>HPA on external queue depth</td>
+<td>VPA for requests, with tested interactions</td>
+</tr>
+<tr>
+<td>Batch Job</td>
+<td>VPA recommendations or Initial mode</td>
+</tr>
+<tr>
+<td>Stateful database</td>
+<td>Recommendation-only, reviewed maintenance</td>
+</tr>
+<tr>
+<td>Stable background service</td>
+<td>VPA Initial/Recreate after disruption testing</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rule:</strong> avoid independent controllers fighting over the same effective scaling signal. Confirm interactions with installed HPA/VPA versions and resource ownership.</p>
+<h2 id="12-lab-9--vpa-and-node-capacity-planning">12. Lab 9 — VPA and node capacity planning</h2>
+<p>Assume a Deployment has 10 replicas. VPA recommends changing each Pod request from 500m CPU/1Gi memory to 1000m CPU/2Gi memory.</p>
+<pre><code class="language-text">Before:
+  CPU requested = 10 × 0.5 = 5 vCPU
+  Memory requested = 10 × 1 GiB = 10 GiB
+
+After:
+  CPU requested = 10 × 1 = 10 vCPU
+  Memory requested = 10 × 2 GiB = 20 GiB
+
+Increase:
+  +5 vCPU and +10 GiB requested
+</code></pre>
+<h3 id="operational-implications">Operational implications</h3>
+<ul>
+<li>Scheduler must find sufficient allocatable capacity.</li>
+<li>Cluster Autoscaler or Karpenter may need to provision nodes.</li>
+<li>Larger Pod requests can reduce bin-packing efficiency.</li>
+<li>Node quotas, subnet IPs, instance limits and zone constraints can block scheduling.</li>
+<li>Stateful volume topology may prevent placement on a new node.</li>
+<li>VPA recommendations can increase cost or expose hidden capacity shortages.</li>
+</ul>
+<p>For a separate Deployment rollout with two surge Pods, budget up to 12 × 1 CPU and 12 × 2 GiB = 12 CPU and 24 GiB if all use the new size. Account separately for terminating Pods, sidecars and overhead. VPA eviction itself does not initiate a Deployment surge. Even 3 GiB free across three eligible nodes with 1 GiB each cannot place one 2 GiB Pod.</p>
+<h2 id="13-lab-10--troubleshoot-missing-or-unexpected-recommendations">13. Lab 10 — Troubleshoot missing or unexpected recommendations</h2>
+<pre><code class="language-powershell">kubectl --context $lab -n ch067 get vpa vpa-demo -o yaml
+kubectl --context $lab -n ch067 describe vpa vpa-demo
+kubectl --context $lab -n ch067 get pods -o wide
+kubectl --context $lab -n ch067 top pods --containers
+kubectl --context $lab -n ch067 get events '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<h3 id="troubleshooting-matrix">Troubleshooting matrix</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VPA CRD missing</td>
+<td>VPA not installed</td>
+<td>Platform add-on inventory</td>
+</tr>
+<tr>
+<td>No recommendations</td>
+<td>Insufficient history or recommender issue</td>
+<td>VPA status/logs, metrics</td>
+</tr>
+<tr>
+<td>Recommendations at maxAllowed</td>
+<td>Policy cap reached</td>
+<td>Compare uncappedTarget</td>
+</tr>
+<tr>
+<td>Unexpectedly high memory</td>
+<td>Bursty workload or memory retention</td>
+<td>Working set history</td>
+</tr>
+<tr>
+<td>Updater not changing Pods</td>
+<td>Off/Initial mode, PDB, updater issue</td>
+<td>Update mode and Events</td>
+</tr>
+<tr>
+<td>Replacement Pods Pending</td>
+<td>Increased requests exceed capacity</td>
+<td>Scheduler/node autoscaler</td>
+</tr>
+<tr>
+<td>OOM after rightsizing</td>
+<td>Limit too low or memory spike</td>
+<td>Termination reason and peak memory</td>
+</tr>
+<tr>
+<td>HPA instability</td>
+<td>CPU request changes affect utilization</td>
+<td>HPA/VPA metric interaction</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> distinguish recommendation quality from application behavior and scheduler constraints.</p>
+<h2 id="14-lab-11--stateful-database-adoption-tabletop">14. Lab 11 — Stateful database adoption tabletop</h2>
+<p><strong>Scenario:</strong> a PostgreSQL StatefulSet has three replicas across zones. VPA recommends increasing memory requests by 50% and decreasing CPU requests by 30%. A maintenance window is proposed to enable automated updates.</p>
+<h3 id="required-review">Required review</h3>
+<ol>
+<li>Identify leader/primary and replica roles.</li>
+<li>Verify synchronous/asynchronous replication and failover ownership.</li>
+<li>Check quorum, replica lag and transaction durability.</li>
+<li>Confirm PodDisruptionBudget and storage zone affinity.</li>
+<li>Estimate capacity after changing requests.</li>
+<li>Review memory usage, shared buffers, OS cache and OOM history.</li>
+<li>Choose recommendation-only, manual rolling change or controlled automation.</li>
+<li>Define maintenance approval, backup, rollback and acceptance tests.</li>
+</ol>
+<p>Three PostgreSQL Pods alone establish no replication or election guarantee. With 4Gi and 1 CPU requested per Pod, the proposal yields 6Gi and 700m each, or 18Gi and 2100m total. Check the leader and followers separately. Confirm the operator’s failover rules, synchronous standby availability and recovery objectives. Stop if replication lag breaches the agreed threshold or a replacement cannot mount its volume.</p>
+<p><strong>Expected:</strong> recommendation-only remains the default until database-specific safety, failover and performance validation are complete.</p>
+<h2 id="15-lab-12--production-rightsizing-incident-tabletop">15. Lab 12 — Production rightsizing incident tabletop</h2>
+<p><strong>Scenario:</strong> a team enables VPA Recreate mode for an API Deployment. Pods are evicted for request updates, replacements remain Pending due to capacity, and customer p95 latency rises. HPA simultaneously requests more replicas.</p>
+<h3 id="investigation-tasks">Investigation tasks</h3>
+<ol>
+<li>Establish customer impact and incident timeline.</li>
+<li>Inspect VPA update mode, recommendations and updater Events.</li>
+<li>Inspect HPA desired/current replicas and scaling metrics.</li>
+<li>Check scheduler Events, node allocatable and autoscaler limits.</li>
+<li>Assess PDB and available Ready endpoints.</li>
+<li>Select low-risk mitigation with owner and rollback.</li>
+<li>Verify customer SLIs and stable replica placement.</li>
+<li>Document preventive policy and staged rollout requirements.</li>
+</ol>
+<p><strong>Expected:</strong> identify autoscaler interactions and resource capacity as separate but related failure domains.</p>
+<h2 id="16-production-runbook">16. Production runbook</h2>
+<h3 id="detect">Detect</h3>
+<ul>
+<li>Resource request over/under-provisioning.</li>
+<li>CPU throttling, OOM, scheduling failures or node waste.</li>
+<li>VPA recommendation changes and updater actions.</li>
+<li>HPA instability or workload unavailability after rightsizing.</li>
+</ul>
+<h3 id="diagnose">Diagnose</h3>
+<ol>
+<li>Confirm VPA installation, target and update mode.</li>
+<li>Inspect recommendation status and resource policies.</li>
+<li>Compare measured resource history with SLO and bursts.</li>
+<li>Assess HPA, PDB, rollout and node autoscaler interactions.</li>
+<li>Calculate aggregate requests and node capacity.</li>
+</ol>
+<h3 id="mitigate">Mitigate</h3>
+<ol>
+<li>Prefer Off mode for initial evaluation.</li>
+<li>Require reviewed change for production resource adjustments.</li>
+<li>Apply changes through GitOps/approved deployment processes.</li>
+<li>Avoid concurrent uncoordinated HPA/VPA/resource edits.</li>
+<li>Preserve database quorum and storage safety.</li>
+</ol>
+<h3 id="recover-from-the-incident-in-section-15">Recover from the incident in section 15</h3>
+<p>Have the workload owner freeze competing changes and set the VPA to <code>"Off"</code> in the authoritative configuration. Verify the live mode and check for actions already in flight. Existing Pods retain admitted resources. A Deployment rollback alone may leave the same admission mutation active.</p>
+<p>Inspect Pending Pod events for placement failures and ReplicaSet events for rejected creates. Restore eligible capacity or a known-good template as appropriate. If the template is already correct, a Pending Pod can still carry the previous larger request. After verifying admission behavior, replace affected Pods under the workload's disruption procedure, one at a time. Stop if Ready capacity falls or latency worsens. Verify replacement requests and recovery before continuing.</p>
+<h3 id="verify">Verify</h3>
+<ul>
+<li>Pods schedule and become Ready.</li>
+<li>CPU throttling/OOM and memory pressure improve.</li>
+<li>Customer latency/error rate remains within SLO.</li>
+<li>No unexpected eviction or HPA oscillation occurs.</li>
+<li>Node utilization and cost remain acceptable.</li>
+</ul>
+<h2 id="17-production-adoption-checklist">17. Production adoption checklist</h2>
+<ul>
+<li>☐ VPA version and CRD support confirmed.</li>
+<li>☐ Resource usage history covers peak and normal periods.</li>
+<li>☐ CPU/memory requests and limits documented.</li>
+<li>☐ Off mode recommendations collected and reviewed.</li>
+<li>☐ Resource policy min/max bounds established.</li>
+<li>☐ HPA metric interactions assessed.</li>
+<li>☐ Node capacity and autoscaler behavior validated.</li>
+<li>☐ PDB, rollout and graceful termination reviewed.</li>
+<li>☐ Stateful quorum/storage/failover risks assessed.</li>
+<li>☐ Rollback, dashboards and alerting prepared.</li>
+<li>☐ Staging adoption completed before production automation.</li>
+<li>☐ Independent technical review and runtime validation recorded.</li>
+</ul>
+<h2 id="18-cleanup">18. Cleanup</h2>
+<p>In the same session, check the original namespace UID. Remove only the two lab objects and leave namespace disposal to the staging owner. Check for any unexpected ownership changes before deletion.</p>
+<pre><code class="language-powershell">$currentUid = kubectl --context $lab get namespace ch067 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$nsUid -or $currentUid -ne $nsUid) { throw 'Namespace mismatch' }
+kubectl --context $lab -n ch067 get deployment/vpa-demo vpa/vpa-demo -o yaml
+</code></pre>
+<p>After inspection, run the following in the same session.</p>
+<pre><code class="language-powershell">kubectl --context $lab -n ch067 delete vpa/vpa-demo --ignore-not-found
+if ($LASTEXITCODE -ne 0) { throw 'Check VPA deletion' }
+kubectl --context $lab -n ch067 delete deployment/vpa-demo '--cascade=foreground' '--timeout=120s' --ignore-not-found
+kubectl --context $lab -n ch067 get 'deployments,pods,vpa'
+</code></pre>
+<p>Confirm the demo resources are gone. Do not uninstall cluster-wide VPA components or CRDs as part of chapter cleanup.</p>
+<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<h2 id="19-references">19. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/vertical-pod-autoscale/">Kubernetes vertical autoscaling</a></li>
+<li><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/api.md">VPA API fields</a></li>
+<li><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/quickstart.md">Upstream update modes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/">Kubernetes Autoscaling</a></li>
+<li><a href="https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler">Vertical Pod Autoscaler (Autoscaler repository)</a></li>
+<li><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/README.md">VPA README and deployment guidance</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource Management for Pods and Containers</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/">In-place Pod Resize</a></li>
+</ul>
+<hr/>
+<p><a href="066-horizontal-pod-autoscaler.html">← Previous · 066</a> · <a href="../index.html">Chapter index</a> · <a href="068-cluster-autoscaler-and-karpenter.html">Next · Chapter 068 — Cluster Autoscaler and Karpenter →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/067-vertical-pod-autoscaler.md">Markdown source</a></footer></main></div></body></html>

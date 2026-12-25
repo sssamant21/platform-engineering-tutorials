@@ -1,0 +1,514 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 053 — PodDisruptionBudgets and Graceful Shutdown · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-availability-and-eviction-architecture">2. Availability and eviction architecture</a><a href="#3-pdb-semantics-and-limitations">3. PDB semantics and limitations</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--inventory-disruption-and-availability-risks">5. Lab 1 — Inventory disruption and availability risks</a><a href="#6-lab-2--create-a-replicated-service-with-a-pdb">6. Lab 2 — Create a replicated service with a PDB</a><a href="#7-lab-3--inspect-pdb-calculations-and-endpoint-readiness">7. Lab 3 — Inspect PDB calculations and endpoint readiness</a><a href="#8-lab-4--prepare-one-voluntary-eviction">8. Lab 4 — Prepare one voluntary eviction</a><a href="#9-lab-5--verify-a-request-survives-termination">9. Lab 5 — Verify a request survives termination</a><a href="#10-lab-6--optional-node-drain-acceptance-rehearsal">10. Lab 6 — Optional node-drain acceptance rehearsal</a><a href="#11-lab-7--blocked-drain-and-stateful-shutdown-incident">11. Lab 7 — Blocked drain and stateful shutdown incident</a><a href="#12-graceful-shutdown-mechanics-and-failure-patterns">12. Graceful shutdown mechanics and failure patterns</a><a href="#13-pdb-policy-design-patterns">13. PDB policy design patterns</a><a href="#14-production-disruption-runbook">14. Production disruption runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 11 — High Availability and Resilience</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-053--poddisruptionbudgets-and-graceful-shutdown">Chapter 053 — PodDisruptionBudgets and Graceful Shutdown</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 11 — High Availability and Disaster Recovery</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 017–020, 046–047, 051–052; kubectl and Windows PowerShell; isolated multi-node lab cluster for eviction tests</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>During a planned worker-node upgrade, an application Deployment has three replicas, but only two are Ready. Its PodDisruptionBudget (PDB) requires at least two available replicas. A drain targeting a Ready Pod stalls because another eviction would violate the budget. Separately, a stateful application has a 30-second termination grace period but needs time to relinquish leadership and flush writes.</p>
+<p><strong>Goal:</strong> design and test disruption budgets, graceful termination, readiness and safe maintenance so that node operations do not turn expected voluntary disruption into an avoidable outage.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Distinguish voluntary and involuntary disruptions.</li>
+<li>Configure <code>minAvailable</code> and <code>maxUnavailable</code> PDBs and understand selector scope.</li>
+<li>Read PDB <code>disruptionsAllowed</code>, <code>currentHealthy</code> and <code>desiredHealthy</code>.</li>
+<li>Explain the Eviction API, drain behavior and when PDBs do not apply.</li>
+<li>Understand SIGTERM, <code>preStop</code>, termination grace, readiness and endpoint draining.</li>
+<li>Design shutdown for HTTP services, workers and stateful applications.</li>
+<li>Troubleshoot blocked drains, stuck terminating Pods and replacement scheduling.</li>
+</ol>
+<h2 id="2-availability-and-eviction-architecture">2. Availability and eviction architecture</h2>
+<p>The disruption controller computes PDB status in the background. When drain requests eviction, the API server checks the applicable budget and records an accepted disruption before deletion proceeds. A denied eviction leaves the Pod in place. A successful response only means eviction was accepted.</p>
+<p>Three activities can overlap after deletion starts.</p>
+<ul>
+<li>The kubelet starts graceful shutdown. The hook and application share the grace period.</li>
+<li>EndpointSlice controllers update routing information. Proxies and external load balancers learn about the change asynchronously.</li>
+<li>The ReplicaSet can create a replacement while the old Pod is still terminating. Scheduling, startup and readiness take additional time.</li>
+</ul>
+<p>In the opening incident, assume the target is <strong>Ready</strong>. Evicting it would leave only one healthy replica. Stop maintenance and find out why the third replica is unavailable.</p>
+<h2 id="3-pdb-semantics-and-limitations">3. PDB semantics and limitations</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Meaning</th>
+<th>Operational caution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minAvailable: 2</code></td>
+<td>At least two matching Pods should remain healthy during allowed evictions</td>
+<td>May block maintenance if only two are Ready</td>
+</tr>
+<tr>
+<td><code>maxUnavailable: 1</code></td>
+<td>At most one disruption relative to expected replicas</td>
+<td>Requires correct controller and replica expectations</td>
+</tr>
+<tr>
+<td><code>disruptionsAllowed</code></td>
+<td>Current permitted voluntary evictions</td>
+<td>Can change rapidly; check immediately before drain</td>
+</tr>
+<tr>
+<td><code>unhealthyPodEvictionPolicy</code></td>
+<td>How unhealthy Pods are treated during eviction</td>
+<td><code>AlwaysAllow</code> can help remove already unhealthy Pods; review version/support</td>
+</tr>
+<tr>
+<td>Eviction API</td>
+<td>Checks PDB before deleting eligible Pod</td>
+<td>Direct delete and some controllers do not honor PDB the same way</td>
+</tr>
+<tr>
+<td>Involuntary failure</td>
+<td>Node crash, hardware loss, zone failure</td>
+<td>PDB cannot prevent the failure</td>
+</tr>
+<tr>
+<td>Deployment rolling update</td>
+<td>Controlled by Deployment rollout strategy</td>
+<td>PDB does not directly limit Deployment controller's rollout deletions</td>
+</tr>
+</tbody>
+</table></div>
+<p>A PDB does not create capacity or guarantee replicas land in separate zones. For a single-replica critical workload, <code>minAvailable: 1</code> can intentionally block voluntary eviction indefinitely; this protects availability but may make maintenance impossible without an application-specific failover or downtime plan.</p>
+<h3 id="selector-and-health-rules">Selector and health rules</h3>
+<p>Choose exactly one budget field. In <code>policy/v1</code>, an omitted or null selector matches no Pods and <code>{}</code> selects every Pod in the namespace. Avoid overlapping budgets. Use <code>maxUnavailable</code> only for Pods governed by the same scalable controller. For unmanaged Pods use an integer <code>minAvailable</code>.</p>
+<p>A healthy Pod has condition Ready=True. For a <strong>Running but unready</strong> Pod, the default <code>IfHealthyBudget</code> permits eviction when current health meets or exceeds desired health. With two healthy replicas and a floor of two, the third unready Pod can therefore be evicted even when the healthy eviction allowance is zero. <code>AlwaysAllow</code> permits eviction of Running unready Pods even below that floor. Check recovery and data safety first. Both policies still protect Ready Pods.</p>
+<h2 id="4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</h2>
+<p>Labs 1, 3 and 7 inspect state. Lab 2 creates resources, Labs 4–5 exercise eviction and shutdown, and Lab 6 changes node scheduling. Use a disposable Linux cluster with Kubernetes 1.31 or newer, compatible kubectl, PowerShell, access to the Python image and space for replacement Pods. Use the same PowerShell session for setup, eviction and cleanup. Keep the selected context fixed.</p>
+<pre><code class="language-powershell">$labContext = kubectl config current-context
+if ($LASTEXITCODE -ne 0 -or !$labContext) { throw "No context" }
+$labContext
+kubectl get nodes -o wide
+kubectl auth can-i create namespaces
+kubectl auth can-i create deployments.apps -n ch053
+kubectl auth can-i create services -n ch053
+kubectl auth can-i create poddisruptionbudgets.policy -n ch053
+kubectl auth can-i create pods --subresource=eviction -n ch053
+kubectl auth can-i create pods --subresource=exec -n ch053
+</code></pre>
+<p>Verify that the displayed context is the intended sandbox. Stop on missing permissions or unexpected output. You also need read access to the listed resources and logs, and permission to remove the disposable namespace. Never bypass a PDB for this exercise.</p>
+<h2 id="5-lab-1--inventory-disruption-and-availability-risks">5. Lab 1 — Inventory disruption and availability risks</h2>
+<pre><code class="language-powershell">kubectl get deployments -A
+kubectl get statefulsets -A
+kubectl get pdb -A -o wide
+kubectl get pods -A -o wide
+kubectl get nodes -L topology.kubernetes.io/zone
+kubectl get events -A --sort-by=.lastTimestamp
+</code></pre>
+<p><strong>Expected:</strong> identify single replicas, PDB coverage gaps, unhealthy replicas, concentrated placement and Pending workloads.</p>
+<h3 id="assessment-questions">Assessment questions</h3>
+<ul>
+<li>Which workloads have only one Ready replica?</li>
+<li>Does each PDB selector match the intended Pods, and only those Pods?</li>
+<li>Do topology constraints place replicas on different nodes/zones?</li>
+<li>Can surviving nodes schedule replacements?</li>
+<li>Are database quorum and storage attachments protected?</li>
+<li>Are there long-running requests or in-flight jobs requiring graceful shutdown?</li>
+</ul>
+<h2 id="6-lab-2--create-a-replicated-service-with-a-pdb">6. Lab 2 — Create a replicated service with a PDB</h2>
+<p>Create a new namespace. If it already exists, stop. Save the manifest below as <code>ch053-app.yaml</code>. The embedded Python server is for synthetic traffic only. A slow request takes 12 seconds. On TERM the server stops accepting new work and waits for active request threads to finish.</p>
+<pre><code class="language-powershell">$created = kubectl --context $labContext create namespace ch053 -o json
+if ($LASTEXITCODE -ne 0) { throw "Namespace creation failed" }
+$labUid = ($created | ConvertFrom-Json).metadata.uid
+if (!$labUid) { throw "Missing namespace UID" }
+</code></pre>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graceful-web
+  namespace: ch053
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: graceful-web
+  template:
+    metadata:
+      labels:
+        app: graceful-web
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: web
+          image: python:3.12-slim
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import signal, threading, time
+              from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+              stopping = threading.Event()
+              class Server(ThreadingHTTPServer):
+                  daemon_threads = False
+
+              class Handler(BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      if stopping.is_set():
+                          self.send_error(503)
+                          return
+                      if self.path == "/slow":
+                          print("slow started")
+                          time.sleep(12)
+                      self.send_response(200)
+                      self.end_headers()
+                      self.wfile.write(b"ok\n")
+                      if self.path == "/slow":
+                          print("slow completed")
+
+              signal.signal(signal.SIGTERM, lambda *_: stopping.set())
+              with Server(("0.0.0.0", 8080), Handler) as server:
+                  server.timeout = 0.2
+                  while not stopping.is_set():
+                      server.handle_request()
+                  print("draining")
+              print("stopped")
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: graceful-web
+  namespace: ch053
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: graceful-web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graceful-web
+  namespace: ch053
+spec:
+  selector:
+    app: graceful-web
+  ports:
+    - port: 80
+      targetPort: 8080
+</code></pre>
+<pre><code class="language-powershell">kubectl --context $labContext create -f .\ch053-app.yaml
+if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup before continuing" }
+kubectl -n ch053 rollout status deployment/graceful-web --timeout=180s
+kubectl -n ch053 get pods -o wide
+kubectl -n ch053 get pdb graceful-web -o wide
+kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web
+</code></pre>
+<p><strong>Expected:</strong> three Ready Pods and normally one allowed disruption. The <code>sleep 5</code> hook is <strong>only a timing demonstration</strong>; production applications need an application-aware shutdown protocol, not a blind sleep.</p>
+<h2 id="7-lab-3--inspect-pdb-calculations-and-endpoint-readiness">7. Lab 3 — Inspect PDB calculations and endpoint readiness</h2>
+<pre><code class="language-powershell">kubectl -n ch053 describe pdb graceful-web
+kubectl -n ch053 get pdb graceful-web -o jsonpath='{.status.currentHealthy}'
+kubectl -n ch053 get pdb graceful-web -o jsonpath='{.status.desiredHealthy}'
+kubectl -n ch053 get pdb graceful-web -o jsonpath='{.status.disruptionsAllowed}'
+kubectl -n ch053 get deployment graceful-web
+kubectl -n ch053 get pods -o wide
+</code></pre>
+<p><strong>Expected:</strong> <code>currentHealthy=3</code>, <code>desiredHealthy=2</code>, and <code>disruptionsAllowed</code> commonly 1 after reconciliation. If fewer than three Pods are Ready, actual values differ.</p>
+<h3 id="worked-examples">Worked examples</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Ready replicas</th>
+<th style="text-align:right">minAvailable</th>
+<th style="text-align:right">Allowed evictions (simplified)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<p>Percentages round <strong>up</strong>. With three desired replicas, <code>minAvailable: "67%"</code> requires all three because 2.01 rounds to three. In contrast, <code>maxUnavailable: "33%"</code> permits one unavailable replica because 0.99 rounds to one. A singleton with <code>maxUnavailable: "30%"</code> can lose its only Pod. Account for rollout failures and disruptions in progress. Check that <code>status.observedGeneration</code> equals <code>metadata.generation</code> before using the status. The API server decides each request.</p>
+<h2 id="8-lab-4--prepare-one-voluntary-eviction">8. Lab 4 — Prepare one voluntary eviction</h2>
+<p>Run this block in the setup terminal. The first three output lines give the client Pod name, target IPv4 address and target Pod name in order. Use an IPv4 lab network that permits Pod-to-Pod HTTP. The isolated namespace must contain only this demo. Inspect the selected Pod and confirm its ReplicaSet belongs to graceful-web.</p>
+<pre><code class="language-powershell">function Get-Ch053Target {
+    $raw = kubectl --context $labContext -n ch053 get pods -l app=graceful-web -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read Pods" }
+    $ready = @(($raw | ConvertFrom-Json).items | Where-Object {
+        !$_.metadata.deletionTimestamp -and
+        ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+    })
+    if ($ready.Count -ne 3) { throw "Wait for three Ready Pods" }
+    $ready
+}
+$readyPods = @(Get-Ch053Target)
+$target = $readyPods[0]
+$readyPods[1].metadata.name
+$target.status.podIP
+$pod = $target.metadata.name
+$pod
+$target.metadata.ownerReferences
+kubectl -n ch053 get rs -o wide
+$payload = @{
+    apiVersion = 'policy/v1'
+    kind = 'Eviction'
+    metadata = @{ name = $pod; namespace = 'ch053' }
+    deleteOptions = @{ preconditions = @{ uid = $target.metadata.uid } }
+} | ConvertTo-Json -Depth 6 -Compress
+</code></pre>
+<p>Prepare the next block but <strong>wait for the slow request in Lab 5 before running it</strong>. The UID precondition binds the request to the selected Pod. The explicit UTF-8 encoding avoids a Windows PowerShell byte-order mark.</p>
+<pre><code class="language-powershell">$raw = kubectl --context $labContext -n ch053 get pdb graceful-web -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot read PDB" }
+$pdb = $raw | ConvertFrom-Json
+if ($pdb.metadata.generation -ne $pdb.status.observedGeneration -or
+    $pdb.status.currentHealthy -ne 3 -or $pdb.status.desiredHealthy -ne 2 -or
+    $pdb.status.disruptionsAllowed -ne 1) { throw "Budget is not ready" }
+$file = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($file, $payload, [Text.UTF8Encoding]::new($false))
+    kubectl --context $labContext create --raw "/api/v1/namespaces/ch053/pods/$pod/eviction" -f $file
+    if ($LASTEXITCODE -ne 0) { throw "Check the response and Pod state before retrying" }
+} finally {
+    Remove-Item -LiteralPath $file
+}
+</code></pre>
+<p>A 429 can indicate a PDB denial or API throttling. Inspect the response. For 403 check eviction permissions, for 409 recheck the target identity, and for 500 check for overlapping budgets. If a request times out, establish whether deletion started before considering another attempt.</p>
+<h2 id="9-lab-5--verify-a-request-survives-termination">9. Lab 5 — Verify a request survives termination</h2>
+<p>In a second terminal on the same sandbox context, replace the placeholder with the printed Pod name and follow its logs. In a third terminal watch EndpointSlices. Stop the watches with Ctrl+C after collecting evidence.</p>
+<pre><code class="language-powershell">kubectl -n ch053 logs -f TARGET_POD -c web
+</code></pre>
+<pre><code class="language-powershell">kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web -w -o yaml
+</code></pre>
+<p>In another terminal substitute the client Pod name and target IP from Lab 4. This sends a request directly to the target from a surviving replica. Prepare the eviction block in the first terminal for immediate execution.</p>
+<pre><code class="language-powershell">kubectl -n ch053 exec CLIENT_POD -c web -- python -u -c "import urllib.request as u; print(u.urlopen('http://TARGET_IP:8080/slow',timeout=20).read().decode())"
+</code></pre>
+<p>When the log shows <code>slow started</code>, run the eviction block once. The hook waits five seconds, leaving roughly 35 seconds of the 40-second grace period. Look for <code>draining</code> <strong>before</strong> <code>slow completed</code>, followed by <code>stopped</code>. If completion precedes draining, the request missed the overlap. Require the independent client to print <code>ok</code>. If the stream ends early or logs are incomplete, mark the test inconclusive and inspect retained logs.</p>
+<pre><code class="language-powershell">kubectl -n ch053 get pods -o wide
+kubectl -n ch053 get pdb graceful-web -o yaml
+kubectl -n ch053 get endpointslices -l kubernetes.io/service-name=graceful-web -o yaml
+kubectl -n ch053 get events --sort-by=.lastTimestamp
+</code></pre>
+<p>Confirm the original UID is gone, the replacement and both survivors are Ready, three ready endpoints serve the Service and the allowance returns to one before any further disruption. The terminating endpoint normally shows <code>terminating: true</code> and <code>ready: false</code>. Its <code>serving</code> condition can still indicate readiness during termination. A short transition can be missed. A direct request does not exercise Service routing. Separately sample real client traffic through the normal ingress path before, during and after maintenance and compare errors and latency with baseline.</p>
+<h3 id="application-shutdown-design">Application shutdown design</h3>
+<ol>
+<li>Mark the instance unavailable for new work through application/controller mechanisms.</li>
+<li>Stop accepting new connections/jobs.</li>
+<li>Allow existing requests or jobs to complete within a bounded deadline.</li>
+<li>Release leases/leadership and flush durable state.</li>
+<li>Exit cleanly before <code>terminationGracePeriodSeconds</code> expires.</li>
+<li>Verify client retries, load balancer draining and idempotency behavior.</li>
+</ol>
+<p><strong>Caution:</strong> <code>preStop</code> and SIGTERM are not a substitute for correct database failover or transactional guarantees.</p>
+<h2 id="10-lab-6--optional-node-drain-acceptance-rehearsal">10. Lab 6 — Optional node-drain acceptance rehearsal</h2>
+<p>This lab is <strong>optional and disruptive</strong>. Only run on a disposable worker where <strong>all assigned workloads</strong> are approved for eviction.</p>
+<pre><code class="language-powershell">$node = "REPLACE_WITH_APPROVED_DISPOSABLE_WORKER"
+kubectl get node $node -o wide
+kubectl get pods -A --field-selector spec.nodeName=$node -o wide
+kubectl get pods -A -l app=graceful-web -o wide
+kubectl get pdb -A
+kubectl -n ch053 get pods -o wide
+</code></pre>
+<p>Verify the worker hosts a demo Pod, has enough replacement capacity elsewhere, and does not host unapproved workloads or irreplaceable local storage. Record its original schedulability. Stop if the selector matches any unrelated Pod or the API lacks eviction support.</p>
+<pre><code class="language-powershell">$before = kubectl --context $labContext get node $node -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify node" }
+$worker = $before | ConvertFrom-Json
+if ($worker.spec.unschedulable) { throw "Already cordoned" }
+kubectl --context $labContext drain $node --ignore-daemonsets --pod-selector=app=graceful-web --timeout=5m
+if ($LASTEXITCODE -ne 0) { throw "Check partial eviction and cordon state" }
+</code></pre>
+<p>Drain cordons the <strong>whole node</strong>. This filtered exercise only targets matching Pods across namespaces. This leaves other workloads in place and cannot certify a node for shutdown. A timeout can leave the node cordoned with evictions in progress. Inspect actual state before recovery. Drain can fail due to unmanaged Pods, <code>emptyDir</code>, PDBs, topology or storage constraints. Do <strong>not</strong> automatically add <code>--force</code>, <code>--delete-emptydir-data</code> or <code>--disable-eviction</code>.</p>
+<p>After verifying workloads and obtaining approval to return the node to service:</p>
+<pre><code class="language-powershell">kubectl -n ch053 rollout status deployment/graceful-web --timeout=180s
+kubectl -n ch053 get pdb graceful-web -o wide
+$currentUid = kubectl --context $labContext get node $node -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $currentUid -ne $worker.metadata.uid) { throw "Check node identity" }
+kubectl --context $labContext uncordon $node
+kubectl get node $node -o wide
+</code></pre>
+<p>Never uncordon a node that was already intentionally cordoned before the lab.</p>
+<h2 id="11-lab-7--blocked-drain-and-stateful-shutdown-incident">11. Lab 7 — Blocked drain and stateful shutdown incident</h2>
+<p><strong>Scenario:</strong> a three-replica API has only two Ready Pods under <code>minAvailable: 2</code>. A node drain is blocked. The same node hosts a database leader that needs 90 seconds to transfer leadership, but its Pod has a 30-second grace period. Even before hook and flush time, the transfer exceeds the grace period by 60 seconds. Complete and verify a planned handoff before eviction. A template change will not extend the deadline of a Pod already terminating.</p>
+<h3 id="read-only-evidence">Read-only evidence</h3>
+<pre><code class="language-powershell">kubectl get pdb -A -o wide
+kubectl get pods -A -o wide
+kubectl get statefulsets -A
+kubectl get events -A --sort-by=.lastTimestamp
+kubectl get nodes -o wide
+</code></pre>
+<h3 id="required-response">Required response</h3>
+<ol>
+<li>Stop drain escalation; do not bypass the PDB.</li>
+<li>Identify why the third API replica is not Ready (capacity, probes, image, network or storage).</li>
+<li>Restore healthy API capacity and wait for PDB allowance.</li>
+<li>Confirm database leader transfer, replication health, quorum and backup state.</li>
+<li>Increase grace period only through an approved workload change and validated shutdown test.</li>
+<li>Consider DB-specific maintenance/failover procedures rather than relying on Kubernetes eviction alone.</li>
+<li>Resume maintenance only when SLOs, PDB and data-safety checks pass.</li>
+<li>Validate API request success, latency and database reads/writes after maintenance.</li>
+</ol>
+<p><strong>Expected:</strong> an explicit no-go decision until both application availability and stateful safety are satisfied.</p>
+<h2 id="12-graceful-shutdown-mechanics-and-failure-patterns">12. Graceful shutdown mechanics and failure patterns</h2>
+<h3 id="pod-termination-sequence">Pod termination sequence</h3>
+<p>The API marks the Pod for deletion; the kubelet initiates termination. When configured, <code>preStop</code> executes and consumes grace-period time. On Linux the usual stop signal is SIGTERM, as handled by this lab. Check the image STOPSIGNAL and any supported container override. Allow time for hooks, in-flight work, flushing and a safety margin. If the process remains after the grace period, it can be forcibly terminated. EndpointSlice and traffic routing changes occur asynchronously.</p>
+<h3 id="common-problems">Common problems</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Remediation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Drain waits indefinitely</td>
+<td>PDB allowance zero</td>
+<td>Restore healthy replicas/capacity</td>
+</tr>
+<tr>
+<td>Pod remains Terminating</td>
+<td>Slow shutdown, finalizer, volume issue</td>
+<td>Events, app logs, finalizers</td>
+</tr>
+<tr>
+<td>Requests fail during drain</td>
+<td>Inflight requests cut off</td>
+<td>Application drain + LB behavior</td>
+</tr>
+<tr>
+<td>Database leader killed</td>
+<td>Grace too short/no failover</td>
+<td>DB-aware leadership handoff</td>
+</tr>
+<tr>
+<td>New Pods Pending</td>
+<td>Taints, affinity, quotas, PVCs</td>
+<td>Scheduler events</td>
+</tr>
+<tr>
+<td>PDB matches no Pods</td>
+<td>Incorrect selector</td>
+<td>Verify labels and namespace</td>
+</tr>
+<tr>
+<td>PDB matches too many Pods</td>
+<td>Broad selector</td>
+<td>Narrow labels and ownership</td>
+</tr>
+<tr>
+<td>Eviction bypasses protection</td>
+<td>Direct deletion/unsafe flag</td>
+<td>Use Eviction API and approval</td>
+</tr>
+<tr>
+<td>Jobs duplicate work</td>
+<td>Missing lease/idempotency</td>
+<td>Safe worker shutdown protocol</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-pdb-policy-design-patterns">13. PDB policy design patterns</h2>
+<h3 id="stateless-api">Stateless API</h3>
+<p>Use at least two or three replicas, topology spread, readiness probes and a PDB aligned with SLO. Ensure enough spare capacity for maintenance. Test real traffic during eviction.</p>
+<h3 id="stateful-quorum-service">Stateful quorum service</h3>
+<p>Base PDB on <strong>application quorum and replication</strong>, not only Kubernetes Pod count. For a three-voter database, a PDB may limit voluntary disruption to one Pod, but the application must verify the remaining voters are healthy before leadership handoff.</p>
+<h3 id="singleton-or-local-storage-workload">Singleton or local-storage workload</h3>
+<p>A PDB cannot create redundancy. A singleton with <code>minAvailable: 1</code> blocks eviction by design. Schedule a planned outage or implement application-level HA/storage migration rather than bypassing the budget.</p>
+<h3 id="background-worker">Background worker</h3>
+<p>Implement job leasing, graceful stop-accepting-work, completion checkpointing and idempotent retries. A PDB protects Pod count but does not guarantee in-flight task correctness.</p>
+<h2 id="14-production-disruption-runbook">14. Production disruption runbook</h2>
+<h3 id="before-maintenance">Before maintenance</h3>
+<ol>
+<li>Inventory workloads, controllers, PDBs, storage and node topology.</li>
+<li>Confirm healthy replicas, <code>disruptionsAllowed</code> and replacement capacity.</li>
+<li>Verify readiness, graceful termination and application failover behavior.</li>
+<li>Establish error-rate/latency baseline, owner and abort thresholds.</li>
+<li>For stateful services, confirm backups, quorum and leader transfer.</li>
+</ol>
+<h3 id="during-maintenance">During maintenance</h3>
+<ol>
+<li>Cordon the approved node.</li>
+<li>Drain through the Eviction API and respect PDBs.</li>
+<li>Monitor terminating Pods, EndpointSlices and replacement scheduling.</li>
+<li>Verify application transactions and customer-facing SLIs.</li>
+<li>Stop if error budgets or data-safety gates are violated.</li>
+</ol>
+<h3 id="after-maintenance">After maintenance</h3>
+<ol>
+<li>Verify node health, Pod readiness, endpoints and storage.</li>
+<li>Uncordon only when intended and approved.</li>
+<li>Confirm application and database health.</li>
+<li>Record disruption duration, PDB behavior and incident follow-ups.</li>
+</ol>
+<h2 id="15-cleanup">15. Cleanup</h2>
+<p>Confirm this is still the dedicated disposable namespace with no unrelated resources. Deletion removes everything in it.</p>
+<pre><code class="language-powershell">kubectl -n ch053 get deployment,pdb,service,pods
+$uid = kubectl --context $labContext get namespace ch053 -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+kubectl --context $labContext delete namespace ch053 --timeout=120s
+</code></pre>
+<p>If the optional drain lab cordoned a node, confirm it is restored to the intended scheduling state. Do not delete or uncordon unrelated nodes as cleanup.</p>
+<h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
+<ul>
+<li>☐ Voluntary versus involuntary disruptions explained.</li>
+<li>☐ PDB selector and <code>minAvailable</code>/<code>maxUnavailable</code> understood.</li>
+<li>☐ <code>disruptionsAllowed</code> and healthy replica status inspected.</li>
+<li>☐ Eviction API exercised in an isolated namespace.</li>
+<li>☐ Grace period, <code>preStop</code> and SIGTERM sequence understood.</li>
+<li>☐ Endpoint and application request-drain behavior assessed.</li>
+<li>☐ Stateful quorum and leadership handoff reviewed.</li>
+<li>☐ Blocked drain incident resolved without bypassing safety.</li>
+<li>☐ Optional node-drain rehearsal completed only with approval.</li>
+<li>☐ Production runbook and application SLI acceptance documented.</li>
+<li>☐ Actual runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<h2 id="17-references">17. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">Termination of Pods</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Budget configuration and rounding</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">API-initiated eviction</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">PDB API fields</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">kubectl drain options</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl authorization checks</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions and PodDisruptionBudgets</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod Lifecycle and Termination</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/">Container Lifecycle Hooks</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely Drain a Node</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">StatefulSets</a></li>
+</ul>
+<hr/>
+<p><a href="052-etcd-operations-quorum-and-recovery.html">← Previous · 052</a> · <a href="../index.html">Chapter index</a> · <a href="054-multi-zone-availability-and-failure-domains.html">Next · Chapter 054 — Multi-Zone Availability and Failure Domains →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/053-poddisruptionbudgets-and-graceful-shutdown.md">Markdown source</a></footer></main></div></body></html>

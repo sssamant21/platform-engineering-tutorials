@@ -1,0 +1,709 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 077 — EKS Node Groups and Karpenter · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture-and-provisioning-models">2. Architecture and provisioning models</a><a href="#3-lab-1--confirm-aws-identity-and-eks-cluster-ownership">3. Lab 1 — Confirm AWS identity and EKS cluster ownership</a><a href="#4-lab-2--inventory-managed-node-groups-and-node-health">4. Lab 2 — Inventory managed node groups and node health</a><a href="#5-lab-3--diagnose-scheduling-demand-before-scaling">5. Lab 3 — Diagnose scheduling demand before scaling</a><a href="#6-lab-4--design-baseline-versus-elastic-node-capacity">6. Lab 4 — Design baseline versus elastic node capacity</a><a href="#7-lab-5--inspect-karpenter-installation-and-api-versions">7. Lab 5 — Inspect Karpenter installation and API versions</a><a href="#8-lab-6--define-an-ec2nodeclass">8. Lab 6 — Define an EC2NodeClass</a><a href="#9-lab-7--define-a-bounded-nodepool">9. Lab 7 — Define a bounded NodePool</a><a href="#10-lab-8--generate-controlled-scheduling-demand">10. Lab 8 — Generate controlled scheduling demand</a><a href="#11-lab-9--disruption-budgets-consolidation-and-graceful-termination">11. Lab 9 — Disruption budgets, consolidation and graceful termination</a><a href="#12-lab-10--spot-interruption-and-capacity-shortage-tabletop">12. Lab 10 — Spot interruption and capacity shortage tabletop</a><a href="#13-lab-11--managed-node-group-upgrade-and-safe-replacement">13. Lab 11 — Managed node group upgrade and safe replacement</a><a href="#14-lab-12--capacity-and-cost-acceptance-project">14. Lab 12 — Capacity and cost acceptance project</a><a href="#15-troubleshooting-matrix">15. Troubleshooting matrix</a><a href="#16-production-operations-runbook">16. Production operations runbook</a><a href="#17-cleanup-and-safeguards">17. Cleanup and safeguards</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 16 — Amazon EKS Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-077--eks-node-groups-and-karpenter">Chapter 077 — EKS Node Groups and Karpenter</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 16 — Managed Kubernetes on AWS and Azure</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, AWS platform and FinOps engineers<br/>
+<strong>Prerequisites:</strong> Chapter 076; scheduling and resource management (Chapters 021–025); AWS CLI v2, kubectl, Windows PowerShell; approved EKS staging cluster; optional Karpenter installation and Helm</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>An EKS cluster runs latency-sensitive APIs, PostgreSQL workloads and batch jobs. A nightly ingestion job causes Pods to remain Pending, while existing EC2 nodes are underutilized during daytime. The platform team wants to use EKS managed node groups for stable baseline capacity and Karpenter for workload-driven scaling without triggering unsafe disruptions to databases.</p>
+<p><strong>Mission:</strong> compare provisioning models, design baseline and elastic capacity, configure safe NodePools and EC2NodeClasses, validate scheduling and consolidation, and create incident runbooks for node pressure, Spot interruptions and failed node replacement.</p>
+<p><strong>Safety:</strong> Node provisioning, scale-down, consolidation, eviction, node deletion and cluster IAM changes are mutating operations. Execute only in an approved staging cluster with change authorization, workload ownership and a cost budget.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Explain EKS managed node groups, Auto Scaling Groups and Karpenter responsibilities.</li>
+<li>Distinguish Cluster Autoscaler-style group scaling from Karpenter's direct node provisioning.</li>
+<li>Inventory node capacity, taints, labels, topology and workload requests.</li>
+<li>Configure NodePools and EC2NodeClasses and interpret controller-created NodeClaims.</li>
+<li>Use On-Demand and Spot safely for different workload classes.</li>
+<li>Apply disruption budgets, consolidation and graceful termination safeguards.</li>
+<li>Understand PDBs, <code>do-not-disrupt</code>, stateful Pods and topology constraints.</li>
+<li>Troubleshoot unschedulable Pods, capacity shortages and bootstrap failures.</li>
+<li>Model node utilization, IP exhaustion, quotas and cloud cost.</li>
+<li>Validate a controlled staging rollout and rollback strategy.</li>
+</ol>
+<h2 id="2-architecture-and-provisioning-models">2. Architecture and provisioning models</h2>
+<p>The Kubernetes scheduler binds Pods to suitable nodes. When a Pod cannot fit, a provisioner may add capacity. Once a new node joins, the scheduler still decides placement. Compare three ownership models.</p>
+<ol>
+<li><strong>Managed node group.</strong> EKS manages an EC2 Auto Scaling group (ASG). Minimum, desired and maximum sizes set its bounds and target. A controller such as Cluster Autoscaler can change desired capacity for eligible demand. Raising the maximum alone adds no nodes.</li>
+<li><strong>Self-managed Karpenter on AWS.</strong> The controller combines pending Pod requirements with dynamic NodePool policy and EC2NodeClass configuration. It creates NodeClaims to request capacity. A NodeClaim records the lifecycle of a particular node. Operators normally configure the pool and class, then observe the claims.</li>
+<li><strong>EKS Auto Mode.</strong> AWS operates the provisioning controller. Auto Mode uses a NodeClass in the <code>eks.amazonaws.com</code> API group. Sections 7–11 below target the self-managed AWS provider with <code>karpenter.k8s.aws/v1</code> EC2NodeClass. Do not submit those templates to Auto Mode.</li>
+</ol>
+<p>The comparison below assumes a dynamic NodePool without a fixed replica count.</p>
+<h3 id="comparison">Comparison</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Managed node groups</th>
+<th>Karpenter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Provisioning unit</td>
+<td>Node group/ASG</td>
+<td>NodeClaim backed by EC2 instance</td>
+</tr>
+<tr>
+<td>Instance flexibility</td>
+<td>Defined group types/config</td>
+<td>Flexible instance constraints</td>
+</tr>
+<tr>
+<td>Scale-out trigger</td>
+<td>ASG desired capacity or autoscaler</td>
+<td>Unschedulable Pod demand</td>
+</tr>
+<tr>
+<td>Lifecycle</td>
+<td>EKS managed updates</td>
+<td>Karpenter disruption/expiration and node lifecycle</td>
+</tr>
+<tr>
+<td>Stable baseline</td>
+<td>Excellent fit</td>
+<td>Possible with careful policies</td>
+</tr>
+<tr>
+<td>Spot diversification</td>
+<td>Multiple groups or mixed instances</td>
+<td>Flexible eligible instance selection</td>
+</tr>
+<tr>
+<td>Operational risk</td>
+<td>Group scaling/update limits</td>
+<td>Provisioning and consolidation policy complexity</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not run multiple autoscalers against the same ownership domain without an explicit design. Karpenter-provisioned nodes should not be treated as managed-node-group members.</p>
+<h2 id="3-lab-1--confirm-aws-identity-and-eks-cluster-ownership">3. Lab 1 — Confirm AWS identity and EKS cluster ownership</h2>
+<p>Continue in the PowerShell session from <a href="076-amazon-eks-architecture-and-provisioning.html">Chapter 076</a>, sections 3–6 and 12. For a fresh session use its existing-cluster path. Do not provision another cluster. Use the dedicated kubeconfig and expected AWS account, Region, profile, cluster and VPC from those checks. Without staging access, complete the worked examples and mark live checks untested.</p>
+<pre><code class="language-powershell">Confirm-Ch076Account
+Confirm-Ch076Cluster
+$raw = aws eks describe-cluster --name $cluster --region $region --profile $awsProfile --query cluster --output json
+if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Cannot verify EKS identity' }
+$current = $raw | ConvertFrom-Json
+if ($current.arn -cne $approvedArn -or $current.endpoint -cne $eks.endpoint -or $current.status -ne 'ACTIVE') { throw 'Unexpected cluster' }
+kubectl --kubeconfig $kube --context $ctx get nodes -o wide
+if ($LASTEXITCODE -ne 0) { throw 'Check Kubernetes access' }
+</code></pre>
+<p>Check the printed principal against the approved role. AWS permissions and Kubernetes authorization are separate. Stop if the endpoint, identity or environment is ambiguous.</p>
+<h2 id="4-lab-2--inventory-managed-node-groups-and-node-health">4. Lab 2 — Inventory managed node groups and node health</h2>
+<pre><code class="language-powershell">aws eks list-nodegroups --cluster-name $cluster --region $region --profile $awsProfile
+kubectl --kubeconfig $kube --context $ctx get nodes -L 'eks.amazonaws.com/nodegroup,topology.kubernetes.io/zone,karpenter.sh/nodepool' -o wide
+kubectl --kubeconfig $kube --context $ctx top nodes
+kubectl --kubeconfig $kube --context $ctx get pods -A -o wide
+</code></pre>
+<p>Metrics Server or another resource metrics provider is needed for <code>kubectl --kubeconfig $kube --context $ctx top</code>. If a managed group exists, select it for this block and section 13. An empty group list does not rule out other compute types.</p>
+<pre><code class="language-powershell">$group = Read-Host 'Managed node group name from the list'
+if (!$group) { throw 'Group name required' }
+aws eks describe-nodegroup --cluster-name $cluster --nodegroup-name $group --region $region --profile $awsProfile --query 'nodegroup.{Status:status,Scaling:scalingConfig,Capacity:capacityType,InstanceTypes:instanceTypes,Subnets:subnets,Health:health,ASGs:resources.autoScalingGroups}' --output json
+</code></pre>
+<p>Correlate node provider IDs with EC2 instances and the ASG or NodeClaim. A label is a useful clue, but ownership matters before any replacement.</p>
+<h3 id="inventory-worksheet">Inventory worksheet</h3>
+<pre><code class="language-text">Node group:
+Min / desired / max:
+Instance family and generation:
+On-Demand / Spot:
+AMI / Kubernetes version:
+Subnets and AZs:
+Labels / taints:
+CPU and memory allocatable:
+Requested vs actual CPU/memory:
+Pod IP headroom:
+EBS attachment limits:
+PDB-sensitive workloads:
+Current cost owner:
+</code></pre>
+<p><strong>Expected:</strong> distinguish baseline nodes, Karpenter-owned nodes and any legacy self-managed nodes.</p>
+<h2 id="5-lab-3--diagnose-scheduling-demand-before-scaling">5. Lab 3 — Diagnose scheduling demand before scaling</h2>
+<pre><code class="language-powershell">$ns = Read-Host 'Affected workload namespace'
+if (!$ns) { throw 'Namespace required' }
+kubectl --kubeconfig $kube --context $ctx -n $ns get pods '--field-selector=status.phase=Pending' -o wide
+kubectl --kubeconfig $kube --context $ctx -n $ns get 'replicasets,jobs,resourcequotas,limitranges,pdb'
+kubectl --kubeconfig $kube --context $ctx -n $ns get events '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<p>For an existing affected Pod, inspect its admitted requests and conditions. Describe a candidate node to compare allocatable capacity with existing requests.</p>
+<pre><code class="language-powershell">$pod = Read-Host 'Affected Pod name'
+$node = Read-Host 'Candidate node name'
+kubectl --kubeconfig $kube --context $ctx -n $ns describe pod $pod
+kubectl --kubeconfig $kube --context $ctx describe node $node
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Next decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No Pod and controller reports FailedCreate</td>
+<td>Resolve quota, policy or admission errors before sizing nodes.</td>
+</tr>
+<tr>
+<td>Unbound Pod with PodScheduled=False and Unschedulable</td>
+<td>Check effective requests, taints, required affinity, topology spread, Pod slots and PV zone. Can any approved instance fit?</td>
+</tr>
+<tr>
+<td>Eligible pool but no claim</td>
+<td>Check pool readiness, limits, competing provisioners and controller events.</td>
+</tr>
+<tr>
+<td>Bound Pod still Pending</td>
+<td>Inspect CNI address allocation, image pull, init container and volume attach events. More nodes may not address the failure.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A node can show low CPU use while its CPU request budget is full. Use <a href="069-cpu-memory-network-and-storage-capacity-planning.html">Chapter 069</a> to calculate effective requests.</p>
+<h2 id="6-lab-4--design-baseline-versus-elastic-node-capacity">6. Lab 4 — Design baseline versus elastic node capacity</h2>
+<h3 id="workload-placement">Workload placement</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Preferred capacity strategy</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CoreDNS and Karpenter controller</td>
+<td>Reliable baseline nodes</td>
+<td>Avoid bootstrap/dependency loops</td>
+</tr>
+<tr>
+<td>Latency-sensitive API</td>
+<td>On-Demand baseline plus elastic headroom</td>
+<td>Availability and predictable scheduling</td>
+</tr>
+<tr>
+<td>Batch processing</td>
+<td>Diversified Spot where interruption-tolerant</td>
+<td>Lower cost</td>
+</tr>
+<tr>
+<td>PostgreSQL/MongoDB</td>
+<td>Controlled On-Demand placement</td>
+<td>Storage and eviction sensitivity</td>
+</tr>
+<tr>
+<td>GPU inference</td>
+<td>Dedicated constraints, quotas and node classes</td>
+<td>Hardware-specific scheduling</td>
+</tr>
+<tr>
+<td>Temporary jobs</td>
+<td>Elastic NodePool with limits</td>
+<td>Avoid idle baseline spend</td>
+</tr>
+</tbody>
+</table></div>
+<p>Node-local agents such as the VPC CNI must also reach eligible new EC2 nodes. Check DaemonSet selectors, taint tolerations and resource requests. A Karpenter controller needs stable compute. If its only hosting nodes are provisioned by itself and are disrupted, recovery can become difficult. Use managed nodes or another documented reliable hosting strategy.</p>
+<h3 id="capacity-worksheet">Capacity worksheet</h3>
+<pre><code class="language-text">Baseline peak requested CPU:
+Baseline peak requested memory:
+System DaemonSet overhead:
+Kube/system reserved resources:
+Peak burst requests:
+Zone-failure spare capacity:
+Spot interruption tolerance:
+Max Pod density and IP limits:
+NodePool aggregate CPU/memory limits:
+Monthly compute budget:
+</code></pre>
+<h3 id="worked-placement-exercise">Worked placement exercise</h3>
+<p>After node reservations, a candidate has 3600m CPU and 14 GiB allocatable. Subtract required DaemonSets once, here 400m and 2 GiB. Each batch Pod requests 500m and 2 GiB. With eight remaining Pod slots and five usable Pod addresses, the practical upper bound is min(6, 6, 8, 5) = 5. Twelve such Pods need at least three nodes. If six must run in each of two zones, each zone needs two nodes, four total. Address exhaustion can also appear during sandbox creation after scheduling. Validate subnet and instance limits independently.</p>
+<h2 id="7-lab-5--inspect-karpenter-installation-and-api-versions">7. Lab 5 — Inspect Karpenter installation and API versions</h2>
+<pre><code class="language-powershell">kubectl --kubeconfig $kube --context $ctx api-resources | Select-String -Pattern 'karpenter|nodeclass'
+kubectl --kubeconfig $kube --context $ctx get deployments -A | Select-String -Pattern 'karpenter'
+</code></pre>
+<p>Identify the actual controller deployment and namespace with the platform owner. For a self-managed AWS installation verify that both v1 APIs are served and the controller runs on independent capacity. If absent, skip the Karpenter execution blocks and continue with design review.</p>
+<pre><code class="language-powershell">$karpenterNs = Read-Host 'Controller namespace'
+$controller = Read-Host 'Karpenter Deployment name'
+kubectl --kubeconfig $kube --context $ctx -n $karpenterNs get deployment $controller -o wide
+kubectl --kubeconfig $kube --context $ctx -n $karpenterNs get pods -o wide
+kubectl --kubeconfig $kube --context $ctx get nodepools.karpenter.sh
+kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh
+kubectl --kubeconfig $kube --context $ctx get ec2nodeclasses.karpenter.k8s.aws
+kubectl --kubeconfig $kube --context $ctx explain nodepool.spec '--api-version=karpenter.sh/v1'
+kubectl --kubeconfig $kube --context $ctx explain ec2nodeclass.spec '--api-version=karpenter.k8s.aws/v1'
+</code></pre>
+<h3 id="installation-prerequisites">Installation prerequisites</h3>
+<ul>
+<li>Supported EKS/Karpenter/Kubernetes version combination.</li>
+<li>IAM controller role or EKS Pod Identity and node instance profile/role.</li>
+<li>EC2, pricing and interruption event permissions as required.</li>
+<li>Subnet/security group discovery tags and selection.</li>
+<li>SQS interruption queue/event integration where configured.</li>
+<li>Node bootstrap and AMI family compatibility.</li>
+<li>CoreDNS/CNI and network access to AWS APIs.</li>
+<li>Capacity and spending limits.</li>
+</ul>
+<p><strong>Expected:</strong> Karpenter CRDs and controller are healthy before any NodePool is applied.</p>
+<h2 id="8-lab-6--define-an-ec2nodeclass">8. Lab 6 — Define an EC2NodeClass</h2>
+<p><strong>Staging-only template.</strong> Save <code>ch077-ec2nodeclass.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: ch077-general
+spec:
+  amiSelectorTerms:
+    - alias: al2023@vREPLACE_WITH_APPROVED_YYYYMMDD
+  role: REPLACE_WITH_KARPENTER_NODE_IAM_ROLE_NAME
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: REPLACE_WITH_CLUSTER_DISCOVERY_TAG
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: REPLACE_WITH_CLUSTER_DISCOVERY_TAG
+  tags:
+    environment: staging
+    owner: platform-team
+</code></pre>
+<p>This is a <strong>version-specific design template</strong>. Replace the AMI date with a published release for the selected Kubernetes version and Region. Verify the installed Karpenter API schema, supported AMI alias, role/instance-profile model and discovery tags. A pinned AMI alias is preferable for reviewed rollout reproducibility; a floating <code>@latest</code> can change unexpectedly.</p>
+<pre><code class="language-powershell">kubectl --kubeconfig $kube --context $ctx create '--dry-run=server' -f .\ch077-ec2nodeclass.yaml
+</code></pre>
+<p>Use exactly one of <code>role</code> and <code>instanceProfile</code>. The controller needs IAM API connectivity to manage an instance profile from a role. Without that connectivity, supply a pre-created instance profile instead. Check the node role's cluster access separately from the controller's AWS permissions. Review all security groups matching the selectors and ensure only intended subnets are eligible.</p>
+<p>Use the class dry run only for a new name. If the class exists, inspect it instead. The dry run requires the CRD to be installed and placeholders replaced. It does not validate all AWS resource permissions or prove nodes can launch.</p>
+<h2 id="9-lab-7--define-a-bounded-nodepool">9. Lab 7 — Define a bounded NodePool</h2>
+<p>Save <code>ch077-nodepool.yaml</code>. Skip the create dry run if the name already exists and verify ownership before continuing.</p>
+<pre><code class="language-yaml">apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: ch077-general
+spec:
+  template:
+    metadata:
+      labels:
+        workload-tier: ch077-elastic
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: ch077-general
+      taints:
+        - key: training.example.com/ch077
+          value: "true"
+          effect: NoSchedule
+      requirements:
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+        - key: karpenter.k8s.aws/instance-generation
+          operator: Gt
+          values: ["4"]
+  limits:
+    cpu: "32"
+    memory: 128Gi
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 10m
+    budgets:
+      - nodes: "10%"
+</code></pre>
+<p>The <code>limits</code> constrain aggregate NodePool provisioning, not individual Pod resource usage. NodePool limit enforcement can be eventually consistent during rapid scale-out; use AWS quotas and budget alarms as additional safeguards.</p>
+<pre><code class="language-powershell">kubectl --kubeconfig $kube --context $ctx create '--dry-run=server' -f .\ch077-nodepool.yaml
+kubectl --kubeconfig $kube --context $ctx get nodepools.karpenter.sh
+</code></pre>
+<p>The custom NoSchedule taint keeps ordinary workloads off these nodes unless they tolerate it. A toleration grants eligibility. The selector below chooses the named pool. Neither control is a security boundary. Confirm required system agents can tolerate the taint.</p>
+<h3 id="decide-whether-to-proceed">Decide whether to proceed</h3>
+<p>Both server dry runs check admission only. They persist no objects. Inspect pool and class names for collisions before proceeding. For a live exercise the platform owner must deploy the reviewed class and pool through the staging change process, in that order, or provide an equivalent dedicated pair with the exact names and settings. Do not adopt existing shared resources. If no pair is approved, stop here and mark provisioning untested.</p>
+<h2 id="10-lab-8--generate-controlled-scheduling-demand">10. Lab 8 — Generate controlled scheduling demand</h2>
+<p>Verify the installed objects match the approved manifests, including the resolved AMI, role, subnets, security groups, pool constraints, disruption settings and limits. Check the baseline NodeClaims before submitting demand. Stop on failed checks.</p>
+<pre><code class="language-powershell">Confirm-Ch076Account
+Confirm-Ch076Cluster
+$pool = 'ch077-general'
+kubectl --kubeconfig $kube --context $ctx wait '--for=condition=Ready' "ec2nodeclass.karpenter.k8s.aws/$pool" '--timeout=180s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect EC2NodeClass conditions' }
+kubectl --kubeconfig $kube --context $ctx wait '--for=condition=Ready' "nodepool.karpenter.sh/$pool" '--timeout=180s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect NodePool conditions' }
+kubectl --kubeconfig $kube --context $ctx get ec2nodeclasses.karpenter.k8s.aws $pool -o yaml
+kubectl --kubeconfig $kube --context $ctx get nodepools.karpenter.sh $pool -o yaml
+kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -l "karpenter.sh/nodepool=$pool" -o wide
+</code></pre>
+<p>Save <code>ch077-workload.yaml</code>. Replace the image placeholder with an approved Linux amd64 BusyBox image pinned by digest and reachable from the target subnets. The sleeping containers create scheduling demand through their requests without burning CPU. Three replicas request 750m CPU and 384 MiB memory before admission changes. They may fit on one node.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elastic-demo
+  namespace: ch077
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: elastic-demo
+  template:
+    metadata:
+      labels:
+        app: elastic-demo
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        karpenter.sh/nodepool: ch077-general
+      tolerations:
+        - key: training.example.com/ch077
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: REPLACE_WITH_APPROVED_BUSYBOX_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+</code></pre>
+<p><strong>Billable staging exercise.</strong> The Deployment can trigger EC2 and storage charges. Confirm the teardown owner and stop time. The Deployment restarts the container when sleep exits. Do not leave the exercise unattended.</p>
+<pre><code class="language-powershell">Confirm-Ch076Cluster
+$file = '.\ch077-workload.yaml'
+$manifest = Get-Content -LiteralPath $file -Raw -ErrorAction Stop
+if ($manifest -match 'REPLACE_' -or $manifest -notmatch '@sha256:[a-f0-9]{64}') { throw 'Check image digest' }
+$labUid = kubectl --kubeconfig $kube --context $ctx create namespace ch077 -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$labUid) { throw 'Fresh namespace required' }
+function Confirm-Ch077Namespace {
+    Confirm-Ch076Cluster
+    $uid = kubectl --kubeconfig $kube --context $ctx get namespace ch077 -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw 'Namespace mismatch' }
+}
+Confirm-Ch077Namespace
+[DateTime]::UtcNow.ToString('o')
+$demoUid = kubectl --kubeconfig $kube --context $ctx -n ch077 create -f $file -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check Deployment creation' }
+kubectl --kubeconfig $kube --context $ctx -n ch077 rollout status deployment/elastic-demo '--timeout=300s'
+if ($LASTEXITCODE -ne 0) { Write-Warning 'Rollout incomplete. Inspect events and follow section 17.' }
+kubectl --kubeconfig $kube --context $ctx -n ch077 get pods -o wide
+kubectl --kubeconfig $kube --context $ctx -n ch077 get events '--sort-by=.metadata.creationTimestamp'
+kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -l "karpenter.sh/nodepool=$pool" -o wide
+kubectl --kubeconfig $kube --context $ctx get nodes -l "karpenter.sh/nodepool=$pool" -L 'karpenter.sh/capacity-type,topology.kubernetes.io/zone'
+</code></pre>
+<p>Compare each scheduled node with the pool list. Record three Ready Pods on the intended pool as a placement pass. If suitable capacity already existed, record new provisioning as untested. To demonstrate provisioning, compare claim IDs and timestamps before and after, map the new provider ID to EC2 and verify the following conditions.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Evidence</th>
+<th>If stalled</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Launched</td>
+<td>Provider launched an instance</td>
+<td>Check IAM, EC2 capacity, quotas and pool limits</td>
+</tr>
+<tr>
+<td>Registered</td>
+<td>Node joined the cluster</td>
+<td>Check bootstrap, node access and API connectivity</td>
+</tr>
+<tr>
+<td>Initialized</td>
+<td>Node Ready, startup taints removed and expected resources registered</td>
+<td>Check CNI, DaemonSets and device plugins</td>
+</tr>
+</tbody>
+</table></div>
+<p>A rollout timeout leaves Pods and potential charges active. Capture evidence promptly and proceed to section 17 if the time or cost limit is reached.</p>
+<h2 id="11-lab-9--disruption-budgets-consolidation-and-graceful-termination">11. Lab 9 — Disruption budgets, consolidation and graceful termination</h2>
+<p>Karpenter may consolidate or replace nodes when doing so is permitted by its policies. Kubernetes PodDisruptionBudgets and workload termination behavior affect voluntary evictions.</p>
+<pre><code class="language-powershell">kubectl --kubeconfig $kube --context $ctx get pdb -A
+kubectl --kubeconfig $kube --context $ctx get nodepools -o yaml
+kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -o wide
+kubectl --kubeconfig $kube --context $ctx get nodes -L karpenter.sh/nodepool
+kubectl --kubeconfig $kube --context $ctx -n ch077 describe deployment elastic-demo
+</code></pre>
+<h3 id="interpret-a-10-disruption-budget">Interpret a 10% disruption budget</h3>
+<p>For the sample pool, <code>WhenEmpty</code> restricts consolidation to empty nodes. The ten-minute delay follows Pod additions or removals. It does not guarantee termination at minute ten. Drift is a separate disruption reason.</p>
+<p>For a percentage budget, round the pool size times the fraction up, then subtract deleting and NotReady nodes. With three healthy nodes, ceil(3 × 0.10) = 1 voluntary disruption can be considered. With one already deleting, no further disruption fits. This budget does not establish replacement capacity. Where multiple budgets apply, the most restrictive wins.</p>
+<p>A PodDisruptionBudget (PDB) applies to matching Pods, independently of pool membership. Three healthy replicas with minAvailable of two normally allow one voluntary eviction. If another replica becomes unready, check for zero allowed disruptions. The demo does not create a PDB.</p>
+<h3 id="safe-disruption-policy">Safe disruption policy</h3>
+<ul>
+<li>Use PDBs to protect minimum availability.</li>
+<li>Configure <code>terminationGracePeriodSeconds</code> for graceful shutdown.</li>
+<li>Review Karpenter NodePool disruption budgets.</li>
+<li>Use <code>karpenter.sh/do-not-disrupt</code> only with clear ownership and lifecycle plan.</li>
+<li>Avoid consolidation experiments on database primaries or quorum-sensitive workloads.</li>
+<li>Understand that some forceful interruption/expiration or node-failure paths may not honor normal voluntary-disruption protections.</li>
+<li>Observe replacement readiness before approving node removal.</li>
+</ul>
+<p>Expiration and infrastructure interruptions bypass the NodePool voluntary disruption budget. A do-not-disrupt annotation cannot stop EC2 from reclaiming an instance. A configured node termination deadline can end a drain despite blocking Pods. For databases, verify leader placement, replication lag, quorum and volume zone before considering any maintenance.</p>
+<h2 id="12-lab-10--spot-interruption-and-capacity-shortage-tabletop">12. Lab 10 — Spot interruption and capacity shortage tabletop</h2>
+<p><strong>Scenario:</strong> a batch NodePool uses Spot instances and a capacity interruption occurs during a large ingestion job.</p>
+<h3 id="response-sequence">Response sequence</h3>
+<ol>
+<li>Confirm interruption signal and affected NodeClaims.</li>
+<li>Check queue/job retry and idempotency behavior.</li>
+<li>Validate graceful termination and checkpointing.</li>
+<li>Check Karpenter interruption-handling configuration.</li>
+<li>Ensure multiple eligible instance families/sizes and AZs.</li>
+<li>Evaluate On-Demand fallback policy for critical work.</li>
+<li>Monitor provisioning latency and Pending Pods.</li>
+<li>Record interrupted jobs, replay and cost impact.</li>
+</ol>
+<h3 id="design-comparison">Design comparison</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Spot recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stateless idempotent batch</td>
+<td>Often appropriate</td>
+</tr>
+<tr>
+<td>Queue consumers with checkpointing</td>
+<td>Appropriate with careful termination</td>
+</tr>
+<tr>
+<td>Latency-sensitive serving</td>
+<td>Limited/controlled use</td>
+</tr>
+<tr>
+<td>Database primary or quorum member</td>
+<td>Usually prefer stable On-Demand</td>
+</tr>
+<tr>
+<td>GPU batch inference</td>
+<td>Depends on checkpoint and capacity availability</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="worked-response">Worked response</h3>
+<p>The lab pool requests On-Demand only. This separate tabletop assumes a Spot batch pool. Check EventBridge delivery to the configured SQS interruption queue and the controller's queue permissions. Do not assume the replacement will be Ready before termination. A Spot-only requirement also rules out On-Demand fallback.</p>
+<p>Suppose the last durable checkpoint is offset 900 and external effects through 930 were committed. On restart verify the checkpoint convention. If 900 was the last completed record, resume at 901 and deduplicate the 30 potentially repeated effects through 930 using stable event IDs. Advance the checkpoint only after durable processing.</p>
+<h2 id="13-lab-11--managed-node-group-upgrade-and-safe-replacement">13. Lab 11 — Managed node group upgrade and safe replacement</h2>
+<p>EKS managed node group updates can replace worker nodes. Plan PodDisruptionBudgets, capacity headroom, zone constraints and workload termination before an update.</p>
+<pre><code class="language-powershell">aws eks describe-nodegroup --cluster-name $cluster --nodegroup-name $group --region $region --profile $awsProfile --query 'nodegroup.{Status:status,Version:version,ReleaseVersion:releaseVersion,UpdateConfig:updateConfig,Health:health}' --output json
+aws eks list-updates --name $cluster --nodegroup-name $group --region $region --profile $awsProfile
+kubectl --kubeconfig $kube --context $ctx get pdb -A
+kubectl --kubeconfig $kube --context $ctx get pods -A -o wide
+</code></pre>
+<h3 id="update-strategy-and-disruption">Update strategy and disruption</h3>
+<p>The default managed update strategy adds capacity before replacing old nodes. Check temporary EC2 quota, subnet addresses and AZ availability. The minimal strategy removes old capacity first and can reduce available service capacity. For either strategy, a blocked drain can result in PodEvictionFailure after 15 minutes without force. Review the blocking workload and available replacements before retrying. Do not force an update to bypass a quorum safeguard.</p>
+<p>Reducing desired size or an ASG zone rebalance follows a different termination path. AWS documents that termination can proceed after 15 minutes even when a PDB blocks eviction. Karpenter budgets do not apply to managed node group updates.</p>
+<h3 id="maintenance-gate">Maintenance gate</h3>
+<ol>
+<li>Validate control-plane and node Kubernetes version skew.</li>
+<li>Confirm add-on/AMI compatibility.</li>
+<li>Verify PDBs and graceful shutdown behavior.</li>
+<li>Check spare capacity and EC2 quotas.</li>
+<li>Schedule a maintenance window for stateful workloads.</li>
+<li>Update one capacity domain at a time where feasible.</li>
+<li>Validate application SLIs and storage attachment after replacement.</li>
+<li>Preserve rollback strategy; node AMI downgrades may require replacement with a prior approved configuration.</li>
+</ol>
+<p><strong>Expected:</strong> reviewed update plan; no production node group update is performed by this tutorial.</p>
+<h2 id="14-lab-12--capacity-and-cost-acceptance-project">14. Lab 12 — Capacity and cost acceptance project</h2>
+<h3 id="capacity-metrics">Capacity metrics</h3>
+<pre><code class="language-powershell">kubectl --kubeconfig $kube --context $ctx top nodes
+kubectl --kubeconfig $kube --context $ctx top pods -A
+kubectl --kubeconfig $kube --context $ctx get nodes -o wide
+kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -o wide
+kubectl --kubeconfig $kube --context $ctx get pods -A '--field-selector=status.phase=Pending'
+kubectl --kubeconfig $kube --context $ctx get events -A '--sort-by=.metadata.creationTimestamp'
+</code></pre>
+<h3 id="cost-model">Cost model</h3>
+<pre><code class="language-text">Baseline On-Demand node hours:
+Elastic On-Demand node hours:
+Spot node hours and interruptions:
+EC2 family/generation:
+Savings Plans / Reserved Instance applicability:
+EBS volume and snapshot costs:
+NAT/data transfer costs:
+Karpenter consolidation savings estimate:
+Peak burst capacity:
+Monthly budget and owner:
+</code></pre>
+<p>Savings Plans and Reserved Instance applicability depends on the organization's billing arrangements. Do not present Spot savings as guaranteed; prices and availability change.</p>
+<h3 id="worked-compute-estimate">Worked compute estimate</h3>
+<p>For a 30-day month, two continuously running baseline nodes use 1440 node-hours. Four elastic nodes running three hours every night use 360 node-hours. At illustrative rates of $0.12 and $0.16 per node-hour respectively, compute totals $172.80 + $57.60 = $230.40. An additional ten idle minutes per elastic node per night adds 20 node-hours or $3.20. Actual lifetime depends on drain and consolidation. Use billing evidence and add cluster, disk, network and logging costs separately.</p>
+<h3 id="acceptance-gates">Acceptance gates</h3>
+<ul>
+<li>Pending Pods resolve for expected workloads.</li>
+<li>NodePool limits and instance constraints are respected.</li>
+<li>Core add-ons remain on reliable capacity.</li>
+<li>PDBs and disruption controls are reviewed.</li>
+<li>Spot interruption recovery is documented.</li>
+<li>Node group upgrade plan is approved.</li>
+<li>Budget alerts, EC2 quotas and residual charges are reviewed. A budget alert does not cap spending.</li>
+<li>No data integrity regression or dual-writer incident is introduced.</li>
+</ul>
+<h2 id="15-troubleshooting-matrix">15. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Karpenter controller unavailable</td>
+<td>Baseline nodes, IAM, image or network</td>
+<td>Controller Pod/Events</td>
+</tr>
+<tr>
+<td>No NodeClaim for Pending Pod</td>
+<td>Constraints, requests, quotas</td>
+<td>Pod Events, NodePool status</td>
+</tr>
+<tr>
+<td>NodeClaim launched but node absent</td>
+<td>Bootstrap, IAM, networking</td>
+<td>NodeClaim conditions, EC2 logs</td>
+</tr>
+<tr>
+<td>Node NotReady</td>
+<td>CNI, kubelet, DNS, security groups</td>
+<td>Node conditions and CNI</td>
+</tr>
+<tr>
+<td>NodePool not Ready</td>
+<td>EC2NodeClass unresolved</td>
+<td>NodePool/NodeClass conditions</td>
+</tr>
+<tr>
+<td>Pods Pending despite nodes</td>
+<td>Taints, affinity, topology, PVC</td>
+<td>Scheduler Events</td>
+</tr>
+<tr>
+<td>EC2 capacity unavailable</td>
+<td>Spot/instance type/AZ scarcity</td>
+<td>Broaden safe constraints</td>
+</tr>
+<tr>
+<td>High churn</td>
+<td>Aggressive consolidation/expiration</td>
+<td>Disruption policies and events</td>
+</tr>
+<tr>
+<td>Database eviction blocked</td>
+<td>PDB or do-not-disrupt</td>
+<td>PDB status and workload policy</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Excess scale-out, oversized requests</td>
+<td>NodeClaims, Cost Explorer</td>
+</tr>
+<tr>
+<td>Managed node update stalls</td>
+<td>PDB, capacity, node health</td>
+<td>EKS update details and Events</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="16-production-operations-runbook">16. Production operations runbook</h2>
+<h3 id="diagnose">Diagnose</h3>
+<ol>
+<li>Confirm workload impact and Pending Pods.</li>
+<li>Inspect scheduler Events and requests.</li>
+<li>Identify node ownership: managed node group or Karpenter.</li>
+<li>Inspect NodePool/NodeClaim or ASG/node group health.</li>
+<li>Verify IAM, subnet IPs, EC2 quotas and instance availability.</li>
+<li>Check PDBs, topology and stateful storage constraints.</li>
+</ol>
+<h3 id="remediate">Remediate</h3>
+<ol>
+<li>Prefer correcting invalid requests/constraints before scaling.</li>
+<li>Expand capacity only within approved budget and limits.</li>
+<li>Adjust NodePool requirements with reviewed impact.</li>
+<li>Avoid disruptive consolidation of critical stateful Pods.</li>
+<li>Validate replacement nodes and application SLIs.</li>
+<li>Record cost and capacity effects.</li>
+</ol>
+<h3 id="prevent">Prevent</h3>
+<ol>
+<li>Set alerts on Pending Pods and provisioning latency.</li>
+<li>Monitor subnet IPs, EC2 quotas and node health.</li>
+<li>Review PDBs and termination behavior.</li>
+<li>Keep core components on stable baseline capacity.</li>
+<li>Run scheduled cost and consolidation reviews.</li>
+<li>Test Spot interruption and AZ failure tabletop scenarios.</li>
+</ol>
+<h2 id="17-cleanup-and-safeguards">17. Cleanup and safeguards</h2>
+<p>Use the same session and verify the namespace and Deployment identities. Review the workload before removal. If creation failed before a UID was captured, inspect the objects with the staging owner instead of guessing ownership.</p>
+<pre><code class="language-powershell">Confirm-Ch077Namespace
+$found = kubectl --kubeconfig $kube --context $ctx -n ch077 get deployment elastic-demo -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$demoUid -or $found -ne $demoUid) { throw 'Deployment mismatch' }
+kubectl --kubeconfig $kube --context $ctx -n ch077 get 'deployments,pods' -o wide
+</code></pre>
+<p>After ownership review, remove only the demonstration workload. Leave namespace disposal to the staging owner.</p>
+<pre><code class="language-powershell">Confirm-Ch077Namespace
+kubectl --kubeconfig $kube --context $ctx -n ch077 delete deployment/elastic-demo '--cascade=foreground' '--timeout=180s'
+if ($LASTEXITCODE -ne 0) { throw 'Inspect remaining workload objects' }
+kubectl --kubeconfig $kube --context $ctx -n ch077 get pods
+kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -l "karpenter.sh/nodepool=$pool" -o wide
+</code></pre>
+<p>Recheck after the consolidation interval. Inspect remaining Pods, pool events, disruption allowances and EC2 billing. Verify that only expected baseline capacity remains or assign an owner to investigate residual nodes. Record the time and reason for any removal. Workload deletion alone cannot prove consolidation.</p>
+<p>Do not delete shared NodePools, EC2NodeClasses, managed node groups, IAM roles or production EC2 instances as tutorial cleanup. A lab-only NodePool/NodeClass can be decommissioned only after confirming no other workloads depend on it and reviewing disruption/cost consequences.</p>
+<h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
+<ul>
+<li>☐ AWS account, region and staging context verified.</li>
+<li>☐ Managed node group inventory and scaling bounds captured.</li>
+<li>☐ Scheduling constraints and Pod resource requests analyzed.</li>
+<li>☐ Stable baseline and elastic capacity design documented.</li>
+<li>☐ Karpenter installation/version and controller health checked.</li>
+<li>☐ EC2NodeClass schema, IAM and subnet discovery reviewed.</li>
+<li>☐ NodePool instance constraints, limits and budgets reviewed.</li>
+<li>☐ Staging scheduling test executed or marked Not run.</li>
+<li>☐ PDB, consolidation and graceful termination controls reviewed.</li>
+<li>☐ Spot interruption tabletop completed.</li>
+<li>☐ Managed node group upgrade safety plan documented.</li>
+<li>☐ Capacity/cost acceptance report completed.</li>
+<li>☐ Troubleshooting and rollback runbooks reviewed.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<h2 id="19-references">19. References</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">EKS Managed Node Groups</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html">Managed node update behavior</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/create-node-class.html">EKS Auto Mode NodeClass</a></li>
+<li><a href="https://karpenter.sh/docs/">Karpenter Documentation</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/nodepools/">Karpenter NodePools</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/nodeclaims/">Karpenter NodeClaims</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/nodeclasses/">Karpenter EC2NodeClasses</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/disruption/">Karpenter Disruption</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">EKS Best Practices — Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes Pod Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">Kubernetes Assigning Pods to Nodes</a></li>
+</ul>
+<hr/>
+<p><a href="076-amazon-eks-architecture-and-provisioning.html">← Previous · 076</a> · <a href="../index.html">Chapter index</a> · <a href="078-eks-networking-load-balancers-and-storage.html">Next · Chapter 078 — EKS Networking, Load Balancers and Storage →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/077-eks-node-groups-and-karpenter.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,715 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-gke-architecture-and-shared-responsibility">2. GKE architecture and shared responsibility</a><a href="#3-lab-1--verify-tooling-identity-project-and-billing-boundary">3. Lab 1 — Verify tooling, identity, project and billing boundary</a><a href="#4-lab-2--inventory-existing-gke-clusters-and-cluster-modes">4. Lab 2 — Inventory existing GKE clusters and cluster modes</a><a href="#5-lab-3--standard-versus-autopilot">5. Lab 3 — Standard versus Autopilot</a><a href="#6-lab-4--regional-versus-zonal-architecture">6. Lab 4 — Regional versus zonal architecture</a><a href="#7-lab-5--vpc-native-networking-and-ip-capacity">7. Lab 5 — VPC-native networking and IP capacity</a><a href="#8-lab-6--private-control-plane-access-and-dns">8. Lab 6 — Private control-plane access and DNS</a><a href="#9-lab-7--iam-kubernetes-rbac-and-workload-identity">9. Lab 7 — IAM, Kubernetes RBAC and workload identity</a><a href="#10-lab-8--provisioning-plan-with-gcloud">10. Lab 8 — Provisioning plan with gcloud</a><a href="#11-lab-9--infrastructure-as-code-review">11. Lab 9 — Infrastructure as Code review</a><a href="#12-lab-10--configure-kubeconfig-and-verify-cluster-access">12. Lab 10 — Configure kubeconfig and verify cluster access</a><a href="#13-lab-11--inspect-gke-networking-and-csi">13. Lab 11 — Inspect GKE networking and CSI</a><a href="#14-lab-12--deploy-an-isolated-smoke-test">14. Lab 12 — Deploy an isolated smoke test</a><a href="#15-lab-13--logging-monitoring-and-security-readiness">15. Lab 13 — Logging, monitoring and security readiness</a><a href="#16-lab-14--provisioning-failure-tabletop">16. Lab 14 — Provisioning failure tabletop</a><a href="#17-production-provisioning-runbook">17. Production provisioning runbook</a><a href="#18-troubleshooting-matrix">18. Troubleshooting matrix</a><a href="#19-cleanup-and-safeguards">19. Cleanup and safeguards</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-references">21. References</a></aside><main><div class="kicker">Part 18 — Google GKE Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-086--google-gke-architecture-control-plane-and-cluster-provisioning">Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 18 — Google Kubernetes Engine</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, platform engineers and Google Cloud administrators<br/>
+<strong>Prerequisites:</strong> Chapters 001–015, 021–030, 061–070 and 076–085; Google Cloud CLI, gke-gcloud-auth-plugin, kubectl, Windows PowerShell; approved staging project and billing budget</p>
+<h2 id="1-production-scenario-and-mission">1. Production scenario and mission</h2>
+<p>A team is preparing a Google Kubernetes Engine (GKE) environment for customer-facing APIs and stateful services. It must choose between Standard and Autopilot, determine regional availability, plan VPC-native Pod and Service IP ranges, establish IAM and workload identity, and verify access to a private control plane. An initial design review identifies overlapping secondary CIDRs, insufficient subnet capacity, broad project IAM grants and missing monitoring ownership.</p>
+<p><strong>Mission:</strong> design a secure, observable and cost-governed GKE staging cluster, review its provisioning configuration, validate access and Kubernetes primitives, and produce a production-readiness report.</p>
+<p><strong>Safety:</strong> creating GKE clusters, node pools, load balancers, disks, NAT gateways or monitoring resources can incur charges. Provision only in an approved staging Google Cloud project. Never remove the only cluster administrator or change production network/firewall policies as part of a lab.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Explain the GKE control plane and shared responsibility model.</li>
+<li>Compare Standard and Autopilot cluster operating models.</li>
+<li>Distinguish regional and zonal cluster failure domains.</li>
+<li>Size VPC-native Pod ranges and choose a Service addressing model.</li>
+<li>Plan private cluster endpoint access, Cloud DNS and egress.</li>
+<li>Separate Google Cloud IAM, Kubernetes RBAC and Workload Identity Federation for GKE.</li>
+<li>Prepare repeatable cluster provisioning using gcloud and IaC.</li>
+<li>Validate node and Service health, identify the DNS provider and inspect CSI storage.</li>
+<li>Establish logging, monitoring, security and cost controls.</li>
+<li>Deliver provisioning acceptance evidence and troubleshooting runbooks.</li>
+</ol>
+<h2 id="2-gke-architecture-and-shared-responsibility">2. GKE architecture and shared responsibility</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Path</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Manage a cluster</td>
+<td>gcloud calls the Google Kubernetes Engine API under Google Cloud IAM</td>
+<td>Project, principal, location and operation status</td>
+</tr>
+<tr>
+<td>Query Pods</td>
+<td>kubectl obtains credentials through the auth plugin and contacts the Kubernetes API endpoint</td>
+<td>Server URL, authenticated subject and authorization decision</td>
+</tr>
+<tr>
+<td>Serve an internal request</td>
+<td>Cluster DNS resolves the Service. The dataplane selects a ready Pod.</td>
+<td>EndpointSlices, backend port and response body</td>
+</tr>
+<tr>
+<td>Call a Google API from a Pod</td>
+<td>The workload obtains short-lived credentials through the GKE metadata server</td>
+<td>Kubernetes service account, workload pool and resource grant</td>
+</tr>
+<tr>
+<td>Mount persistent data</td>
+<td>Scheduler, CSI controller and node driver coordinate volume placement and mount</td>
+<td>StorageClass, PV topology and restore evidence</td>
+</tr>
+</tbody>
+</table></div>
+<p>The GKE management API and the Kubernetes API use distinct paths. A successful cluster description can coexist with a blocked private endpoint. Test each path from the network that will actually operate the cluster.</p>
+<p>Google operates the managed control plane. Customers remain responsible for workload configuration, application availability, Kubernetes permissions, data protection, network access policy, secrets and operational acceptance. Standard and Autopilot differ in the level of node-management responsibility and workload constraints.</p>
+<h2 id="3-lab-1--verify-tooling-identity-project-and-billing-boundary">3. Lab 1 — Verify tooling, identity, project and billing boundary</h2>
+<p>Use a dedicated Google Cloud CLI configuration in a private PowerShell session. Authenticate through the approved login flow before starting. This example assumes the active user account with no impersonation, alternate credential file or Application Default Credentials override for the auth plugin. Verify those settings before proceeding. Keep account, billing and network details in the restricted exercise record.</p>
+<pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+gcloud version
+if ($LASTEXITCODE -ne 0) { throw 'Check Google Cloud CLI' }
+kubectl version --client
+if ($LASTEXITCODE -ne 0) { throw 'Check kubectl' }
+gke-gcloud-auth-plugin --version
+if ($LASTEXITCODE -ne 0) { throw 'Check GKE auth plugin' }
+$project = Read-Host 'Approved staging project ID'
+$account = Read-Host 'Approved active Google Cloud account'
+$billingId = Read-Host 'Approved billing account ID without prefix'
+$region = Read-Host 'Approved region'
+$cluster = Read-Host 'Approved regional cluster name'
+if (!$project -or !$account -or !$billingId -or !$region -or !$cluster) { throw 'Check staging record' }
+function Confirm-Ch086Account {
+    $active = gcloud auth list '--filter=status:ACTIVE' '--format=value(account)'
+    if ($LASTEXITCODE -ne 0 -or !$active -or "$active" -ne $account) { throw 'Check active account' }
+}
+function Invoke-Ch086Cloud {
+    Confirm-Ch086Account
+    gcloud @args --project $project --account $account
+    if ($LASTEXITCODE -ne 0) { throw 'Google Cloud request failed' }
+}
+$info = Invoke-Ch086Cloud projects describe $project '--format=json(projectId,lifecycleState)' | ConvertFrom-Json
+$bill = Invoke-Ch086Cloud billing projects describe $project '--format=json' | ConvertFrom-Json
+if ($info.projectId -cne $project -or $info.lifecycleState -ne 'ACTIVE' -or !$bill.billingEnabled -or $bill.billingAccountName -ne "billingAccounts/$billingId") { throw 'Check project and billing' }
+</code></pre>
+<p>Verify the budget, alert recipient and teardown deadline separately. A linked billing account does not establish a spending cap. Stop on failed commands, mismatched identity or an unverified target. Record skipped work as Not run.</p>
+<h2 id="4-lab-2--inventory-existing-gke-clusters-and-cluster-modes">4. Lab 2 — Inventory existing GKE clusters and cluster modes</h2>
+<p>There are two paths. Review a proposed regional Standard cluster in sections 5–11 without creating it, or also inspect an existing approved cluster and run sections 12–15. The commands below keep the regional target explicit. A zonal cluster needs its zone as the location throughout.</p>
+<pre><code class="language-powershell">$inventory = Invoke-Ch086Cloud container clusters list '--format=json(name,location,status)' | ConvertFrom-Json
+$inventory | Format-Table
+$existing = @($inventory | Where-Object { $_.name -ceq $cluster -and $_.location -ceq $region })
+function Get-Ch086Cluster {
+    $item = Invoke-Ch086Cloud container clusters describe $cluster --location $region '--format=json(name,id,location,status,autopilot,releaseChannel,currentMasterVersion,privateClusterConfig,controlPlaneEndpointsConfig,masterAuthorizedNetworksConfig,networkConfig,network,subnetwork,ipAllocationPolicy,dnsConfig,workloadIdentityConfig,loggingConfig,monitoringConfig,securityPostureConfig)' | ConvertFrom-Json
+    if (!$item.id -or $item.name -cne $cluster -or $item.location -cne $region) { throw 'Unexpected cluster' }
+    return $item
+}
+if ($existing.Count -eq 1) {
+    $gke = Get-Ch086Cluster
+    $gke | Select-Object -Property @('id','location','status','autopilot','releaseChannel','currentMasterVersion','network','subnetwork','ipAllocationPolicy')
+}
+</code></pre>
+<p>A missing target is not authorization to create it. Confirm scope with the owner. For an existing cluster compare the immutable ID with the exercise charter before continuing.</p>
+<h3 id="inventory">Inventory</h3>
+<pre><code class="language-text">Project / organization / folder:
+Cluster mode (Standard or Autopilot):
+Regional or zonal:
+Release channel and version:
+Control-plane endpoint policy:
+VPC / subnet / Pod secondary range:
+Service secondary range:
+Node service account:
+Workload Identity Federation:
+Network policy / dataplane:
+Cloud Logging / Monitoring:
+Cost labels / budget:
+</code></pre>
+<h2 id="5-lab-3--standard-versus-autopilot">5. Lab 3 — Standard versus Autopilot</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>GKE Standard</th>
+<th>GKE Autopilot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Node operations</td>
+<td>Explicit node pool management</td>
+<td>Google manages underlying node infrastructure</td>
+</tr>
+<tr>
+<td>Scheduling</td>
+<td>Broad node configuration flexibility</td>
+<td>Workload-driven provisioning with platform constraints</td>
+</tr>
+<tr>
+<td>Capacity control</td>
+<td>Node pool sizing/autoscaling</td>
+<td>Resource requests and Autopilot policies</td>
+</tr>
+<tr>
+<td>Security baseline</td>
+<td>Customer must configure more node settings</td>
+<td>Stronger managed defaults and restrictions</td>
+</tr>
+<tr>
+<td>Cost model</td>
+<td>Cluster/node infrastructure and resources</td>
+<td>Autopilot-specific workload and cluster pricing</td>
+</tr>
+<tr>
+<td>Typical fit</td>
+<td>Specialized node configurations</td>
+<td>Reduced infrastructure operations</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are cluster operating modes. Standard can also run eligible workloads using Autopilot ComputeClasses. Assess the actual workload and compute class when estimating cost. For example, a team that needs direct control of VM configuration and a specialized privileged agent should validate those requirements on Standard. For a stateless API with supported controls, test Autopilot admission and inspect the resources admitted before forecasting cost.</p>
+<p>Do not assume that every DaemonSet, privileged container, hostPath, GPU configuration or storage pattern works identically across modes. Verify current supported workloads and regional capabilities before choosing.</p>
+<h3 id="decision-record">Decision record</h3>
+<pre><code class="language-text">Required workload types:
+Privileged/host networking requirements:
+GPU and specialized VM requirements:
+Node-level observability agents:
+Spot and batch scheduling:
+Persistent storage and CSI:
+Availability target:
+Operational staffing:
+Budget model:
+Selected mode and justification:
+</code></pre>
+<h2 id="6-lab-4--regional-versus-zonal-architecture">6. Lab 4 — Regional versus zonal architecture</h2>
+<p>A regional control plane has replicas across zones in one region. A zonal control plane depends on its single zone even if worker nodes span several zones. Autopilot clusters are regional. Regional control-plane redundancy does not ensure that a database or its storage can tolerate zone loss.</p>
+<pre><code class="language-powershell">Invoke-Ch086Cloud compute zones list "--filter=name~^$region-" '--format=table(name,status)'
+Invoke-Ch086Cloud container get-server-config --region $region '--format=yaml(validMasterVersions,channels)'
+</code></pre>
+<p>With one initial Standard node in each of three selected zones, the initial total is three. If each node safely serves 100 requests per second and demand is 240, losing a zone leaves capacity for 200 and a deficit of 40 requests per second. This assumes uniform performance and no immediate replacement. Test the actual workload, spare quota and placement rules.</p>
+<h3 id="failure-domain-design">Failure-domain design</h3>
+<ul>
+<li>Spread critical stateless replicas across available zones.</li>
+<li>Account for PodDisruptionBudgets and graceful shutdown.</li>
+<li>Verify persistent disk regional/zonal capabilities.</li>
+<li>Maintain capacity for node or zone failure.</li>
+<li>Review quotas per region and VM family.</li>
+<li>Distinguish cluster recovery from application/data recovery.</li>
+</ul>
+<p><strong>Expected:</strong> explicit availability and recovery targets with documented cost tradeoffs.</p>
+<h2 id="7-lab-5--vpc-native-networking-and-ip-capacity">7. Lab 5 — VPC-native networking and IP capacity</h2>
+<p>In a typical IPv4 VPC-native design, nodes use primary subnet addresses and Pods receive alias addresses from a secondary range. GKE Standard 1.29 and later and Autopilot 1.27 and later default to the GKE-managed Service range <code>34.118.224.0/20</code>. An explicitly selected subnet secondary range for Services is another option. Inspect the actual IP allocation policy. The section 10 template deliberately uses two preallocated secondary ranges.</p>
+<pre><code class="language-powershell">$network = Read-Host 'Approved VPC name in this project'
+$subnet = Read-Host 'Approved regional subnet name'
+if (!$network -or !$subnet) { throw 'Missing network scope' }
+$net = Invoke-Ch086Cloud compute networks subnets describe $subnet --region $region '--format=json(network,ipCidrRange,secondaryIpRanges,privateIpGoogleAccess)' | ConvertFrom-Json
+if (!$net.network -or !$net.network.EndsWith("/networks/$network")) { throw 'Wrong VPC' }
+$net.ipCidrRange
+$net.secondaryIpRanges
+$net.privateIpGoogleAccess
+</code></pre>
+<p>For Shared VPC, coordinate with the host project network owner and verify the full resource paths and service project grants. This same-project example cannot establish those permissions.</p>
+<p><strong>IPv4 sizing example.</strong> At 110 Pods per node with the usual Standard allocation, budget one /24 per node. Twelve peak nodes plus three concurrent surge nodes and two spare nodes require 17 blocks. A /20 provides 16 and falls short. A /19 provides 32, leaving 15. Changing the maximum Pod count can change the allocation block. Check the primary subnet, Pod ranges, Service capacity, private endpoint and egress addresses separately.</p>
+<h3 id="address-plan">Address plan</h3>
+<pre><code class="language-text">VPC and subnet:
+Node primary CIDR:
+Pod secondary CIDR/range name:
+Service secondary CIDR/range name:
+Expected max nodes and Pods:
+Upgrade surge headroom:
+Network policy / dataplane:
+Private Service Connect / private endpoints:
+Cloud NAT and egress:
+VPN / Interconnect CIDR overlaps:
+DNS and hybrid name resolution:
+</code></pre>
+<p><strong>Expected:</strong> nonoverlapping CIDRs and an approved growth plan. Secondary-range sizing is a provisioning decision that should not be left to defaults without review.</p>
+<h2 id="8-lab-6--private-control-plane-access-and-dns">8. Lab 6 — Private control-plane access and DNS</h2>
+<p>Private nodes have no external node IPs. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.</p>
+<pre><code class="language-powershell">if ($existing.Count -eq 1) {
+    $gke.controlPlaneEndpointsConfig
+    $gke.privateClusterConfig
+    $gke.masterAuthorizedNetworksConfig
+    $privateIp = $gke.controlPlaneEndpointsConfig.ipEndpointsConfig.privateEndpoint
+    if (!$privateIp) { $privateIp = $gke.privateClusterConfig.privateEndpoint }
+    if (!$privateIp) { throw 'Review endpoint mode' }
+    if (!(Test-NetConnection -ComputerName $privateIp -Port 443 -InformationLevel Quiet)) { throw 'Check private route and authorized networks' }
+}
+</code></pre>
+<p>For DNS-only access, use a separate reviewed path with <code>get-credentials --dns-endpoint</code>, DNS resolution, access to Google APIs and the IAM permission <code>container.clusters.connect</code>. Do not silently switch endpoints if the internal test fails. A TCP connection alone does not prove TLS trust or Kubernetes authorization.</p>
+<h3 id="private-access-gates">Private access gates</h3>
+<ol>
+<li>Operator and CI network paths documented.</li>
+<li>Control-plane DNS resolution tested from approved hosts.</li>
+<li>Authorized networks/endpoints constrained appropriately.</li>
+<li>Firewall and routing allow required control-plane connectivity.</li>
+<li>Emergency access path is tested and audited.</li>
+<li>No public endpoint exposure without explicit approval.</li>
+</ol>
+<p><strong>Expected:</strong> a reachable, least-exposed API endpoint design, not merely a private-cluster checkbox.</p>
+<h2 id="9-lab-7--iam-kubernetes-rbac-and-workload-identity">9. Lab 7 — IAM, Kubernetes RBAC and workload identity</h2>
+<p>Google Cloud IAM controls cluster management and can also authorize Kubernetes API operations. Kubernetes RBAC can grant access within a cluster or namespace. Review both paths for the actual principal. Permission to retrieve cluster details is insufficient evidence of workload access. Run the Kubernetes checks only after section 12 verifies the endpoint.</p>
+<pre><code class="language-powershell">if ($existing.Count -eq 1) {
+    $gke.workloadIdentityConfig
+    $gke.securityPostureConfig
+    if (!$gke.autopilot.enabled) {
+        Invoke-Ch086Cloud container node-pools list --cluster $cluster --location $region '--format=table(name,config.serviceAccount,config.workloadMetadataConfig.mode)'
+    }
+}
+</code></pre>
+<ul>
+<li><strong>Operator.</strong> Review inherited and conditional grants, group membership and namespace bindings. Record approved verbs, resource types and scopes without exporting the project membership list.</li>
+<li><strong>Node.</strong> Use a dedicated service account with the required node permissions, including the Kubernetes Engine Default Node Service Account role or equivalent. Verify repository read access separately. The provisioning principal needs permission to act as the selected account.</li>
+<li><strong>Workload.</strong> Workload Identity Federation for GKE uses short-lived credentials. On Standard, check the cluster workload pool and GKE metadata server on the intended node pool. Autopilot provides federation by default. Verify the Kubernetes service account and a scoped resource grant or an approved IAM service account impersonation path. Use synthetic allowed and denied operations without logging tokens.</li>
+</ul>
+<h3 id="security-acceptance">Security acceptance</h3>
+<ul>
+<li>Human users have minimum required Google Cloud IAM and Kubernetes RBAC.</li>
+<li>Node service accounts have no unnecessary broad project permissions.</li>
+<li>Workload identity principal bindings are scoped.</li>
+<li>Long-lived JSON service account keys are avoided.</li>
+<li>Audit logging covers privilege changes.</li>
+<li>Break-glass access is documented and tested.</li>
+</ul>
+<h2 id="10-lab-8--provisioning-plan-with-gcloud">10. Lab 8 — Provisioning plan with gcloud</h2>
+<p><strong>Review-only regional Standard template.</strong> This block builds an argument list without submitting it. Use a proposed, unused cluster name in the approved project, three distinct zones from section 6, a dedicated node identity and two existing subnet secondary ranges. Review the authorized source CIDRs with the network owner. Never broaden them to work around a failed test.</p>
+<pre><code class="language-powershell">$plannedName = Read-Host 'Proposed unused cluster name'
+$zones = (Read-Host 'Three approved zones separated by commas').Split(',')
+$podRange = Read-Host 'Existing Pod secondary range name'
+$serviceRange = Read-Host 'Existing Service secondary range name'
+$nodeAccount = Read-Host 'Approved node service account email'
+$approvedCidrs = Read-Host 'Approved operator and CI source CIDRs, comma separated'
+if (!$plannedName -or !$nodeAccount -or !$approvedCidrs -or $approvedCidrs -match '/0(,|$)') { throw 'Check proposed inputs' }
+if ($inventory | Where-Object { $_.location -eq $region -and $_.name -eq $plannedName }) { throw 'Name in use' }
+if ($zones.Count -ne 3 -or @($zones | Sort-Object -Unique).Count -ne 3) { throw 'Select three distinct zones' }
+foreach ($zone in $zones) {
+    if (!$zone.StartsWith("$region-")) { throw 'Check zone and region' }
+}
+$ranges = $net.secondaryIpRanges.rangeName
+if ($podRange -eq $serviceRange -or $ranges -notcontains $podRange -or $ranges -notcontains $serviceRange) { throw 'Review secondary ranges' }
+$createArgs = @(
+    'container','clusters','create',$plannedName,'--project',$project,'--account',$account
+    '--region',$region,'--node-locations',($zones -join ','),'--release-channel','regular'
+    '--machine-type','e2-standard-4','--num-nodes','1','--default-max-pods-per-node','110'
+    '--network',$network,'--subnetwork',$subnet,'--enable-ip-alias'
+    '--cluster-secondary-range-name',$podRange,'--services-secondary-range-name',$serviceRange
+    '--enable-private-nodes','--enable-ip-access','--enable-private-endpoint'
+    '--enable-master-authorized-networks','--master-authorized-networks',$approvedCidrs
+    '--enable-authorized-networks-on-private-endpoint','--enable-shielded-nodes'
+    '--service-account',$nodeAccount,'--scopes','cloud-platform'
+    '--workload-pool',"$project.svc.id.goog"
+    '--logging','SYSTEM,WORKLOAD','--monitoring','SYSTEM'
+)
+$createArgs
+</code></pre>
+<p>One node in each selected zone means three initial VMs, 12 nominal vCPUs and 72 VM-hours over 24 hours without scaling. Allow for system reservations, disks, cluster fees, logs, NAT and surge. The cloud-platform OAuth scope still requires IAM grants. Confirm the Container API, version, zone availability, CIDR ownership and non-overlap, private endpoint address allocation, DNS endpoint policy, firewall paths, registry egress and maintenance windows before deployment.</p>
+<p>Review the arguments against the installed CLI help and the approved IaC plan. For Autopilot use the separate create-auto workflow and review supported controls. Do not reuse the Standard node flags. This exercise creates no cluster.</p>
+<h2 id="11-lab-9--infrastructure-as-code-review">11. Lab 9 — Infrastructure as Code review</h2>
+<p>Terraform or another approved IaC system should be the system of record for cluster, networking and IAM resources.</p>
+<h3 id="iac-review-gates">IaC review gates</h3>
+<pre><code class="language-text">Project and billing:
+Provider and API versions:
+VPC/subnet/secondary CIDRs:
+Standard vs Autopilot:
+Region, zones and release channel:
+Private control-plane endpoints:
+Node service account / Workload Identity:
+Logging, monitoring and audit:
+Network policy and security posture:
+Persistent storage classes:
+Upgrade and maintenance policy:
+Budget labels / cleanup ownership:
+State encryption and locking:
+Plan review and change approval:
+</code></pre>
+<p>Optional. Use only an initialized, approved Terraform project in a restricted directory. Verify provider credentials, project, backend and workspace independently of the gcloud session. Skip if there is no Terraform implementation.</p>
+<pre><code class="language-powershell">terraform fmt -check
+if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
+terraform validate
+if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
+if (Test-Path -LiteralPath '.\ch086.plan') { throw 'Plan already exists' }
+terraform plan '-out=ch086.plan'
+if ($LASTEXITCODE -ne 0) { throw 'Plan failed' }
+terraform show ch086.plan
+if ($LASTEXITCODE -ne 0) { throw 'Plan review failed' }
+</code></pre>
+<p>Check for unexpected replacements, broader access or changes to shared networks. A plan may contain cleartext secrets even when the console masks them. Never commit state or plans. Retire the local plan under the approved retention policy. No apply step is included.</p>
+<h2 id="12-lab-10--configure-kubeconfig-and-verify-cluster-access">12. Lab 10 — Configure kubeconfig and verify cluster access</h2>
+<p>Only for an existing approved regional cluster with an internal IPv4 API endpoint. Use one new kubeconfig file in a private home directory. Restore the previous environment variable even if credential retrieval fails. Never print raw kubeconfig contents.</p>
+<pre><code class="language-powershell">if ($existing.Count -ne 1 -or !$privateIp) { throw 'Complete existing cluster checks first' }
+$expectedId = Read-Host 'Verified cluster ID from the staging record'
+if (!$expectedId -or $expectedId -cne $gke.id -or $gke.status -ne 'RUNNING') { throw 'Check cluster identity or health' }
+$kube = Join-Path $HOME ("ch086-" + [guid]::NewGuid().ToString() + ".yaml")
+if (Test-Path -LiteralPath $kube) { throw 'Select a fresh path' }
+$previous = $env:KUBECONFIG
+try {
+    $env:KUBECONFIG = $kube
+    Invoke-Ch086Cloud container clusters get-credentials $cluster --location $region --internal-ip
+} finally {
+    $env:KUBECONFIG = $previous
+}
+$ctx = kubectl --kubeconfig $kube config current-context
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw 'Missing dedicated context' }
+function Invoke-Ch086Kube {
+    Confirm-Ch086Account
+    kubectl --kubeconfig $kube --context $ctx @args
+    if ($LASTEXITCODE -ne 0) { throw 'Kubernetes request failed' }
+}
+function Confirm-Ch086Target {
+    $live = Get-Ch086Cluster
+    $ip = $live.controlPlaneEndpointsConfig.ipEndpointsConfig.privateEndpoint
+    if (!$ip) { $ip = $live.privateClusterConfig.privateEndpoint }
+    $url = Invoke-Ch086Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    if ($live.status -ne 'RUNNING' -or $live.id -cne $expectedId -or !$ip -or $ip -ne $privateIp -or $url -notin @("https://$ip","https://${ip}:443")) { throw 'Unexpected API target' }
+}
+Confirm-Ch086Target
+Invoke-Ch086Kube auth whoami
+</code></pre>
+<p>Match the Kubernetes subject and groups against the approved mapping before proceeding. In this direct user lab the expected Kubernetes username is the approved Google account email. Stop if a credential override or unexpected principal is detected.</p>
+<pre><code class="language-powershell">function Confirm-Ch086Operator {
+    Confirm-Ch086Target
+    $subject = Invoke-Ch086Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if (!$subject -or $subject -ne $account) { throw 'Unexpected Kubernetes identity' }
+}
+Confirm-Ch086Operator
+Invoke-Ch086Kube auth can-i list pods --all-namespaces
+Invoke-Ch086Kube get nodes -L 'topology.kubernetes.io/zone,cloud.google.com/gke-nodepool' -o wide
+Invoke-Ch086Kube get pods -A
+Invoke-Ch086Kube get clusterrolebindings
+Invoke-Ch086Kube get rolebindings -A
+</code></pre>
+<p>The inventory assumes approved read access. A denial leaves the affected check unverified. Review the stage of failure, IAM grants, role bindings and endpoint policy instead of escalating privileges. Verify each required operation independently.</p>
+<h2 id="13-lab-11--inspect-gke-networking-and-csi">13. Lab 11 — Inspect GKE networking and CSI</h2>
+<pre><code class="language-powershell">Invoke-Ch086Kube -n kube-system get 'deployments,daemonsets'
+Invoke-Ch086Kube -n kube-system get service kube-dns '--ignore-not-found'
+Invoke-Ch086Kube get services -A
+Invoke-Ch086Kube get endpointslices -A
+Invoke-Ch086Kube get csidrivers
+Invoke-Ch086Kube get storageclasses -o yaml
+Invoke-Ch086Kube get pv
+Invoke-Ch086Kube get pvc -A
+</code></pre>
+<p>Review <code>$gke.dnsConfig</code>. GKE can use kube-dns or Cloud DNS for GKE, with optional NodeLocal DNSCache. A missing kube-dns Service alone cannot establish a DNS outage. Verify actual name resolution in section 14. Check the configured dataplane and effective network policies separately.</p>
+<h3 id="storage-considerations">Storage considerations</h3>
+<ul>
+<li>Compute Engine Persistent Disk CSI for block storage.</li>
+<li>Filestore CSI for supported shared filesystem workloads.</li>
+<li>Zonal/regional disk topology and node scheduling.</li>
+<li>Volume snapshots, reclaim policy and backup ownership.</li>
+<li>Database-consistent recovery independent of Kubernetes manifests.</li>
+<li>IAM, encryption and network connectivity for storage.</li>
+</ul>
+<p>Record driver names, zone restrictions, binding mode and reclaim policy. WaitForFirstConsumer can delay provisioning until a consumer is schedulable. Inventory alone does not prove successful mounts or restores. Mark live storage validation Not run until tested separately.</p>
+<h2 id="14-lab-12--deploy-an-isolated-smoke-test">14. Lab 12 — Deploy an isolated smoke test</h2>
+<p>Optional staging exercise. Confirm namespace creation, workload management and Pod exec permissions for the approved operator. Use an exclusive new namespace and substitute an approved immutable BusyBox digest with httpd and wget support. Confirm registry access from private nodes. Review admitted resource requests and costs, particularly on Autopilot. Save <code>ch086-smoke.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ch086
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch086-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ch086
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+  type: ClusterIP
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch086Operator
+$labUid = Invoke-Ch086Kube create namespace ch086 -o 'jsonpath={.metadata.uid}'
+function Confirm-Ch086Lab {
+    Confirm-Ch086Operator
+    $uid = Invoke-Ch086Kube get namespace ch086 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $uid -cne $labUid) { throw 'Namespace changed' }
+}
+Confirm-Ch086Lab
+Invoke-Ch086Kube -n ch086 create '--dry-run=server' -f .\ch086-smoke.yaml
+Invoke-Ch086Kube -n ch086 create -f .\ch086-smoke.yaml
+$ids = @{}
+foreach ($obj in @('service/web','deployment/web')) {
+    $ids[$obj] = Invoke-Ch086Kube -n ch086 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$ids[$obj]) { throw 'Missing object identity' }
+}
+Invoke-Ch086Kube -n ch086 rollout status deployment/web '--timeout=180s'
+Invoke-Ch086Kube -n ch086 get pods -o wide
+Invoke-Ch086Kube -n ch086 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+$reply = Invoke-Ch086Kube -n ch086 exec deployment/web -c web '--' wget -T 5 -t 1 -qO- http://web/
+if ($reply -cne 'ch086-ok') { throw 'Unexpected Service response' }
+</code></pre>
+<p>Expect two Ready Pods, two distinct ready backend addresses on port 8080 and the expected body through Service port 80. Compare actual node and zone placement. One HTTP request cannot establish zone resilience or external ingress. This ClusterIP Service creates no external load balancer. On partial creation or timeout inspect events and reconcile remaining resources with the owner. Never adopt an existing namespace.</p>
+<h2 id="15-lab-13--logging-monitoring-and-security-readiness">15. Lab 13 — Logging, monitoring and security readiness</h2>
+<pre><code class="language-powershell">$current = Get-Ch086Cluster
+$current | Select-Object -Property @('loggingConfig','monitoringConfig','releaseChannel','securityPostureConfig')
+Invoke-Ch086Kube get nodes
+Invoke-Ch086Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch086Kube get events -A '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch086Kube get networkpolicies -A
+</code></pre>
+<p>Verify one recent application log, one cluster metric and one authorized audit event at their destinations. Compare UTC event time with ingestion time. Check collection filters and log exclusions before concluding a component failed. Verify an approved test notification reaches the designated on-call route. Missing samples require a separate telemetry check.</p>
+<h3 id="monitoring-scorecard">Monitoring scorecard</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Signal</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control plane</td>
+<td>API availability, audit events</td>
+<td>Platform/security</td>
+</tr>
+<tr>
+<td>Nodes</td>
+<td>Ready, CPU/memory, pressure</td>
+<td>Platform</td>
+</tr>
+<tr>
+<td>Scheduling</td>
+<td>Pending Pods, autoscaler constraints</td>
+<td>Platform</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>DNS, CNI, ingress errors</td>
+<td>Network</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>PVC Pending, CSI errors</td>
+<td>DBRE</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>Error rate, latency, SLO burn</td>
+<td>Application</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>IAM/RBAC changes, suspicious access</td>
+<td>Security</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Nodes, disks, NAT, logging, LB</td>
+<td>FinOps</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each alert should have an owner, threshold, dashboard and runbook. Log ingestion and metrics retention have cost implications.</p>
+<h2 id="16-lab-14--provisioning-failure-tabletop">16. Lab 14 — Provisioning failure tabletop</h2>
+<p><strong>Scenario:</strong> the GKE API reports cluster provisioning completed, but nodes are unhealthy, private API access fails from a corporate workstation, and Pods cannot reach a private Google Cloud service.</p>
+<h3 id="investigation">Investigation</h3>
+<ol>
+<li>Verify active Google Cloud project and identity.</li>
+<li>Inspect GKE cluster operations and node pool health.</li>
+<li>Confirm VPC subnet and secondary CIDR allocations.</li>
+<li>Check firewall, routes, NAT and private access configuration.</li>
+<li>Validate control-plane endpoint DNS and corporate connectivity.</li>
+<li>Check node service account and required IAM permissions.</li>
+<li>Inspect Pod Events and CNI/CSI health.</li>
+<li>Confirm private service endpoint and workload identity.</li>
+<li>Evaluate quota, VM SKU and zone capacity.</li>
+<li>Record safe remediation and customer-impact assessment.</li>
+</ol>
+<p><strong>Worked decision.</strong> If cluster description succeeds but TCP 443 to the internal endpoint fails only from the corporate network, compare the approved management host, source ranges and return routes. Keep the worker incident separate. Check bootstrap logs and image pull access on a failing node. For a running Pod, distinguish failed private DNS resolution from a Google API permission denial using a synthetic request and sanitized audit result. Record each hypothesis, confirming evidence, owner and recovery check.</p>
+<h2 id="17-production-provisioning-runbook">17. Production provisioning runbook</h2>
+<h3 id="preflight">Preflight</h3>
+<ol>
+<li>Approve project, billing budget and resource labels.</li>
+<li>Select Standard or Autopilot with documented workload constraints.</li>
+<li>Choose regional/zonal availability and release channel.</li>
+<li>Verify primary and secondary CIDRs, Service addressing, surge and quota.</li>
+<li>Review private control-plane access and DNS.</li>
+<li>Approve IAM, Workload Identity and node service account.</li>
+<li>Configure logging, monitoring, backup and security posture.</li>
+<li>Review IaC plan, quotas and expected costs.</li>
+</ol>
+<h3 id="deployment">Deployment</h3>
+<ol>
+<li>Confirm project and authenticated principal.</li>
+<li>Have the deployment owner apply the reviewed configuration through the approved workflow outside this lesson.</li>
+<li>Verify cluster provisioning and control-plane access.</li>
+<li>Inspect node health and system add-ons.</li>
+<li>Validate DNS, Services and persistent storage.</li>
+<li>Run staging smoke tests.</li>
+<li>Verify workload identity and least privilege.</li>
+<li>Capture dashboards and acceptance evidence.</li>
+</ol>
+<h3 id="handover">Handover</h3>
+<ol>
+<li>Document on-call ownership and escalation.</li>
+<li>Record version/release-channel and maintenance policy.</li>
+<li>Establish upgrade and node lifecycle review.</li>
+<li>Validate application and database backup procedures.</li>
+<li>Set cost alerts and capacity forecasts.</li>
+<li>Obtain platform, security and application sign-off.</li>
+</ol>
+<h2 id="18-troubleshooting-matrix">18. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>gcloud denied</td>
+<td>IAM/project mismatch</td>
+<td>auth list, project IAM</td>
+</tr>
+<tr>
+<td>kubectl Unauthorized</td>
+<td>Auth plugin/token</td>
+<td>gke-gcloud-auth-plugin</td>
+</tr>
+<tr>
+<td>kubectl Forbidden</td>
+<td>IAM, endpoint access or RBAC</td>
+<td>Identity, connect permission and bindings</td>
+</tr>
+<tr>
+<td>Private API unreachable</td>
+<td>Endpoint/DNS/routing</td>
+<td>cluster endpoint, network</td>
+</tr>
+<tr>
+<td>Nodes NotReady</td>
+<td>VM/network/identity</td>
+<td>node conditions, GKE operations</td>
+</tr>
+<tr>
+<td>Pods Pending</td>
+<td>Requests, quota, autoscaling</td>
+<td>Events, node pools</td>
+</tr>
+<tr>
+<td>Pod IP exhaustion</td>
+<td>Secondary range sizing</td>
+<td>subnet and cluster network config</td>
+</tr>
+<tr>
+<td>DNS errors</td>
+<td>kube-dns, Cloud DNS or network</td>
+<td>DNS logs, Services</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>Delayed binding or CSI</td>
+<td>Consumer placement, PVC events and StorageClass</td>
+</tr>
+<tr>
+<td>Unexpected cost</td>
+<td>Nodes, NAT, disks, logging</td>
+<td>Billing reports and labels</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="19-cleanup-and-safeguards">19. Cleanup and safeguards</h2>
+<p>Only for a successful section 14 run in the same session. Compare the live inventory with the exercise record. Stop on unexpected resources or concurrent edits. UID checks cannot prevent simultaneous replacement.</p>
+<pre><code class="language-powershell">Confirm-Ch086Lab
+Invoke-Ch086Kube -n ch086 get 'deployments,pods,services,pvc,ingresses'
+</code></pre>
+<p>After review, remove only the recorded application objects.</p>
+<pre><code class="language-powershell">foreach ($obj in @('service/web','deployment/web')) {
+    Confirm-Ch086Lab
+    $uid = Invoke-Ch086Kube -n ch086 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$obj]) { throw 'Object changed' }
+    Invoke-Ch086Kube -n ch086 delete $obj '--cascade=foreground' '--timeout=120s'
+}
+Invoke-Ch086Kube -n ch086 get 'deployments,pods,services'
+</code></pre>
+<p>Leave namespace retirement to the owner after full inventory. Retire the dedicated kubeconfig under workstation policy. Record any remaining compute, logging and storage charges.</p>
+<p>Do not automatically delete shared GKE clusters, node pools, VPCs, firewall rules, service accounts, disks, snapshots or logging resources. If a dedicated staging cluster was created, decommission it only under an approved plan that accounts for data retention and residual charges.</p>
+<h2 id="20-acceptance-checklist">20. Acceptance checklist</h2>
+<ul>
+<li>☐ Google Cloud project, identity and billing owner verified.</li>
+<li>☐ GKE Standard vs Autopilot choice justified.</li>
+<li>☐ Regional/zonal architecture and availability reviewed.</li>
+<li>☐ VPC-native subnet and secondary ranges sized.</li>
+<li>☐ Private control-plane access and DNS designed.</li>
+<li>☐ IAM, Kubernetes RBAC and Workload Identity boundaries documented.</li>
+<li>☐ gcloud provisioning plan reviewed or marked Not run.</li>
+<li>☐ IaC governance and rollback considerations reviewed.</li>
+<li>☐ kubeconfig access validated or marked Not run.</li>
+<li>☐ CNI, DNS, Services and CSI storage inspected.</li>
+<li>☐ Internal HTTP probe and scoped cleanup verified or marked Not run.</li>
+<li>☐ Logging, monitoring, security and cost ownership defined.</li>
+<li>☐ Provisioning failure tabletop completed.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<h2 id="21-references">21. References</h2>
+<ul>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">GKE Overview</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">GKE Standard and Autopilot</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">GKE Regional Clusters</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">VPC-native Clusters</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/private-cluster-concept">GKE Private Clusters</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE Workload Identity Federation</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">GKE Authentication</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">GKE Release Channels</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">GKE Persistent Storage</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs">GKE Logging and Monitoring</a></li>
+<li><a href="https://cloud.google.com/sdk/gcloud/reference/container/clusters">gcloud container clusters</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/create">Cluster creation flags</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials">Credential retrieval and endpoints</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control">IAM and Kubernetes RBAC</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">Network isolation settings</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr">Pod range allocation</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts">Node service accounts</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/billing/projects/describe">Project billing status</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters">Cluster API fields</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">GKE service discovery</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan security</a></li>
+</ul>
+<hr/>
+<p><a href="085-aks-production-operations-project.html">← Previous · 085</a> · <a href="../index.html">Chapter index</a> · <a href="087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html">Next · Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md">Markdown source</a></footer></main></div></body></html>

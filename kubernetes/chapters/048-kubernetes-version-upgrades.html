@@ -1,0 +1,591 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 048 — Kubernetes Version Upgrades · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-plan-every-intermediate-version">2. Plan every intermediate version</a><a href="#3-lab-safety-and-environment">3. Lab safety and environment</a><a href="#4-lab-1--inventory-versions-and-node-pools">4. Lab 1 — Inventory versions and node pools</a><a href="#5-lab-2--separate-served-apis-from-apis-in-use">5. Lab 2 — Separate served APIs from APIs in use</a><a href="#6-lab-3--sequence-add-ons-and-admission-dependencies">6. Lab 3 — Sequence add-ons and admission dependencies</a><a href="#7-lab-4--prove-recovery-for-cluster-state-and-application-data">7. Lab 4 — Prove recovery for cluster state and application data</a><a href="#8-lab-5--decide-whether-the-next-worker-can-leave-service">8. Lab 5 — Decide whether the next worker can leave service</a><a href="#9-lab-6--design-a-staging-rehearsal">9. Lab 6 — Design a staging rehearsal</a><a href="#10-lab-7--diagnose-a-webhook-failure-after-the-control-plane-change">10. Lab 7 — Diagnose a webhook failure after the control-plane change</a><a href="#11-managed-and-self-managed-recovery-paths">11. Managed and self-managed recovery paths</a><a href="#12-upgrade-failure-patterns">12. Upgrade failure patterns</a><a href="#13-production-upgrade-runbook">13. Production upgrade runbook</a><a href="#14-upgrade-acceptance-checklist">14. Upgrade acceptance checklist</a><a href="#15-references">15. References</a></aside><main><div class="kicker">Part 10 — Node and Cluster Lifecycle</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-048--kubernetes-version-upgrades">Chapter 048 — Kubernetes Version Upgrades</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 10 — Node Operations and Troubleshooting</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 041–047, kubectl, PowerShell 7.3+, read access to an approved staging cluster and the relevant platform documentation.</p>
+<h2 id="1-production-scenario">1. Production scenario</h2>
+<p>A Kubernetes cluster must move to a supported minor release before its current version reaches end of support. The cluster hosts Deployments, StatefulSets, ingress controllers, CNI/CSI add-ons, admission policies and critical databases. A successful upgrade must maintain availability, preserve persistent data, avoid deprecated API failures and establish a verified recovery plan.</p>
+<p><strong>Goal:</strong> build a reproducible upgrade-readiness and execution process, with a safe lab that does not change cluster versions. Real upgrades require separate change approval, backups and platform-specific runbooks.</p>
+<h3 id="learning-objectives">Learning objectives</h3>
+<ol>
+<li>Understand control-plane, kubelet, kubectl and add-on version relationships.</li>
+<li>Inventory current versions, node pools, API resources and critical components.</li>
+<li>Detect deprecated or removed API usage before upgrading.</li>
+<li>Assess compatibility of CNI, CSI, CoreDNS, kube-proxy, ingress and policy controllers.</li>
+<li>Plan compatibility fixes, a control-plane transition and rolling node maintenance.</li>
+<li>Validate availability, data safety, security controls and observability after upgrade.</li>
+<li>Distinguish rollback, recovery and forward-fix strategies.</li>
+</ol>
+<h2 id="2-plan-every-intermediate-version">2. Plan every intermediate version</h2>
+<p>An upgrade has a source state, one or more transition states and a target state. Check compatibility at each step. An old node image can work today but fall outside the allowed range as soon as the first new API server starts. An admission webhook that cannot handle the target API may need a compatible release before the control plane changes.</p>
+<h3 id="upstream-version-skew">Upstream version skew</h3>
+<p>Version skew is the permitted difference between component versions. These rules summarize contemporary upstream Kubernetes 1.x components at 1.25 or later. Check the <a href="https://kubernetes.io/releases/version-skew-policy/">version skew policy</a> for your releases and use the narrower range allowed by the installation tool, provider and component vendor. A skew allowance does not extend a release's support lifetime.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Constraint during a rolling change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kube-apiserver</td>
+<td>The oldest and newest instances may differ by at most one minor. Plan consecutive minor upgrades.</td>
+</tr>
+<tr>
+<td>kubelet</td>
+<td>Cannot be newer than any API server it uses. At most three minors older than each.</td>
+</tr>
+<tr>
+<td>kube-proxy, where deployed</td>
+<td>Same API-server bounds as kubelet. Also stay within three minors of the node's kubelet.</td>
+</tr>
+<tr>
+<td>kube-controller-manager, kube-scheduler and cloud-controller-manager</td>
+<td>Match the API servers they use or run at most one minor older. Never run newer.</td>
+</tr>
+<tr>
+<td>kubectl</td>
+<td>Within one minor in either direction of every API server it can reach.</td>
+</tr>
+<tr>
+<td>Other controllers, CNI, CSI, admission and observability components</td>
+<td>Obtain their own supported matrices and migration instructions.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="worked-example--one-minor-hop">Worked example — one minor hop</h3>
+<p>Suppose an HA cluster moves from 1.35 to 1.36. These numbers illustrate arithmetic only. They are not a recommendation to deploy either version. Assume clients can reach all API servers.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>API servers</th>
+<th>Kubelet range</th>
+<th>kubectl range</th>
+<th>Scheduler and controller manager range</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All 1.35</td>
+<td>1.32–1.35</td>
+<td>1.34–1.36</td>
+<td>1.34–1.35</td>
+</tr>
+<tr>
+<td>Mixed 1.35 and 1.36</td>
+<td>1.33–1.35</td>
+<td>1.35–1.36</td>
+<td>1.35 only</td>
+</tr>
+<tr>
+<td>All 1.36</td>
+<td>1.33–1.36</td>
+<td>1.35–1.37</td>
+<td>1.35–1.36</td>
+</tr>
+</tbody>
+</table></div>
+<p>Take the intersection of each server's allowed range. During the mixed phase, the newer server sets the kubelet floor at 1.33 and the older one sets the ceiling at 1.35. A 1.32 worker therefore blocks the first control-plane step. A 1.36 worker is premature while it can still contact 1.35. Treat these bounds as an initial screen. Follow release-specific upgrade prerequisites even when a combination fits this table.</p>
+<p><strong>Decision exercise.</strong> A cluster has kubectl 1.34, kubelets at 1.35 and a webhook supported only through 1.35. Can the mixed phase start? Hold. Move the client to a compatible version and test a webhook release that supports both minors. Confirm every node pool and other dependency before proceeding.</p>
+<h2 id="3-lab-safety-and-environment">3. Lab safety and environment</h2>
+<p>All seven labs are read-only inventory or tabletop exercises. No commands here upgrade a cluster, drain a node or change admission. Use a staging context with approved read access. Use a separate approved procedure for execution. Record the cluster identifier, provider, region, release channel, current patch, proposed target patch, change owner and review date.</p>
+<pre><code class="language-powershell">kubectl config get-contexts
+$ctx = (Read-Host 'Exact approved staging context').Trim()
+if (!$ctx) { throw 'Context required' }
+function Invoke-Ch048Kubectl {
+    &amp; kubectl --context $ctx --request-timeout=30s @args
+    if ($LASTEXITCODE -ne 0) { throw 'Record the API or permission failure before continuing' }
+}
+Invoke-Ch048Kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+</code></pre>
+<p>Compare the endpoint with the intended environment before continuing. Keep the kubeconfig unchanged and never export raw credentials. Run each inventory query separately. A missing API, access denial or timeout is an evidence gap. Record which checks are unavailable and use authorized provider or monitoring evidence instead. Do not count missing results as a pass.</p>
+<h2 id="4-lab-1--inventory-versions-and-node-pools">4. Lab 1 — Inventory versions and node pools</h2>
+<pre><code class="language-powershell">Get-Date -AsUTC -Format o
+$versions = Invoke-Ch048Kubectl version -o json | ConvertFrom-Json
+$versions.clientVersion.gitVersion
+$versions.serverVersion.gitVersion
+$nodes = Invoke-Ch048Kubectl get nodes -o json | ConvertFrom-Json
+foreach ($node in $nodes.items) {
+    $info = $node.status.nodeInfo
+    $ready = $node.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    [pscustomobject]@{
+        Name = $node.metadata.name
+        UID = $node.metadata.uid
+        Zone = $node.metadata.labels.'topology.kubernetes.io/zone'
+        Kubelet = $info.kubeletVersion
+        Runtime = $info.containerRuntimeVersion
+        OS = $info.osImage
+        Architecture = $info.architecture
+        Ready = $ready.status
+        Cordoned = ($node.spec.unschedulable -eq $true)
+    }
+}
+</code></pre>
+<p>A server version response identifies the API endpoint that answered. It cannot prove every HA replica has converged. Consult provider operation status or the self-managed control-plane inventory. Map nodes to pools using provider metadata and include pools scaled to zero, node templates and autoscaler launch settings. A Node list alone omits those pools.</p>
+<h3 id="record-an-upgrade-inventory">Record an upgrade inventory</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Current</th>
+<th>Target</th>
+<th>Owner</th>
+<th>Compatibility evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API server</td>
+<td>From cluster</td>
+<td>Approved release</td>
+<td>Platform team</td>
+<td>Official skew policy</td>
+</tr>
+<tr>
+<td>Kubelet/node image</td>
+<td>Per node pool</td>
+<td>Approved release</td>
+<td>Node team</td>
+<td>OS/runtime support</td>
+</tr>
+<tr>
+<td>CNI</td>
+<td>Installed version</td>
+<td>Supported version</td>
+<td>Network team</td>
+<td>Vendor compatibility</td>
+</tr>
+<tr>
+<td>CSI</td>
+<td>Installed version</td>
+<td>Supported version</td>
+<td>Storage team</td>
+<td>Driver support</td>
+</tr>
+<tr>
+<td>CoreDNS/kube-proxy</td>
+<td>Installed version</td>
+<td>Supported version</td>
+<td>Platform team</td>
+<td>Provider matrix</td>
+</tr>
+<tr>
+<td>Ingress/controller</td>
+<td>Installed version</td>
+<td>Supported version</td>
+<td>Application platform</td>
+<td>Release notes</td>
+</tr>
+<tr>
+<td>Admission/policy</td>
+<td>Installed version</td>
+<td>Supported version</td>
+<td>Security team</td>
+<td>API/CEL/webhook support</td>
+</tr>
+</tbody>
+</table></div>
+<p>For every row record the exact build, supported source and target, compatibility during mixed operation, required change order, test result and recovery owner. Unknown compatibility for a critical component blocks approval.</p>
+<h2 id="5-lab-2--separate-served-apis-from-apis-in-use">5. Lab 2 — Separate served APIs from APIs in use</h2>
+<pre><code class="language-powershell">Invoke-Ch048Kubectl api-versions
+Invoke-Ch048Kubectl api-resources -o wide
+Invoke-Ch048Kubectl get apiservices
+$crds = Invoke-Ch048Kubectl get crds -o json | ConvertFrom-Json
+foreach ($crd in $crds.items) {
+    [pscustomobject]@{
+        Name = $crd.metadata.name
+        Served = ($crd.spec.versions | Where-Object { $_.served } | ForEach-Object { $_.name }) -join ','
+        Storage = ($crd.spec.versions | Where-Object { $_.storage } | ForEach-Object { $_.name }) -join ','
+        StoredHistory = $crd.status.storedVersions -join ','
+        Conversion = $crd.spec.conversion.strategy
+    }
+}
+</code></pre>
+<p>Discovery lists what the current server serves. A live object may be returned in a newer representation even while an old client still submits requests to a deprecated endpoint. Build an evidence record for each removal between the source and target.</p>
+<ol>
+<li>Read the target release notes and <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">API migration guide</a>. Identify removals, replacement fields and behavior changes.</li>
+<li>Render every Helm and Kustomize environment using release inputs. Include operators, scheduled jobs, rollback manifests and external clients. A text search of templates can miss generated API versions.</li>
+<li>Correlate client warnings, audit events and monitoring across a window that includes scheduled and infrequent jobs. Identify the caller, resource, verb and owner.</li>
+<li>For CRDs, compare served versions, the version used for new writes and storedVersions. Changing the storage flag does not rewrite old objects. Test conversion webhooks and use the supported storage migration process before retiring an old version. Never clear storedVersions merely to suppress a warning.</li>
+<li>Validate migrated resources against a representative target-version staging API. Check reconciliation and application behavior. A current-cluster dry run cannot prove target compatibility.</li>
+</ol>
+<p>If the API server metric is collected in Prometheus, use this discovery query.</p>
+<pre><code class="language-promql">max by (group, version, resource, subresource, removed_release) (
+  apiserver_requested_deprecated_apis
+) == 1
+</code></pre>
+<p>The gauge flags use observed by an API server process. It does not count calls, identify the client or preserve complete history across restarts. Review a range covering the change cycle and use audit evidence for attribution. An empty result may indicate missing telemetry.</p>
+<p><strong>Historical example.</strong> Kubernetes 1.22 stopped serving extensions/v1beta1 Ingress. Migration to networking.k8s.io/v1 also requires a pathType per path and the nested service name and port structure. Replacing only apiVersion can leave an invalid manifest. Use the removal list for your actual target.</p>
+<h2 id="6-lab-3--sequence-add-ons-and-admission-dependencies">6. Lab 3 — Sequence add-ons and admission dependencies</h2>
+<pre><code class="language-powershell">Invoke-Ch048Kubectl -n kube-system get deployments,daemonsets -o wide
+Invoke-Ch048Kubectl get storageclasses
+Invoke-Ch048Kubectl get csidrivers
+Invoke-Ch048Kubectl get ingressclasses
+Invoke-Ch048Kubectl get validatingwebhookconfigurations
+Invoke-Ch048Kubectl get mutatingwebhookconfigurations
+Invoke-Ch048Kubectl get validatingadmissionpolicies
+Invoke-Ch048Kubectl get validatingadmissionpolicybindings
+</code></pre>
+<p>Include controllers outside kube-system and provider-managed components that are not visible through these queries. Match live image references to release records. For each dependency, decide whether it must change before the control plane, during a provider-managed step or afterward. Where no release supports both source and target, stop and obtain a supported migration path.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Dependency</th>
+<th>What to test in target staging</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CNI, DNS and Service routing</td>
+<td>Start a new Pod, allocate its IP, resolve DNS and reach a Service across nodes.</td>
+</tr>
+<tr>
+<td>CSI and snapshot components</td>
+<td>Provision, attach and mount isolated storage. Verify write, read and restore.</td>
+</tr>
+<tr>
+<td>Ingress and Gateway controllers</td>
+<td>Exercise a real test route, TLS and backend health.</td>
+</tr>
+<tr>
+<td>Admission and conversion webhooks</td>
+<td>Test new object shapes, supported review versions, TLS, backend readiness, expected allow and deny decisions.</td>
+</tr>
+<tr>
+<td>Autoscaler and node agents</td>
+<td>Bring up a canary node using the intended image and confirm agents become healthy.</td>
+</tr>
+<tr>
+<td>Metrics, logging and tracing</td>
+<td>Confirm fresh test telemetry reaches the backend and a test alert reaches the intended route.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Existing Pods can keep serving while every replacement fails admission. Test creation as well as steady-state traffic.</p>
+<h2 id="7-lab-4--prove-recovery-for-cluster-state-and-application-data">7. Lab 4 — Prove recovery for cluster state and application data</h2>
+<pre><code class="language-powershell">Invoke-Ch048Kubectl get statefulsets -A
+Invoke-Ch048Kubectl get pvc -A
+Invoke-Ch048Kubectl get pv
+Invoke-Ch048Kubectl get pdb -A
+</code></pre>
+<p>Run the following only if the CSI snapshot APIs are installed and accessible.</p>
+<pre><code class="language-powershell">Invoke-Ch048Kubectl get volumesnapshotclasses.snapshot.storage.k8s.io
+Invoke-Ch048Kubectl get volumesnapshots.snapshot.storage.k8s.io -A
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Recovery layer</th>
+<th>Evidence required before the change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kubernetes state</td>
+<td>For self-managed clusters, tested etcd and control-plane recovery with required certificates and encryption configuration. For managed clusters, document provider responsibilities and the customer rebuild or restore procedure.</td>
+</tr>
+<tr>
+<td>Application data</td>
+<td>Database-consistent backup, retained logs where required, restore to an isolated target and verified application reads and writes.</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Volume topology, snapshot readiness where applicable, ability to mount restored volumes and consistency across dependent volumes.</td>
+</tr>
+<tr>
+<td>Configuration and identity</td>
+<td>GitOps revision, chart inputs, registry availability, recovery of required keys and identities without disclosing credentials.</td>
+</tr>
+</tbody>
+</table></div>
+<p>An etcd snapshot does not contain application data stored on external volumes. A ready volume snapshot alone cannot prove database consistency. Verify quorum, replication lag, leader placement and backup continuity with the database owner.</p>
+<p><strong>Restore exercise.</strong> A simulated outage starts at 14:00 UTC. The latest verified recoverable write is from 13:52 and service validation finishes at 14:37. The potential data-loss interval is eight minutes and recovery takes 37 minutes. Against a five-minute recovery point objective (RPO) and a 45-minute recovery time objective (RTO), the time objective passes and the recovery point fails. Hold the change until the recovery gap is addressed and retested.</p>
+<h2 id="8-lab-5--decide-whether-the-next-worker-can-leave-service">8. Lab 5 — Decide whether the next worker can leave service</h2>
+<pre><code class="language-powershell">Invoke-Ch048Kubectl get nodes -o wide
+Invoke-Ch048Kubectl get pdb -A -o wide
+Invoke-Ch048Kubectl get deployments,statefulsets,daemonsets -A
+Invoke-Ch048Kubectl get pods -A --field-selector=status.phase=Pending -o wide
+Invoke-Ch048Kubectl get volumeattachments.storage.k8s.io
+</code></pre>
+<p>Select the proposed canary worker from the recorded pool. This query is read-only. It does not cordon the node.</p>
+<pre><code class="language-powershell">$worker = (Read-Host 'Exact canary worker name from inventory').Trim()
+if (!$worker -or $worker -cnotin $nodes.items.metadata.name) { throw 'Check worker identity' }
+Invoke-Ch048Kubectl describe node $worker
+Invoke-Ch048Kubectl get pods -A --field-selector "spec.nodeName=$worker" -o wide
+</code></pre>
+<p>For each displaced Pod, identify the owner, effective requests, eligible destinations, volume zone, local data and matching disruption budget. Include DaemonSet overhead, maximum Pod counts, subnet addresses, compute quotas and device requirements. Use current consumption to assess performance risk and resource requests to assess placement.</p>
+<p><strong>Capacity exercise.</strong> Three healthy replicas have minAvailable 2, so one voluntary disruption is normally permitted. A replacement requests 1500m CPU. Its only storage-compatible worker has 1000m unrequested CPU. Another zone has 4000m available. The first eviction could succeed while the replacement stays Pending, exhausting the disruption allowance. Hold the drain and secure at least 500m additional eligible headroom plus any unaccounted overhead. Verify the actual placement constraints again.</p>
+<p>Use Chapter 047 to rehearse eviction behavior. Its selector-limited drain cannot establish that a production worker is empty. Coordinate with provider automation and avoid a competing manual drain. For node replacement, verify the new node's UID, Lease progress, agent health and workload placement. For in-place upgrades, follow the platform procedure for draining and reopening scheduling.</p>
+<h2 id="9-lab-6--design-a-staging-rehearsal">9. Lab 6 — Design a staging rehearsal</h2>
+<p>Record a baseline for the same workload mix and observation period used after each step. Define stop conditions in advance with the service owner. The following values are illustrative training criteria, not universal Kubernetes thresholds.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Example decision rule</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Customer transactions</td>
+<td>Hold if success drops below 99.9% over five minutes with representative traffic</td>
+<td>Request counts and error classification</td>
+</tr>
+<tr>
+<td>Tail latency</td>
+<td>Hold if p99 exceeds 300 ms for five minutes</td>
+<td>Comparable traffic and latency distributions</td>
+</tr>
+<tr>
+<td>Admission</td>
+<td>Stop on an unexpected denial or an allowed prohibited request</td>
+<td>Positive and negative test outcomes and policy identity</td>
+</tr>
+<tr>
+<td>Data safety</td>
+<td>Stop on lost quorum, unverified writer identity or failed consistency check</td>
+<td>Database owner verification</td>
+</tr>
+<tr>
+<td>Telemetry</td>
+<td>Pause if a required signal stops reporting</td>
+<td>Last sample, ingestion delay and alert delivery</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="rehearsal-sequence">Rehearsal sequence</h3>
+<ol>
+<li>Verify the supported hop, restore results, spare capacity and owners. Identify the last reversible action and the recovery route after it.</li>
+<li>Rehearse required pre-upgrade fixes, including a compatible controller or webhook release. Verify existing behavior on the source version.</li>
+<li>Use the supported control-plane procedure. Check every intermediate skew state and follow the platform's required add-on order.</li>
+<li>Validate API readiness, RBAC, identity, controller reconciliation and creation of a fresh test workload before risking more capacity.</li>
+<li>Upgrade a canary worker or pool. Test replacement scheduling, cross-node traffic, DNS, storage, data consistency and monitoring.</li>
+<li>Advance only after the agreed observation window passes. Recheck before each batch and repeat for each required minor hop.</li>
+</ol>
+<p><strong>Decision record.</strong> For every stage, record UTC time, observed versions, evidence location, owner, pass or hold decision, unresolved risk and recovery action. A tabletop plan is a deliverable from this lab. Mark actual execution pending until a staging change has been performed and assessed.</p>
+<h2 id="10-lab-7--diagnose-a-webhook-failure-after-the-control-plane-change">10. Lab 7 — Diagnose a webhook failure after the control-plane change</h2>
+<p>A Deployment still serves requests from existing Pods. A new ReplicaSet reports FailedCreate after the API server upgrade. No Pending replacement appears. One worker pool still uses the previous minor version.</p>
+<p><strong>First decision</strong> — Pause worker rotation. Removing the existing replicas could exhaust the only serving capacity. A failed Pod admission leaves no new Pod to find with a Pending filter.</p>
+<p>Run the following against an authorized staging reproduction or use equivalent sanitized incident evidence. Choose the affected namespace and ReplicaSet from the observed workload.</p>
+<pre><code class="language-powershell">$ns = (Read-Host 'Affected namespace').Trim()
+if ($ns -cnotmatch '^[a-z0-9][a-z0-9-]*$') { throw 'Check namespace' }
+Invoke-Ch048Kubectl -n $ns get deployment,replicaset,pods -o wide
+$rs = (Read-Host 'ReplicaSet name from the affected rollout').Trim()
+if ($rs -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Check ReplicaSet name' }
+$rsUid = Invoke-Ch048Kubectl -n $ns get replicaset $rs -o jsonpath='{.metadata.uid}'
+if (!$rsUid) { throw 'Missing ReplicaSet UID' }
+Invoke-Ch048Kubectl -n $ns get events --field-selector "involvedObject.uid=$rsUid" --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p>Events can expire or aggregate repeated failures. Correlate them with API audit and controller logs. Match the webhook name in the error to an entry in the configuration. The webhook name and configuration name may differ.</p>
+<pre><code class="language-powershell">$configs = Invoke-Ch048Kubectl get validatingwebhookconfigurations -o json | ConvertFrom-Json
+foreach ($config in $configs.items) {
+    foreach ($hook in $config.webhooks) {
+        [pscustomobject]@{
+            Configuration = $config.metadata.name
+            Webhook = $hook.name
+            FailurePolicy = $hook.failurePolicy
+            TimeoutSeconds = $hook.timeoutSeconds
+            ReviewVersions = $hook.admissionReviewVersions -join ','
+            ServiceNamespace = $hook.clientConfig.service.namespace
+            ServiceName = $hook.clientConfig.service.name
+            URLBased = ($null -ne $hook.clientConfig.url)
+        }
+    }
+}
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observed evidence</th>
+<th>Interpretation and response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Webhook returned a deliberate denial</td>
+<td>Review the violated rule and submitted object. Changing failurePolicy does not override a successful denial response.</td>
+</tr>
+<tr>
+<td>Failed calling webhook, timeout or TLS error</td>
+<td>Check Service endpoints, API-server connectivity, CA trust, certificate names and expiry. Fail can reject a request on a call error. Ignore can skip that failed check.</td>
+</tr>
+<tr>
+<td>Request or response version error</td>
+<td>Review AdmissionReview versions, supported object fields, matching rules and webhook release compatibility.</td>
+</tr>
+<tr>
+<td>Pod exists with FailedScheduling</td>
+<td>Admission succeeded for that Pod. Check capacity and placement before blaming the webhook.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a Service-backed webhook, check EndpointSlices in the <strong>webhook Service namespace</strong>. A URL-backed webhook needs its own endpoint checks. Repair the dependency using a tested compatible version. Do not globally disable policy to make the upgrade proceed. If the failed webhook also blocks its own repair, escalate to the documented emergency recovery procedure.</p>
+<p><strong>Resume only after</strong> new approved Pods are created and Ready, prohibited requests are still denied, traffic is healthy and the remaining pool fits the provider's skew policy. A worker one minor behind is not by itself evidence of the webhook failure.</p>
+<h2 id="11-managed-and-self-managed-recovery-paths">11. Managed and self-managed recovery paths</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Upgrade checks</th>
+<th>Recovery planning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">Amazon EKS</a></td>
+<td>Verify the next supported minor, node group prerequisites, upgrade insights, networking and add-on builds.</td>
+<td>AWS documents a <a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">conditional rollback</a> to the previous minor within seven days of an in-place upgrade. Verify eligibility, deadline and data-plane responsibilities before relying on it.</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster">Azure AKS</a></td>
+<td>Confirm offered upgrades, node pool versions, surge quota, subnet capacity, PDBs and zone-bound disks.</td>
+<td>Record the supported repair or replacement path. Surge capacity in the wrong zone may not help the affected workload.</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">Google GKE</a></td>
+<td>Check release channel, maintenance policy, cluster mode and node pool strategy.</td>
+<td>Verify the specific recovery options for that operation and mode. Do not infer control-plane reversibility from a node pool option.</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">kubeadm</a></td>
+<td>Use the exact release instructions. Plan the first control-plane node separately, then additional control-plane nodes, then workers. Follow per-node package, kubeadm, drain and kubelet instructions.</td>
+<td>Preserve etcd, configuration and key recovery evidence. Rehearse recovery outside production before relying on it.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A Deployment rollout undo changes a workload revision. It cannot reverse a cluster upgrade, restore a database or reconcile incompatible CRD storage. A provider rollback can leave add-ons, node images and application state requiring separate action. Recheck supported versions immediately before each step.</p>
+<h2 id="12-upgrade-failure-patterns">12. Upgrade failure patterns</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API resource no longer recognized</td>
+<td>Removed or unserved API, missing CRD or discovery failure</td>
+<td>Manifests, release notes, CRDs</td>
+</tr>
+<tr>
+<td>Admission denies new Pods</td>
+<td>Webhook/policy incompatibility</td>
+<td>API errors, webhook endpoints</td>
+</tr>
+<tr>
+<td>Node NotReady after upgrade</td>
+<td>Kubelet/runtime/CNI incompatibility</td>
+<td>Node conditions, kubelet logs</td>
+</tr>
+<tr>
+<td>Pods stuck ContainerCreating</td>
+<td>CNI/CSI/runtime issue</td>
+<td>Pod events and node agents</td>
+</tr>
+<tr>
+<td>StatefulSet stuck</td>
+<td>PVC attach, quorum, topology</td>
+<td>PV, CSI, DB replication</td>
+</tr>
+<tr>
+<td>DNS failures</td>
+<td>CoreDNS/network mismatch</td>
+<td>CoreDNS logs, DNS tests</td>
+</tr>
+<tr>
+<td>Service routing errors</td>
+<td>kube-proxy/eBPF/CNI issue</td>
+<td>Dataplane and endpoint health</td>
+</tr>
+<tr>
+<td>PDB blocks drain</td>
+<td>Insufficient healthy replicas</td>
+<td>PDB status, readiness</td>
+</tr>
+<tr>
+<td>Cluster autoscaler fails</td>
+<td>Unsupported controller version</td>
+<td>Autoscaler logs and API compatibility</td>
+</tr>
+<tr>
+<td>Monitoring gaps</td>
+<td>Agent/version mismatch</td>
+<td>Metrics/log pipelines</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="13-production-upgrade-runbook">13. Production upgrade runbook</h2>
+<h3 id="phase-a--prepare">Phase A — Prepare</h3>
+<ol>
+<li>Record cluster/provider, current versions, target release and supported upgrade path.</li>
+<li>Inventory all node pools, zones, OS images, workloads and add-ons.</li>
+<li>Review version-skew policy and API deprecation reports.</li>
+<li>Test backup and restore. Document RPO/RTO and rollback constraints.</li>
+<li>Confirm capacity, PDBs, storage topology and application failover.</li>
+<li>Run a complete staging upgrade and acceptance suite.</li>
+<li>Approve change window, owners, communications and abort thresholds.</li>
+</ol>
+<h3 id="phase-b--execute">Phase B — Execute</h3>
+<ol>
+<li>Establish SLI baseline and incident bridge.</li>
+<li>Complete prerequisite compatibility changes and upgrade the control plane with the supported procedure.</li>
+<li>Validate API, authentication, RBAC, admission and core controllers.</li>
+<li>Complete remaining add-on changes in the vendor-supported order.</li>
+<li>Roll worker pools gradually with safe drain and capacity checks.</li>
+<li>Validate each node Ready/Lease, Pod scheduling, CNI/CSI and workload health.</li>
+<li>Stop immediately on unexpected error-budget consumption or data risk.</li>
+</ol>
+<h3 id="phase-c--validate">Phase C — Validate</h3>
+<ol>
+<li>Confirm desired control-plane and kubelet versions within supported skew.</li>
+<li>Verify Deployments, StatefulSets, DaemonSets and Jobs.</li>
+<li>Check ingress, DNS, Service endpoints, networking and volume mounts.</li>
+<li>Verify database replication, quorum, reads/writes and backup continuity.</li>
+<li>Test admission, workload identity and security controls.</li>
+<li>Confirm logging, metrics, tracing and alerts remain functional.</li>
+<li>Record customer-facing SLIs and observation-window stability.</li>
+</ol>
+<h3 id="phase-d--recover-or-close">Phase D — Recover or close</h3>
+<p>For failure, freeze subsequent upgrades, preserve evidence and choose a <strong>provider-supported</strong> forward-fix, node-pool rollback/replacement or cluster recovery plan. Do not promise a control-plane downgrade without explicit provider support. For success, close the change with actual times, versions, exceptions and outstanding risks.</p>
+<h2 id="14-upgrade-acceptance-checklist">14. Upgrade acceptance checklist</h2>
+<ul>
+<li>☐ Current and target versions verified against provider support.</li>
+<li>☐ Kubernetes version-skew policy checked.</li>
+<li>☐ Deprecated APIs and CRDs reviewed.</li>
+<li>☐ CNI/CSI/CoreDNS/kube-proxy compatibility documented.</li>
+<li>☐ Admission, ingress and autoscaler compatibility reviewed.</li>
+<li>☐ etcd/control-plane and application backups verified through restore.</li>
+<li>☐ Stateful quorum, storage topology and PDBs assessed.</li>
+<li>☐ Staging upgrade and rollback/recovery rehearsal completed.</li>
+<li>☐ Node pool surge and safe drain plan approved.</li>
+<li>☐ Security and workload identity tested post-upgrade.</li>
+<li>☐ Production SLI acceptance and observation plan documented.</li>
+<li>☐ Actual lab execution and independent review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<h2 id="15-references">15. References</h2>
+<ul>
+<li><a href="https://kubernetes.io/releases/version-skew-policy/">Kubernetes Version Skew Policy</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">Kubernetes Deprecation Guide</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">Upgrading kubeadm Clusters</a></li>
+<li><a href="https://kubernetes.io/docs/reference/deprecation-policy/">Kubernetes deprecation signals</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/">CRD versions and stored data</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">Admission webhook behavior</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/best-practices/rollback-cluster-upgrades.html">EKS rollback responsibilities</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely Drain a Node</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">Amazon EKS Update Cluster Version</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster">Azure AKS Upgrade Cluster</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">GKE Cluster Upgrades</a></li>
+</ul>
+<hr/>
+<p><a href="047-cordon-drain-and-node-maintenance.html">← Previous · 047</a> · <a href="../index.html">Chapter index</a> · <a href="049-certificate-management-and-rotation.html">Next · Chapter 049 — Certificate Management and Rotation →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/048-kubernetes-version-upgrades.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,424 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 102 — Deploy a Highly Available Stateful Application · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#mission">Mission</a><a href="#1-stateful-ha-architecture">1. Stateful HA architecture</a><a href="#2-requirements-and-acceptance-contract">2. Requirements and acceptance contract</a><a href="#3-lab-01--inventory-the-target-cluster">3. Lab 01 — Inventory the target cluster</a><a href="#4-lab-02--design-the-database-topology">4. Lab 02 — Design the database topology</a><a href="#5-lab-03--namespace-identity-and-resource-governance">5. Lab 03 — Namespace, identity and resource governance</a><a href="#6-lab-04--install-a-supported-postgresql-operator">6. Lab 04 — Install a supported PostgreSQL operator</a><a href="#7-lab-05--deploy-the-ha-database-custom-resource">7. Lab 05 — Deploy the HA database custom resource</a><a href="#8-lab-06--verify-storage-and-placement">8. Lab 06 — Verify storage and placement</a><a href="#9-lab-07--database-replication-and-role-verification">9. Lab 07 — Database replication and role verification</a><a href="#10-lab-08--seed-test-data-and-validate-consistency">10. Lab 08 — Seed test data and validate consistency</a><a href="#11-lab-09--connection-routing-and-application-integration">11. Lab 09 — Connection routing and application integration</a><a href="#12-lab-10--probes-pdbs-and-disruption-handling">12. Lab 10 — Probes, PDBs and disruption handling</a><a href="#13-lab-11--observability-and-baseline">13. Lab 11 — Observability and baseline</a><a href="#14-lab-12--planned-switchover">14. Lab 12 — Planned switchover</a><a href="#15-lab-13--unplanned-primary-failure">15. Lab 13 — Unplanned primary failure</a><a href="#16-lab-14--node-and-zone-failure-scenarios">16. Lab 14 — Node and zone failure scenarios</a><a href="#17-lab-15--backups-pitr-and-restore-validation">17. Lab 15 — Backups, PITR and restore validation</a><a href="#18-lab-16--rolling-upgrade-and-version-compatibility">18. Lab 16 — Rolling upgrade and version compatibility</a><a href="#19-lab-17--security-secrets-and-access-recovery">19. Lab 17 — Security, secrets and access recovery</a><a href="#20-lab-18--incident-response-and-acceptance">20. Lab 18 — Incident response and acceptance</a><a href="#21-troubleshooting-runbook">21. Troubleshooting runbook</a><a href="#22-cleanup-and-handoff">22. Cleanup and handoff</a><a href="#23-production-takeaways">23. Production takeaways</a><a href="#references">References</a></aside><main><div class="kicker">Part 21 — Final Production Capstone Projects</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-102--deploy-a-highly-available-stateful-application">Chapter 102 — Deploy a Highly Available Stateful Application</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 21 — Final Enterprise Kubernetes Capstone</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> Kubernetes administrators, SREs, DBREs, platform engineers<br/>
+<strong>Prerequisites:</strong> Chapters 016–020, 036–045, 071–075, 096, 101; an approved disposable multi-zone Kubernetes cluster, kubectl, PowerShell 7.4 or newer, psql, GitOps, a supported CSI driver and VolumeSnapshot implementation where available.</p>
+<h2 id="mission">Mission</h2>
+<p>Build a three-instance PostgreSQL service, identify the writer, check both replicas and recover a known set of transactions. The worked example uses the CloudNativePG 1.28 API and PostgreSQL 18. These are reproducibility references. Select a currently supported, patched combination for your deployment and revalidate the installed schema and operator behavior.</p>
+<p><strong>Safety:</strong> execute on disposable, non-sensitive data. No exercise authorizes a production primary failover, PVC deletion, unsafe finalizer removal or destructive storage test.</p>
+<h2 id="1-stateful-ha-architecture">1. Stateful HA architecture</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Purpose</th>
+<th>What to verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Client to writer</td>
+<td>The read/write Service routes new connections to the primary</td>
+<td>Role, write permissions and a committed transaction</td>
+</tr>
+<tr>
+<td>Client to replicas</td>
+<td>The replica Service distributes eligible read connections</td>
+<td>Recovery state, replay position and permitted staleness</td>
+</tr>
+<tr>
+<td>Primary to standbys</td>
+<td>Each direct standby streams write-ahead log (WAL) records</td>
+<td>Two distinct senders, receiver status and replay progress</td>
+</tr>
+<tr>
+<td>Instance to CSI</td>
+<td>Each instance owns its own durable data volume</td>
+<td>Claim, volume, node and zone mapping</td>
+</tr>
+<tr>
+<td>Backup to recovery site</td>
+<td>Base backups and archived WAL reconstruct database state</td>
+<td>Independent restore and application invariants</td>
+</tr>
+<tr>
+<td>Operator to Kubernetes</td>
+<td>Reconcile instance roles, resources and Services</td>
+<td>Controller health, observed state and single-writer safety</td>
+</tr>
+</tbody>
+</table></div>
+<p>A StatefulSet can provide stable identity and storage. Database replication, promotion, fencing and backup need database-aware coordination. CloudNativePG manages instance Pods directly. Do not expect a StatefulSet per database. Replication can propagate a mistaken deletion quickly, so maintain independent recovery copies.</p>
+<h2 id="2-requirements-and-acceptance-contract">2. Requirements and acceptance contract</h2>
+<p>Define before installation:</p>
+<ul>
+<li>Availability and p95 latency SLO.</li>
+<li>RTO and RPO targets.</li>
+<li>Consistency requirements and acceptable transaction loss.</li>
+<li>Write/read workload profile, peak connections and data growth.</li>
+<li>Failure domains and minimum healthy replicas.</li>
+<li>Backup retention, encryption, restore location and ownership.</li>
+<li>Supported operator/database/Kubernetes versions.</li>
+<li>Change window, rollback plan, cost budget and escalation.</li>
+</ul>
+<p>For PostgreSQL, asynchronous replication can lose acknowledged transactions during an unplanned failover; synchronous replication changes availability/latency tradeoffs. <strong>Do not promise zero data loss without an architecture and test evidence that supports it.</strong></p>
+<p><strong>Example contract.</strong> Use three zones with one instance each. Require two streaming standbys before a drill, exactly one authorized writer and no missing acknowledged writes after planned switchover. For the unplanned drill set a five-minute recovery point objective (RPO) and 15-minute recovery time objective (RTO). Count from first service impact through two minutes of sustained successful transactions. Document write latency, traffic rate and maximum error rate before testing. Replace illustrative targets with approved values.</p>
+<h2 id="3-lab-01--inventory-the-target-cluster">3. Lab 01 — Inventory the target cluster</h2>
+<p>Run section 7 of <a href="101-build-a-production-ready-kubernetes-cluster.html">Chapter 101</a> in a fresh PowerShell session. Keep the verified operator context and helpers. Use a dedicated staging cluster with independently confirmed account, endpoint, identity and cluster marker.</p>
+<pre><code class="language-powershell">Confirm-Ch101
+$ns102 = 'stateful-lab'
+Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
+Invoke-Ch101 get storageclass
+Invoke-Ch101 get csidrivers
+Invoke-Ch101 get pdb -A
+</code></pre>
+<p>Require three eligible zones, compatible storage topology, schedulable capacity, healthy CSI components and enough quota for recovery. An API response with no nodes fails the placement prerequisite. Record a single-zone environment as a limited exercise. Keep the same session and stop if the target changes.</p>
+<h2 id="4-lab-02--design-the-database-topology">4. Lab 02 — Design the database topology</h2>
+<p>The example uses one primary and two directly connected asynchronous standbys. Record the effective settings after deployment. Three instances alone do not imply synchronous replication or a majority acknowledgement policy.</p>
+<p>With asynchronous replication a primary can acknowledge a commit before either standby has it. With configured synchronous standbys and synchronous_commit set to on, a commit waits for the required remote WAL flush as well as local durability. With remote_apply it waits for replay on the required standbys. Neither setting makes every replica current. Check per-session overrides, the operator’s fallback behavior and the impact of losing required standbys on write latency and availability.</p>
+<p>Document candidate selection, old-writer isolation, behavior during API partitions, WAL retention, slot limits and the expected response to storage failure. Separate election safety from commit durability. Require an independent way to block writes if primary ownership is uncertain.</p>
+<h2 id="5-lab-03--namespace-identity-and-resource-governance">5. Lab 03 — Namespace, identity and resource governance</h2>
+<p>Have the platform owner create a dedicated <code>stateful-lab</code> namespace through GitOps. Record its UID independently. Scope operator watch access, workload identities, resource limits and network policies before deploying. Allow required DNS, replication, management, monitoring and backup traffic. Confirm denied tenant access using a separate identity.</p>
+<pre><code class="language-powershell">Confirm-Ch101
+$uid102 = Read-Host 'Approved stateful-lab namespace UID'
+function Confirm-Ch102 {
+    Confirm-Ch101
+    $live = Invoke-Ch101 get namespace $ns102 -o 'jsonpath={.metadata.uid}'
+    if (!$uid102 -or $live -cne $uid102) { throw 'Namespace identity mismatch' }
+}
+Confirm-Ch102
+Invoke-Ch101 get 'resourcequota,limitrange,networkpolicy' -n $ns102
+</code></pre>
+<p>Do not grant blanket Secret reads. Confirm Pod Security compatibility, external secret delivery and sufficient quota for replacement instances and backup jobs.</p>
+<h2 id="6-lab-04--install-a-supported-postgresql-operator">6. Lab 04 — Install a supported PostgreSQL operator</h2>
+<p>Verify the Kubernetes, PostgreSQL, operator, image architecture, storage and backup plugin compatibility matrix. Install the approved signed operator release and matching CRDs through the platform pipeline. Record the exact version and digests. Avoid overlapping controllers for this namespace.</p>
+<pre><code class="language-powershell">Confirm-Ch102
+Invoke-Ch101 get crd clusters.postgresql.cnpg.io
+Invoke-Ch101 explain cluster.spec.affinity --api-version=postgresql.cnpg.io/v1
+Invoke-Ch101 auth can-i get clusters.postgresql.cnpg.io -n $ns102
+Invoke-Ch101 get deployments -A
+Invoke-Ch101 get 'validatingwebhookconfigurations,mutatingwebhookconfigurations'
+</code></pre>
+<p>Require an established CRD, available controller, correct watch scope, functioning webhooks and healthy certificates. Check controller permissions, leader election, logs and metrics. CRD discovery alone cannot prove reconciliation.</p>
+<h2 id="7-lab-05--deploy-the-ha-database-custom-resource">7. Lab 05 — Deploy the HA database custom resource</h2>
+<p>Save <code>postgres-cluster.yaml</code>. This is a CloudNativePG example for a new empty database. Replace the placeholder image with a reviewed PostgreSQL 18 operand image and digest accepted by the selected operator. Replace the StorageClass with a verified encrypted class. Confirm the image meets operator requirements. The zero digest is deliberately unusable.</p>
+<pre><code class="language-yaml">apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: ledger
+  namespace: stateful-lab
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  bootstrap:
+    initdb:
+      database: ledger
+      owner: ledger_app
+  storage:
+    storageClass: lab-encrypted
+    size: 20Gi
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: topology.kubernetes.io/zone
+  resources:
+    requests:
+      cpu: "500m"
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+</code></pre>
+<p>These lab requests total 1.5 CPU, 3 GiB memory and 60 GiB of requested data storage before overhead, backups, rebuilds and restores. Size production resources from workload measurements. Required anti-affinity can leave an instance Pending when only two eligible zones remain.</p>
+<pre><code class="language-powershell">Confirm-Ch102
+Invoke-Ch101 create -n $ns102 --dry-run=server --validate=strict -f ./postgres-cluster.yaml
+</code></pre>
+<p>Use the preview before first creation. Inspect defaulted fields under the actual admission chain and stop on conflicts. This manifest does not configure a backup repository or synchronous replication. Add the approved backup integration from section 17, TLS trust, application credential delivery and monitoring through the reviewed pipeline. Sync the complete configuration. Do not begin disruptive drills until a separate restore has passed.</p>
+<pre><code class="language-powershell">Confirm-Ch102
+Invoke-Ch101 get clusters.postgresql.cnpg.io ledger -n $ns102 -o yaml
+Invoke-Ch101 get 'pods,pvc,svc' -n $ns102 -o wide
+Invoke-Ch101 get events -n $ns102 --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p>Expect a healthy reported cluster, one identified primary and three ready instances. Check actual Service endpoints and database roles. Event creation order can differ from recent repeat occurrences. Redact sensitive details in evidence.</p>
+<h2 id="8-lab-06--verify-storage-and-placement">8. Lab 06 — Verify storage and placement</h2>
+<pre><code class="language-powershell">Confirm-Ch102
+Invoke-Ch101 get pods -n $ns102 -l cnpg.io/cluster=ledger -o wide
+Invoke-Ch101 get pvc -n $ns102 -o wide
+Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
+Invoke-Ch101 get pv
+</code></pre>
+<p>Map each instance to its mounted data claim, bound PV, driver volume identifier, node and zone. Require three independent data volumes across three zones. Inventory separate WAL and tablespace claims if configured. Verify encryption and key access at the provider. Check reclaim policy before changing any claim. With WaitForFirstConsumer investigate Pod scheduling and eligible topology before treating a Pending claim as failed provisioning.</p>
+<h2 id="9-lab-07--database-replication-and-role-verification">9. Lab 07 — Database replication and role verification</h2>
+<p>Use approved TLS connections to database <code>ledger</code>. Use a scoped observer for statistics and a separate lab owner for section 10. In psql use <code>-X -v ON_ERROR_STOP=1</code> with an approved service profile. Keep credentials outside command lines. Identify each instance independently through the operator. Run this first on every connection.</p>
+<pre><code class="language-sql">SELECT current_database(), current_user, inet_server_addr(),
+       pg_is_in_recovery() AS is_standby,
+       current_setting('transaction_read_only') AS read_only;
+</code></pre>
+<p>Expect one server outside recovery and two in recovery. A server outside recovery can still be read-only for this session. Reconcile identity with operator status, routing and fencing evidence. Stop if roles are ambiguous.</p>
+<p>On the confirmed primary only, run the following in a fresh transaction snapshot.</p>
+<pre><code class="language-sql">SHOW synchronous_commit;
+SHOW synchronous_standby_names;
+SELECT application_name, state, sync_state, sent_lsn, flush_lsn, replay_lsn,
+       pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS replay_gap_bytes,
+       write_lag, flush_lag, replay_lag
+FROM pg_stat_replication
+ORDER BY application_name;
+</code></pre>
+<p>Expect two distinct streaming rows with sync_state async for this topology. The view shows directly connected WAL senders. Exclude backup senders and investigate missing or hidden statistics. The byte gap is a sampled distance, not a count of lost transactions. Lag intervals describe recent acknowledgement delay and can become NULL when idle. They cannot predict catch-up time.</p>
+<p>On each standby, use these recovery functions.</p>
+<pre><code class="language-sql">SELECT status, sender_host, received_tli, flushed_lsn, latest_end_lsn
+FROM pg_stat_wal_receiver;
+SELECT pg_last_wal_receive_lsn() AS received,
+       pg_last_wal_replay_lsn() AS replayed,
+       pg_last_xact_replay_timestamp() AS last_replayed_commit;
+</code></pre>
+<p>An idle source can leave an old transaction timestamp on a caught-up standby. Confirm the expected upstream and timeline. Do not call pg_current_wal_lsn() on a standby.</p>
+<h2 id="10-lab-08--seed-test-data-and-validate-consistency">10. Lab 08 — Seed test data and validate consistency</h2>
+<p>Run once as the lab object owner through the verified writer. The dedicated schema deliberately fails on reuse to protect previous evidence. Use a new isolated database for a fresh run. Stop after any error.</p>
+<pre><code class="language-sql">BEGIN;
+CREATE SCHEMA ha102;
+CREATE TABLE ha102.sample (
+    id integer PRIMARY KEY,
+    payload text NOT NULL
+);
+CREATE TABLE ha102.markers (
+    request_id text PRIMARY KEY,
+    detail text NOT NULL
+);
+INSERT INTO ha102.sample (id, payload)
+SELECT g, 'record-' || g FROM generate_series(1, 1000) AS g;
+INSERT INTO ha102.markers VALUES ('seed', 'initial load');
+COMMIT;
+SELECT pg_current_wal_insert_lsn() AS after_commit;
+</code></pre>
+<p>Save the returned position after the client observes COMMIT. It can include unrelated WAL. On the same primary timeline wait until <strong>each</strong> standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.</p>
+<p>Run the following on the writer and each standby in a fresh snapshot after replay.</p>
+<pre><code class="language-sql">SELECT count(*) AS rows_seen,
+       min(id) AS first_id, max(id) AS last_id,
+       count(*) FILTER (WHERE payload &lt;&gt; 'record-' || id) AS mismatches,
+       sum(id) AS id_sum
+FROM ha102.sample;
+SELECT request_id, detail FROM ha102.markers ORDER BY request_id;
+</code></pre>
+<p>Expect 1,000 rows, IDs 1 through 1,000, zero mismatches, sum 500500 and only the seed marker at this stage. Count alone misses changed values. Save client-observed acknowledgements independently of the database under test.</p>
+<h2 id="11-lab-09--connection-routing-and-application-integration">11. Lab 09 — Connection routing and application integration</h2>
+<p>For the default CloudNativePG Services, connect to <code>ledger-rw</code> for writes and <code>ledger-ro</code> for replica reads within the namespace. The <code>ledger-r</code> Service may include the primary. Verify actual names, DNS suffixes and TLS certificate names. Use libpq sslmode=verify-full with a trusted CA and matching hostname. Require fresh writer reads for read-after-write consistency unless an explicit replay barrier is satisfied.</p>
+<pre><code class="language-powershell">Confirm-Ch102
+foreach ($name in @('ledger-rw','ledger-ro','ledger-r')) {
+    Invoke-Ch101 get endpointslices -n $ns102 -l "kubernetes.io/service-name=$name" -o wide
+}
+</code></pre>
+<p>For the lab client generate one durable request ID per logical operation. Submit this transaction twice with the same values to rehearse a retry.</p>
+<pre><code class="language-sql">BEGIN;
+SET LOCAL statement_timeout = '5s';
+INSERT INTO ha102.markers (request_id, detail)
+VALUES ('retry-001', 'sample request')
+ON CONFLICT (request_id) DO NOTHING;
+SELECT detail FROM ha102.markers WHERE request_id = 'retry-001';
+COMMIT;
+</code></pre>
+<p>Require exactly one matching record. Treat a reused ID with different content as an error. If the connection drops during commit, record the outcome as unknown and reconcile against the current writer before retrying. Bound retries, use jitter, discard stale pooled sessions and re-resolve the writer endpoint. External side effects require their own deduplication.</p>
+<h2 id="12-lab-10--probes-pdbs-and-disruption-handling">12. Lab 10 — Probes, PDBs and disruption handling</h2>
+<pre><code class="language-powershell">Confirm-Ch102
+Invoke-Ch101 get pods -n $ns102 -o wide
+Invoke-Ch101 get pdb -n $ns102 -o wide
+Invoke-Ch101 get events -n $ns102 --sort-by=.metadata.creationTimestamp
+</code></pre>
+<p>Inspect operator-owned probe configuration and PDB selectors, healthy counts and allowed disruptions. Check which Pods actually back each Service. A TCP connection alone cannot identify the writer. Respect operator maintenance procedures and stop if a required eviction is blocked. A PDB constrains voluntary eviction through the eviction API. It cannot prevent a zone loss or guarantee database quorum.</p>
+<h2 id="13-lab-11--observability-and-baseline">13. Lab 11 — Observability and baseline</h2>
+<p>Collect PostgreSQL connection saturation, transaction throughput, query latency, WAL generation, replication lag, replication slot retention, checkpoints, disk IOPS/latency, storage free space, CPU, memory, failover count and backup freshness.</p>
+<p>Where the resource metrics API is available, use <code>Invoke-Ch101 top pods -n $ns102</code> for a recent sample. Compare WAL generation with replay progress under load. Inspect inactive replication slots and archive failures when disk usage rises. Record each alert’s threshold, duration, owner and response. Test delivery to a lab receiver for lost writer access, sustained lag, failed reconciliation and stale backups. Never drop a slot or delete WAL files just to clear an alert.</p>
+<h2 id="14-lab-12--planned-switchover">14. Lab 12 — Planned switchover</h2>
+<p>Using the selected operator's <strong>documented switchover command or CR mechanism</strong>, move primary ownership in disposable staging. Record initial primary, operator events, client errors, transaction continuity and the new primary.</p>
+<p><strong>Acceptance:</strong> exactly one writable primary, replicas rejoin, clients reconnect, and measured downtime meets the defined objective. Do not substitute <code>kubectl delete pod</code> for a supported planned switchover procedure.</p>
+<p>Complete section 17 first. Keep a low-rate synthetic writer running with unique IDs and an independent acknowledgement log. Check both standbys, any synchronous dependencies and the approved candidate. Pause unrelated changes. After the transition, verify connection turnover, exactly one authorized writer, the former primary rejoining as a standby, two streaming senders and every acknowledged ID. Separate connection interruption from time to full redundancy.</p>
+<h2 id="15-lab-13--unplanned-primary-failure">15. Lab 13 — Unplanned primary failure</h2>
+<p>After confirming backups and an approved stop plan, simulate failure of the primary <strong>only using the operator's supported staging fault-injection procedure</strong>. Measure detection, election/failover, fencing, application reconnection and any acknowledged writes missing after recovery.</p>
+<p><strong>Stop immediately</strong> if more than one writable primary is observed or data integrity becomes uncertain. Never run an unplanned primary kill against production as a tutorial exercise.</p>
+<p>If old-writer isolation cannot be proven, block application writes and escalate to the database owner. A missing Service endpoint cannot fence existing sessions. Reconcile committed IDs, unknown outcomes and confirmed losses separately. Report any lost acknowledged writes even within the time-based RPO. If the operator has no safe documented injection path, run a tabletop and leave the live test open.</p>
+<h2 id="16-lab-14--node-and-zone-failure-scenarios">16. Lab 14 — Node and zone failure scenarios</h2>
+<p>Review scheduling and replica placement. In disposable staging, drain a single noncritical node only if operator documentation and PDBs permit it. For zone failure, use a controlled simulation or tabletop if cloud infrastructure disruption is unsafe.</p>
+<p>Repeat the placement checks in section 8 and budget checks in section 12 before and after the drill. Record the original worker state and confirm surviving database capacity before each change.</p>
+<p>Distinguish node recovery, volume reattachment, replica rebuild and true zone loss. Zone-bound volumes may not attach in another zone. A surviving replica in a different zone may be required.</p>
+<h2 id="17-lab-15--backups-pitr-and-restore-validation">17. Lab 15 — Backups, PITR and restore validation</h2>
+<p><strong>Run before sections 14–16.</strong> Configure a version-compatible continuous WAL archive and scheduled physical base backup, for example through the supported Barman Cloud plugin. Use separate repository prefixes, workload identity, encryption, retention and recoverable keys. Confirm archive continuity and a completed base backup ending before the target. Preserve the required timeline history and WAL until the exercise is signed off.</p>
+<ol>
+<li>After sections 10–11, confirm the base backup completed. On the verified writer commit the marker below with autocommit enabled.</li>
+</ol>
+<pre><code class="language-sql">INSERT INTO ha102.markers VALUES ('before-target', 'must survive');
+</code></pre>
+<ol start="2">
+<li>Have an authorized database operator create a unique named restore point in a separate statement. This writes a WAL record and requires appropriate privileges. Do not elevate the application role. Use a fresh name per run and retain the returned LSN and source timeline.</li>
+</ol>
+<pre><code class="language-sql">SELECT pg_create_restore_point('ha102_run01') AS target_lsn;
+</code></pre>
+<ol start="3">
+<li>Commit a later marker. Verify both markers on the source and confirm WAL containing the target and later transaction has reached the archive.</li>
+</ol>
+<pre><code class="language-sql">INSERT INTO ha102.markers VALUES ('after-target', 'source only');
+SELECT request_id FROM ha102.markers ORDER BY request_id;
+</code></pre>
+<ol start="4">
+<li>Use the operator’s supported recovery bootstrap for a <strong>new</strong> cluster with distinct storage, identity, client routing and archive destination. Specify the source backup, correct timeline and named target using the version-matched recovery configuration. For CloudNativePG 1.28 object-store recovery set <code>spec.bootstrap.recovery.source</code> to the configured external cluster and supply both <code>recoveryTarget.backupID</code> and <code>recoveryTarget.targetName</code> under that recovery stanza. A named target requires the explicit backup ID. Use the actual completed backup ID and the identical restore point name. If named targets are unavailable, redesign the test around a supported target before starting. Isolate clients, outbound side effects and source archive writes.</li>
+<li>Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. Expect seed, retry-001 and before-target on the restored copy. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.</li>
+<li>Time recovery from simulated impact through verified application service. Compare the latest consistent recoverable commit to the simulated loss time for RPO. A deliberately earlier target tests historical recovery precision. It cannot by itself establish the freshest achievable recovery point.</li>
+</ol>
+<p>Storage snapshots require application-aware consistency and a verified restore path. A successful backup job alone does not demonstrate PITR.</p>
+<h2 id="18-lab-16--rolling-upgrade-and-version-compatibility">18. Lab 16 — Rolling upgrade and version compatibility</h2>
+<p>Review the operator's supported PostgreSQL minor/major upgrade paths, container images, extension compatibility and rollback restrictions. Test a minor-version rolling update in disposable staging and verify replication, query correctness and service availability.</p>
+<p><strong>Major upgrades</strong> can require logical migration or a vendor-specific procedure and may be irreversible without a restore. A Helm rollback of the operator does not automatically downgrade PostgreSQL data files.</p>
+<p>Freeze unrelated releases. Verify both replicas are current, the newest backup is recoverable and the approved version supports the deployed extensions. Observe one replacement at a time where supported, checking client errors and replication before continuing. Stop on an unavailable standby, version mismatch, rising WAL retention or lost writer safety. Recheck the actual database versions on all instances and refresh recovery evidence after the change.</p>
+<h2 id="19-lab-17--security-secrets-and-access-recovery">19. Lab 17 — Security, secrets and access recovery</h2>
+<p>Test TLS certificate validation, workload identity, network restrictions, RBAC, secret rotation and audit logging. Verify that a test identity without privileges cannot read database Secrets or execute arbitrary operator actions. Confirm recovery procedures do not expose passwords in terminal history or Git.</p>
+<p>Use the restricted reader to check authorization for a named lab Secret without printing Secret content. Confirm a connection with an untrusted CA fails for the expected TLS reason. Rotate through the owning secret manager, establish a fresh connection and verify old credentials are rejected after the agreed overlap. Existing sessions can survive password changes. Verify pool turnover separately.</p>
+<h2 id="20-lab-18--incident-response-and-acceptance">20. Lab 18 — Incident response and acceptance</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Evidence</th>
+<th>Acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod restart</td>
+<td>Role and PVC continuity</td>
+<td>Data preserved</td>
+</tr>
+<tr>
+<td>Planned switchover</td>
+<td>Timeline and client errors</td>
+<td>One writable primary</td>
+</tr>
+<tr>
+<td>Primary failure</td>
+<td>Election, fencing, RTO/RPO</td>
+<td>Single writer verified and recovery objectives met</td>
+</tr>
+<tr>
+<td>Replica lag</td>
+<td>WAL/LSN metrics</td>
+<td>Lag alert and recovery</td>
+</tr>
+<tr>
+<td>Node/zone loss</td>
+<td>Placement and storage behavior</td>
+<td>Failure-domain objective met</td>
+</tr>
+<tr>
+<td>Backup restore</td>
+<td>PITR and checksums</td>
+<td>Restored data correct</td>
+</tr>
+<tr>
+<td>Rolling upgrade</td>
+<td>Versions and query checks</td>
+<td>Supported upgrade path</td>
+</tr>
+<tr>
+<td>Secret rotation</td>
+<td>Connection and authorization tests</td>
+<td>Secure access maintained</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Final acceptance checklist:</strong></p>
+<ul>
+<li>☐ Operator and PostgreSQL versions pinned and reviewed.</li>
+<li>☐ Multi-zone placement verified or limitation explicitly recorded.</li>
+<li>☐ Replication, failover and fencing behavior demonstrated.</li>
+<li>☐ Client reconnect and write safety validated.</li>
+<li>☐ Data integrity checked before and after failures.</li>
+<li>☐ Backup restore and PITR executed successfully.</li>
+<li>☐ Observability and alert routing tested.</li>
+<li>☐ Security controls and least privilege validated.</li>
+<li>☐ Measured RTO/RPO compared with approved targets.</li>
+<li>☐ Evidence independently reviewed and signed off.</li>
+</ul>
+<p>Record each scenario as Pass, Fail, Blocked or Not executed. Supply cluster identity, UTC timestamps, exact versions, expected and actual results, redacted evidence, owner and outstanding risks. A tabletop cannot satisfy a live acceptance gate.</p>
+<h2 id="21-troubleshooting-runbook">21. Troubleshooting runbook</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First checks</th>
+<th>Recovery principle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No writable primary</td>
+<td>Operator status, leader election, logs</td>
+<td>Restore quorum/fencing before writes</td>
+</tr>
+<tr>
+<td>Two primaries suspected</td>
+<td>Role queries, connectivity, operator state</td>
+<td>Stop writes and prevent split brain</td>
+</tr>
+<tr>
+<td>Replica lag growing</td>
+<td>WAL receiver, slots, IOPS, network</td>
+<td>Fix bottleneck and protect WAL retention</td>
+</tr>
+<tr>
+<td>PVC Pending</td>
+<td>CSI, StorageClass, zone, quotas</td>
+<td>Correct topology/provisioning</td>
+</tr>
+<tr>
+<td>WAL storage filling</td>
+<td>Replication slots, archiving, retention</td>
+<td>Restore replication/archive safely</td>
+</tr>
+<tr>
+<td>Failover succeeds but app errors</td>
+<td>Pool, DNS, TLS, retries</td>
+<td>Reconnect and validate transactions</td>
+</tr>
+<tr>
+<td>Restore incomplete</td>
+<td>Base backup, WAL, keys, timestamps</td>
+<td>Retry from verified recovery chain</td>
+</tr>
+<tr>
+<td>Operator unhealthy</td>
+<td>RBAC, CRD versions, webhook, logs</td>
+<td>Repair controller without deleting CRD</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="22-cleanup-and-handoff">22. Cleanup and handoff</h2>
+<p>Remove test workloads through GitOps, retain approved recovery evidence, and verify snapshots, object storage, disks and load balancers do not incur unwanted cost. Delete only explicitly disposable resources after confirming no shared PVCs or backups are affected. Preserve operator and application runbooks, ownership and change history.</p>
+<p>If the next capstone uses this cluster, hand off the approved target, remaining budget and expiry before teardown. Otherwise verify reclaim policies, retained volumes and archive retention with the data owner. Preserve restore access until the end of the agreed retention period.</p>
+<h2 id="23-production-takeaways">23. Production takeaways</h2>
+<p>Kubernetes can schedule and restart stateful Pods, but database availability requires application-aware replication, durable storage, single-writer safety, backup/restore and client resilience. <strong>A highly available StatefulSet is not automatically a highly available database.</strong></p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cloudnative-pg.io/docs/1.28/quickstart/">CloudNativePG quickstart</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/architecture/">Architecture</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/service_management/">Service management</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/replication/">Replication</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/scheduling/">Scheduling</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/backup/">Backup</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/recovery/">Recovery</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.28/kubectl-plugin/">CloudNativePG kubectl plugin</a></li>
+<li><a href="https://www.postgresql.org/docs/18/monitoring-stats.html">PostgreSQL statistics</a></li>
+<li><a href="https://www.postgresql.org/docs/18/functions-admin.html">WAL and recovery functions</a></li>
+<li><a href="https://www.postgresql.org/docs/18/warm-standby.html">Standby servers</a></li>
+<li><a href="https://www.postgresql.org/docs/18/continuous-archiving.html">Continuous archiving and PITR</a></li>
+<li><a href="https://www.postgresql.org/docs/18/libpq-ssl.html">libpq TLS verification</a></li>
+<li><a href="https://www.postgresql.org/docs/18/runtime-config-wal.html">WAL durability settings</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Storage classes</a></li>
+<li><a href="https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.28.1/config/crd/bases/postgresql.cnpg.io_clusters.yaml">CloudNativePG 1.28.1 Cluster CRD</a></li>
+</ul>
+<p><strong>Draft.</strong> Local PostgreSQL and API tests cover part of the chapter. Operator-managed recovery, live infrastructure and independent acceptance remain pending.</p>
+<hr/>
+<p><a href="101-build-a-production-ready-kubernetes-cluster.html">← Previous · 101</a> · <a href="../index.html">Chapter index</a> · <a href="103-simulate-complex-kubernetes-failures.html">Next · Chapter 103 — Simulate Complex Kubernetes Failures →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/102-deploy-a-highly-available-stateful-application.md">Markdown source</a></footer></main></div></body></html>

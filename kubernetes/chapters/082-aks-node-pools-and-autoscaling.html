@@ -1,0 +1,656 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 082 — AKS Node Pools and Autoscaling · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-aks-node-pool-architecture">2. AKS node pool architecture</a><a href="#3-lab-1--verify-subscription-cluster-and-node-pool-inventory">3. Lab 1 — Verify subscription, cluster and node pool inventory</a><a href="#4-lab-2--inspect-node-capacity-topology-and-pressure">4. Lab 2 — Inspect node capacity, topology and pressure</a><a href="#5-lab-3--inspect-node-pool-configuration-and-vmss-backing">5. Lab 3 — Inspect node pool configuration and VMSS backing</a><a href="#6-lab-4--design-system-and-user-pool-separation">6. Lab 4 — Design system and user pool separation</a><a href="#7-lab-5--understand-aks-cluster-autoscaler">7. Lab 5 — Understand AKS cluster autoscaler</a><a href="#8-lab-6--plan-a-bounded-autoscaler-change">8. Lab 6 — Plan a bounded autoscaler change</a><a href="#9-lab-7--generate-safe-staging-scheduling-demand">9. Lab 7 — Generate safe staging scheduling demand</a><a href="#10-lab-8--distinguish-hpa-from-node-autoscaling">10. Lab 8 — Distinguish HPA from node autoscaling</a><a href="#11-lab-9--spot-node-pool-design-and-interruption-handling">11. Lab 9 — Spot node pool design and interruption handling</a><a href="#12-lab-10--poddisruptionbudgets-and-graceful-node-drains">12. Lab 10 — PodDisruptionBudgets and graceful node drains</a><a href="#13-lab-11--node-image-and-kubernetes-upgrade-planning">13. Lab 11 — Node image and Kubernetes upgrade planning</a><a href="#14-lab-12--autoscaler-failure-incident-tabletop">14. Lab 12 — Autoscaler failure incident tabletop</a><a href="#15-lab-13--cost-and-capacity-acceptance-project">15. Lab 13 — Cost and capacity acceptance project</a><a href="#16-production-node-pool-operations-runbook">16. Production node pool operations runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-safety">18. Cleanup and safety</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 17 — Azure AKS Administration</div>
+<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
+<h1 id="chapter-082--aks-node-pools-and-autoscaling">Chapter 082 — AKS Node Pools and Autoscaling</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 17 — Azure Kubernetes Service</strong><br/>
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, Azure platform and FinOps engineers<br/>
+<strong>Prerequisites:</strong> Chapters 021–025 and 081; Azure CLI, kubectl, Windows PowerShell, kubelogin; approved AKS staging cluster; Metrics Server or equivalent for utilization inspection</p>
+<h2 id="1-production-scenario-and-mission">1. Production scenario and mission</h2>
+<p>An AKS platform runs latency-sensitive APIs, stateful services and batch workloads. During peak processing, new Pods remain Pending while the cluster autoscaler cannot provision additional nodes. Meanwhile, an oversized system pool creates unnecessary spend, a Spot pool loses capacity during an eviction, and a node image upgrade stalls because a PodDisruptionBudget prevents safe eviction.</p>
+<p><strong>Mission:</strong> inventory AKS node pools, plan stable and elastic capacity, validate autoscaling behavior, investigate scheduling and Azure quota failures, and design safe node lifecycle procedures.</p>
+<p><strong>Safety:</strong> scaling, node pool upgrades, Spot tests, node drains and deletion can disrupt services and incur Azure charges. All mutating exercises require an approved staging subscription, budget and rollback plan. Do not force-delete database Pods or remove quorum members to complete a lab.</p>
+<h3 id="learning-outcomes">Learning outcomes</h3>
+<ol>
+<li>Explain AKS system and user node pools and underlying VM Scale Sets.</li>
+<li>Compare manual scaling, cluster autoscaler and workload-level HPA.</li>
+<li>Design CPU/memory capacity, max Pods, IP headroom and upgrade surge.</li>
+<li>Configure node pool labels, taints, zones and workload placement.</li>
+<li>Understand Spot node pool eviction and retry semantics.</li>
+<li>Troubleshoot Pending Pods and autoscaler scale-up failures.</li>
+<li>Apply PodDisruptionBudgets and graceful termination.</li>
+<li>Plan node image, OS and Kubernetes upgrades.</li>
+<li>Monitor VMSS health, node pressure and cloud cost.</li>
+<li>Produce an operational node pool readiness report.</li>
+</ol>
+<h2 id="2-aks-node-pool-architecture">2. AKS node pool architecture</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Responsible component</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Change the number of replicas</td>
+<td>HPA or a workload owner</td>
+<td>Desired replicas, metric values and HPA conditions</td>
+</tr>
+<tr>
+<td>Place each new Pod</td>
+<td>Scheduler</td>
+<td>PodScheduled condition, node name and scheduling events</td>
+</tr>
+<tr>
+<td>Add eligible capacity</td>
+<td>AKS cluster autoscaler</td>
+<td>Unschedulable Pods, pool bounds and autoscaler decisions</td>
+</tr>
+<tr>
+<td>Provision infrastructure</td>
+<td>AKS and Azure Compute</td>
+<td>Pool operations, quota errors and VM provisioning</td>
+</tr>
+<tr>
+<td>Make new capacity usable</td>
+<td>Node bootstrap, kubelet and CNI</td>
+<td>Ready condition, allocatable resources and Pod sandbox events</td>
+</tr>
+</tbody>
+</table></div>
+<p>A manually sized pool stays at its requested count until changed by an operator or another management operation. Do not combine manual node scaling or independent VMSS autoscale rules with the AKS cluster autoscaler on the same pool.</p>
+<p>The Kubernetes scheduler selects existing eligible nodes. The cluster autoscaler adjusts supported node pool capacity when unschedulable Pods indicate a need, subject to pool bounds, quotas, subnet capacity and constraints. The Horizontal Pod Autoscaler (HPA) changes workload replica counts; it does not create VM nodes directly.</p>
+<h3 id="pool-choices">Pool choices</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Pool</th>
+<th>Typical workloads</th>
+<th>Operational consideration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>System</td>
+<td>CoreDNS and essential system Pods</td>
+<td>Reliable capacity and upgrade headroom</td>
+</tr>
+<tr>
+<td>User general</td>
+<td>Stateless APIs</td>
+<td>Autoscaling and zone distribution</td>
+</tr>
+<tr>
+<td>User stateful</td>
+<td>Database/application state</td>
+<td>Disk topology, PDB, stable capacity</td>
+</tr>
+<tr>
+<td>User Spot</td>
+<td>Retryable batch jobs</td>
+<td>Eviction, checkpointing and taints</td>
+</tr>
+<tr>
+<td>User GPU</td>
+<td>ML inference/training</td>
+<td>GPU quota, drivers and device plugin</td>
+</tr>
+</tbody>
+</table></div>
+<p>This exercise uses traditional VM Scale Set pools on AKS Standard. Virtual Machines pools have a different scaling API. Node auto-provisioning and AKS Automatic are outside the lab. A pool marked System can still accept application Pods unless scheduling controls prevent it.</p>
+<h2 id="3-lab-1--verify-subscription-cluster-and-node-pool-inventory">3. Lab 1 — Verify subscription, cluster and node pool inventory</h2>
+<p>For the private cluster from <a href="081-azure-aks-architecture-and-provisioning.html">Chapter 081</a>, reuse sections 3–6 and 11 in a fresh PowerShell session. Skip provisioning. Keep the isolated kubeconfig, approved Azure identity, subscription, cluster variables and helpers in that session. Match the authenticated subject and resource ID to the change record. Keep inventory and logs private.</p>
+<pre><code class="language-powershell">Confirm-Ch081Target
+Invoke-Ch081Kube auth whoami
+$aks = Get-Ch081Cluster
+$aks.id
+$aks.autoScalerProfile
+Invoke-Ch081Azure aks nodepool list -g $resourceGroup --cluster-name $cluster
+Invoke-Ch081Kube get nodes -o wide
+</code></pre>
+<p>Stop on an unexpected target or a failed command. Record pool mode, backing type, priority, VM SKU, count, scaling bounds, OS image, zones and upgrade settings. Sections 8, 9, 12 and 18 contain optional changes. Use an exclusive staging pool and approved time and spend limits. For a shared cluster without that boundary, complete the read-only inventory and tabletop only.</p>
+<h2 id="4-lab-2--inspect-node-capacity-topology-and-pressure">4. Lab 2 — Inspect node capacity, topology and pressure</h2>
+<pre><code class="language-powershell">Invoke-Ch081Kube get nodes -L 'kubernetes.azure.com/agentpool,topology.kubernetes.io/zone,kubernetes.azure.com/mode' -o wide
+Invoke-Ch081Kube describe nodes
+$apis = Invoke-Ch081Kube api-resources -o name
+if ($apis -contains 'nodes.metrics.k8s.io') { Invoke-Ch081Kube top nodes }
+Invoke-Ch081Kube get pods -A -o wide
+Invoke-Ch081Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch081Kube get events -A '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch081Kube get pdb -A
+</code></pre>
+<p>The resource metrics API supplies current usage. Discovery alone cannot prove it works. Compare scheduled requests to allocatable resources on each eligible node. Subtract DaemonSet requests once and avoid subtracting kubelet reservations already excluded from allocatable. Check memory, disk and PID pressure. Creation timestamps show when event objects first appeared, which may differ from their latest observation.</p>
+<p><strong>Worked example.</strong> Two eligible nodes each have 600m CPU, 700 MiB memory and three Pod slots free after existing requests. A 250m, 256 MiB replica fits twice per node. Four replicas fit in total, even though six slots are available. A fifth needs another eligible node or released capacity. Verify addresses, volume limits and placement constraints separately. Low CPU usage alone cannot establish scheduling headroom.</p>
+<h3 id="capacity-worksheet">Capacity worksheet</h3>
+<pre><code class="language-text">Node pool and VM SKU:
+System/user mode:
+Node count, min and max:
+Availability zones:
+CPU/memory allocatable:
+CPU/memory requested:
+DaemonSet/system overhead:
+Pod density and max Pods:
+VNet/subnet free IP headroom:
+Upgrade surge capacity:
+Azure VM quota:
+Spot versus regular:
+Cost owner and budget:
+</code></pre>
+<p><strong>Expected:</strong> distinguish allocatable capacity, scheduled requests and actual utilization.</p>
+<h2 id="5-lab-3--inspect-node-pool-configuration-and-vmss-backing">5. Lab 3 — Inspect node pool configuration and VMSS backing</h2>
+<p>Use the Linux user pool named <code>apps</code> from Chapter 081. The examples deliberately fail closed if its identity or backing type cannot be established. For another environment review the pool name and both manifest selectors together before adapting the lab.</p>
+<pre><code class="language-powershell">$pool = 'apps'
+$poolId = "$expectedId/agentPools/$pool"
+function Get-Ch082Pool {
+    Confirm-Ch081Target
+    $item = Invoke-Ch081Azure aks nodepool show -g $resourceGroup --cluster-name $cluster -n $pool | ConvertFrom-Json
+    $kind = $item.typePropertiesType
+    if (!$kind) { $kind = $item.type }
+    if ($item.id -ne $poolId -or $item.name -ne 'apps' -or $kind -ne 'VirtualMachineScaleSets' -or $item.mode -ne 'User' -or $item.osType -ne 'Linux' -or $item.scaleSetPriority -notin @('Regular',$null) -or $item.provisioningState -ne 'Succeeded') { throw 'Check approved regular VMSS user pool' }
+    return $item
+}
+$before = Get-Ch082Pool
+$before | Select-Object -Property @('id','vmSize','count','enableAutoScaling','minCount','maxCount','maxPods','availabilityZones','osSku','nodeImageVersion','orchestratorVersion','upgradeSettings','vnetSubnetId')
+Invoke-Ch081Azure vmss list -g $aks.nodeResourceGroup --query '[].{Name:name,Id:id,Sku:sku.name,Capacity:sku.capacity}'
+Invoke-Ch081Kube get nodes -l 'kubernetes.azure.com/agentpool=apps' -o 'custom-columns=NAME:.metadata.name,PROVIDER:.spec.providerID'
+</code></pre>
+<p>Compare each node provider ID with its scale set in the AKS node resource group. Record the original settings and count outside the session in the restricted change record. Review actual node labels, taints, VMSS health and other workloads. Manage the pool through AKS or the approved IaC owner. Direct scale set edits can conflict with reconciliation.</p>
+<h2 id="6-lab-4--design-system-and-user-pool-separation">6. Lab 4 — Design system and user pool separation</h2>
+<h3 id="placement-strategy">Placement strategy</h3>
+<ul>
+<li>Reserve reliable system capacity for cluster-critical add-ons.</li>
+<li>Keep application workloads in user pools where practical.</li>
+<li>Use node labels/affinity and taints/tolerations for intentional placement.</li>
+<li>Avoid hard constraints that prevent critical workload recovery.</li>
+<li>Spread critical replicas across available failure domains.</li>
+<li>Use PDBs, graceful termination and spare capacity for upgrades.</li>
+<li>Align stateful workload zones with Azure Disk volume topology.</li>
+</ul>
+<h3 id="placement-review">Placement review</h3>
+<p>Review this excerpt from section 9 as part of the Pod template. It is not a standalone manifest.</p>
+<pre><code class="language-yaml">nodeSelector:
+  kubernetes.io/os: linux
+  kubernetes.azure.com/agentpool: apps
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app: burst
+</code></pre>
+<p>The selector makes the pool mandatory. A toleration permits scheduling past a matching taint but does not attract a Pod. ScheduleAnyway prefers a lower skew and can still place replicas in one zone. Compare actual placement with the resilience objective. For a strict policy, review DoNotSchedule, minimum domains and failure behavior before rollout.</p>
+<p>The autoscaler cannot request a particular zone within a multi-zone VMSS. For zonal disks consider separate per-zone pools and evaluate balancing similar groups. Confirm PV node affinity, eligible zones and spare capacity before moving a database replica.</p>
+<h2 id="7-lab-5--understand-aks-cluster-autoscaler">7. Lab 5 — Understand AKS cluster autoscaler</h2>
+<p>The cluster autoscaler evaluates unschedulable Pods and node pool scaling options. It respects supported node pool bounds and Kubernetes scheduling constraints.</p>
+<pre><code class="language-powershell">Get-Ch082Pool | Select-Object -Property @('enableAutoScaling','minCount','maxCount','count')
+Invoke-Ch081Kube get pods -A '--field-selector=status.phase=Pending'
+Invoke-Ch081Kube get events -A '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch081Kube -n kube-system get configmap cluster-autoscaler-status '--ignore-not-found' -o yaml
+</code></pre>
+<p>Check PodScheduled=False with reason Unschedulable and the FailedScheduling detail. A Pod already assigned to a node but waiting on image pull, volume mount or sandbox creation needs a different investigation. Look for TriggeredScaleUp or NotTriggerScaleUp events and correlate with Azure operations. Missing status or events alone cannot prove the autoscaler is disabled.</p>
+<h3 id="scale-up-prerequisites">Scale-up prerequisites</h3>
+<ol>
+<li>Pool autoscaling enabled.</li>
+<li><code>maxCount</code> greater than current count.</li>
+<li>Pod requests fit at least one eligible node SKU.</li>
+<li>Node selectors, taints and topology permit scheduling.</li>
+<li>Azure VM family quota and regional capacity available.</li>
+<li>Node subnet and CNI IP headroom sufficient.</li>
+<li>Cluster identity and networking permissions correct.</li>
+</ol>
+<h3 id="why-nodes-can-stay-after-load-falls">Why nodes can stay after load falls</h3>
+<p>The autoscaler evaluates whether Pods can move elsewhere without violating placement or eviction constraints. Review utilization based on requests, delay after adding nodes, unneeded time, minimum pool size, local storage and disruption budgets. The autoscaler profile applies cluster-wide. Changing the maximum limits future expansion and does not guarantee immediate removal of excess nodes.</p>
+<h2 id="8-lab-6--plan-a-bounded-autoscaler-change">8. Lab 6 — Plan a bounded autoscaler change</h2>
+<p><strong>Optional billable change.</strong> Use only with exclusive control of the selected pool. Confirm that an IaC reconciler will not overwrite the change. Check family and regional vCPU quotas, subnet and Overlay capacity, zone availability and spend for four nodes plus maintenance surge. Verify that the pool can safely lose capacity down to two nodes. Skip if already configured for the exercise or if the original count falls outside the proposed range.</p>
+<pre><code class="language-powershell">$minNodes = 2
+$maxNodes = 4
+$current = Get-Ch082Pool
+if ($current.enableAutoScaling -ne $before.enableAutoScaling -or $current.minCount -ne $before.minCount -or $current.maxCount -ne $before.maxCount -or $current.count -ne $before.count) { throw 'Recheck changed baseline' }
+if ($current.count -lt $minNodes -or $current.count -gt $maxNodes) { throw 'Review pool size' }
+if ($current.enableAutoScaling -eq $true) {
+    $action = '--update-cluster-autoscaler'
+} elseif ($current.enableAutoScaling -eq $false) {
+    $action = '--enable-cluster-autoscaler'
+} else { throw 'Unknown autoscaler state' }
+if ((Read-Host 'Enter approved pool resource ID to apply 2 to 4 bounds') -ine $poolId) { throw 'Cancelled' }
+Invoke-Ch081Azure aks nodepool update -g $resourceGroup --cluster-name $cluster -n $pool $action --min-count $minNodes --max-count $maxNodes | Out-Null
+$after = Get-Ch082Pool
+if (!$after.enableAutoScaling -or $after.minCount -ne $minNodes -or $after.maxCount -ne $maxNodes) { throw 'Verify resulting bounds' }
+</code></pre>
+<p>If the API omits the autoscaling flag or returns null, leave the change unexecuted and verify manual sizing with the platform owner. Record the Azure operation result, UTC time and resulting settings. On timeout inspect the actual resource before any retry. Enabling autoscaling may change existing capacity even with no lab Pods. Review section 18 before starting.</p>
+<h2 id="9-lab-7--generate-safe-staging-scheduling-demand">9. Lab 7 — Generate safe staging scheduling demand</h2>
+<p>Use a fresh, exclusive namespace. Review the manifest, substitute an approved immutable BusyBox digest with the required applets and save <code>ch082-burst.yaml</code>. Three replicas request 750m CPU and 768 MiB before admission changes. The HTTP server is mostly idle. Its requests exercise scheduling, not CPU load.</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: burst
+  namespace: ch082
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: burst
+  template:
+    metadata:
+      labels:
+        app: burst
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.azure.com/agentpool: apps
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: burst
+      containers:
+        - name: burst
+          image: busybox:1.36
+          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch082-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+</code></pre>
+<p>Capture initial capacity and retain the same session through cleanup. Only proceed if the pool and your approved budget can support this demand.</p>
+<pre><code class="language-powershell">$startPool = Get-Ch082Pool
+$startPool.count
+Invoke-Ch081Kube get nodes -l 'kubernetes.azure.com/agentpool=apps' -o wide
+$labUid = Invoke-Ch081Kube create namespace ch082 -o 'jsonpath={.metadata.uid}'
+$labIds = @{}
+function Confirm-Ch082Lab {
+    Confirm-Ch081Target
+    $actual = Invoke-Ch081Kube get namespace ch082 -o 'jsonpath={.metadata.uid}'
+    if (!$labUid -or $actual -cne $labUid) { throw 'Namespace changed' }
+}
+function New-Ch082Object($path, $name) {
+    Confirm-Ch082Lab
+    Invoke-Ch081Kube -n ch082 create '--dry-run=server' -f $path
+    Invoke-Ch081Kube -n ch082 create -f $path
+    $labIds[$name] = Invoke-Ch081Kube -n ch082 get $name -o 'jsonpath={.metadata.uid}'
+    if (!$labIds[$name]) { throw 'Missing object identity' }
+}
+$started = [DateTime]::UtcNow
+New-Ch082Object '.\ch082-burst.yaml' 'deployment/burst'
+try {
+    Invoke-Ch081Kube -n ch082 rollout status deployment/burst '--timeout=300s'
+} finally {
+    Invoke-Ch081Kube -n ch082 get pods -o wide
+    Invoke-Ch081Kube -n ch082 get events '--sort-by=.metadata.creationTimestamp'
+    Invoke-Ch081Kube get nodes -l 'kubernetes.azure.com/agentpool=apps' -L 'topology.kubernetes.io/zone'
+}
+$elapsed = [DateTime]::UtcNow - $started
+$elapsed.TotalSeconds
+$eligible = Invoke-Ch081Kube get nodes -l 'kubernetes.azure.com/agentpool=apps' -o json | ConvertFrom-Json
+$pods = Invoke-Ch081Kube -n ch082 get pods -l 'app=burst' -o json | ConvertFrom-Json
+if ($pods.items.Count -ne 3) { throw 'Check replica count' }
+foreach ($pod in $pods.items) {
+    $ready = $pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }
+    if (!$ready -or !$pod.spec.nodeName -or $eligible.items.metadata.name -notcontains $pod.spec.nodeName) { throw 'Verify placement and readiness' }
+}
+Get-Ch082Pool | Select-Object -Property @('count','enableAutoScaling','maxCount')
+</code></pre>
+<p>Record Pod creation and Ready transition times, scheduling events and node registration. The displayed elapsed time includes observation overhead. The workload keeps running after an observation timeout. Preserve evidence and proceed to safe cleanup if the window closes.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Existing nodes fit all replicas</td>
+<td>Placement tested. Scale-up remains unverified.</td>
+</tr>
+<tr>
+<td>Unschedulable Pods, correlated scale-up event, new Ready node and placement</td>
+<td>Record the before and after node IDs and latency. Exclude concurrent changes.</td>
+</tr>
+<tr>
+<td>No suitable node template or pool at maximum</td>
+<td>Investigate constraints or bounds before requesting capacity.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Never increase demand simply to force a scaling event. If creation fails partway, reconcile actual objects with the owner. Do not adopt an existing namespace.</p>
+<h2 id="10-lab-8--distinguish-hpa-from-node-autoscaling">10. Lab 8 — Distinguish HPA from node autoscaling</h2>
+<p>HPA changes Pod replica count based on supported metrics; cluster autoscaler adds nodes when needed for scheduling.</p>
+<p>After a successful section 9 run, inspect the Deployment. The HPA below is for calculation only. Do not apply it during the fixed-replica exercise.</p>
+<pre><code class="language-powershell">Confirm-Ch082Lab
+Invoke-Ch081Kube get hpa -A
+Invoke-Ch081Kube -n ch082 get deployment burst
+if ($apis -contains 'pods.metrics.k8s.io') { Invoke-Ch081Kube -n ch082 top pods }
+</code></pre>
+<h3 id="illustrative-hpa">Illustrative HPA</h3>
+<pre><code class="language-yaml">apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: burst
+  namespace: ch082
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: burst
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+</code></pre>
+<p>With equal 250m requests, 150m usage is 60% utilization per Pod. At an average 200m, utilization is 80%. With three Ready replicas and complete metrics, the simplified recommendation is ceil(3 × 80 / 60) = 4. Six replicas would request 1,500m and 1,536 MiB. Real decisions also account for tolerance, missing samples, readiness, limits and stabilization. If adopting HPA, coordinate ownership of the replicas field with GitOps.</p>
+<p>The HPA needs working metrics and CPU requests for relevant containers, including injected sidecars. Do not interpret an HPA with unknown metrics as a node autoscaler failure.</p>
+<h2 id="11-lab-9--spot-node-pool-design-and-interruption-handling">11. Lab 9 — Spot node pool design and interruption handling</h2>
+<p>Spot capacity is appropriate only for workloads that tolerate eviction and retries.</p>
+<h3 id="spot-checklist">Spot checklist</h3>
+<ul>
+<li>Explicit Spot pool taints and workload tolerations.</li>
+<li>Retryable, idempotent jobs or checkpointed consumers.</li>
+<li>Appropriate termination handling and queue visibility.</li>
+<li>Preapproved regular-priority fallback for retryable work.</li>
+<li>Diverse VM SKU and AZ strategy where supported.</li>
+<li>Monitoring of eviction and pending time.</li>
+<li>No reliance on Spot for critical system Pods or database primaries.</li>
+</ul>
+<pre><code class="language-powershell">Invoke-Ch081Azure aks nodepool list -g $resourceGroup --cluster-name $cluster --query '[].{Name:name,Priority:scaleSetPriority,Eviction:scaleSetEvictionPolicy,Count:count,Mode:mode}'
+Invoke-Ch081Kube get nodes -L 'kubernetes.azure.com/scalesetpriority,kubernetes.azure.com/agentpool'
+</code></pre>
+<p>AKS Spot nodes carry the <code>kubernetes.azure.com/scalesetpriority=spot:NoSchedule</code> taint. A matching toleration permits placement. A required Spot selector prevents fallback to regular capacity. For a fallback design use a suitable preference with approved regular pools or explicitly resubmit through a separate queue. Budget the fallback.</p>
+<p><strong>Tabletop.</strong> A worker commits output, then loses its node before acknowledging the message. On redelivery check a durable idempotency key before writing again. Verify one committed result and bounded retries even if no shutdown hook ran.</p>
+<p><strong>Expected:</strong> a Spot interruption tabletop and documented fallback, not an intentional eviction of production nodes.</p>
+<h2 id="12-lab-10--poddisruptionbudgets-and-graceful-node-drains">12. Lab 10 — PodDisruptionBudgets and graceful node drains</h2>
+<p>After confirming three Ready replicas and no overlapping budget, save <code>ch082-pdb.yaml</code>.</p>
+<pre><code class="language-yaml">apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: burst
+  namespace: ch082
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: burst
+</code></pre>
+<pre><code class="language-powershell">Confirm-Ch082Lab
+Invoke-Ch081Kube -n ch082 get pdb
+New-Ch082Object '.\ch082-pdb.yaml' 'pdb/burst'
+Invoke-Ch081Kube -n ch082 describe pdb burst
+Invoke-Ch081Kube -n ch082 get pdb burst -o yaml
+</code></pre>
+<p>Wait for status.observedGeneration to match metadata.generation. With three healthy replicas, no in-flight disruptions and minAvailable 2, expect one permitted eviction. At two healthy replicas expect zero. Recheck live status before every eviction. The HPA example keeps a floor of three because a floor of two could leave no voluntary eviction budget. A PDB does not prevent replica-count reductions, direct Pod deletion or Spot loss.</p>
+<h3 id="safe-drain-considerations">Safe drain considerations</h3>
+<ul>
+<li>Ensure sufficient ready replicas and replacement capacity.</li>
+<li>Confirm PDB <code>disruptionsAllowed</code> before voluntary eviction.</li>
+<li>Check stateful storage attachment and zone placement.</li>
+<li>Respect <code>terminationGracePeriodSeconds</code>.</li>
+<li>The drain force option allows removal of unmanaged Pods. It does not bypass a PDB. Do not disable eviction checks. Resolve health and placement blockers first.</li>
+<li>Remember PDBs do not prevent every involuntary disruption.</li>
+</ul>
+<p><strong>Expected:</strong> a reviewed drain plan. No node is drained by this lab.</p>
+<h2 id="13-lab-11--node-image-and-kubernetes-upgrade-planning">13. Lab 11 — Node image and Kubernetes upgrade planning</h2>
+<pre><code class="language-powershell">Get-Ch082Pool | Select-Object -Property @('orchestratorVersion','nodeImageVersion','upgradeSettings','provisioningState')
+Invoke-Ch081Azure aks get-upgrades -g $resourceGroup -n $cluster
+Invoke-Ch081Azure aks nodepool get-upgrades -g $resourceGroup --cluster-name $cluster --nodepool-name $pool
+Invoke-Ch081Kube get pdb -A
+Invoke-Ch081Kube get pods -A -o wide
+</code></pre>
+<p>An image-only upgrade refreshes the worker OS image without advancing the Kubernetes minor version. It can still recycle nodes. For a version upgrade, confirm the supported control-plane path and node pool compatibility before scheduling worker changes. Check automatic upgrade and maintenance settings to avoid simultaneous operations.</p>
+<h3 id="upgrade-runbook">Upgrade runbook</h3>
+<ol>
+<li>Verify supported AKS Kubernetes version and node OS image.</li>
+<li>Review add-on/CSI/CNI compatibility.</li>
+<li>Check PDBs and maintenance windows.</li>
+<li>Validate max surge and subnet/VM quota headroom.</li>
+<li>Upgrade staging first, one pool at a time where appropriate.</li>
+<li>Monitor node readiness, Pod rescheduling and application SLIs.</li>
+<li>Verify storage and network connectivity after replacement.</li>
+<li>Stop expansion if quorum, replication lag or service objectives breach approved limits. Plan a compatible replacement pool and workload recovery. Do not assume a version downgrade.</li>
+</ol>
+<p><strong>Expected:</strong> an approved node image and version upgrade plan, not an executed production upgrade.</p>
+<h2 id="14-lab-12--autoscaler-failure-incident-tabletop">14. Lab 12 — Autoscaler failure incident tabletop</h2>
+<p><strong>Scenario:</strong> Pods are Pending during a peak ingestion job; the user pool has reached its configured maximum, subnet IPs are low, and the requested VM SKU is unavailable in one zone.</p>
+<h3 id="investigation">Investigation</h3>
+<ol>
+<li>Read <code>FailedScheduling</code> Events.</li>
+<li>Confirm autoscaler enabled and maxCount.</li>
+<li>Check Pod CPU/memory requests against node SKU.</li>
+<li>Check node selectors, taints and topology spread.</li>
+<li>Inspect Azure quota and regional VM capacity.</li>
+<li>Review subnet IP availability and CNI mode.</li>
+<li>Verify cluster identity permissions.</li>
+<li>Evaluate an approved alternate pool/SKU or quota change.</li>
+<li>Confirm recovery without violating database topology.</li>
+<li>Record time-to-recovery, cost and prevention.</li>
+</ol>
+<p><strong>Decision example.</strong> At 4/4 nodes the bound explains why that pool cannot grow. A capacity error from another zone or earlier operation is a separate risk. Raising the maximum cannot resolve an exhausted subnet or an impossible selector. Pause new batch submissions, protect database capacity and assess an eligible regular pool with verified network headroom. Confirm queued work drains and API latency recovers before resuming ingestion.</p>
+<h2 id="15-lab-13--cost-and-capacity-acceptance-project">15. Lab 13 — Cost and capacity acceptance project</h2>
+<h3 id="cost-model">Cost model</h3>
+<pre><code class="language-text">System pool VM-hours:
+User pool VM-hours:
+Spot node VM-hours:
+Azure Disk volumes and snapshots:
+Public IP / Load Balancer / NAT Gateway:
+Azure Monitor and Log Analytics:
+Upgrade surge capacity:
+Reserved Instances / Savings Plan applicability:
+Idle nodes and overprovisioning:
+Monthly budget and owner:
+</code></pre>
+<p><strong>Worked estimate.</strong> Moving from two to four workers for 90 minutes adds three VM-hours. One extra surge VM for 30 minutes adds another 0.5 VM-hours if it is outside that count. Multiply each incremental duration by its applicable regional rate and account for disks, logs and network charges separately. With four nodes plus one concurrent surge, plan five node IPs and five IPv4 Overlay /24 blocks for this pool, plus other pools and reserves.</p>
+<h3 id="capacity-acceptance">Capacity acceptance</h3>
+<ul>
+<li>System pool has resilient baseline capacity.</li>
+<li>User pool has bounded autoscaler settings.</li>
+<li>Pods can schedule under expected peak requests.</li>
+<li>Quotas and subnet headroom support node growth.</li>
+<li>Stateful workloads preserve volume topology.</li>
+<li>Spot workloads can recover from interruption.</li>
+<li>PDBs permit safe maintenance.</li>
+<li>Alerts exist for Pending Pods, NotReady nodes and cost spikes.</li>
+</ul>
+<h2 id="16-production-node-pool-operations-runbook">16. Production node pool operations runbook</h2>
+<h3 id="detect">Detect</h3>
+<ol>
+<li>Identify impacted application and Pending Pods.</li>
+<li>Check node pool count, autoscaler bounds and node health.</li>
+<li>Inspect scheduler Events, quotas and resource requests.</li>
+<li>Check Azure VMSS health, SKU availability and subnet IPs.</li>
+<li>Review storage and topology constraints.</li>
+</ol>
+<h3 id="remediate">Remediate</h3>
+<ol>
+<li>Correct invalid scheduling constraints first.</li>
+<li>Increase capacity only within approved limits and budget.</li>
+<li>Use supported AKS node pool APIs, not direct VMSS edits.</li>
+<li>Protect stateful Pods and verify PDBs.</li>
+<li>Confirm new nodes Ready and application SLO recovery.</li>
+</ol>
+<h3 id="prevent">Prevent</h3>
+<ol>
+<li>Alert on Pending Pods and node provisioning latency.</li>
+<li>Forecast CPU/memory and subnet IP growth.</li>
+<li>Review system pool and user pool cost monthly.</li>
+<li>Test Spot interruption recovery.</li>
+<li>Plan node image and Kubernetes upgrades.</li>
+<li>Audit PDBs and graceful termination behavior.</li>
+</ol>
+<h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Autoscaler not scaling</td>
+<td>Disabled or max reached</td>
+<td>Node pool config</td>
+</tr>
+<tr>
+<td>Pods Pending</td>
+<td>Requests, affinity, taints</td>
+<td>Scheduler Events</td>
+</tr>
+<tr>
+<td>New nodes NotReady</td>
+<td>Bootstrap, CNI, identity</td>
+<td>Node conditions, VMSS</td>
+</tr>
+<tr>
+<td>Scale-up fails</td>
+<td>VM quota/SKU unavailable</td>
+<td>Azure quotas, Activity Log</td>
+</tr>
+<tr>
+<td>IP exhaustion</td>
+<td>Subnet/CNI limits</td>
+<td>VNet IP capacity</td>
+</tr>
+<tr>
+<td>PDB blocks upgrade</td>
+<td>Insufficient available replicas</td>
+<td>PDB status</td>
+</tr>
+<tr>
+<td>Spot workload interrupted</td>
+<td>Capacity eviction</td>
+<td>Job retries, events</td>
+</tr>
+<tr>
+<td>Node pool update stuck</td>
+<td>Surge, quota, drain</td>
+<td>AKS operations, PDB</td>
+</tr>
+<tr>
+<td>Database Pod cannot schedule</td>
+<td>Zonal PV constraint</td>
+<td>PV affinity and eligible zones</td>
+</tr>
+<tr>
+<td>Disk attach fails after scheduling</td>
+<td>Prior attachment or node limit</td>
+<td>CSI events and VolumeAttachment</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Excess node count or SKU</td>
+<td>Cost Management</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="18-cleanup-and-safety">18. Cleanup and safety</h2>
+<p>Use the same exclusive lab session. Stop if the namespace or objects changed, an unexpected HPA exists or another operator is editing resources. Compare the inventory with recorded UIDs. Reconcile partial runs manually with the staging owner. UID reads cannot prevent a simultaneous replacement.</p>
+<pre><code class="language-powershell">Confirm-Ch082Lab
+Invoke-Ch081Kube -n ch082 get 'deployments,pods,hpa,pdb'
+</code></pre>
+<p>After review remove the optional PDB and the Deployment. The authorization for this step covers only the lab objects.</p>
+<pre><code class="language-powershell">foreach ($obj in @('pdb/burst','deployment/burst')) {
+    if (!$labIds.ContainsKey($obj)) { continue }
+    Confirm-Ch082Lab
+    $uid = Invoke-Ch081Kube -n ch082 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $labIds[$obj]) { throw 'Object changed' }
+    Invoke-Ch081Kube -n ch082 delete $obj '--cascade=foreground' '--timeout=120s'
+}
+Invoke-Ch081Kube -n ch082 get 'deployments,pods,hpa,pdb'
+Get-Ch082Pool | Select-Object -Property @('count','enableAutoScaling','minCount','maxCount')
+</code></pre>
+<p>Leave namespace retirement to its owner after a full inventory. Observe node count and scale-down blockers separately. Workload cleanup does not restore autoscaler settings.</p>
+<h3 id="restore-the-original-scaling-policy">Restore the original scaling policy</h3>
+<p>If section 8 changed the pool, compare current settings with the recorded before and after states. Stop on drift. Under the approved restoration plan, recheck workload headroom and budgets, then use the appropriate AKS node pool update option.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Recorded baseline</th>
+<th>Restoration action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Autoscaling enabled</td>
+<td>Use <code>--update-cluster-autoscaler</code> with the original minimum and maximum. Confirm the values and monitor actual capacity.</td>
+</tr>
+<tr>
+<td>Manual sizing</td>
+<td>Use <code>--disable-cluster-autoscaler</code> after capacity review. Disabling leaves the current count in place. If the original count differs, plan a separate safe AKS pool scale after checking placement, quorum and spare capacity.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Record final settings, Ready nodes, application health and residual charges. Assign a deadline and owner to any deviation. Never delete shared pools or edit their backing scale sets.</p>
+<h2 id="19-acceptance-checklist">19. Acceptance checklist</h2>
+<ul>
+<li>☐ Subscription, AKS cluster and kubeconfig context verified.</li>
+<li>☐ System and user node pool inventory captured.</li>
+<li>☐ Node capacity, requests and topology analyzed.</li>
+<li>☐ VMSS ownership and AKS lifecycle boundaries understood.</li>
+<li>☐ Cluster autoscaler settings and bounds reviewed.</li>
+<li>☐ Autoscaler change executed under approval or marked Not run.</li>
+<li>☐ Staging scheduling test executed or marked Not run.</li>
+<li>☐ HPA and node autoscaling responsibilities differentiated.</li>
+<li>☐ Spot interruption recovery designed.</li>
+<li>☐ PDB and drain safety reviewed.</li>
+<li>☐ Node image and Kubernetes upgrade plan documented.</li>
+<li>☐ Autoscaler failure tabletop completed.</li>
+<li>☐ Capacity and cost acceptance report completed.</li>
+<li>☐ Lab objects removed, scaling policy reconciled and residual charges reviewed or marked Not run.</li>
+<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+</ul>
+<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<h2 id="20-references">20. References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">AKS Node Pools</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">AKS Cluster Autoscaler</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/spot-node-pool">AKS Spot Node Pools</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade">AKS Node Image Upgrades</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster">AKS Upgrade Cluster</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">AKS Networking Concepts</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/">Kubernetes Cluster Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Kubernetes Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes Pod Disruptions</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">Azure CLI AKS Nodepool</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">System pool requirements</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">AKS autoscaler behavior and zones</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">AKS IP address planning</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">AKS upgrade options</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Kubernetes disruption budgets</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">Pod topology spread</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-labels">AKS node labels</a></li>
+</ul>
+<hr/>
+<p><a href="081-azure-aks-architecture-and-provisioning.html">← Previous · 081</a> · <a href="../index.html">Chapter index</a> · <a href="083-aks-networking-load-balancing-and-storage.html">Next · Chapter 083 — AKS Networking, Load Balancing and Storage →</a></p>
+
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/082-aks-node-pools-and-autoscaling.md">Markdown source</a></footer></main></div></body></html>
