@@ -67,13 +67,15 @@ kind version
 kubectl version --client
 ```
 
-Expected: each command returns version information. If Docker cannot reach its daemon, start Docker Desktop before proceeding.
+Expect the first command to identify the local Docker context. The version commands should show both Docker client and server details and the installed kind and kubectl versions. If Docker cannot reach its daemon, start Docker Desktop before proceeding.
 
 ## 5. Hands-on lab — Your first Kubernetes cluster
 
 ### Lab 5.1 — Create a disposable kind cluster
 
 ```powershell
+$labEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine) { throw 'Check the local Docker context' }
 $labName = 'k8s-admin-ch001'
 $labConfig = Join-Path $HOME 'k8s-admin-ch001.kubeconfig'
 $clusters = @(kind get clusters)
@@ -93,6 +95,8 @@ Invoke-Ch001Kubectl get nodes -o wide
 Invoke-Ch001Kubectl get pods -A
 ```
 
+Quote comma-separated resource lists when calling this PowerShell function. Otherwise PowerShell splits the list into an array and kubectl can treat later resource types as object names.
+
 The helper runs kubectl with a dedicated configuration file and explicit context for every request. Keep this file private. Confirm the context is `kind-k8s-admin-ch001`, the node reports `Ready` and system Pods settle before continuing. If creation fails, inspect `kind get clusters` before retrying.
 
 ### Lab 5.2 — Create an isolated namespace and Deployment
@@ -101,7 +105,7 @@ The helper runs kubectl with a dedicated configuration file and explicit context
 Invoke-Ch001Kubectl create namespace ch001
 Invoke-Ch001Kubectl -n ch001 create deployment web --image=nginx:stable --replicas=2
 Invoke-Ch001Kubectl -n ch001 rollout status deployment/web --timeout=180s
-Invoke-Ch001Kubectl -n ch001 get deployments,replicasets,pods -o wide
+Invoke-Ch001Kubectl -n ch001 get 'deployments,replicasets,pods' -o wide
 ```
 
 Expected: the Deployment shows **2/2** ready replicas and two running Pods. The first image pull may take time depending on network access.
@@ -213,6 +217,10 @@ Invoke-Ch001Kubectl get nodes
 
 ```powershell
 if ($labName -ne 'k8s-admin-ch001' -or -not $labConfig) { throw 'Missing lab session' }
+$currentEngine = docker context show
+if ($LASTEXITCODE -ne 0 -or !$labEngine -or $currentEngine -ne $labEngine) { throw 'Docker context changed' }
+$members = @(kind get nodes --name k8s-admin-ch001)
+if ($LASTEXITCODE -ne 0 -or $members.Count -ne 1 -or $members[0] -ne 'k8s-admin-ch001-control-plane') { throw 'Verify the lab node' }
 kind delete cluster --name k8s-admin-ch001 --kubeconfig $labConfig
 if ($LASTEXITCODE -ne 0) { throw 'Inspect the cluster before retrying cleanup.' }
 kind get clusters
