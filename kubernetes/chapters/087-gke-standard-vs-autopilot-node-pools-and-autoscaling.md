@@ -173,7 +173,9 @@ Only proceed for an exclusive, approved, conventional Standard pool without conc
 
 ```powershell
 if ($auto -or !$baseline -or !$changeArgs) { throw 'Standard review required' }
-if ($changeArgs[3] -cne $pool -or $changeArgs[5] -cne $cluster -or $changeArgs[7] -cne $location) { throw 'Change target drifted' }
+$approvedArgs = @('container','node-pools','update',$pool,'--cluster',$cluster,'--location',$location,
+    '--enable-autoscaling','--total-min-nodes','3','--total-max-nodes','6')
+if ((ConvertTo-Json -InputObject $changeArgs -Compress) -cne (ConvertTo-Json -InputObject $approvedArgs -Compress)) { throw 'Change target drifted' }
 $current = Get-Ch087Pool
 if ($current.name -cne $baseline.name -or $current.config.spot -or $current.config.preemptible -or $current.autoscaling.autoprovisioned) { throw 'Review intended regular pool' }
 if (($current.autoscaling | ConvertTo-Json -Compress) -cne ($baseline.autoscaling | ConvertTo-Json -Compress)) { throw 'Scaling policy changed' }
@@ -182,7 +184,9 @@ if ($nodes.items.Count -lt 3 -or $nodes.items.Count -gt 6) { throw 'Review live 
 $target = "$project/$location/$cluster/$pool"
 if ((Read-Host 'Enter the approved project/location/cluster/pool for total bounds 3 to 6') -cne $target) { throw 'Cancelled' }
 Confirm-Ch086Operator
-Invoke-Ch086Cloud @changeArgs
+$fresh = Get-Ch087Pool
+if (($fresh | ConvertTo-Json -Depth 10 -Compress) -cne ($current | ConvertTo-Json -Depth 10 -Compress)) { throw 'Pool changed during approval' }
+Invoke-Ch086Cloud @approvedArgs
 $after = Get-Ch087Pool
 if (!$after.autoscaling.enabled -or $after.autoscaling.totalMinNodeCount -ne 3 -or $after.autoscaling.totalMaxNodeCount -ne 6) { throw 'Verify resulting policy' }
 ```
@@ -272,6 +276,7 @@ function New-Ch087Object($file, $name) {
     $preview = Invoke-Ch086Kube -n ch087 create '--dry-run=server' -f $file -o json | ConvertFrom-Json
     if ("$($preview.kind)/$($preview.metadata.name)" -ine $name -or $preview.metadata.namespace -cne 'ch087') { throw 'Unexpected object' }
     if ($preview.kind -eq 'Deployment') {
+        if ($preview.spec.replicas -ne 3) { throw 'Review replica count' }
         $selector = $preview.spec.template.spec.nodeSelector.'cloud.google.com/gke-nodepool'
         if (($auto -and $selector) -or (!$auto -and (!$pool -or $selector -cne $pool))) { throw 'Check node selector' }
     }
