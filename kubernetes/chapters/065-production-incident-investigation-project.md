@@ -1,7 +1,7 @@
 # Chapter 065 — Production Incident Investigation Project
 
 **Track:** Kubernetes Administration · **Part 13 — Troubleshooting and Incident Response (final capstone)**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, platform engineers, incident commanders and on-call responders  
 **Prerequisites:** Chapters 061–064. The tabletop needs no cluster. Optional diagnostics use kubectl and Windows PowerShell with approved read access. Lab 10 requires a disposable staging cluster.
 
@@ -191,7 +191,8 @@ $owner = $p.metadata.ownerReferences | Where-Object { $_.controller }
 if ($owner.kind -ne 'ReplicaSet') { throw "Follow actual controller" }
 $rs = Get-Ch065Object replicaset $owner.name $ns
 $parent = $rs.metadata.ownerReferences | Where-Object { $_.controller }
-if ($rs.metadata.uid -ne $owner.uid -or $parent.uid -ne $dep.metadata.uid) { throw "Recheck ownership" }
+if ($rs.metadata.uid -ne $owner.uid -or $parent.kind -ne 'Deployment' -or
+    $parent.name -ne $deployment -or !$dep.metadata.uid -or $parent.uid -ne $dep.metadata.uid) { throw "Recheck ownership" }
 $rs.metadata.annotations.'deployment.kubernetes.io/revision'
 $p.spec.containers | Select-Object -Property @('name','image','imagePullPolicy')
 $p.status.containerStatuses | Select-Object -Property @('name','imageID','restartCount','state')
@@ -220,6 +221,12 @@ $nodeName = 'REPLACE_WITH_AFFECTED_NODE'
 $node = Get-Ch065Object node $nodeName
 $node.status.conditions | Select-Object -Property @('type','status','reason','lastTransitionTime')
 $lease = Get-Ch065Object lease $nodeName 'kube-node-lease'
+$owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
+if (!$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+    $owners[0].uid -ne $node.metadata.uid -or $owners[0].name -ne $nodeName) {
+    throw "Node and Lease identity unconfirmed. Check replacement history."
+}
+$lease.metadata.uid
 $lease.spec.renewTime
 kubectl --context $ctx top node $nodeName
 ```
@@ -252,11 +259,15 @@ if (!$c) { throw "Check worker identity and startup stage" }
 $c.lastState.terminated | Select-Object -Property @('reason','exitCode','finishedAt')
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $worker -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 }
 kubectl --context $ctx -n $ns logs $worker -c $container '--since=30m' --timestamps '--tail=100' '--limit-bytes=32768'
+if ($LASTEXITCODE -ne 0) { Write-Warning "Log unavailable. Record the gap." }
 $again = Get-Ch065Object pod $worker $ns
 $latest = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($again.metadata.uid -ne $w.metadata.uid -or !$latest -or $latest.restartCount -ne $c.restartCount) {
+if ($again.metadata.uid -ne $w.metadata.uid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
+    $latest.containerID -ne $c.containerID -or
+    $latest.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
     throw "Worker identity or restart count changed. Recheck log attribution."
 }
 ```
@@ -447,6 +458,7 @@ spec:
   activeDeadlineSeconds: 180
   restartPolicy: Never
   nodeSelector:
+    kubernetes.io/os: linux
     ch065.example.com/unavailable-node: "required"
   containers:
     - name: demo
@@ -466,6 +478,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 180
   restartPolicy: Always
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
@@ -487,6 +501,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 180
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: registry.k8s.io/pause:ch065-nonexistent-tag
@@ -498,9 +514,18 @@ spec:
 ```
 
 ```powershell
-kubectl --context $lab -n ch065 create -f .\ch065-staging.yaml
+$createdIds = kubectl --context $lab -n ch065 create -f .\ch065-staging.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
 if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup and perform Section 21 cleanup" }
 $ids = @{}
+foreach ($entry in (($createdIds -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    if (!$value -or $ids.ContainsKey($key)) { throw "Invalid creation record" }
+    $ids[$key] = $value
+}
+foreach ($demoName in 'pending-demo','crash-demo','bad-image-demo') {
+    if (!$ids["Pod/$demoName"]) { throw "Missing creation UID" }
+}
 $clock = [Diagnostics.Stopwatch]::StartNew()
 do {
     $raw = kubectl --context $lab -n ch065 '--request-timeout=10s' get pods -o json
@@ -509,8 +534,7 @@ do {
     foreach ($item in ($raw | ConvertFrom-Json).items) {
         $name = $item.metadata.name
         if ($name -notin @('pending-demo','crash-demo','bad-image-demo')) { continue }
-        if ($ids[$name] -and $ids[$name] -ne $item.metadata.uid) { throw "Pod replaced" }
-        $ids[$name] = $item.metadata.uid
+        if ($ids["Pod/$name"] -ne $item.metadata.uid) { throw "Pod replaced" }
         $state = $item.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $scheduled = $item.status.conditions | Where-Object { $_.type -eq 'PodScheduled' }
         $observed[$name] = [pscustomobject]@{
@@ -518,6 +542,7 @@ do {
             Node = $item.spec.nodeName
             Phase = $item.status.phase
             Scheduling = $scheduled.reason
+            Scheduled = $scheduled.status
             Waiting = $state.state.waiting.reason
             LastExit = $state.lastState.terminated.exitCode
             Restarts = $state.restartCount
@@ -527,7 +552,8 @@ do {
     $pending = $observed['pending-demo']
     $crash = $observed['crash-demo']
     $image = $observed['bad-image-demo']
-    if ($pending.Scheduling -eq 'Unschedulable' -and $crash.LastExit -eq 42 -and
+    if (!$pending.Node -and $pending.Scheduled -eq 'False' -and $pending.Scheduling -eq 'Unschedulable' -and
+        $image.Node -and $crash.LastExit -eq 42 -and
         $crash.Restarts -ge 1 -and $crash.Waiting -eq 'CrashLoopBackOff' -and
         $image.Waiting -in @('ErrImagePull','ImagePullBackOff')) { break }
     Start-Sleep -Seconds 5
@@ -537,6 +563,13 @@ foreach ($id in $ids.Values) {
 }
 if ($crash.Restarts -ge 1) {
     kubectl --context $lab -n ch065 logs crash-demo -c demo --previous --timestamps '--tail=30'
+    if ($LASTEXITCODE -ne 0) { throw "Record missing previous logs and proceed to cleanup" }
+    $raw = kubectl --context $lab -n ch065 get pod crash-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot verify crash evidence" }
+    $check = $raw | ConvertFrom-Json
+    $last = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+    if ($check.metadata.uid -ne $ids['Pod/crash-demo'] -or $last.restartCount -ne $crash.Restarts -or
+        $last.lastState.terminated.exitCode -ne 42) { throw "Recollect evidence for the same restart" }
 }
 ```
 
