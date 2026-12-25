@@ -38,7 +38,7 @@ The cluster is intentionally small. It does not test multi-zone HA, production C
 
 ## 4. Lab prerequisites and safety
 
-Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.
+Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal `'--'` before a container command so PowerShell forwards the separator to kubectl.
 
 ```powershell
 docker context show
@@ -122,7 +122,7 @@ metadata:
   labels:
     environment: lab
     team: platform
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch020Kubectl create -f .\namespace.yaml
 Invoke-Ch020Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch020 --timeout=60s
 $nsUid = Invoke-Ch020Kubectl get namespace ch020 -o jsonpath='{.metadata.uid}'
@@ -196,12 +196,12 @@ spec:
   ports:
     - port: 80
       targetPort: http
-'@ | Set-Content -Encoding ascii .\baseline.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\baseline.yaml
 
 Invoke-Ch020Kubectl apply --dry-run=server -f .\baseline.yaml
 Invoke-Ch020Kubectl apply -f .\baseline.yaml
 Invoke-Ch020Kubectl -n ch020 rollout status deployment/web --timeout=180s
-Invoke-Ch020Kubectl -n ch020 get deployment,replicaset,pod,service -o wide
+Invoke-Ch020Kubectl -n ch020 get 'deployment,replicaset,pod,service' -o wide
 Invoke-Ch020Kubectl -n ch020 get endpointslices -l kubernetes.io/service-name=web
 ```
 
@@ -225,11 +225,11 @@ spec:
         requests:
           cpu: 10m
           memory: 16Mi
-'@ | Set-Content -Encoding ascii .\client.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\client.yaml
 
 Invoke-Ch020Kubectl apply -f .\client.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Ready pod/client --timeout=180s
-Invoke-Ch020Kubectl -n ch020 exec client -- nslookup web.ch020.svc.cluster.local
+Invoke-Ch020Kubectl -n ch020 exec client '--' nslookup web.ch020.svc.cluster.local
 function Wait-Ch020Web {
     param([int]$Count = 3)
     $deadline = (Get-Date).AddSeconds(180)
@@ -247,7 +247,7 @@ function Wait-Ch020Web {
         } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
-            Invoke-Ch020Kubectl -n ch020 exec client -- wget -T 5 -t 1 -qO- http://web/ | Out-Host
+            Invoke-Ch020Kubectl -n ch020 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
             return $ready
         }
         Start-Sleep 2
@@ -290,7 +290,7 @@ Invoke-Ch020Kubectl -n ch020 rollout history deployment/web --revision=$goodRevi
 ### 7.1 — Introduce a bad readiness probe
 
 ```powershell
-'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/missing-health"}]' | Set-Content -Encoding ascii .\bad.json
+'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/missing-health"}]' | Set-Content -ErrorAction Stop -Encoding ascii .\bad.json
 Invoke-Ch020Kubectl -n ch020 patch deployment web --type=json --patch-file .\bad.json
 $deadline = (Get-Date).AddSeconds(180)
 do {
@@ -402,7 +402,7 @@ spec:
         requests:
           cpu: 10m
           memory: 16Mi
-'@ | Set-Content -Encoding ascii .\init-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\init-demo.yaml
 
 Invoke-Ch020Kubectl apply -f .\init-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -425,7 +425,7 @@ Invoke-Ch020Kubectl -n ch020 logs init-demo -c prepare --previous
 ### 8.2 Correct the immutable init command
 
 ```powershell
-(Get-Content .\init-demo.yaml -Raw).Replace('echo prerequisite-failed; exit 1','echo prerequisite-ready; exit 0') | Set-Content -Encoding ascii .\init-fixed.yaml
+(Get-Content .\init-demo.yaml -Raw).Replace('echo prerequisite-failed; exit 1','echo prerequisite-ready; exit 0') | Set-Content -ErrorAction Stop -Encoding ascii .\init-fixed.yaml
 $fixed = Invoke-Ch020Kubectl create --dry-run=client -f .\init-fixed.yaml -o json | ConvertFrom-Json
 if ($fixed.spec.initContainers[0].command[2] -ne 'echo prerequisite-ready; exit 0') { throw 'Check command replacement' }
 Invoke-Ch020Kubectl -n ch020 delete pod init-demo --timeout=120s
@@ -467,7 +467,7 @@ spec:
         requests:
           cpu: 25m
           memory: 32Mi
-'@ | Set-Content -Encoding ascii .\liveness-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\liveness-demo.yaml
 
 Invoke-Ch020Kubectl apply -f .\liveness-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -579,7 +579,7 @@ spec:
       volumes:
         - name: scratch
           emptyDir: {}
-'@ | Set-Content -Encoding ascii .\stateful-identity.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful-identity.yaml
 
 Invoke-Ch020Kubectl apply --dry-run=server -f .\stateful-identity.yaml
 Invoke-Ch020Kubectl apply -f .\stateful-identity.yaml
@@ -590,15 +590,20 @@ function Replace-Ch020Pod {
     param([ValidateSet('identity-0','stateful-0')][string]$Name)
     $old = Invoke-Ch020Kubectl -n ch020 get pod $Name -o json | ConvertFrom-Json
     $controller = $old.metadata.ownerReferences | Where-Object controller
-    if ($controller.kind -ne 'StatefulSet' -or !$old.metadata.uid) { throw 'Unexpected lab Pod' }
+    $expectedSet = $Name -replace '-[0-9]+$', ''
+    $expectedUid = Invoke-Ch020Kubectl -n ch020 get statefulset $expectedSet -o jsonpath='{.metadata.uid}'
+    if (!$expectedUid -or $controller.kind -ne 'StatefulSet' -or $controller.name -ne $expectedSet -or
+        $controller.uid -ne $expectedUid -or !$old.metadata.uid -or $old.metadata.deletionTimestamp) {
+        throw 'Verify the original Pod and current StatefulSet before deletion'
+    }
     Invoke-Ch020Kubectl -n ch020 delete pod $Name --timeout=120s
     $deadline = (Get-Date).AddSeconds(180)
     do {
         $new = Invoke-Ch020Kubectl -n ch020 get pod $Name --ignore-not-found -o json | ConvertFrom-Json
-        if ($new.metadata.uid -and $new.metadata.uid -ne $old.metadata.uid -and
+        if ($new.metadata.uid -and !$new.metadata.deletionTimestamp -and $new.metadata.uid -ne $old.metadata.uid -and
             ($new.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })) {
             $owner = $new.metadata.ownerReferences | Where-Object controller
-            if ($owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
+            if ($owner.kind -ne 'StatefulSet' -or $owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
             Write-Output "$Name old=$($old.metadata.uid) new=$($new.metadata.uid)"
             return
         }
@@ -606,10 +611,10 @@ function Replace-Ch020Pod {
     } while ((Get-Date) -lt $deadline)
     throw 'Check Pod events, readiness and volume attachment'
 }
-Invoke-Ch020Kubectl -n ch020 exec identity-0 -- touch /scratch/before
-Invoke-Ch020Kubectl -n ch020 exec identity-0 -- test -f /scratch/before
+Invoke-Ch020Kubectl -n ch020 exec identity-0 '--' touch /scratch/before
+Invoke-Ch020Kubectl -n ch020 exec identity-0 '--' test -f /scratch/before
 Replace-Ch020Pod -Name identity-0
-Invoke-Ch020Kubectl -n ch020 exec identity-0 -- sh -c 'test -d /scratch && test ! -e /scratch/before'
+Invoke-Ch020Kubectl -n ch020 exec identity-0 '--' sh -c 'test -d /scratch && test ! -e /scratch/before'
 ```
 
 Record the unchanged name, changed UID and missing scratch marker. The StatefulSet preserves identity while the new Pod receives a fresh `emptyDir`.
@@ -676,7 +681,7 @@ spec:
         resources:
           requests:
             storage: 100Mi
-'@ | Set-Content -Encoding ascii .\stateful.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful.yaml
 
 Invoke-Ch020Kubectl apply -f .\stateful.yaml
 Invoke-Ch020Kubectl -n ch020 rollout status statefulset/stateful --timeout=180s
@@ -694,10 +699,10 @@ Invoke-Ch020Kubectl get pv $pvName -o wide
 
 ```powershell
 $marker = [guid]::NewGuid().ToString()
-Invoke-Ch020Kubectl -n ch020 exec stateful-0 -- sh -c "echo $marker > /data/check.txt"
+Invoke-Ch020Kubectl -n ch020 exec stateful-0 '--' sh -c "echo $marker > /data/check.txt"
 Replace-Ch020Pod -Name stateful-0
 $after = Invoke-Ch020Kubectl -n ch020 get pvc data-stateful-0 -o json | ConvertFrom-Json
-$readBack = Invoke-Ch020Kubectl -n ch020 exec stateful-0 -- cat /data/check.txt
+$readBack = Invoke-Ch020Kubectl -n ch020 exec stateful-0 '--' cat /data/check.txt
 if ($after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
     $readBack -ne $marker) { throw 'Check claim identity, binding and file contents' }
 Write-Output "Verified claim $claimUid on $pvName"
@@ -731,7 +736,7 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\daemonset.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\daemonset.yaml
 
 Invoke-Ch020Kubectl apply -f .\daemonset.yaml
 Invoke-Ch020Kubectl -n ch020 rollout status daemonset/node-agent --timeout=180s
@@ -771,7 +776,7 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\batch-failure.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\batch-failure.yaml
 
 Invoke-Ch020Kubectl apply -f .\batch-failure.yaml
 function Get-Ch020Attempts {
@@ -827,7 +832,7 @@ spec:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\batch-recovered.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\batch-recovered.yaml
 
 Invoke-Ch020Kubectl apply -f .\batch-recovered.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=complete job/batch-recovered --timeout=240s
@@ -872,7 +877,7 @@ spec:
                 requests:
                   cpu: 10m
                   memory: 16Mi
-'@ | Set-Content -Encoding ascii .\cronjob.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\cronjob.yaml
 
 Invoke-Ch020Kubectl apply -f .\cronjob.yaml
 Invoke-Ch020Kubectl -n ch020 get cronjob periodic-check
@@ -906,7 +911,7 @@ if ($scheduledLog -notcontains 'periodic-check-ok') { throw 'Check scheduled out
 Suspend future starts before the manual test. Suspension leaves existing Jobs running. A manually created Job can still run from the template.
 
 ```powershell
-'{"spec":{"suspend":true}}' | Set-Content -Encoding ascii .\suspend.json
+'{"spec":{"suspend":true}}' | Set-Content -ErrorAction Stop -Encoding ascii .\suspend.json
 Invoke-Ch020Kubectl -n ch020 patch cronjob periodic-check --type=merge --patch-file .\suspend.json
 Invoke-Ch020Kubectl -n ch020 wait --for=jsonpath='{.spec.suspend}'=true cronjob/periodic-check --timeout=30s
 Invoke-Ch020Kubectl -n ch020 create job manual-check --from=cronjob/periodic-check
@@ -925,7 +930,7 @@ Invoke-Ch020Kubectl -n ch020 get cronjob periodic-check
 
 ```powershell
 Invoke-Ch020Kubectl get nodes -o wide
-Invoke-Ch020Kubectl -n ch020 get deployment,replicaset,statefulset,daemonset,job,cronjob,pod,service -o wide
+Invoke-Ch020Kubectl -n ch020 get 'deployment,replicaset,statefulset,daemonset,job,cronjob,pod,service' -o wide
 Invoke-Ch020Kubectl -n ch020 get endpointslices
 Invoke-Ch020Kubectl -n ch020 get pvc
 Invoke-Ch020Kubectl -n ch020 get events --sort-by=.metadata.creationTimestamp
