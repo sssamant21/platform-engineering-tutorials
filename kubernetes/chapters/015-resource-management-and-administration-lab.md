@@ -290,11 +290,19 @@ function Wait-Ch015Endpoints([int]$expected) {
         $slices = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json
         $addresses = @(foreach ($slice in $slices.items) {
             foreach ($endpoint in $slice.endpoints) {
-                if ($endpoint.conditions.ready -eq $true) { $endpoint.addresses }
+                if ($endpoint.conditions.ready -eq $true -and !$endpoint.conditions.terminating) {
+                    $endpoint.addresses
+                }
             }
         })
         $unique = @($addresses | Sort-Object -Unique)
-        if ($unique.Count -eq $expected) {
+        $webPods = Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop
+        $ips = @($webPods.items | Where-Object {
+            !$_.metadata.deletionTimestamp -and $_.status.podIP -and
+            ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+        } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
+        if ($ips.Count -eq 2 -and $unique.Count -eq $expected -and
+            ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
             Write-Output "Ready addresses: $expected"
             $unique
             return
@@ -492,8 +500,13 @@ $recovered = $false
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch015Kubectl --request-timeout=10s -n ch015 get pods -l app.kubernetes.io/name=web -o json | ConvertFrom-Json -ErrorAction Stop).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
-    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+    $ready = @($after | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
+            $_.type -eq 'Ready' -and $_.status -eq 'True'
+        })
+    })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and
+        $after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
         $recovered = $true
         break
     }
