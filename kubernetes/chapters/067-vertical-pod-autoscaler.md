@@ -1,7 +1,7 @@
 # Chapter 067 — Vertical Pod Autoscaler
 
 **Track:** Kubernetes Administration · **Part 14 — Autoscaling and Capacity Management**  
-**Status:** Draft — runtime validation and independent technical review pending  
+**Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators and platform engineers  
 **Prerequisites:** Chapter 066; kubectl; Windows PowerShell; isolated staging environment; VPA components installed for executable labs
 
@@ -80,6 +80,10 @@ After verifying the endpoint, create a new namespace. Stop if it already exists.
 ```powershell
 $nsUid = kubectl --context $lab create namespace ch067 -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$nsUid) { throw 'Fresh namespace required' }
+function Confirm-Ch067Namespace {
+    $id = kubectl --context $lab get namespace ch067 -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$nsUid -or $id -ne $nsUid) { throw "Namespace mismatch" }
+}
 kubectl --context $lab -n ch067 get 'limitrange,resourcequota'
 ```
 
@@ -102,6 +106,8 @@ spec:
         app: vpa-demo
     spec:
       automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -126,15 +132,16 @@ spec:
 ```
 
 ```powershell
-kubectl --context $lab -n ch067 create -f .\ch067-workload.yaml
-if ($LASTEXITCODE -ne 0) { throw 'Deployment creation failed' }
+Confirm-Ch067Namespace
+$workloadUid = kubectl --context $lab -n ch067 create -f .\ch067-workload.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$workloadUid) { throw "Missing workload creation UID. Inspect partial setup." }
 kubectl --context $lab -n ch067 rollout status deployment/vpa-demo '--timeout=120s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect Pods and events' }
 kubectl --context $lab -n ch067 get pods -l app=vpa-demo -o yaml
 kubectl --context $lab -n ch067 top pods --containers
 ```
 
-Expect two Ready Pods. Record each UID, restart count and admitted resources. Metrics can lag startup. Retry after a collection interval and investigate persistent gaps. The Deployment restarts workers after sleep exits, so clean up promptly.
+Expect two Ready Pods. Record each UID, restart count and admitted resources. Metrics can lag startup. Retry after a collection interval and investigate persistent gaps. The kubelet normally restarts each worker in the same Pod when sleep exits under the default Always restart policy, so clean up promptly.
 
 ## 7. Lab 4 — Configure recommendation-only VPA
 
@@ -169,8 +176,9 @@ spec:
 ```powershell
 kubectl --context $lab -n ch067 create '--dry-run=server' -f .\ch067-vpa.yaml
 if ($LASTEXITCODE -ne 0) { throw 'Check schema and admission' }
-kubectl --context $lab -n ch067 create -f .\ch067-vpa.yaml
-if ($LASTEXITCODE -ne 0) { throw 'VPA creation failed' }
+Confirm-Ch067Namespace
+$vpaUid = kubectl --context $lab -n ch067 create -f .\ch067-vpa.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$vpaUid) { throw "Missing vpa creation UID. Inspect partial setup." }
 kubectl --context $lab -n ch067 get vpa vpa-demo
 kubectl --context $lab -n ch067 describe vpa vpa-demo
 kubectl --context $lab -n ch067 get vpa vpa-demo -o yaml
@@ -460,15 +468,22 @@ kubectl --context $lab -n ch067 get deployment/vpa-demo vpa/vpa-demo -o yaml
 After inspection, run the following in the same session.
 
 ```powershell
+Confirm-Ch067Namespace
+$id = kubectl --context $lab -n ch067 get vpa/vpa-demo --ignore-not-found -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or ($id -and $id -ne $vpaUid)) { throw "Check vpa ownership" }
 kubectl --context $lab -n ch067 delete vpa/vpa-demo --ignore-not-found
 if ($LASTEXITCODE -ne 0) { throw 'Check VPA deletion' }
+Confirm-Ch067Namespace
+$id = kubectl --context $lab -n ch067 get deployment/vpa-demo --ignore-not-found -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or ($id -and $id -ne $workloadUid)) { throw "Check workload ownership" }
 kubectl --context $lab -n ch067 delete deployment/vpa-demo '--cascade=foreground' '--timeout=120s' --ignore-not-found
+if ($LASTEXITCODE -ne 0) { throw "Inspect Deployment cleanup" }
 kubectl --context $lab -n ch067 get 'deployments,pods,vpa'
 ```
 
 Confirm the demo resources are gone. Do not uninstall cluster-wide VPA components or CRDs as part of chapter cleanup.
 
-**Status:** Draft — runtime validation and technical review pending.
+**Status:** Draft — full runtime validation and independent review pending.
 
 ## 19. References
 
