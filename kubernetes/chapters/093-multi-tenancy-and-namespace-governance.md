@@ -63,7 +63,10 @@ function Invoke-Ch093Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch093Target {
-    $url = Invoke-Ch093Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch093Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Unexpected endpoint' }
     $who = Invoke-Ch093Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($who -cne $subject) { throw 'Unexpected identity' }
@@ -166,6 +169,9 @@ Test-Ch093Access $alpha create deployments.apps yes
 Test-Ch093Access $beta create deployments.apps no
 Test-Ch093Access $alpha get secrets no
 Test-Ch093Access $alpha create pods no
+Test-Ch093Access $alpha get pods yes
+Test-Ch093Access $alpha delete deployments.apps no
+Test-Ch093Access $beta get pods no
 Test-Ch093Access $alpha patch networkpolicies.networking.k8s.io no
 Test-Ch093Access $alpha create rolebindings.rbac.authorization.k8s.io no
 ```
@@ -424,9 +430,18 @@ foreach ($ns in @($alpha,$beta)) {
 function Test-Ch093Path($from,$to,$expected) {
     Confirm-Ch093Lab $from
     Confirm-Ch093Lab $to
+    foreach ($pair in @(@($from,'client'),@($to,'server'))) {
+        $nsName,$roleName = $pair
+        $live = Invoke-Ch093Kube -n $nsName get "pod/$roleName" -o json | ConvertFrom-Json
+        $uid = $ids["$nsName/pod/$roleName"]
+        $ready = @($live.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+        if (!$uid -or $live.metadata.uid -cne $uid -or $live.metadata.deletionTimestamp -or $ready.Count -ne 1) {
+            throw 'Traffic fixture changed or unavailable'
+        }
+    }
     $ip = Invoke-Ch093Kube -n $to get pod/server -o 'jsonpath={.status.podIP}'
     if (!$ip -or $ip -cne $addresses[$to]) { throw 'Backend changed' }
-    $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec client '--' wget -T 4 -t 1 -O - "http://${ip}:8080/"
+    $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec client '--' wget -T 4 -O - "http://${ip}:8080/"
     $code = $LASTEXITCODE
     "$from to $to exit=$code"
     if ($expected -eq 'allow') {
@@ -558,7 +573,7 @@ Test-Ch093Path $beta $beta allow
 Test-Ch093Path $beta $alpha block
 Test-Ch093Path $alpha $beta block
 Invoke-Ch093Kube -n $alpha exec client '--' timeout 8 nslookup web
-$body = Invoke-Ch093Kube -n $alpha exec client '--' wget -T 4 -t 1 -qO- 'http://web:80/'
+$body = Invoke-Ch093Kube -n $alpha exec client '--' wget -T 4 -qO- 'http://web:80/'
 if (@($body).Count -ne 1 -or $body -cne $alpha) { throw 'Service response mismatch' }
 Invoke-Ch093Kube -n $alpha get 'pods,services,endpointslices,networkpolicies' -o wide
 Invoke-Ch093Kube -n $alpha get events '--sort-by=.metadata.creationTimestamp'
