@@ -239,7 +239,7 @@ AKS distinguishes **system node pools** intended for critical system Pods and **
 | User/Spot | Interruption-tolerant batch | Eviction, retry and cost |
 | User/GPU | ML and GPU inference | GPU drivers, quotas and taints |
 
-Plan at least two Linux system nodes and use three for the example. Check the system SKU minimum of four vCPUs and 4 GB of memory, the supported zones and regional quota. System mode alone does not exclude applications. To dedicate the pool, plan a CriticalAddonsOnly=true:NoSchedule taint after providing suitable user capacity. Verify placement and disruption budgets after section 11.
+Plan at least two Linux system nodes and use three for the example. Check the system SKU minimum of four vCPUs and 4 GB of memory, the supported zones and regional quota. Each system pool must support at least 30 Pods per node. B-series VMs are unsupported. The four-vCPU workers in this exercise are for staging. For large clusters, evaluate Microsoft’s recommendation of three eight-vCPU nodes or two nodes with at least sixteen vCPUs each. System mode alone does not exclude applications. To dedicate the pool, plan a CriticalAddonsOnly=true:NoSchedule taint after providing suitable user capacity. Verify placement and disruption budgets after section 11.
 
 ```powershell
 if ($existing.Count -gt 0) {
@@ -351,6 +351,8 @@ The saved plan can contain cleartext secrets. Restrict its directory and retire 
 Use a private directory and the same Azure CLI session. This path assumes managed Entra authentication and a private cluster with the private FQDN in its user credentials. Never print the kubeconfig. Verify the private DNS path first.
 
 ```powershell
+# The Kubernetes username can differ from the Azure CLI sign-in name.
+# Use a separately verified identity mapping. Stop if SelfSubjectReview is unavailable.
 $aks = Get-Ch081Cluster
 if (!$aks.aadProfile.managed) { throw 'Expected managed Entra integration' }
 $kube = Join-Path $HOME ("ch081-" + [guid]::NewGuid().ToString() + ".yaml")
@@ -364,10 +366,14 @@ function Invoke-Ch081Kube {
     kubectl --kubeconfig $kube --context $ctx @args
     if ($LASTEXITCODE -ne 0) { throw 'Kubernetes command failed' }
 }
+$approvedSubject = Read-Host 'Expected Kubernetes username from the approved access record'
+if (!$approvedSubject) { throw 'Missing approved subject' }
 function Confirm-Ch081Target {
     $live = Get-Ch081Cluster
     $url = Invoke-Ch081Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
     if (!$url -or $url -notin @("https://$($live.privateFqdn)","https://$($live.privateFqdn):443")) { throw 'Unexpected API server' }
+    $actualSubject = Invoke-Ch081Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($actualSubject -cne $approvedSubject) { throw 'Unexpected Kubernetes subject' }
 }
 Confirm-Ch081Target
 Invoke-Ch081Kube auth whoami
@@ -481,12 +487,13 @@ Invoke-Ch081Kube -n ch081 create -f .\ch081-smoke.yaml
 $ids = @{}
 foreach ($obj in @('deployment/web','service/web')) {
     $ids[$obj] = Invoke-Ch081Kube -n ch081 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$ids[$obj]) { throw 'Missing object identity' }
 }
 Invoke-Ch081Kube -n ch081 rollout status deployment/web '--timeout=180s'
 Invoke-Ch081Kube -n ch081 get pods -o wide
 Invoke-Ch081Kube -n ch081 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
-$reply = Invoke-Ch081Kube -n ch081 exec deployment/web '--' wget -T 5 -t 1 -qO- http://web/
-if ($reply -cne 'ch081-ok') { throw 'Unexpected Service response' }
+$reply = Invoke-Ch081Kube -n ch081 exec deployment/web '--' wget -T 5 -qO- http://web/
+if (@($reply).Count -ne 1 -or $reply -cne 'ch081-ok') { throw 'Unexpected Service response' }
 ```
 
 Expect two Ready Pods on approved nodes, two distinct ready endpoints on port 8080 and the expected body through Service port 80. Record actual zone placement. One HTTP request does not establish balanced traffic, zone resilience, ingress health or storage durability. No public listener is created. Stop on partial creation and reconcile with the owner instead of adopting an existing namespace.
