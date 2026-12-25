@@ -358,14 +358,26 @@ Use the approved GitOps waves in section 6. Run this check after each sync, firs
 ```powershell
 function Test-Ch098Rollout($target) {
     Confirm-Ch098Site $target
-    kubectl --kubeconfig $target.File --context $target.Context -n ch098 rollout status deployment/demo --timeout=180s
+    $revision = Read-Host 'Approved positive Deployment revision for this site'
+    if ($revision -notmatch '^[1-9][0-9]*$') { throw 'Invalid revision' }
+    $before = Invoke-Ch098Kube $target -n ch098 get deployment/demo -o json | ConvertFrom-Json
+    if (!$before.metadata.uid -or $before.metadata.deletionTimestamp -or
+        $before.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision) { throw 'Check selected revision' }
+    kubectl --kubeconfig $target.File --context $target.Context -n ch098 rollout status deployment/demo "--revision=$revision" --timeout=180s
     if ($LASTEXITCODE -ne 0) { throw 'Hold the wave' }
+    $after = Invoke-Ch098Kube $target -n ch098 get deployment/demo -o json | ConvertFrom-Json
+    if ($after.metadata.uid -cne $before.metadata.uid -or $after.metadata.deletionTimestamp -or
+        $after.metadata.generation -ne $before.metadata.generation -or
+        $after.status.observedGeneration -ne $after.metadata.generation -or
+        $after.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision -or
+        $after.spec.replicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.status.availableReplicas -ne 2) { throw 'Hold for stable two-replica rollout evidence' }
     Invoke-Ch098Kube $target -n ch098 get endpointslices -l kubernetes.io/service-name=demo -o yaml
 }
 Test-Ch098Rollout $a
 ```
 
-1. Verify the pinned revision, ready endpoints and TLS response `a` from the private A frontend. Repeat with `Test-Ch098Rollout $b` and expect `b` from B. Correlate request IDs with frontend logs and the actual backend Pods.
+1. The requested Deployment revision is a per-cluster rollout number. Verify the pinned Git revision separately, ready endpoints and TLS response `a` from the private A frontend. Repeat with `Test-Ch098Rollout $b` and expect `b` from B. Correlate request IDs with frontend logs and the actual backend Pods.
 2. Record original routing weights, DNS TTL, error and latency limits, rollback owner and start time. Confirm a fresh client reaches A through the test name. Shift only test traffic to B.
 3. Check fresh and persistent connections through the test name. Account for DNS caching and connection draining. Stop on mixed responses beyond the agreed window, unhealthy endpoints or SLO breach. Restore the recorded route to healthy A if safe, otherwise isolate the test and escalate.
 4. Record the first sustained healthy B interval. Return traffic to A and verify responses and routing logs again.
