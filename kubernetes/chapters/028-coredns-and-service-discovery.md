@@ -422,7 +422,7 @@ function Wait-Ch028Web {
             ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
         $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l "kubernetes.io/service-name=$Service" -o json | ConvertFrom-Json).items
         $ready = @($slices | ForEach-Object { $_.endpoints } |
-            Where-Object { $_.conditions.ready -eq $true } |
+            Where-Object { $_.conditions.ready -eq $true -and !$_.conditions.terminating } |
             ForEach-Object { $_.addresses } | Sort-Object -Unique)
         if ($ready.Count -eq 2 -and ($wanted -join ',') -eq ($ready -join ',')) { return $ready }
         Start-Sleep 2
@@ -535,7 +535,7 @@ $aliasIP = Invoke-Ch028Kubectl -n ch028 get service web-alias -o jsonpath='{.spe
 try {
     if (!$aliasIP -or ((Read-Ch028A $aliasName) -join ',') -ne $aliasIP) { throw 'Check DNS publication' }
     $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l kubernetes.io/service-name=web-alias -o json | ConvertFrom-Json).items
-    if ($slices.endpoints) { throw 'Unexpected backend' }
+    if (@($slices | ForEach-Object { $_.endpoints } | Where-Object { $_ }).Count -gt 0) { throw 'Unexpected backend' }
     Invoke-Ch028Kubectl -n ch028 get pods -l app=nonexistent -o wide
     Invoke-Ch028Kubectl -n ch028 get service web-alias -o yaml
     Test-Ch028Web $webIP
@@ -626,7 +626,7 @@ Typical peer DNS names: `db-0.db-peers.namespace.svc.cluster.local`, `db-1...`, 
 
 ```powershell
 Invoke-Ch028Kubectl -n ch028 get pods -o wide
-Invoke-Ch028Kubectl -n ch028 get services,endpointslices
+Invoke-Ch028Kubectl -n ch028 get 'services,endpointslices'
 Invoke-Ch028Kubectl -n kube-system get deployment coredns
 Invoke-Ch028Kubectl -n kube-system get service kube-dns
 Invoke-Ch028Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
@@ -696,7 +696,7 @@ New-Item -ItemType Directory -Force .\evidence | Out-Null
 (Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
 Invoke-Ch028Kubectl get nodes -o wide > .\evidence\nodes.txt
 Invoke-Ch028Kubectl -n ch028 get pods -o wide > .\evidence\pods.txt
-Invoke-Ch028Kubectl -n ch028 get services,endpointslices > .\evidence\services-endpoints.txt
+Invoke-Ch028Kubectl -n ch028 get 'services,endpointslices' > .\evidence\services-endpoints.txt
 Invoke-Ch028Kubectl -n ch028 get events --sort-by=.metadata.creationTimestamp > .\evidence\events.txt
 Invoke-Ch028Kubectl -n kube-system get deployment coredns > .\evidence\coredns-deployment.txt
 ```
