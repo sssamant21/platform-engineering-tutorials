@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 093](chapters/093-multi-tenancy-and-namespace-governance.md).
+**Completed:** 0 / 105. All chapters remain Draft. The next full content review is [Chapter 094](chapters/094-kubernetes-cost-management-and-finops.md).
 
 ## Validation log • 2026-12-22
 
@@ -210,7 +210,12 @@ Baseline [382917e](https://github.com/sssamant21/platform-engineering-tutorials/
 | [090](chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md) | First content review across sections 1–22 | [Revised capstone](https://github.com/sssamant21/platform-engineering-tutorials/commit/0d92bbb71cf7cb1f0e59662c7b965043c702c1e2) separates client paths and scheduling stages, checks persistence across Pods and scores incident and DR evidence separately. Live checks pending. |
 | [091](chapters/091-gitops-with-argo-cd-and-flux.md) | First content review across sections 1–22 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/5002e35d8baa69c77a8ac428f76a62370b5ed3db) separates preview from reconciliation, restricts ownership and compares pinned rollout, drift and retirement behavior. Live checks pending. |
 | [092](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md) | First content review across sections 1–15 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/2e659e0f9bac775266bbc0a370453ecdeaf9a7e8) aligns Kyverno CEL and Gatekeeper Rego v1 label checks, separates offline findings from live admission and scopes recovery. Live checks pending. |
-| 093–105 | Automated inventory only | Technical and educational review pending. |
+| [093](chapters/093-multi-tenancy-and-namespace-governance.md) | First content review across sections 1–16 | [Revised lesson](https://github.com/sssamant21/platform-engineering-tutorials/commit/25792c8bf5f13d328859c5bbde253e0dc529dce1) distinguishes indirect workload privileges, isolates admission failures and tests tenant traffic before and after scoped policies. Live checks pending. |
+| 094–105 | Automated inventory only | Technical and educational review pending. |
+
+### Chapter 093 offline checks (2026-12-24)
+
+Checked 16 ordered sections, paired fences, cleanup and Chapter 094 destination. PowerShell 7.7.1 parsed 18 blocks separately and together. Mocked command responses exercised access decisions, impersonation errors, HTTP results, unexpected connectivity and changed UID refusal. Validated 15 YAML resources and four generated admission variants against strict Kubernetes 1.34 schemas. Checked shell syntax, Service selectors and ports. Modeled six authorization cases against the example Role, quota and LimitRange arithmetic, 12 TCP paths across three policy stages, six DNS selector cases and a wrong port. These models cover the example rules only. Live identities, effective permissions, admission, CNI enforcement, DNS, traffic, recovery, cleanup and independent review remain unverified.
 
 ### Chapter 092 offline checks (2026-12-24)
 
