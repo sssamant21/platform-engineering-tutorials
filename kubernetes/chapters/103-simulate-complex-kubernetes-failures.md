@@ -172,8 +172,8 @@ spec:
 
 ```powershell
 Confirm-Ch103
-$matches = Invoke-Ch101 get nodes -l lab.example.com/ch103=absent -o name
-if ($matches) { throw 'Selector already matches a node' }
+$matchingNodes103 = Invoke-Ch101 get nodes -l lab.example.com/ch103=absent -o name
+if ($matchingNodes103) { throw 'Selector already matches a node' }
 Invoke-Ch101 create --dry-run=server -n $lab103 -f ./scheduling-fault.yaml
 ```
 
@@ -195,14 +195,18 @@ Inventory one approved disposable worker before making any scheduling change.
 Confirm-Ch103
 $worker103 = Read-Host 'Approved disposable worker name'
 if ($worker103 -notmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Invalid worker name' }
-Invoke-Ch101 get node $worker103 -o yaml
+$workerUid103 = Read-Host 'Approved worker UID from inventory'
+$workerState103 = Invoke-Ch101 get node $worker103 -o json | ConvertFrom-Json
+if (!$workerUid103 -or $workerState103.metadata.uid -cne $workerUid103 -or
+    $workerState103.metadata.deletionTimestamp -or $workerState103.spec.unschedulable) { throw 'Review worker identity and state' }
+$workerState103.spec.providerID
 Invoke-Ch101 get pods -A "--field-selector=spec.nodeName=$worker103" -o wide
 Invoke-Ch101 get pdb -A
 ```
 
 Record the worker UID, provider ID and original scheduling state. Stop for an already cordoned or shared node, database primary, uncertain ownership, local data risk, insufficient redundancy, unavailable budget or lack of replacement capacity. Check spread constraints and volume zones. For this drill choose a worker without database instances.
 
-Follow the approved sequence in [Chapter 099 section 11](099-production-change-management-and-sre-runbooks.md) using this lab’s verified target. Cordon prevents ordinary new placement. Drain requests evictions. A PDB limits voluntary eviction but cannot guarantee replacement placement. A timeout can leave a partially drained, cordoned node. Inspect affected Pods before continuing. Never bypass eviction safeguards or discard local data. Restore scheduling only for a healthy worker this drill cordoned, after maintenance owner release. Verify replica placement and both client probes.
+Follow the approved sequence in [Chapter 099 section 11](099-production-change-management-and-sre-runbooks.md) using this lab’s verified target. Repeat the UID and scheduling check immediately before cordon. Before draining, verify the same UID and an active cordon owned by this drill. Cordon prevents ordinary new placement. Drain requests evictions. A PDB limits voluntary eviction but cannot guarantee replacement placement. A timeout can leave a partially drained, cordoned node. Inspect affected Pods before continuing. Never bypass eviction safeguards or discard local data. Restore scheduling only for a healthy worker this drill cordoned, after maintenance owner release. Verify replica placement and both client probes.
 
 ## 9. Lab 08 — DNS and service discovery failure
 
@@ -328,11 +332,13 @@ SELECT pg_current_wal_insert_lsn() AS barrier;
 Restore the affected standby with the operator. Require two streaming senders again. On the same timeline wait within the agreed deadline for both replay positions to reach the barrier and verify this query independently on each instance.
 
 ```sql
+SELECT pg_is_in_recovery() AS standby,
+       pg_last_wal_replay_lsn() AS replayed;
 SELECT request_id, detail
 FROM ha102.markers WHERE request_id = 'ch103-run01';
 ```
 
-Require one matching row on each instance, normal write latency and restored redundancy. On timeline change abandon the old barrier and re-establish roles. Escalate a lost slot or missing WAL to the documented rebuild path. Never remove WAL manually.
+On a writer use the marker query only. On each standby require recovery mode, a non-NULL replay position at or beyond the recorded barrier on the same WAL history, and a fresh snapshot for the marker query. Require one matching row on each instance, normal write latency and restored redundancy. On timeline change abandon the old barrier and re-establish roles. Escalate a lost slot or missing WAL to the documented rebuild path. Never remove WAL manually.
 
 ## 13. Lab 12 — Primary switchover and fencing
 
@@ -366,13 +372,14 @@ Confirm-Ch103
 Invoke-Ch101 auth can-i list pods -n $lab103
 ```
 
-Check that the error identifies the missing context. A different failure is inconclusive. The final check tests the operator’s list permission. For an actual authorization drill use the separate reader credential from Chapter 101 section 8, after verifying its endpoint and username.
+Check that the error identifies the missing context. A different failure is inconclusive. The final check tests the operator’s list permission. In this same operator session, run the Chapter 101 section 8 reader verification block against the existing lab bindings to define Confirm-Reader101 and Test-ReaderDenial101. Keep the reader kubeconfig separate. Do not recreate the namespace or change grants.
 
 ```powershell
+Confirm-Ch103
+Confirm-Reader101
 kubectl @reader101 get pods -n ch101
 if ($LASTEXITCODE -ne 0) { throw 'Expected permitted collection read' }
-$decision103 = kubectl @reader101 auth can-i list pods -n ch103
-if ($LASTEXITCODE -ne 1 -or $decision103 -cne 'no') { throw 'Expected explicit denial' }
+Test-ReaderDenial101 list pods ch103
 ```
 
 A missing local context differs from failed authentication, an authenticated authorization denial and an unreachable server. Check the effective principal, TLS and independent probe health. Restore approved credentials through the identity owner. Do not change shared identity services or broaden permissions to clear an expected denial.
@@ -476,7 +483,7 @@ Close the exercise when both client paths, data consistency, control-plane acces
 - [PostgreSQL statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL WAL functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [Continuous archiving and PITR](https://www.postgresql.org/docs/18/continuous-archiving.html)
-- [CloudNativePG replication](https://cloudnative-pg.io/docs/1.28/replication/)
+- [CloudNativePG replication](https://cloudnative-pg.io/docs/1.31/replication/)
 - [Google SRE Workbook — Incident Response](https://sre.google/workbook/incident-response/)
 
 **Draft.** Isolated scheduler, API and PostgreSQL checks cover selected paths. Live infrastructure exercises and independent acceptance remain pending.
