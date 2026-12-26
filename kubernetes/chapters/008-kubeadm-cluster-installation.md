@@ -392,17 +392,20 @@ k8lab -n ch008 get svc,endpointslices
 
 ### Separate DNS resolution from HTTP routing
 
-Inspect ready addresses first. Run an approved diagnostic image containing both `nslookup` and `wget`. The example uses BusyBox. The short name `web` uses the client Pod’s namespace and avoids assuming a specific cluster domain.
+Inspect ready addresses first. Run an approved diagnostic image containing both `nslookup` and `wget`. The example uses BusyBox. Read the search list in the client Pod. With the default kubeadm cluster domain, the Service name is `web.ch008.svc.cluster.local.`. If the cluster domain differs, substitute the configured suffix. The final dot makes the DNS query absolute.
 
 ```bash
 k8lab -n ch008 get endpointslices -l kubernetes.io/service-name=web -o yaml
 k8lab -n ch008 run client --image=busybox:1.36 --restart=Never --command -- sleep 3600
 k8lab -n ch008 wait --for=condition=Ready pod/client --timeout=180s
-k8lab -n ch008 exec client -- nslookup web
+k8lab -n ch008 exec client -- cat /etc/resolv.conf
+k8lab -n ch008 exec client -- nslookup web.ch008.svc.cluster.local.
 k8lab -n ch008 exec client -- wget -T 10 -S -O - http://web/
 ```
 
-Compare the resolved address with the Service ClusterIP. Expect HTTP 200 and the NGINX welcome page. If DNS fails, try the numeric Service IP to separate name resolution from transport. If the name resolves but HTTP fails, compare the Service selector, EndpointSlice addresses, container port and application logs.
+Compare the DNS answer with the Service ClusterIP. The resolver address at the top of the output belongs to the DNS server. The HTTP request to `web` separately exercises short-name resolution in the application. Expect HTTP 200 and the NGINX welcome page.
+
+Some BusyBox builds try several search suffixes for `nslookup web`. They can print the correct address alongside NXDOMAIN responses and exit with status 1. Use the absolute query above for the DNS check. If it succeeds but short-name HTTP fails, check the search list and client resolver behavior. If DNS fails, try the numeric Service IP to separate name resolution from transport. If the name resolves but HTTP fails, compare the Service selector, EndpointSlice addresses, container port and application logs.
 
 ```bash
 web_ip=$(k8lab -n ch008 get service web -o jsonpath='{.spec.clusterIP}') &&

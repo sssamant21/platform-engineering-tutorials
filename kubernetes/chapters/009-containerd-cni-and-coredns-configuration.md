@@ -291,12 +291,11 @@ $webName = 'web.ch009.svc.cluster.local.'
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' cat /etc/resolv.conf
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup kubernetes.default.svc.cluster.local.
 Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup $webName
-Invoke-Ch009Kubectl -n ch009 exec dns-client '--' nslookup web
 $webIP
 if (!$webIP -or $webIP -eq 'None') { throw 'Expected an IPv4 ClusterIP for web' }
 ```
 
-Compare the **answer** for web with `$webIP`. The server line identifies the resolver. If the absolute lookup works and the short name fails, inspect the search domains and client resolver behavior. These commands assume the default kind domain.
+Compare the **answer** for web with `$webIP`. The server line identifies the resolver. Use the absolute query for the DNS check and the request to `http://web/` in Step D4 for short-name resolution. In the Linux lab, BusyBox 1.36.1 returned the correct address for `nslookup web` but also tried other suffixes, printed NXDOMAIN and exited with status 1. That exit would stop the PowerShell helper. If the absolute query works but the short-name request fails, inspect the search domains and client resolver behavior. These examples assume the default kind domain.
 
 ### Step D4 — Test each HTTP path
 
