@@ -286,7 +286,15 @@ Reviewed sections 1–25 with 16 references in [ec5b0ad](https://github.com/sssa
 - Seven manifests passed offline Kubernetes 1.34.0 strict schema checks. Seven unknown-field mutations were rejected. Checked object references, 32 Markdown blocks, 11 Bash blocks, both CI scripts for shell syntax and seven simulated kubectl setup scenarios.
 - Part 06 documentation review covers Chapters 026–030. Docker, kubectl, Helm and PowerShell were unavailable. Live image verification, admission, rollout, DNS, network enforcement, HPA, PDB, GitLab CI, Argo CD, failure recovery and reviewer scoring remain pending. No live capstone pass claimed.
 
-Next review starts at Chapter 031.
+## Chapter 031 findings · 2026-12-26
+
+Reviewed sections 1–27 in [de3ee8e](https://github.com/sssamant21/platform-engineering-tutorials/commit/de3ee8e6a4b53736ab11c140329007bfeb1bca60). Updated Helm version guidance, schema setup order, namespace handling, values constraints, rollout checks, CI and disposable release instructions. Six invalid overrides originally rendered successfully, including root UID, wrong target port and a misspelled feature flag.
+
+Extracted the chart and four overlays from Markdown. Helm 3.22.2 and 4.3.3 passed strict lint on defaults and each overlay, local render and the extracted CI shell script. All 32 rendered objects passed strict Kubernetes 1.34 schema checks. Verified namespaces, selectors, ConfigMap and ServiceAccount references, image digest format, replicas, environment flags and log levels, checksum stability and change, default account fallback and CLI precedence. Each CLI rejected 11 invalid inputs. Bash syntax passed.
+
+Helm 4 client install dry run succeeded. Helm 3 client install dry run attempted Kubernetes discovery and could not reach a cluster. GitLab runner execution, registry verification, admission, live installation, upgrade, rollback, cleanup and Argo CD reconciliation remain unverified.
+
+Next review starts at Chapter 032.
 
 ## Chapter status
 
@@ -322,7 +330,7 @@ Next review starts at Chapter 031.
 | [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Reviewed and corrected | Offline checks passed, live networking pending |
 | [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Reviewed and corrected | Offline checks passed, live rollout pending |
 | [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone pending |
-| [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Pending | Unverified |
+| [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
 | [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Pending | Unverified |
 | [033](07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) | Pending | Unverified |
 | [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Pending | Unverified |
