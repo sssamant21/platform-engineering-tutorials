@@ -1,0 +1,122 @@
+# GitOps validation tracker
+
+## Initial review · 2026-12-25
+
+All 100 distinct Markdown chapter targets in the main README were retrieved from GitHub. Each first heading matched its expected chapter number and each file had an even count of lines starting with triple backticks. This inventory does not verify nested links, rendering, technical accuracy or lab behavior.
+
+## Chapter 001 findings
+
+Reviewed sections 1–10 in [5aba0a1](https://github.com/sssamant21/platform-engineering-tutorials/commit/5aba0a1999e6dcae62702fe5c92ba94218d3346e). The chapter links to the official sources used for the core concepts and lab.
+
+- Sections 1–3 distinguish delivery from deployment, comparison from synchronization, and automatic sync from self-healing and pruning. Shared namespaces still require tested isolation.
+- Sections 4–5 explain Code Owner enforcement, chart and values revisions, digest signing and the limits of a Git revert.
+- Section 6 pins the context, stops creation on errors and removes unconditional deletion of four predictable namespace names.
+- Sections 7–10 retain the acceptance checklist and learning checks. Image pull troubleshooting now starts with events and registry credentials used for pulls.
+- All six Bash blocks passed bash -n. A shell stub recorded four creation attempts on success, zero on authorization denial and two when creation of demo-test failed. Requests after context selection used the explicit context. These checks do not validate actual kubectl flags, API behavior or admission policies.
+
+Live Kubernetes, GitLab, Helm, Argo CD and cloud integration testing remains pending. No cloud-specific deployment was attempted. Next review starts at Chapter 002.
+
+## Chapter status
+
+| Chapter | Content review | Live lab |
+| --- | --- | --- |
+| [001](01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) | Reviewed and corrected | Unverified |
+| [002](01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md) | Pending | Unverified |
+| [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Pending | Unverified |
+| [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Pending | Unverified |
+| [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Pending | Unverified |
+| [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Pending | Unverified |
+| [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Pending | Unverified |
+| [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Pending | Unverified |
+| [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Pending | Unverified |
+| [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Pending | Unverified |
+| [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Pending | Unverified |
+| [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Pending | Unverified |
+| [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Pending | Unverified |
+| [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Pending | Unverified |
+| [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Pending | Unverified |
+| [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Pending | Unverified |
+| [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Pending | Unverified |
+| [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Pending | Unverified |
+| [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Pending | Unverified |
+| [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Pending | Unverified |
+| [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Pending | Unverified |
+| [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Pending | Unverified |
+| [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Pending | Unverified |
+| [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Pending | Unverified |
+| [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Pending | Unverified |
+| [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Pending | Unverified |
+| [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Pending | Unverified |
+| [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Pending | Unverified |
+| [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Pending | Unverified |
+| [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Pending | Unverified |
+| [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Pending | Unverified |
+| [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Pending | Unverified |
+| [033](07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) | Pending | Unverified |
+| [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Pending | Unverified |
+| [035](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) | Pending | Unverified |
+| [036](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md) | Pending | Unverified |
+| [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Pending | Unverified |
+| [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Pending | Unverified |
+| [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Pending | Unverified |
+| [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Pending | Unverified |
+| [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Pending | Unverified |
+| [042](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) | Pending | Unverified |
+| [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Pending | Unverified |
+| [044](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) | Pending | Unverified |
+| [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Pending | Unverified |
+| [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Pending | Unverified |
+| [047](10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) | Pending | Unverified |
+| [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Pending | Unverified |
+| [049](10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) | Pending | Unverified |
+| [050](10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.md) | Pending | Unverified |
+| [051](11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md) | Pending | Unverified |
+| [052](11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.md) | Pending | Unverified |
+| [053](11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md) | Pending | Unverified |
+| [054](11-environment-promotion-release-governance/054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md) | Pending | Unverified |
+| [055](11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md) | Pending | Unverified |
+| [056](12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.md) | Pending | Unverified |
+| [057](12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md) | Pending | Unverified |
+| [058](12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) | Pending | Unverified |
+| [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Pending | Unverified |
+| [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Pending | Unverified |
+| [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Pending | Unverified |
+| [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Pending | Unverified |
+| [063](13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) | Pending | Unverified |
+| [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Pending | Unverified |
+| [065](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) | Pending | Unverified |
+| [066](14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) | Pending | Unverified |
+| [067](14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md) | Pending | Unverified |
+| [068](14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) | Pending | Unverified |
+| [069](14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
+| [070](14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
+| [071](15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) | Pending | Unverified |
+| [072](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) | Pending | Unverified |
+| [073](15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) | Pending | Unverified |
+| [074](15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
+| [075](15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
+| [076](16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) | Pending | Unverified |
+| [077](16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.md) | Pending | Unverified |
+| [078](16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md) | Pending | Unverified |
+| [079](16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md) | Pending | Unverified |
+| [080](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
+| [081](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) | Pending | Unverified |
+| [082](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) | Pending | Unverified |
+| [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Pending | Unverified |
+| [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Pending | Unverified |
+| [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Pending | Unverified |
+| [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Pending | Unverified |
+| [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Pending | Unverified |
+| [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Pending | Unverified |
+| [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Pending | Unverified |
+| [090](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) | Pending | Unverified |
+| [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Pending | Unverified |
+| [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Pending | Unverified |
+| [093](19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) | Pending | Unverified |
+| [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Pending | Unverified |
+| [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Pending | Unverified |
+| [096](20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) | Pending | Unverified |
+| [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Pending | Unverified |
+| [098](20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) | Pending | Unverified |
+| [099](20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) | Pending | Unverified |
+| [100](20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md) | Pending | Unverified |
