@@ -526,7 +526,9 @@ Wait for one Ready worker, a ready Service endpoint and numeric CPU utilization 
 
 ### Generate traffic and record recovery
 
-Save `ch070-load.yaml`. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. Its Pod has a 210-second active deadline. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.
+Save `ch070-load.yaml`. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.
+
+The load loop runs for up to about 180 seconds. The [Pod active deadline](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/) counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see `DeadlineExceeded`, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.
 
 ```yaml
 apiVersion: v1
@@ -539,7 +541,7 @@ metadata:
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
-  activeDeadlineSeconds: 210
+  activeDeadlineSeconds: 360
   nodeSelector:
     kubernetes.io/os: linux
   containers:

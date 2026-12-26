@@ -230,6 +230,8 @@ Wait for one Ready server and a numeric HPA CPU sample below target. If the valu
 
 Save `ch066-load.yaml`. This separate Pod sends sequential requests, opening a new connection each time so the Service can choose a backend. It pauses between requests and exits after at most 900 attempts or roughly three minutes. Its labels exclude it from the Service and HPA target. The request stream is bounded but its achieved rate depends on response time.
 
+The load loop runs for up to about 180 seconds. The [Pod active deadline](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/) counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see `DeadlineExceeded`, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.
+
 ```yaml
 apiVersion: v1
 kind: Pod
@@ -241,7 +243,7 @@ metadata:
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
-  activeDeadlineSeconds: 210
+  activeDeadlineSeconds: 360
   nodeSelector:
     kubernetes.io/os: linux
   containers:
