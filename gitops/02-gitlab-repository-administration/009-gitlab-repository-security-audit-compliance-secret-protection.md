@@ -22,35 +22,9 @@ After this chapter, you should be able to:
 
 ## 2. Enterprise threat model
 
-```text
-Developer / service account
-          |
-          v
-GitLab group + private project
-          |
-          +-- Identity, MFA, SSO, membership, access tokens
-          |
-          +-- Protected branch / MR / CODEOWNERS / CI gates
-          |
-          v
-CI pipeline -- ephemeral isolated runner
-          |          |
-          |          +-- restricted variables and OIDC identity
-          |          +-- artifacts / logs / cache protection
-          |
-          v
-Trusted image build / scan / SBOM / signing [later chapters]
-          |
-          v
-GitOps repository -- separate production approval
-          |
-          v
-Argo CD AppProject / RBAC / sync policy
-          |
-          v
-Shared Kubernetes cluster
-   demo-dev | demo-test | demo-staging | demo-prod
-```
+A developer opens a merge request (MR) in a private project. An isolated runner validates the proposed change without production credentials. After approval and merge, a trusted build publishes an image digest and records its provenance. Production promotion requires separate review in the GitOps repository. Argo CD syncs the approved revision to the target namespace.
+
+For each handoff, identify who can change the inputs, what the receiving job can access and which evidence would show an unauthorized change.
 
 **Critical boundary:** Namespace separation is logical, not equivalent to separate clusters. Restrict production GitOps and Kubernetes access independently from GitLab source permissions. CI pipelines should not possess unrestricted production Kubernetes credentials.
 
@@ -82,7 +56,7 @@ Shared Kubernetes cluster
 
 ### Change governance
 
-- Protect `main` and release tags; disallow ordinary direct pushes and force pushes.
+- Protect `main` with **Allowed to push and merge** set to **No one**, restrict merging and disable force pushes. Protect release tag creation separately.
 - Require passing MR pipelines, independent review, and effective CODEOWNERS approval.
 - Restrict modifications to `.gitlab-ci.yml`, Dockerfiles, Helm templates, policy, and GitOps production paths.
 - Review overlapping protected-branch rules for unexpectedly permissive outcomes.
@@ -96,7 +70,7 @@ Shared Kubernetes cluster
 - Prevent privileged runner workloads from sharing unrestricted caches with untrusted jobs.
 - Restrict outbound network access where practical and monitor abnormal exfiltration.
 - Prefer pinned container images and dependencies for trusted builds.
-- Keep runners patched and audit registration tokens, project assignment, and executor settings.
+- Keep runners patched. Review runner authentication tokens, project assignments and executor settings. Retire legacy registration tokens through the supported migration process.
 
 ## 4. Secret protection: prevention, detection, response
 
@@ -113,7 +87,16 @@ Shared Kubernetes cluster
 
 ### Detection
 
-Possible signals:
+| Control | When it acts | Evidence to collect |
+| --- | --- | --- |
+| Secret push protection (Ultimate) | Before GitLab accepts a covered push | Confirm effective settings and an authorized synthetic test result |
+| Pipeline secret detection (all tiers) | After a push, in the `secret_detection` job | Confirm the job ran for the intended revision and review the restricted JSON report |
+| Chapter 009 policy job | After a push, in the training pipeline | Confirm the exact synthetic marker causes a nonzero exit |
+
+A completed scan is separate from a decision to block merging. Verify that the applicable policy actually prevents a merge. Review scan scope and exclusions. When first enabling pipeline detection, plan a historic scan because routine scans do not guarantee coverage of earlier commits. The lab below does not enable either native control.
+
+Possible signals include the following.
+
 - GitLab secret-detection finding.
 - Push-protection rejection.
 - Security dashboard finding.
@@ -146,7 +129,11 @@ Possible signals:
 | Project governance | Visibility changed or project shared | Review data classification |
 | GitOps | Production desired-state change merged | Correlate release approval and Argo CD sync |
 
-GitLab's audit event coverage, retention and streaming capabilities vary by deployment and tier. Export available events to a centralized SIEM or log platform if your governance program requires longer retention. Validate ingestion, event timestamps, source identity and alert delivery.
+Successful sign-in events are available across tiers. Project and group audit event views require Premium or Ultimate. Viewing all users’ project events requires at least Maintainer access. Top-level group audit streaming requires Ultimate.
+
+GitLab documents indefinite retention of stored audit events. Some event types are streamed only. Check the event type catalog for the installed version, scope and database availability before treating a missing record as a control failure. Correlate production MRs with Argo CD history and Kubernetes audit logs separately.
+
+For a training check, select a supported event such as a project membership change. With authorization, use an existing lab event or a planned test membership change. Record UTC time, actor, action, target and event ID where available. Compare the source record with the central destination, check ingestion delay and confirm the expected alert. If coverage or access is missing, record the gap.
 
 ### Minimum evidence package
 
@@ -159,7 +146,7 @@ For a production release or security-sensitive change, capture:
 - Change ticket or incident ID, release window and rollback evidence.
 - Access or policy changes relevant to the event.
 
-Retention periods should follow your organization's applicable legal, regulatory, contractual and incident-response policies; there is no universal GitLab retention duration.
+Set evidence access, retention and deletion policies with the responsible security and compliance owners. GitLab audit retention does not determine the lifetime of job logs, artifacts or external exports. Retain sanitized identifiers and links instead of copying sensitive payloads.
 
 ## 6. Hands-on lab — safe repository security validation
 
@@ -168,10 +155,12 @@ Retention periods should follow your organization's applicable legal, regulatory
 - A disposable private GitLab project: `https://gitlab.example.com/training/demo-app`.
 - Administrator/Maintainer authorized to configure training settings.
 - Separate Developer and Reviewer test identities.
-- Git CLI and a nonprivileged runner.
+- Bash, Git, Python 3.12 and an isolated unprivileged Docker or Kubernetes runner accepting untagged jobs.
 - No real cloud, registry, database, or Kubernetes credentials.
 
 ### Step A — Establish a safe repository
+
+Initialize a fresh private project on `main` with the following README and root CODEOWNERS through the approved setup process. This puts the ownership rules on the target branch before the security MR. Keep existing projects and CI checks intact.
 
 Create `README.md`:
 
@@ -191,32 +180,65 @@ Create `CODEOWNERS`:
 
 Replace placeholders with actual authorized training groups. Verify effective CODEOWNERS enforcement; a file alone does not create mandatory approval.
 
+Protect main as in Chapter 007. On Premium or Ultimate require independent approval and enforce Code Owner review on the target. On Free, record review as manual. Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. If a required setup pipeline already exists, integrate its jobs instead of replacing them.
+
 ### Step B — Add a safe repository policy check
+
+As the Developer, replace the URL and start in a fresh directory. Confirm the remote before writing files. Stop at unexpected errors.
+
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch009-security-controls
+mkdir -p security
+```
 
 Create `security/check_repository.py`:
 
 ```python
+import os
 from pathlib import Path
 
-required = [Path("README.md"), Path("CODEOWNERS"), Path(".gitlab-ci.yml")]
-missing = [str(p) for p in required if not p.is_file()]
-if missing:
-    raise SystemExit(f"FAIL: missing files: {missing}")
+# Construct the harmless marker at runtime so the checker can scan itself.
+marker = b"DEMO_FORBIDDEN_" + b"MARKER_123"
+required = {"README.md", "CODEOWNERS", ".gitlab-ci.yml",
+            "security/check_repository.py"}
 
-# Only synthetic forbidden training markers; never use real secret values.
-for path in Path(".").rglob("*"):
-    if not path.is_file() or ".git" in path.parts:
-        continue
-    if path.suffix not in {".md", ".py", ".yml", ".yaml", ".txt"}:
-        continue
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if "DEMO_FORBIDDEN_MARKER_123" in text:
-        raise SystemExit(f"FAIL: synthetic forbidden marker found in {path}")
 
-print("PASS: required files present and no forbidden lab marker")
+def stop_on_error(error):
+    raise SystemExit("FAIL: cannot inspect directory") from error
+
+
+for root, dirs, files in os.walk(".", onerror=stop_on_error, followlinks=False):
+    if root == "." and ".git" in dirs:
+        dirs.remove(".git")
+    for name in dirs + files:
+        path = Path(root, name)
+        if path.is_symlink():
+            raise SystemExit("FAIL: symlinks are outside the lab policy")
+    for name in files:
+        path = Path(root, name)
+        if path.as_posix() == ".git":
+            continue
+        if not path.is_file():
+            raise SystemExit("FAIL: unexpected file type")
+        if path.stat().st_size > 1_048_576:
+            raise SystemExit("FAIL: file exceeds the 1 MiB lab limit")
+        data = path.read_bytes()
+        if marker in data:
+            raise SystemExit("FAIL: synthetic marker detected")
+        if data.strip():
+            required.discard(path.as_posix())
+
+if required:
+    raise SystemExit("FAIL: missing or empty required files: " + ", ".join(sorted(required)))
+print("PASS: required files present and no synthetic marker found")
 ```
 
-**Scope note:** This is a narrow training policy check, **not** a production secret scanner. It cannot detect real credential formats or all file types. Use GitLab-supported secret detection/push protection and dedicated scanners for real deployments.
+Run this from the root of the small lab checkout. It reads ordinary files, including untracked files and the checker itself, without printing matches. It excludes root Git metadata and rejects symlinks and large files by design. It does not examine history, recognize real credentials or enforce its own integrity. Keep this tutorial outside the clone because the lesson contains the literal test marker.
 
 Create `.gitlab-ci.yml`:
 
@@ -224,7 +246,7 @@ Create `.gitlab-ci.yml`:
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -239,43 +261,56 @@ repository_policy:
 
 ### Step C — Commit and open an MR
 
+Check the full YAML in CI Lint. This workflow admits MR events and default-branch pushes. The training image tag can change. Pin a reviewed digest for production.
+
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch009-security-controls
-# Create files from Steps A and B with your editor
-git add README.md CODEOWNERS .gitlab-ci.yml security/check_repository.py
+python security/check_repository.py
+git add .gitlab-ci.yml security/check_repository.py
+git diff --cached --check
+git diff --cached
+```
+
+After reviewing the staged changes, publish the feature branch.
+
+```bash
 git commit -m "security: add training repository policy check"
 git push -u origin feature/ch009-security-controls
 ```
 
-Open an MR, validate the pipeline and obtain the required independent review.
+Open an MR to main. Leave auto-merge off and keep the MR open. Confirm both expected owner groups resolve and the initial pipeline passes.
 
-### Step D — Negative test: synthetic marker
+### Step D — Exercise the failure and recovery paths
 
-Create a harmless file `security/lab-marker.txt` containing only:
+Create a disposable file with this harmless value. Stop if the filename already exists.
 
-```text
-DEMO_FORBIDDEN_MARKER_123
+```bash
+( set -C; printf '%s\n' DEMO_FORBIDDEN_MARKER_123 > security/lab-marker.txt )
 ```
 
-Commit and push it to the feature branch. Expected: the `repository_policy` job fails, identifying the synthetic marker. Remove the file, commit, and push again. Expected: pipeline returns to green.
+Run `python security/check_repository.py` separately. Expect a nonzero exit with `FAIL: synthetic marker detected`. If the result differs, stop and investigate. Only commit the synthetic fixture in the isolated exercise.
 
-This demonstrates a custom CI check, not GitLab native push protection.
+```bash
+git add security/lab-marker.txt
+git commit -m "test: exercise synthetic marker rejection"
+git push origin feature/ch009-security-controls
+```
+
+Wait for the failed job. Check that the MR cannot merge and record its pipeline ID and SHA. Remove only the test fixture and confirm recovery.
+
+```bash
+git rm -- security/lab-marker.txt
+python security/check_repository.py
+git commit -m "test: remove synthetic marker"
+git push origin feature/ch009-security-controls
+```
+
+Confirm a new passing pipeline for the latest commit. The synthetic value remains in history. This exercise demonstrates a checkout policy, not a native scanner or push rejection.
 
 ### Step E — Validate branch and approval controls
 
-Using a separate nonprivileged test identity:
-
-1. Attempt a direct push to protected `main`; it should be rejected.
-2. Modify `.gitlab-ci.yml` through an MR; verify the designated code owner is required if supported.
-3. Confirm an unapproved MR cannot merge.
-4. Confirm the project remains private.
-5. Inspect direct/inherited membership and runner permissions.
-
-Do not attempt bypass tests in a production repository.
+1. As the Developer, use an approved authenticated read-only client to inspect `GET /api/v4/projects/:id/repository/branches/main`. Use the numeric training project ID. Expect `protected: true` and `can_push: false`. Record the reported capability separately from observed push denials.
+2. With CI passing, check the outstanding platform and security ownership rules before approval. Where enforced, verify an eligible non-owner cannot satisfy the owner requirement.
+3. Confirm the project remains private. Inspect inherited membership, runner isolation and effective variable access. Obtain independent review of the final revision before any merge.
 
 ### Step F — Inspect native security features
 
@@ -298,7 +333,9 @@ GitLab version / tier:
 MR URL:
 Pipeline URL / ID:
 Policy negative-test result:
-Branch push rejection:
+Developer branch capability and project ID:
+Baseline, failing and restored pipeline SHAs:
+Audit event type, UTC timestamp and delivery evidence:
 Code-owner enforcement result:
 Runner trust tier:
 Secret detection status:
@@ -324,7 +361,7 @@ Remove the synthetic marker, merge or close the training MR, and delete only dis
 
 ### Runbook B — Suspected CI token abuse
 
-1. Disable/revoke the token and stop affected privileged jobs.
+1. Cancel affected jobs and confirm termination. GitLab invalidates `CI_JOB_TOKEN` when the job ends. Separately revoke any exposed long-lived access tokens and contain the affected runner.
 2. Inspect pipeline source, commit SHA, job logs, runner identity and network access.
 3. Rotate downstream credentials and verify cloud/registry activity.
 4. Restore least-privilege scopes and trusted runner boundaries.
@@ -334,7 +371,7 @@ Remove the synthetic marker, merge or close the training MR, and delete only dis
 
 1. Preserve the GitOps commit, MR and Argo CD event history.
 2. Assess active production health and incident severity.
-3. Restore a previously approved digest/configuration through the authorized rollback process.
+3. Check data and schema compatibility. Restore an approved digest and configuration through the authorized GitOps rollback process so reconciliation uses the corrected revision.
 4. Investigate GitLab token, approval and Argo CD/Kubernetes permissions.
 5. Confirm sync/health recovery and perform a post-incident review.
 
@@ -381,4 +418,25 @@ Remove the synthetic marker, merge or close the training MR, and delete only dis
 
 **Pass:** The disposable project enforces its documented branch/review controls; the synthetic marker is blocked by the training pipeline; effective token, runner, scanner and audit configurations are inventoried; and the team can explain credential incident response and production GitOps separation.
 
-**Next: Chapter 010 — GitLab Repository Administration, Security and Governance Capstone.**
+## Official references
+
+- [Pipeline secret detection](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)
+- [Secret push protection](https://docs.gitlab.com/user/application_security/secret_detection/secret_push_protection/)
+- [Audit events and retention](https://docs.gitlab.com/user/compliance/audit_events/)
+- [Audit event types](https://docs.gitlab.com/user/compliance/audit_event_types/)
+- [Audit event streaming](https://docs.gitlab.com/user/compliance/audit_event_streaming/)
+- [CI job token lifecycle](https://docs.gitlab.com/ci/jobs/ci_job_token/)
+- [CI/CD variables](https://docs.gitlab.com/ci/variables/)
+- [Runner registration migration](https://docs.gitlab.com/ci/runners/new_creation_workflow/)
+- [Code Owners](https://docs.gitlab.com/user/project/codeowners/)
+- [Approval tiers](https://docs.gitlab.com/user/project/merge_requests/approvals/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [Dependency scanning](https://docs.gitlab.com/user/application_security/dependency_scanning/)
+- [Container scanning](https://docs.gitlab.com/user/application_security/container_scanning/)
+- [Branches API](https://docs.gitlab.com/api/branches/)
+- [Protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
+- [Secret detection overview](https://docs.gitlab.com/user/application_security/secret_detection/)
+
+[Previous — Chapter 008](008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) · [Next — Chapter 010 · Repository administration and security capstone](010-gitlab-repository-administration-security-governance-capstone.md)
