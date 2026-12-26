@@ -353,12 +353,37 @@ Invoke-Ch040Kubectl -n ch040 apply -k $fault
 $settings = Invoke-Ch040Kubectl -n ch040 get configmap ch040-settings -o json | ConvertFrom-Json
 if ($null -ne $settings.data.REQUIRED_SETTING -or $settings.data.APP_MODE -ne 'lab') { throw 'Inspect the fault overlay' }
 Test-Ch040Http
+$before = Invoke-Ch040Kubectl -n ch040 get pods -l app=capstone-app -o json | ConvertFrom-Json
+$previousPodIds = @($before.items.metadata.uid)
 Invoke-Ch040Kubectl -n ch040 rollout restart deployment/capstone-app
 ```
 
-Repeat the following observations for up to 90 seconds. Save the new Pod name and its event before restoring the key.
+Poll for up to 90 seconds for a new Pod with the expected waiting reason and a matching event for its UID. Save the output. If either check is missing, leave the fault unverified and restore the key.
 
 ```powershell
+$deadline = (Get-Date).AddSeconds(90)
+$missingKeyObserved = $false
+do {
+    $pods = Invoke-Ch040Kubectl -n ch040 get pods -l app=capstone-app -o json | ConvertFrom-Json
+    foreach ($pod in $pods.items) {
+        if ($pod.metadata.deletionTimestamp -or $pod.metadata.uid -in $previousPodIds) { continue }
+        $app = $pod.status.containerStatuses | Where-Object name -eq app
+        if ($app.state.waiting.reason -ne 'CreateContainerConfigError') { continue }
+        $uid = $pod.metadata.uid
+        $events = Invoke-Ch040Kubectl -n ch040 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $failure = $events.items | Where-Object {
+            $_.reason -eq 'Failed' -and $_.message -cmatch 'REQUIRED_SETTING' -and
+            $_.message -match 'ch040-settings'
+        } | Select-Object -First 1
+        if ($failure) {
+            Write-Host "$($pod.metadata.name) $uid CreateContainerConfigError $($failure.message)"
+            $missingKeyObserved = $true
+            break
+        }
+    }
+    if (!$missingKeyObserved) { Start-Sleep -Seconds 3 }
+} while (!$missingKeyObserved -and (Get-Date) -lt $deadline)
+if (!$missingKeyObserved) { Write-Warning 'Missing-key failure unverified. Restore the healthy overlay.' }
 Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide
 Invoke-Ch040Kubectl -n ch040 describe pods -l app=capstone-app
 Invoke-Ch040Kubectl -n ch040 get events --sort-by=.metadata.creationTimestamp

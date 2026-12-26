@@ -341,6 +341,8 @@ Test-Ch032Marker
 
 ## 10. Lab 6 — Optional online expansion
 
+Check the backing filesystem before patching. A directory on a shared filesystem can report the same total block count for both a 1Gi and a 2Gi claim. If the driver only changes the reported capacity, skip the online growth test and record why.
+
 Run this exercise only for a driver and filesystem documented to support **online** expansion from 1Gi to 2Gi, with approved cost and quota. If offline expansion is required, record Skipped and follow the provider's maintenance procedure separately. Do not run this patch on an offline-only driver. A class flag alone does not guarantee success.
 
 ```powershell

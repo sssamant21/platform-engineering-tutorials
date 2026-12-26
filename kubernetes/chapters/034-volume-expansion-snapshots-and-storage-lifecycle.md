@@ -259,6 +259,8 @@ Write-Host "Baseline 1024-byte blocks $beforeBlocks"
 
 ## 6. Lab 2 — Expand the mounted filesystem
 
+For a directory-backed test volume, confirm that the driver can grow an independent filesystem. In the isolated lab the claim reached 2Gi while the mount still showed 6,291,456 KiB. That result leaves filesystem growth unverified. Keep the block-count check and use a suitable backend for this exercise.
+
 Run this exercise only for a driver and filesystem documented to support **online** expansion from 1Gi to 2Gi, with approved cost and quota. If offline expansion is required, record Skipped and follow the provider's maintenance procedure separately. Do not run this patch on an offline-only driver. A class flag alone does not guarantee success.
 
 ```powershell

@@ -465,6 +465,8 @@ Invoke-Ch035Kubectl -n $driverNs logs $driverPod -c $container --since=15m --tai
 
 ## 9. Lab 6 — Capacity, expansion and recovery options
 
+Record marker recovery and capacity growth separately. A restored checksum establishes recovery of that marker even if the test driver exposes a shared filesystem where the block count stays constant. In that case, skip the resize mutation and retain the recovery evidence.
+
 ```powershell
 Test-Ch035Marker
 Invoke-Ch035Kubectl -n ch035 exec database-sim '--' df -Pk /data
