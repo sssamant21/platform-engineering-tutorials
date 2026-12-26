@@ -91,7 +91,7 @@ Capture client attempts, errors, p95/p99 latency, database role and replay posit
 Inventory all API server minors that clients can reach. A load-balanced `kubectl version` samples one endpoint. Use provider operation status or individual control-plane inventory to confirm the full set. For modern upstream 1.x releases with kubelets at least 1.25, apply these rules before stricter distribution requirements.
 
 - HA API servers may differ by at most one minor. Move through supported intermediate releases.
-- A kubelet cannot be newer than any API server it uses or more than three minors behind one. Apply the same API bounds to modern kube-proxy and check its skew with its local kubelet too.
+- A kubelet cannot be newer than any API server it uses or more than three minors behind one. Apply the same API bounds to modern kube-proxy. A kube-proxy at version 1.25 or newer must also be within three minors of its local kubelet in either direction.
 - Keep kubectl within one minor of every reachable API server. Check scheduler, controller-manager and cloud-controller-manager separately. They must not lead the servers they use and generally may trail by one minor.
 
 This helper checks API server spread, kubelet bounds and kubectl bounds. Pass integer minors for a single major. It excludes historical kubelets and does not evaluate patch support or provider restrictions.
@@ -201,8 +201,10 @@ $head104 = git rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0 -or $head104 -cne $expected104) { throw 'Revision mismatch' }
 $dirty104 = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $dirty104) { throw 'Require a clean checkout' }
-git diff --check HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Review Git changes' }
+$base104 = Read-Host 'Full previous release commit ID'
+if ($base104 -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') { throw 'Invalid baseline' }
+git diff --check $base104 $head104 --
+if ($LASTEXITCODE -ne 0) { throw 'Review baseline and whitespace errors' }
 Confirm-Ch104
 Invoke-Ch101 get deployments -A
 ```
@@ -299,7 +301,7 @@ function Confirm-Worker104 {
     Confirm-Ch104
     if ($node104 -notmatch '^[a-z0-9][a-z0-9.-]*$' -or !$nodeUid104) { throw 'Invalid worker record' }
     $node = Invoke-Ch101 get node $node104 -o json | ConvertFrom-Json
-    if ($node.metadata.uid -cne $nodeUid104) { throw 'Worker identity changed' }
+    if ($node.metadata.uid -cne $nodeUid104 -or $node.metadata.deletionTimestamp) { throw 'Worker identity changed' }
     $node
 }
 $worker104 = Confirm-Worker104
@@ -310,7 +312,7 @@ Invoke-Ch101 get pdb -A
 
 1. Resolve Pod owners, local data, attached volumes, PDB selectors, healthy counts, allowed disruptions and quorum. Stop for uncertain ownership, critical singletons, node pressure or insufficient placement capacity. A budget is a current observation, not a reservation.
 2. Follow [Chapter 099 section 11](099-production-change-management-and-sre-runbooks.md) with the Chapter 101 helpers. Recheck `Confirm-Worker104` immediately before `Invoke-Ch101 cordon $node104`. Record successful ownership of the cordon. Verify the node is unschedulable and still has the same UID.
-3. For this approved manual exercise run `kubectl @target101 drain $node104 --ignore-daemonsets --timeout=5m` and immediately check `$LASTEXITCODE`. A nonzero result stops the wave. Inspect remaining Pods, eviction responses and replacement readiness. A timeout can leave a partially drained worker cordoned. Do not force deletion, discard local data or bypass eviction protection.
+3. Immediately before drain run `$worker104 = Confirm-Worker104` and stop unless the same node is still cordoned by this exercise. For this approved manual exercise run `kubectl @target101 drain $node104 --ignore-daemonsets --timeout=5m` and immediately check `$LASTEXITCODE`. A nonzero result stops the wave. Inspect remaining Pods, eviction responses and replacement readiness. A timeout can leave a partially drained worker cordoned. Do not force deletion, discard local data or bypass eviction protection.
 4. If retaining the same worker, verify identity, Ready status, networking, storage and maintenance release before `Invoke-Ch101 uncordon $node104`. Only release a cordon owned by this exercise. For a retired worker leave replacement to its owner and validate the new node’s independent identity. A reused name is insufficient.
 
 A PDB limits voluntary disruption through the eviction API. It cannot guarantee placement or prevent involuntary failures. Verify service health, zone redundancy and database continuity after each batch.
@@ -338,7 +340,7 @@ FROM pg_stat_archiver;
 
 Expect two direct streaming standbys for this design. Investigate a missing sender. Lag can be NULL when idle. Check archive progress against actual WAL generation, repository objects and operator backup status. A cumulative failure count alone does not establish a current incident.
 
-Through ledger-rw as the approved lab writer, use a fresh marker per wave. Run the final position query on the same writer after the acknowledged commit.
+Through ledger-rw as the approved lab writer, use a fresh marker for every observation, including separate checks before, during and after each wave. Replace ch104-wave01 in both statements each time. Run the final position query on the same writer after the acknowledged commit.
 
 ```sql
 BEGIN;
@@ -359,12 +361,13 @@ After replay, run on the writer and independently on both standbys.
 
 ```sql
 SELECT request_id, detail FROM ha102.markers WHERE request_id = 'ch104-wave01';
-SELECT count(*) AS rows_seen, sum(id) AS id_sum,
+SELECT count(*) AS rows_seen, min(id) AS first_id, max(id) AS last_id,
+       sum(id) AS id_sum,
        count(*) FILTER (WHERE payload <> 'record-' || id) AS mismatches
 FROM ha102.sample;
 ```
 
-Expect exactly one matching marker, 1,000 sample rows, sum 500500 and zero mismatches. Keep the ID consistent across the insert and checks. On a connection loss during commit, reconcile the ID before retry. On a timeline change re-establish roles and evidence before comparing positions. Stop if fencing is uncertain. Check actual PVC attachments, client pool reconnection, operator health and the absence of lost acknowledged requests before continuing.
+Expect exactly one matching marker, 1,000 sample rows, minimum ID 1, maximum ID 1000, sum 500500 and zero mismatches. The primary key enforces uniqueness. Count and sum alone can miss offsetting changes to the ID set. Keep the ID consistent across the insert and checks. On a connection loss during commit, reconcile the ID before retry. On a timeline change re-establish roles and evidence before comparing positions. Stop if fencing is uncertain. Check actual PVC attachments, client pool reconnection, operator health and the absence of lost acknowledged requests before continuing.
 
 ## 15. Lab 14 — Failure during upgrade: node pool regression
 
@@ -525,7 +528,7 @@ Keep a separate decision record for each upgrade wave. A successful version chan
 - [kubectl top](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
 - [PostgreSQL monitoring](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL WAL functions](https://www.postgresql.org/docs/18/functions-admin.html)
-- [CloudNativePG replication](https://cloudnative-pg.io/docs/1.28/replication/)
+- [CloudNativePG replication](https://cloudnative-pg.io/docs/1.31/replication/)
 - [etcd operations](https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/)
 
 **Draft.** Local API, scheduler and database checks cover selected exercises. Actual upgrade, recovery qualification and independent acceptance remain pending.
