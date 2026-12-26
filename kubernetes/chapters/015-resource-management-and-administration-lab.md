@@ -301,7 +301,7 @@ function Wait-Ch015Endpoints([int]$expected) {
             !$_.metadata.deletionTimestamp -and $_.status.podIP -and
             ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
         } | ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
-        if ($ips.Count -eq 2 -and $unique.Count -eq $expected -and
+        if ($webPods.items.Count -eq 2 -and $ips.Count -eq 2 -and $unique.Count -eq $expected -and
             ($expected -eq 0 -or !(Compare-Object $ips $unique))) {
             Write-Output "Ready addresses: $expected"
             $unique
@@ -309,7 +309,7 @@ function Wait-Ch015Endpoints([int]$expected) {
         }
         Start-Sleep -Seconds 2
     }
-    throw 'Inspect Service selector, Pod labels and EndpointSlice conditions'
+    throw 'Inspect extra or terminating Pods, Service selector, Pod labels and EndpointSlice conditions'
 }
 Invoke-Ch015Kubectl -n ch015 get service web -o yaml
 Invoke-Ch015Kubectl -n ch015 get pods -o wide --show-labels
@@ -473,6 +473,8 @@ Invoke-Ch015Kubectl -n ch015 rollout status deployment/web --timeout=180s
 Invoke-Ch015Kubectl -n ch015 get deployment web
 Wait-Ch015Endpoints 2
 ```
+
+After scale-down, two ready endpoints can coexist with a third Pod that is still terminating. The helper waits for exactly two matching Pods, both Ready, before Lab G takes its UID snapshot. If it times out, inspect the remaining Pods and their events before retrying.
 
 ## 12. Lab G — Resource lifecycle and reconciliation
 
