@@ -231,7 +231,14 @@ Reviewed sections 1–20 in [f6b1b1d](https://github.com/sssamant21/platform-eng
 - Tested five reference and credential-directory cases and 14 synthetic envelope cases with jq. Checked the edited predicate and simulated CLI success and failure paths. These are content and control-flow tests only.
 - Cosign and Docker were unavailable. No keys or real signatures were created. Registry attachment, live verification and negative trust tests, transparency logging, GitLab OIDC, KMS, admission and SLSA level assessment remain pending. No assurance level claimed.
 
-Next review starts at Chapter 024.
+## Chapter 024 findings · 2026-12-26
+
+Reviewed sections 1–18 in [363363b](https://github.com/sssamant21/platform-engineering-tutorials/commit/363363b61ce11fef8292625d5d3665817c4cc7fa) with 12 official references. Reproduced five unintended approvals involving a different repository, whitespace or arbitrary approvers, a blank release ID and a numeric source commit. Restored Markdown and required the target, prior digest history and exact role labels. Clarified registry cleanup and GitOps rollback.
+
+- All 20 unit tests and three extracted CI job scripts passed locally. All 18 single-field omissions were denied. Checked four missing or malformed input cases and 12 scan-age cases across four environments. Pandoc recognized 14 fenced blocks.
+- Manual substitution of the image values matched the fixture. Neither Helm nor a Go compiler was available. Helm rendering, live GitLab enforcement, registry retention, real approver identity, signed evidence, admission and Argo CD reconciliation remain pending. Self-reported training records cannot authorize deployment.
+
+Next review starts at Chapter 025.
 
 ## Chapter status
 
@@ -260,7 +267,7 @@ Next review starts at Chapter 024.
 | [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Reviewed and corrected | Local checks passed, container and registry pending |
 | [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Reviewed and corrected | Local checks passed, live scanners pending |
 | [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Reviewed and corrected | Local checks passed, live signing pending |
-| [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Pending | Unverified |
+| [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Reviewed and corrected | Local policy checks passed, integrations pending |
 | [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Pending | Unverified |
 | [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Pending | Unverified |
 | [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Pending | Unverified |
