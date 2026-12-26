@@ -146,7 +146,17 @@ Reviewed sections 1–12 in [ca9b5bf](https://github.com/sssamant21/platform-eng
 - All four YAML examples and the combined lab configuration parsed locally. All three Bash examples ran against a disposable bare remote. Thirty-two local cases passed with synthetic inputs, including missing and overridden values, malformed file contents, dummy token presence, scope failures and report recovery. The synthetic canary was absent from captured output and reports.
 - The harness supplied effective values. CI Lint, actual precedence, variable injection, masking, protected ref controls, environment scoping, runner behavior, artifact transfer and OIDC exchange remain unverified on GitLab. No production credentials or deployments were used.
 
-Next review starts at Chapter 014.
+## Chapter 014 findings · 2026-12-26
+
+Reviewed sections 1–12 in [ed2abd5](https://github.com/sssamant21/platform-engineering-tutorials/commit/ed2abd523568347e42230678a3d9e9d8bad4883f). Added 16 official references and verified adjacent chapter targets.
+
+- Sections 1–6 clarify per-job transfers, artifact access and retention, cache fallback, JUnit upload behavior, coverage reporting and dotenv propagation.
+- Sections 7–12 address a reproduced Python 3.12 crash in the old duration recorder and a verification command parsed as a YAML mapping. Required cases now generate XML immediately from real results and fail on skipped or missing tests. Verification checks the archive, manifest, checksum and checkout.
+- Parsed seven YAML examples and ran four Bash blocks with a disposable Git remote. Ran all four main job scripts in isolated local clones using copied package artifacts. Five JUnit scenarios matched expected XML and exit status — baseline, assertion failure, missing method, skip and recovery.
+- Rejected a missing transfer and independent changes to the archive, checksum and manifest. Verified recovery, cold and copied cache marker behavior and a locally supplied dotenv value.
+- Pending on GitLab — CI Lint, actual gate enforcement, UI report ingestion, coverage, job token access, artifact transfer and expiration, dotenv injection and cache backend behavior. The separate dependency installation example was parsed only. No release or deployment performed.
+
+Next review starts at Chapter 015.
 
 ## Chapter status
 
@@ -165,7 +175,7 @@ Next review starts at Chapter 014.
 | [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Pending | Unverified |
+| [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Pending | Unverified |
 | [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Pending | Unverified |
 | [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Pending | Unverified |
