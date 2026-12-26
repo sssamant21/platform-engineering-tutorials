@@ -116,7 +116,17 @@ Reviewed sections 1–13 in [f24ed09](https://github.com/sssamant21/platform-eng
 - Local Linux checks parsed three YAML examples and ran all 11 Bash blocks against a disposable bare remote with a second clone simulating three integrations. Baseline, marker failure and restored checkout behaved as expected. Repeated marker creation refused overwrite. A missing required test failed and restoration passed. Final Git tree matched the governance baseline exactly.
 - Part 02 content review is complete. Live acceptance remains open for GitLab CI Lint, runner isolation, actual gating, protected refs, independent reviewers, membership, scanners, audit delivery and token controls. No GitLab projects or production resources were changed.
 
-Next review starts at Chapter 011.
+## Chapter 011 findings · 2026-12-26
+
+Reviewed sections 1–12 in [448e716](https://github.com/sssamant21/platform-engineering-tutorials/commit/448e716bf0394457cfc8d1c75f75115fc4a953eb). Added 16 official references and checked both neighboring chapters.
+
+- Sections 1–6 require an explicit push source alongside the default branch, distinguish workflow admission from job inclusion and illustrate parallel validation with required dependencies. Clarified default inheritance, optional dependencies, local templates and shell boundaries.
+- Sections 7–12 require both named tests, package only source files, verify the downloaded archive against the checkout and distinguish the optional demonstration job from mandatory production checks.
+- Linux, Python 3.12.16 and Git 2.56.1. Parsed all ten YAML blocks, including fragments. Ran all three Bash blocks with a local bare remote and four job scripts in separate checkouts. Both calculator tests passed. A same-workspace rerun initially produced a stale result. Repeated in fresh clones with bytecode writes disabled and confirmed rejection of an incorrect assertion and a missing test. Verification rejected an altered and a missing archive and accepted the restored archive.
+- Eight locally modeled events matched the Step 6 configuration. MR events selected four jobs and default-branch pushes selected five. Feature pushes, tag pushes, schedules, API, web and trigger-token runs were excluded.
+- Pending on GitLab — CI Lint, include resolution, real event selection and scheduling, downstream failure blocking, runner isolation and artifact transfer and retention. No deployment or publication.
+
+Next review starts at Chapter 012.
 
 ## Chapter status
 
@@ -132,7 +142,7 @@ Next review starts at Chapter 011.
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Reviewed and corrected | Local Git and scripts passed, GitLab pending |
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Pending | Unverified |
+| [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Pending | Unverified |
 | [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Pending | Unverified |
 | [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Pending | Unverified |
