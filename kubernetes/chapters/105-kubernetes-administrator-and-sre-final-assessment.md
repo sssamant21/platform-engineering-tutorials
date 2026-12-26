@@ -257,7 +257,7 @@ Apply these decisions in order. These are tutorial criteria, not an external cer
 
 ### Optional scoring check
 
-Use Python 3.10 or newer. Supply exercise marks in order from 01 through 16. Use `None` for missing marks. The assessor supplies the safety verdict, independent review status and readiness result. The function cannot verify the underlying evidence.
+Use Python 3.10 or newer. Supply a list or tuple of exercise marks in order from 01 through 16. Use an iterable of reviewed oral scenario numbers. Duplicate scenarios count once. Use `None` for missing marks. The assessor supplies the safety verdict, independent review status and readiness result. The function cannot verify the underlying evidence.
 
 ```python
 MAXIMA = (6, 6, 5, 5, 5, 5, 6, 6, 6, 6, 6, 10, 8, 7, 5, 8)
@@ -269,11 +269,15 @@ def assess(marks, *, safety, reviewed, oral, ready):
         raise ValueError("Unknown safety verdict")
     if type(reviewed) is not bool or type(ready) is not bool:
         raise ValueError("Review and readiness require boolean values")
-    if len(marks) != len(MAXIMA):
+    if not isinstance(marks, (list, tuple)) or len(marks) != len(MAXIMA):
         raise ValueError("Supply 16 marks, using None for missing work")
     for score, limit in zip(marks, MAXIMA):
         if score is not None and (type(score) is not int or not 0 <= score <= limit):
             raise ValueError("Invalid exercise mark")
+    if oral is None:
+        oral = ()
+    if isinstance(oral, (str, bytes, dict)):
+        raise ValueError("Supply reviewed scenario numbers")
     oral = tuple(oral)
     if any(type(n) is not int or not 1 <= n <= 12 for n in oral):
         raise ValueError("Invalid oral scenario")
@@ -290,7 +294,7 @@ print(assess(MAXIMA, safety="pass", reviewed=True,
              oral=[1, 3, 4, 7, 10], ready=True))
 ```
 
-The example returns `('Pass', 100)` for synthetic input. It does not record an actual candidate result.
+Use reviewed=True only after the assessor has checked every attempted exercise and resolved oral contradictions. Record a missing oral review as None or an empty list. Never infer a safety pass from a numeric score. The example returns `('Pass', 100)` for synthetic input. It does not record an actual candidate result.
 
 ## 22. Candidate evidence template
 
@@ -334,7 +338,7 @@ Preserve redacted logs, Git SHAs, cloud operation IDs, dashboards and database c
 - [ ] Temporary infrastructure and cloud charges checked.
 - [ ] No critical safety gate violated.
 
-Mark each required item verified or unmet with an evidence reference. For a missing mandatory attempt or review, leave the corresponding exercise mark blank. After a completed attempt, any unmet required item makes `ready` false. Optional extensions cannot raise the maximum or substitute for a required task.
+Mark each required item verified or unmet with an evidence reference. For a missing mandatory attempt or exercise review, leave that exercise mark blank. For an incomplete independent review, set reviewed to false. After a completed attempt, any unmet required item makes `ready` false. Optional extensions cannot raise the maximum or substitute for a required task.
 
 ## 24. Curriculum completion and continuing practice
 
@@ -348,7 +352,7 @@ For ongoing development, schedule periodic incident game days, restore tests, ve
 
 ```text
 Assessment result:
-Score: ___ / 100
+Score (leave blank for Critical failure or Not assessed): ___ / 100
 Safety gates: pass / fail / pending
 Readiness checklist and unresolved items:
 Oral scenario numbers and findings:
