@@ -4,7 +4,7 @@
 **Platform:** GitLab source control + GitLab CI/CD; GitHub hosts this tutorial  
 **Lab application:** `demo-app` (generic example)  
 **Difficulty:** Foundation to production operations  
-**Prerequisites:** Git, GitLab project access, Git CLI, optional `glab` CLI
+**Prerequisites:** Git 2.23 or newer, Bash (Git Bash on Windows), a disposable GitLab project, a reviewer and a compatible runner
 
 > **Scope:** This chapter governs the **application source repository**. Production GitOps configuration is maintained separately, and deployments are reconciled by Argo CD rather than CI jobs directly changing Kubernetes resources.
 
@@ -21,21 +21,10 @@ By the end of this chapter, you can:
 
 ## 2. Architecture and ownership boundaries
 
-```text
-Application GitLab repository                  GitOps GitLab repository
-+---------------------------------+            +--------------------------------+
-| main (protected)                |            | environment desired state      |
-| feature/* -> Merge Request      |            | dev/test/staging/prod          |
-| tests + scans + review          |            | CODEOWNERS + approval gates    |
-+---------------+-----------------+            +---------------+----------------+
-                |                                              |
-                v                                              v
-        GitLab CI/CD pipeline                            Argo CD reconciliation
-        test -> build -> scan                            -> Kubernetes cluster
-        -> sign -> publish image                             namespaces:
-                |                                      demo-dev / demo-test /
-                +-- image digest -> GitOps MR --------> demo-staging / demo-prod
-```
+1. A developer proposes a source change in the application project. The merge request (MR) runs tests and scans.
+2. After review and merge, a trusted pipeline builds and scans the release, pushes the image and signs its digest.
+3. Automation opens a separate MR in the GitOps project to promote that digest. Approval of the application MR does not authorize this change.
+4. Argo CD reads the merged desired state and syncs the target namespace according to the environment policy.
 
 **Separation of duties:** CI can propose a GitOps merge request, but production deployment configuration must not be silently rewritten without the required approval. Production Argo CD sync requires an explicitly chosen control policy.
 
@@ -48,10 +37,10 @@ Application GitLab repository                  GitOps GitLab repository
 | Repository | Versioned files and history | Auditability and recovery |
 | Commit | Immutable history object identified by SHA | Trace releases to exact source |
 | Branch | Movable reference to commits | Isolate proposed changes |
-| Merge request (MR) | Reviewed proposal to integrate changes | Policy and human approval gate |
+| Merge request (MR) | Proposal to integrate changes | Policy and human approval gate |
 | Protected branch | Restricted branch updates and merges | Prevent bypass of required checks |
 | CODEOWNERS | Path-based review ownership | Require platform/security review for sensitive files |
-| Tag | Named revision, ideally protected for releases | Stable release references |
+| Tag | Named revision, ideally protected for releases | Can move unless updates are restricted |
 | Revert | New commit undoing an earlier change | Auditable rollback without rewriting history |
 
 Prefer short-lived branches and frequent integration to `main`. Avoid using long-lived `dev`, `test`, `staging`, and `prod` branches to represent deployment environments. **Use GitOps environment directories and reviewed promotion commits instead.** Branches describe code development; environment paths describe deployment state.
@@ -80,7 +69,7 @@ Prefer short-lived branches and frequent integration to `main`. Avoid using long
 - Do not let an untrusted CI job push directly to protected production branches.
 - Use Argo CD Project restrictions for repositories, clusters, namespaces, and resource types.
 
-**GitLab licensing note:** Specific approval-rule and CODEOWNERS enforcement capabilities vary by GitLab tier and configuration. Verify the actual plan and effective project settings; a CODEOWNERS file alone is not proof that owner approval is enforced.
+**GitLab tiers.** On Free, MR approvals are optional. Premium and Ultimate support required approvals and Code Owner enforcement. Assigning a reviewer alone never proves that merging is blocked. On Free, document manual review separately and mark the enforced approval exercise unavailable.
 
 ## 5. Reference repository layout
 
@@ -96,6 +85,7 @@ demo-app/
 ├── tests/
 │   └── test_app.py
 └── docs/
+    ├── health-checks.md
     └── operations.md
 ```
 
@@ -103,6 +93,8 @@ demo-app/
 
 ```text
 # Replace example groups with actual GitLab groups before use
+/CODEOWNERS        @platform-reviewers
+/docs/health-checks.md @platform-reviewers
 /.gitlab-ci.yml    @platform-reviewers
 /Dockerfile        @platform-reviewers
 /docs/operations.md @platform-reviewers
@@ -112,137 +104,145 @@ The group references are placeholders. Check that groups exist, have project acc
 
 ## 6. Hands-on lab — branch, merge request, review and recovery
 
-### Lab safety and prerequisites
+### Prepare a passing baseline
 
-Use a **disposable GitLab project**, not an existing production repository. GitLab hostname and group are placeholders. Run commands in Git Bash, PowerShell, or a terminal with Git installed.
+Use an isolated training project without deployment credentials. Ask the lab maintainer to initialize `main` with a README, the root CODEOWNERS example above with a real eligible group where supported, and the following two files. Use the existing review process for setup. If you cannot edit CI settings, use a project prepared by the instructor.
 
-**Lab project URL:** `https://gitlab.example.com/training/demo-app`
+Start `docs/health-checks.md` with this content so that the original revision and the reverted revision both pass the same test.
 
-### Step 1 — Clone and inspect
-
-```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git remote -v
-git status
-git branch -a
-git log --oneline -5
-```
-
-Expected: the remote points to the training project, the working tree is clean, and `main` exists.
-
-If the remote project is empty, initialize it with a README in GitLab before cloning.
-
-### Step 2 — Create a short-lived feature branch
-
-```bash
-git switch main
-git pull --ff-only origin main
-git switch -c feature/add-health-documentation
-mkdir -p docs
-printf '# Health checks\n\nDocument readiness and liveness probes here.\n' > docs/health-checks.md
-git add docs/health-checks.md
-git commit -m "docs: add health check guidance"
-git push -u origin feature/add-health-documentation
-```
-
-**Windows PowerShell alternative** for the file creation step:
-
-```powershell
-New-Item -ItemType Directory -Force docs | Out-Null
-@'
+```markdown
 # Health checks
 
-Document readiness and liveness probes here.
-'@ | Set-Content docs/health-checks.md
+Record probe behavior here.
 ```
 
-### Step 3 — Open a merge request
-
-In GitLab: **Code → Merge requests → New merge request**.
-
-- Source: `feature/add-health-documentation`
-- Target: `main`
-- Title: `docs: add health check guidance`
-- Description: purpose, validation, impact, rollback.
-- Assign a reviewer who did not author the change.
-
-Do not merge until the pipeline passes and the required approvals are recorded.
-
-### Step 4 — Add a minimal CI check
-
-Create `.gitlab-ci.yml` on a separate branch or include it in the same lab MR **only if you have permission to edit CI configuration**:
+Use this root `.gitlab-ci.yml` with a Linux container runner and an approved image. The floating Alpine tag is for training. Pin a verified digest for a reproducible pipeline.
 
 ```yaml
-stages:
-  - validate
+stages: [validate]
 
 validate_docs:
   stage: validate
-  image: alpine:3.21
+  image: alpine:3.23
   script:
     - test -s docs/health-checks.md
-    - grep -q "Health checks" docs/health-checks.md
+    - grep -Fxq '# Health checks' docs/health-checks.md
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 ```
 
-**Expected result:** The `validate_docs` job succeeds if the documentation exists and contains the required heading. A runner capable of executing the container image must be available.
+Use GitLab CI Lint and confirm a successful default-branch pipeline. The job checks for an exact heading line, not the accuracy of the text. The first rule includes MR pipelines and the second includes default-branch pipelines. A standard MR pipeline tests the source revision. Use merged results pipelines where available to test integration with the target.
 
-For a first-time project, create a protected `main` branch and validate CI configuration using GitLab CI Lint before enforcing the pipeline gate.
+### Step 1 — Configure the gates
 
-### Step 5 — Configure and verify protection
+Have a maintainer check these settings before the exercise.
 
-In the disposable project, use GitLab's repository/branch rules UI (menu names vary by version) to configure:
+1. Under **Settings → Repository → Branch rules**, protect `main`. Set **Allowed to push and merge** explicitly to **No one**, **Allowed to merge** to **Maintainers**, and disable force pushes. Inspect overlapping wildcard and group rules because the most permissive permission can apply. Configure protected release tags separately.
+2. Under **Settings → Merge requests**, enable **Pipelines must succeed**. Leave the option allowing skipped pipelines to count as successful disabled. An absent pipeline also blocks merging under this gate.
+3. On Premium or Ultimate, require Code Owner approval for the protected branch, verify eligible reviewers and prevent author approval. Check the target branch’s CODEOWNERS file. For this lab use a squash merge with fast-forward or a normal merge commit. Record the method.
 
-1. Protected `main`.
-2. No direct developer pushes.
-3. Merge requests required.
-4. Passing pipelines required.
-5. Required reviewers and CODEOWNERS where supported.
-6. Restricted force pushes and protected release tags.
+### Step 2 — Clone and inspect
 
-**Validation:** Try a direct push using a non-privileged test account. It should be rejected. Do not test by attempting to bypass protections in a production repository.
+Replace the URL with the disposable project URL. Run each block in order in one Bash session in a fresh directory. Stop at any error or unexpected output. Configure your Git author name and email locally if needed. Never put a token in the URL.
 
-Record evidence: protected branch settings, pipeline status, reviewer approvals, MR merge commit SHA, and project audit events if available.
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git status
+git branch -a
+git log --oneline -5
+git switch main
+git pull --ff-only origin main
+cat docs/health-checks.md
+```
+
+Confirm the project URL, a clean worktree, the expected baseline and an up-to-date main branch. A failed fast-forward requires investigation.
+
+### Step 3 — Propose a documentation change
+
+```bash
+git switch -c feature/add-health-documentation
+printf '\nReadiness controls traffic eligibility. Repeated liveness failures can trigger a container restart.\n' >> docs/health-checks.md
+git add docs/health-checks.md
+git diff --cached --check
+git diff --cached
+```
+
+Confirm that only the intended paragraph changed.
+
+```bash
+git commit -m "docs: explain readiness and liveness"
+git push -u origin feature/add-health-documentation
+```
+
+### Step 4 — Open and review the MR
+
+Under **Code → Merge requests**, open an MR from `feature/add-health-documentation` to `main`. Describe purpose, impact, validation and recovery. Assign an independent reviewer. Confirm that the pipeline for the latest MR commit contains `validate_docs` and that the expected owner appears where supported.
+
+### Step 5 — Verify protection
+
+Inspect effective permissions for a Developer account without pushing to main. Check that the MR is blocked while the pipeline is pending and, where enforced, while the required owner approval is missing. If you cannot observe a gate, record it as unverified. A green pipeline alone does not demonstrate review enforcement.
 
 ### Step 6 — Merge and verify
 
-After approval and a passing pipeline, merge the MR using the GitLab UI.
+After review and successful CI, have an authorized maintainer merge. Record the MR URL, pipeline, approvals, resulting commit ID and branch settings. Pause other merges until the recovery exercise ends.
 
 ```bash
 git switch main
 git pull --ff-only origin main
 git log --oneline -5
 git show --stat --oneline HEAD
+git show -s --format='%H %P' HEAD
 ```
 
-Expected: the approved change is visible on `main`, with a traceable commit and MR.
+The last line shows the commit followed by its parents. Compare the first ID with the merged result in GitLab. Stop if another change has landed.
 
-### Step 7 — Safe recovery with revert
+### Step 7 — Recover through a new MR
 
-If a merged change must be undone, use a **new revert MR**. For a regular non-merge commit:
+Start with a clean worktree. For this single-change exercise, verify the target again and confirm the first parent is the previous main revision.
+
+```bash
+git status --short
+git switch -c revert/health-documentation
+target=$(git rev-parse HEAD)
+git diff "$target^1" "$target" -- docs/health-checks.md
+```
+
+Run **exactly one** of the next two commands. For a one-parent squash or ordinary commit, use
+
+```bash
+git revert --no-edit "$target"
+```
+
+For a two-parent merge commit, only after verifying parent 1 was main, use
+
+```bash
+git revert --no-edit -m 1 "$target"
+```
+
+If conflicts occur, stop. Use `git revert --abort` to cancel an in-progress revert. Reverting a merge affects what later merges can reintroduce. Review the Git documentation before reusing the original branch.
+
+```bash
+git diff --exit-code "$target^1" HEAD
+git push -u origin revert/health-documentation
+```
+
+The diff must be empty in this isolated exercise. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.
+
+### Step 8 — Cleanup
+
+After both MRs have merged, remove their source branches in GitLab if needed. Refresh local main and check the restored tree.
 
 ```bash
 git switch main
 git pull --ff-only origin main
-git switch -c revert/health-documentation
-git revert <COMMIT_SHA>
-git push -u origin revert/health-documentation
+git diff --exit-code "$target^1" HEAD
+git branch --merged main
 ```
 
-Replace `<COMMIT_SHA>` with the actual commit ID. If the original change was a merge commit, use GitLab's revert UI or a carefully reviewed `git revert -m 1 <MERGE_COMMIT_SHA>` after confirming parentage. Do not rewrite shared history or force-push `main`.
-
-### Step 8 — Cleanup
-
-After merge and verification, remove the feature branch in GitLab. Locally:
-
-```bash
-git branch -d feature/add-health-documentation
-```
-
-Delete the disposable training project only when no longer needed and when you are authorized to do so.
+Only for branches listed as merged into main, use `git branch -d` with the individual branch name. Squash merges can leave original commits outside main’s ancestry. Preserve those local branches for inspection. The deletion command can check an upstream other than main, so it is insufficient evidence of integration.
 
 ## 7. Production release and environment policy
 
@@ -263,17 +263,17 @@ Use **one immutable image digest** throughout promotion. Only configuration expl
 | Push rejected | Protected branch policy | Push a feature branch and open an MR |
 | MR cannot merge | Failed pipeline, missing approval or conflicts | Inspect MR checks; address failures |
 | CODEOWNERS ignored | File location, group permissions or tier | Verify path patterns and enforced rules |
-| Pipeline missing | `rules`, workflow, runner availability | Validate CI YAML and MR pipeline settings |
+| Pipeline missing | Workflow or job rules exclude the event | Check CI Lint and MR rules |
+| Job pending | No matching available runner | Check tags, protected status and runner capacity |
 | Diverged local branch | Remote changes | Fetch and rebase/merge carefully; avoid force-push |
 | GitOps update not deployed | Argo CD sync/health and policy gates | Check desired revision, project restrictions, app events |
 | Secret leaked into Git | Credential exposure | Revoke/rotate immediately; follow incident process |
 
-Useful read-only commands:
+Inspect local state with the commands below. If needed, run `git fetch origin` first to refresh remote-tracking refs. Fetch updates local repository state. Redact remote URLs before sharing output.
 
 ```bash
 git status
 git remote -v
-git fetch --all --prune
 git log --oneline --decorate --graph -15
 git diff origin/main...HEAD
 ```
@@ -300,6 +300,21 @@ git diff origin/main...HEAD
 
 ## 11. Chapter completion
 
-**Pass:** You can create a feature branch, open an MR, enforce review and CI gates, verify protection, and safely revert a change without rewriting shared history.
+Record the evidence for each gate, including any tier limitations. Claim an enforced review only after observing the block and subsequent approval. A local Git test alone cannot verify GitLab controls.
 
-**Next:** Chapter 003 — GitLab CI/CD Architecture, Pipelines, Jobs, Stages and Runners.
+## Official references
+
+- [GitLab branch rules](https://docs.gitlab.com/user/project/repository/branches/protected/)
+- [Code Owners](https://docs.gitlab.com/user/project/codeowners/)
+- [Merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
+- [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [Pipeline merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Git revert and merge parent selection](https://git-scm.com/docs/git-revert)
+- [Git branch deletion](https://git-scm.com/docs/git-branch)
+- [Git fetch](https://git-scm.com/docs/git-fetch)
+- [Git pull](https://git-scm.com/docs/git-pull)
+- [GitLab revert options](https://docs.gitlab.com/user/project/merge_requests/revert_changes/)
+- [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
+
+[Previous — Chapter 001](001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) · [Next — Chapter 003 · Pipelines, jobs, stages and runners](003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md)
