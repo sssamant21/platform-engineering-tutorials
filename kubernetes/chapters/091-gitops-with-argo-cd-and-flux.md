@@ -504,7 +504,7 @@ Invoke-Ch091Kube -n ch091 get pods -l 'app=demo' -o 'custom-columns=NAME:.metada
 Invoke-Ch091Kube -n ch091 get endpointslices -l 'kubernetes.io/service-name=demo' -o yaml
 ```
 
-Expect two ready backend IPs on port 8080. From an authorized in-cluster test client in ch091, request http://demo:80/ and require HTTP 200 with body ch091-ok. If the client is unavailable, record the request as Not run. For a multi-platform image, map the runtime platform digest to the approved index before concluding that a difference is drift.
+Expect two ready backend IPs on port 8080. From an authorized in-cluster test client in ch091, request `http://demo:80/` and require HTTP 200 with body ch091-ok. If the client is unavailable, record the request as Not run. For a multi-platform image, map the runtime platform digest to the approved index before concluding that a difference is drift.
 
 Use immutable image digests or approved version pinning rather than floating tags for production. Promotion should preserve provenance, review, test evidence and change approvals.
 
