@@ -126,6 +126,8 @@
 
 **Isolated execution for Chapters 081–090.** The [lab record](LAB-081-090.md) covers eight Deployments, eviction and recovery, local storage, service accounts and monitoring queries. Live AKS and GKE validation remains open.
 
+**Isolated execution for Chapters 091–100.** The [lab record](LAB-091-100.md) covers policy evaluation, quotas, CRDs, two-cluster rollout and recovery. **Tenant isolation failed in Chapters 093 and 095** on the bridge CNI. Repeat with enforcement. Live GitOps, admission controllers, operator and GPU checks remain open.
+
 **Isolated execution for Chapters 011–020.** The [lab record](LAB-011-020.md) covers Linux workload tests, the Chapter 015 scale-down correction and remaining platform checks. Full acceptance stays open.
 
 **Isolated execution for Chapters 001–010.** The [lab record](LAB-001-010.md) lists live Linux results, the BusyBox DNS correction, platform substitutions and outstanding acceptance steps. The historical log below records earlier runs.
