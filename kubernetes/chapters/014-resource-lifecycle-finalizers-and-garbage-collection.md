@@ -32,7 +32,7 @@ The API can accept deletion before cleanup finishes. By default, kubectl waits f
 | Field | Meaning | Operational use |
 |---|---|---|
 | `metadata.uid` | Unique identity of this object instance | Detect delete/recreate, correlate owners |
-| `metadata.resourceVersion` | Opaque concurrency/watch token | Detect conflicting updates |
+| `metadata.resourceVersion` | Concurrency and watch token (see Chapter 011 section 4) | Detect conflicting updates |
 | `metadata.generation` | Desired-state generation where supported | Compare with controller observed generation |
 | `metadata.ownerReferences` | References to owning objects | Dependency and garbage-collection analysis |
 | `metadata.finalizers` | Cleanup gates before deletion completes | Diagnose terminating objects |
@@ -188,7 +188,11 @@ Match the ReplicaSet owner UID to the Deployment and both Pod owner UIDs to the 
 
 ```powershell
 $before = (Invoke-Ch014Kubectl -n ch014 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
-if ($before.Count -ne 2) { throw 'Check initial replicas' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 2 -or $stable.Count -ne 2) { throw 'Repeat the baseline with two Ready Pods and no pending deletion' }
 $pod = $before[0].metadata.name
 Invoke-Ch014Kubectl -n ch014 delete pod $pod --timeout=90s
 for ($i = 0; $i -lt 36; $i++) {

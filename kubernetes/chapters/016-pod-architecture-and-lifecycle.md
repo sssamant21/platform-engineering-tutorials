@@ -451,6 +451,7 @@ spec:
 
 Invoke-Ch016Kubectl apply -f .\web.yaml
 Invoke-Ch016Kubectl -n ch016 rollout status deployment/web --timeout=180s
+# This lab uses a selector-based Service. Require Pod identity for every ready target.
 function Wait-Ch016Web {
     param([string]$ExcludedUid)
     $deadline = (Get-Date).AddSeconds(180)
@@ -464,8 +465,13 @@ function Wait-Ch016Web {
         })
         $ids = @($ready | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
-            $_.conditions.ready -eq $true -and !$_.conditions.terminating -and $_.targetRef.kind -eq 'Pod'
-        } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating
+        } | ForEach-Object {
+            if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) {
+                throw 'Ready endpoint lacks an identifiable Pod target. Inspect the lab Service and all slices.'
+            }
+            $_.targetRef.uid
+        } | Sort-Object -Unique)
         if ($ids.Count -eq 2 -and $targets.Count -eq 2 -and $ids -notcontains $ExcludedUid -and
             !(Compare-Object $ids $targets)) { return $ready }
         Start-Sleep 2
