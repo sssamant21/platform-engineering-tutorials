@@ -106,7 +106,17 @@ Reviewed sections 1–11 in [4f7400a](https://github.com/sssamant21/platform-eng
 - Eleven further checks passed — missing and whitespace-only README, CODEOWNERS and CI files, oversized file, file and directory symlinks, marker in an extensionless binary file and exclusion of root Git metadata.
 - Pending on GitLab — CI Lint and runner execution, branch and approval enforcement, native scanners, push protection, audit event delivery, live credential controls and production integration. Only synthetic data was used.
 
-Next review starts at Chapter 010.
+## Chapter 010 findings · 2026-12-25
+
+Reviewed sections 1–13 in [f24ed09](https://github.com/sssamant21/platform-engineering-tutorials/commit/f24ed09a1c873be2b07cfd7eeffa3647b5d225c5). Added 17 official references and verified neighboring chapter targets.
+
+- Sections 1–5 cover all four projects, a passing setup pipeline and separate Platform and Production ownership rules. Confirm distinct eligible reviewers on GitLab.
+- Sections 6–9 reproduced the policy script matching its own literal marker. The corrected script checks itself without triggering on clean source. Required tests run by name. Branch capability evidence is separate from an observed rejection.
+- Sections 10–13 recover a README-only change while retaining policy and CI. The recovery requires verified merge parents and an unchanged final tree.
+- Local Linux checks parsed three YAML examples and ran all 11 Bash blocks against a disposable bare remote with a second clone simulating three integrations. Baseline, marker failure and restored checkout behaved as expected. Repeated marker creation refused overwrite. A missing required test failed and restoration passed. Final Git tree matched the governance baseline exactly.
+- Part 02 content review is complete. Live acceptance remains open for GitLab CI Lint, runner isolation, actual gating, protected refs, independent reviewers, membership, scanners, audit delivery and token controls. No GitLab projects or production resources were changed.
+
+Next review starts at Chapter 011.
 
 ## Chapter status
 
@@ -121,7 +131,7 @@ Next review starts at Chapter 010.
 | [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Reviewed and corrected | Local Git and scripts passed, GitLab pending |
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Pending | Unverified |
+| [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Pending | Unverified |
 | [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Pending | Unverified |
 | [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Pending | Unverified |
