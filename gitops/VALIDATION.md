@@ -207,7 +207,15 @@ Reviewed sections 1–19 against 14 official references in [5cb5056](https://git
 - Confirmed 31 expected failures with recovery. These included 14 absent or incorrect runner ID cases, five test suite failures, three syntax or policy cases, one contract failure and eight artifact checks including a parent/child pipeline ID mismatch.
 - Part 04 documentation review now covers Chapters 016–020. Live acceptance and scoring remain pending. Local scripts and manual artifact copying cannot establish GitLab CI Lint, runner isolation, queue metrics, JUnit upload, artifact transfer, trigger scheduling, status mirroring or governance. Run the live matrix before signing off.
 
-Next review starts at Chapter 021.
+## Chapter 021 findings · 2026-12-26
+
+Reviewed sections 1–15 in [3a10e0e](https://github.com/sssamant21/platform-engineering-tutorials/commit/3a10e0e9756b69d07bc56b8aafce1fbf12445669) with 16 official references. Restored escaped Markdown, distinguished immutable tags from protected tags, clarified GitLab project registry write access and separated release identities. Restricted build inputs, checked the push receipt against the registry digest, added pull identity checks and aligned Kubernetes runtime settings.
+
+- Pandoc recognized 21 fenced blocks. Parsed two YAML examples and checked eight Bash blocks plus the assembled publish script. Exercised the Git commit and both CI scripts locally. Two unit tests and three loopback HTTP requests passed, including JSON and response header checks.
+- With simulated Docker and curl responses, verified one success and ten failure paths covering user, response body, target confirmation, empty token, login, push, malformed receipt, changed tag, unexpected platform image and dirty checkout. Checked dummy token handling and logout calls.
+- Docker, Buildx and kubectl were unavailable. Image build, container restrictions, actual registry authentication, push, digest pull, tag immutability, retention, GitLab CI Lint and live execution, Kubernetes admission and scanner policy remain pending. No remote image or deployment was created.
+
+Next review starts at Chapter 022.
 
 ## Chapter status
 
@@ -233,7 +241,7 @@ Next review starts at Chapter 021.
 | [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Reviewed and corrected | Local checks passed, GitLab pending |
 | [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Reviewed and corrected | Local checks passed, GitLab pending |
 | [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Reviewed and corrected | Local checks passed, live capstone pending |
-| [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Pending | Unverified |
+| [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Reviewed and corrected | Local checks passed, container and registry pending |
 | [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Pending | Unverified |
 | [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Pending | Unverified |
 | [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Pending | Unverified |
