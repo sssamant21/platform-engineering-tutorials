@@ -17,39 +17,9 @@ After this chapter, you should be able to:
 
 ## 1. Architecture
 
-```text
-Developer -> GitLab Merge Request
-                  |
-                  v
-      GitLab CI/CD orchestration
-       .gitlab-ci.yml + rules
-                  |
-        +---------+---------+
-        |                   |
-        v                   v
-  Ephemeral runner A   Ephemeral runner B
-  lint / unit tests    security checks
-        |                   |
-        +---------+---------+
-                  v
-             Build job
-                  |
-           OCI registry
-        image@sha256:...
-                  |
-                  v
-       GitOps promotion MR
-                  |
-        approved desired state
-                  |
-                  v
-              Argo CD
-                  |
-       Shared Kubernetes cluster
-      +-----+------+--------+------+
-      | dev | test | staging| prod |
-      +-----+------+--------+------+
-```
+1. GitLab evaluates the merge request (MR) configuration and offers validation jobs to eligible runners. The lab stops at a source archive.
+2. In the production design, a trusted post-merge pipeline builds and scans the image, publishes it and signs its digest. A successful MR job alone does not authorize publishing.
+3. Automation proposes that digest in a separate GitOps MR. After review and merge, Argo CD reconciles the destination environment under its sync policy.
 
 GitLab schedules jobs; **runners execute them**. Argo CD is the deployment reconciler. CI must not silently mutate production Kubernetes resources or bypass protected GitOps paths.
 
@@ -58,14 +28,14 @@ GitLab schedules jobs; **runners execute them**. Argo CD is the deployment recon
 | Component | Responsibility | Operational concern |
 | --- | --- | --- |
 | GitLab server | Source, MR, pipeline configuration, orchestration | Availability, permissions, audit |
-| Pipeline | DAG of jobs created by event and rules | Duplicate or unexpected execution |
+| Pipeline | Directed acyclic graph (DAG) of jobs created by event and rules | Duplicate or unexpected execution |
 | Stage | Logical execution grouping | Stage barriers and latency |
 | Job | Script in a defined execution environment | Exit codes, reproducibility |
 | Runner | Polls GitLab for eligible jobs and executes them | Capacity, isolation, credentials |
 | Executor | Shell, Docker, Kubernetes, etc. | Security boundary and cleanup |
 | Artifact | Output passed between jobs or retained | Retention, integrity, secrets |
 | Cache | Reusable performance optimization | Poisoning, staleness, isolation |
-| Registry | Immutable image/package storage | Provenance, scanning, retention |
+| Registry | Image and package storage (tags can move) | Provenance, scanning, retention |
 | GitOps repo | Reviewed environment desired state | Separation of duties |
 | Argo CD | Syncs approved desired state | RBAC, sync windows, drift |
 
@@ -76,10 +46,12 @@ GitLab schedules jobs; **runners execute them**. Argo CD is the deployment recon
 3. GitLab evaluates each job's `rules` to decide inclusion and behavior.
 4. Jobs become eligible according to `stages` or `needs` dependencies.
 5. An eligible runner claims a job according to scope, tags and availability.
-6. The executor prepares an isolated working environment, checks out the source, downloads dependencies, executes scripts, and uploads artifacts.
+6. The runner uses its executor to prepare a job environment. Depending on configuration, it fetches source, restores caches, downloads selected artifacts, runs scripts and uploads results. A shell executor runs on the host with limited isolation.
 7. GitLab records status and surfaces results in the MR.
 
-**Important:** `rules` are evaluated in order; the first matching rule determines behavior. A broad fallback can unintentionally create duplicate push and MR pipelines.
+**Important:** `rules` are evaluated in order; the first matching rule determines behavior. With no matching workflow rule the pipeline is excluded. With no matching job rule that job is excluded. A broad fallback can admit duplicate push and MR pipelines.
+
+By default, stages run in order and jobs in a stage can run concurrently when runners are available. A job with `needs` can start when its listed prerequisites succeed, even if unrelated earlier jobs are running. It only downloads artifacts from listed jobs with artifact transfer enabled. Include every required gate in the dependency graph.
 
 ## 3. Enterprise pipeline design principles
 
@@ -89,9 +61,9 @@ GitLab schedules jobs; **runners execute them**. Argo CD is the deployment recon
 - Pin container images by digest in production and manage upgrades deliberately.
 - Keep runner images minimal; avoid privileged Docker-in-Docker unless a documented exception exists.
 - Use short-lived workload identity/OIDC where supported; avoid long-lived cloud credentials.
-- Scope CI/CD variables to the required environments, mask and protect secrets, and never echo tokens.
+- Scope CI/CD variables to the required environments, mask and protect secrets, and never echo tokens. Masking cannot stop malicious job code from transmitting credentials.
 - Treat contributions from forks and untrusted branches as untrusted code.
-- Use protected runners for privileged publishing and release tasks.
+- Restrict publishing to protected refs and dedicated protected runners. Review MR access to protected variables and runners. Keep it disabled for this lab. Runner tags select jobs and do not establish trust.
 - Use immutable build outputs; publish image digest and provenance for promotion.
 - Distinguish caches (untrusted optimization) from artifacts (job output); neither is a secrets store.
 - Enforce security gates before publishing or promoting an artifact.
@@ -100,11 +72,18 @@ GitLab schedules jobs; **runners execute them**. Argo CD is the deployment recon
 
 ### Prerequisites and safety
 
-- A **disposable** GitLab project such as `https://gitlab.example.com/training/demo-app`.
-- A GitLab Runner registered and able to run non-privileged container jobs.
-- Git CLI installed; Docker is **not** required locally.
-- Create a feature branch; do not modify production repositories.
-- No Kubernetes access or production secrets are required for this chapter.
+- Start with a **fresh disposable project** initialized with a README on `main`. Keep the Chapter 002 checks intact in their own project. If continuing there, integrate the new jobs with existing checks under review instead of replacing them.
+- Use an isolated, non-privileged Docker or Kubernetes executor that can pull the training image and accept untagged jobs. No production credentials, local Docker installation or Kubernetes access are needed.
+- From a clean clone in Bash, verify the remote URL and confirm `git status --short` is empty. Stop on errors. Create the branch **before** writing any files.
+
+```bash
+git remote -v
+git status --short
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch003-ci-pipeline
+mkdir -p src tests
+```
 
 ### Step A — Create lab files
 
@@ -130,9 +109,11 @@ def add(a: int, b: int) -> int:
 import unittest
 from src.calculator import add
 
+
 class CalculatorTests(unittest.TestCase):
     def test_add(self):
         self.assertEqual(add(2, 3), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -144,7 +125,7 @@ if __name__ == "__main__":
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -156,7 +137,7 @@ default:
   image: python:3.12-slim
   interruptible: true
 
-lint_python:
+compile_python:
   stage: validate
   script:
     - python -m compileall -q src tests
@@ -164,9 +145,9 @@ lint_python:
 unit_tests:
   stage: test
   needs:
-    - lint_python
+    - compile_python
   script:
-    - python -m unittest discover -s tests -v
+    - python -m unittest -v tests.test_calculator.CalculatorTests.test_add
 
 package_source:
   stage: package
@@ -174,26 +155,42 @@ package_source:
     - unit_tests
   script:
     - mkdir -p dist
-    - tar -czf dist/demo-app-source.tar.gz src/
+    - python -m tarfile -c dist/demo-app-source.tar.gz src/calculator.py
+    - python -m tarfile -t dist/demo-app-source.tar.gz
     - test -s dist/demo-app-source.tar.gz
   artifacts:
-    name: "demo-app-$CI_COMMIT_SHORT_SHA"
+    name: "demo-app-$CI_COMMIT_SHA-$CI_PIPELINE_ID"
     paths:
       - dist/demo-app-source.tar.gz
     expire_in: 7 days
 ```
 
-This intentionally uses only the Python standard library and packages source code as a **training artifact**. It is **not** a production container-image pipeline, does not scan/sign artifacts, and does not deploy to Kubernetes. Those capabilities are introduced in later chapters.
+The root workflow admits the same events for all three jobs. The pipeline runs for MR events and pushes to the default branch. Feature pushes without an MR, tags, schedules, API and web runs are excluded. Checking the branch alone would also admit some non-push events. The training image tag can move. Record the resolved digest if comparing runs. These jobs are safe to interrupt because they have no deployment side effects.
 
-**Why `needs` matters:** The unit-test job explicitly depends on lint; the packaging job depends on tests. A failure prevents downstream work. More complex DAGs will be covered later.
+**What each job proves**
 
-### Step C — Commit and push
+- `compileall` checks Python compilation. It cannot enforce style or catch a wrong sum.
+- The test job names the one required test explicitly. A missing test must fail instead of a discovery run passing with zero tests. For larger suites use discovery with a nonzero test-count check.
+- The package job archives just the source file from its checkout. No test workspace or bytecode is required. The outer GitLab artifact name identifies a commit and pipeline but does not authenticate the contents. The seven-day expiry is subject to GitLab’s latest-successful-artifact retention setting.
+
+Here `needs` documents a simple chain. Stage order alone would give the same result with one job per stage. To practice job-level rules, add the following **inside** `package_source` only in a separate exercise. This limits packaging to default-branch pushes, so an MR will contain only compilation and tests. Remove the variation before following the three-job checks.
+
+```yaml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+```
+
+### Step C — Validate, commit and push
+
+Use GitLab CI Lint on the full root configuration before pushing. A default-branch push simulation does not exercise an MR event. Inspect the staged diff for unrelated files before committing.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch003-ci-pipeline
 git add .gitlab-ci.yml src/calculator.py tests/test_calculator.py
+git diff --cached --check
+git diff --cached
+```
+
+```bash
 git commit -m "ci: add validated three-stage demo pipeline"
 git push -u origin feature/ch003-ci-pipeline
 ```
@@ -204,14 +201,18 @@ Create a merge request targeting `main`. If merge request pipelines are not enab
 
 1. Open **Build → Pipeline editor → Validate** or the GitLab CI Lint page (menu varies by version).
 2. Validate `.gitlab-ci.yml`.
-3. Open the MR pipeline and confirm that `lint_python`, `unit_tests` and `package_source` appear.
-4. Check job logs and the source artifact.
+3. Open the MR pipeline and confirm that `compile_python`, `unit_tests` and `package_source` appear.
+4. Check that the log reports one passing test. Download the job artifacts, unpack GitLab’s outer archive into an empty directory and inspect the inner archive with Python 3.12 from that directory. Expect exactly `src/calculator.py`.
 5. Confirm the MR pipeline passes before merge.
+
+```bash
+python -m tarfile -l dist/demo-app-source.tar.gz
+```
 
 Expected result:
 
 ```text
-lint_python      passed
+compile_python   passed
 unit_tests       passed (1 test)
 package_source   passed
 artifact         dist/demo-app-source.tar.gz
@@ -228,7 +229,7 @@ self.assertEqual(add(2, 3), 6)
 ```
 
 Commit and push. Verify:
-- `lint_python` passes.
+- `compile_python` passes.
 - `unit_tests` fails.
 - `package_source` is not executed.
 
@@ -236,7 +237,7 @@ Restore the expected value `5`, push again, and verify that the MR pipeline retu
 
 ### Step F — Check duplicate pipeline prevention
 
-For a feature branch with an open MR, inspect **Build → Pipelines**. You should see the MR pipeline and not an additional branch push pipeline from the same change. The default branch gets a branch pipeline after merge.
+For a feature branch with an open MR, inspect **Build → Pipelines**. You should see the MR pipeline and not an additional branch push pipeline from the same change. After an approved merge, confirm a push pipeline for the resulting main commit. Compare sources and SHAs. Retrying a job does not demonstrate duplicate pipeline creation.
 
 ### Step G — Cleanup and rollback
 
@@ -294,7 +295,7 @@ The application image digest remains constant through promotion. Helm values and
 Useful diagnostics:
 - GitLab project **Build → Pipelines**, then inspect the job trace.
 - GitLab project **Settings → CI/CD → Runners** (or current equivalent).
-- For self-managed runner administrators: `gitlab-runner verify` and runner service logs, subject to runner version and host permissions.
+- For self-managed runner administrators, `gitlab-runner verify` checks connectivity for registered runners. Check service logs and a test job separately to establish that the service is using the registration.
 - Compare pipeline source, ref, commit SHA and job variables; do not print secret values.
 
 ## 8. Security and compliance acceptance
@@ -323,4 +324,25 @@ Useful diagnostics:
 
 **Pass criteria:** You can create and validate a multi-stage MR pipeline, explain execution and runner placement, prove a failed test blocks packaging, inspect an artifact, and identify production security and resource-isolation requirements.
 
-**Next:** Chapter 004 — GitLab CI/CD Variables, Secrets, Artifacts, Caching and Secure Pipeline Configuration.
+## Official references
+
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [Job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
+- [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
+- [Job artifacts and retention](https://docs.gitlab.com/ci/jobs/job_artifacts/)
+- [Runner configuration and tags](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Shell executor isolation](https://docs.gitlab.com/runner/executors/shell/)
+- [Runner verification](https://docs.gitlab.com/runner/commands/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Kubernetes executor](https://docs.gitlab.com/runner/executors/kubernetes/)
+- [Caching](https://docs.gitlab.com/ci/caching/)
+- [Variable security](https://docs.gitlab.com/ci/variables/)
+- [Job dependencies with needs](https://docs.gitlab.com/ci/yaml/needs/)
+- [Pipeline types and stages](https://docs.gitlab.com/ci/pipelines/)
+- [Python unittest](https://docs.python.org/3.12/library/unittest.html)
+- [Python compileall](https://docs.python.org/3.12/library/compileall.html)
+- [Python tarfile CLI](https://docs.python.org/3.12/library/tarfile.html#command-line-interface)
+
+[Previous — Chapter 002](002-git-gitlab-repositories-branching-merge-request-governance.md) · [Next — Chapter 004 · Variables, secrets, artifacts and caching](004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md)
