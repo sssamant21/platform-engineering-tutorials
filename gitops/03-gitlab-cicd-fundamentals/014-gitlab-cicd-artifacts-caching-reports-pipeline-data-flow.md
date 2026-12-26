@@ -15,53 +15,35 @@ You will learn to:
 2. Pass files safely between jobs using `needs: artifacts`.
 3. Configure artifact paths, expiration, access and retention.
 4. Cache nonsecret dependencies with appropriate keys and fallback strategies.
-5. Publish test and coverage reports and understand their UI limitations.
+5. Publish test results and distinguish coverage percentages from line annotations.
 6. Troubleshoot missing, stale, expired or unauthorized pipeline data.
 7. Apply enterprise data-flow and supply-chain controls.
 
 ## 2. Pipeline data-flow architecture
 
-```text
-Commit / Merge Request
-        |
-        v
-    validate job -----------+
-        |                   |
-        v                   v
-    unit tests          dependency cache
-        |               (performance only)
-        v
-    JUnit report --------------> GitLab MR / pipeline UI
-        |
-        v
-    package job
-        |
-        +--> dist/demo-app.tar.gz
-        +--> dist/SHA256SUMS
-        +--> dist/manifest.json
-        |
-        v
-    verify job -- explicit artifact download
-        |
-        v
-    trusted build/release workflow (later chapters)
-        |
-        v
-    immutable image digest + reviewed GitOps MR
-```
+1. GitLab creates a merge request (MR) pipeline. The validation job checks Python syntax.
+2. The test job runs three required cases and writes JUnit XML for GitLab. A failed test blocks packaging through its exit status.
+3. Packaging waits for tests without downloading the report. It archives source from its own checkout and publishes the archive, checksum and manifest.
+4. Verification downloads those three files and compares them with its checkout. The optional cache experiment runs independently.
+5. Later modules cover trusted builds, signed image digests and reviewed GitOps promotion.
 
 **Key distinction:** Artifacts transfer or preserve outputs from a specific job/pipeline; caches accelerate reuse across jobs/pipelines and must be treated as untrusted performance hints.
 
-## 3. Artifacts: scope and lifecycle
+## 3. Artifact scope and lifecycle
+
+Sections 3–6 contain separate examples. Use the full pipeline from Section 7 for the lab.
 
 ```yaml
+stages: [package]
+
 package:
   stage: package
   script:
     - mkdir -p dist
     - echo "training-only" > dist/result.txt
   artifacts:
-    name: "demo-app-$CI_COMMIT_SHORT_SHA"
+    name: "demo-app-$CI_COMMIT_SHA-$CI_PIPELINE_ID"
+    access: developer
     paths:
       - dist/result.txt
     expire_in: 7 days
@@ -80,9 +62,13 @@ package:
 
 Artifact retention and access settings are subject to GitLab instance configuration, project policy and feature availability. **Do not assume `expire_in` is an absolute deletion deadline** without checking keep-latest-successful-pipeline and retention policies.
 
+On versions supporting `artifacts:access`, `developer` limits UI and API downloads to Developer or higher. Review job-token access and CI/CD visibility separately. The setting also applies to report artifacts. Plan for retention of the latest successful artifacts per ref.
+
 ## 4. Downloading artifacts with DAG dependencies
 
 ```yaml
+stages: [package, verify]
+
 package:
   stage: package
   script:
@@ -101,21 +87,32 @@ verify:
     - test -s dist/output.txt
 ```
 
-When a job uses `needs`, declare which upstream job's artifacts it requires. Avoid mixing `needs` and `dependencies` in the same job; use one consistent supported pattern.
+Without explicit dependencies, jobs normally fetch earlier-stage artifacts. A job with `needs` can download artifacts only from listed producers. Download defaults to true for each entry. Set `artifacts: false` when only ordering matters. Avoid mixing `needs` and `dependencies` in the same job; use one consistent supported pattern.
 
 If an upstream job may be omitted by `rules`, evaluate whether an optional dependency is appropriate. Never mark a required security or provenance producer optional simply to make pipeline creation succeed.
 
-## 5. Caching: acceleration, not trust
+## 5. Cache dependencies safely
+
+This separate example assumes an approved, fully pinned and hashed requirements file. The cache path is inside the project directory. The fallback is useful only if another trusted job has populated that key in the same cache partition.
 
 ```yaml
-cache:
-  key:
-    files:
-      - requirements.txt
-  paths:
-    - .cache/pip/
-  policy: pull-push
+install_dependencies:
+  image: python:3.12-slim
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    key:
+      prefix: "pip-python312"
+      files: [requirements.txt]
+    fallback_keys:
+      - pip-python312-baseline
+    paths: [.cache/pip/]
+    policy: pull-push
+  script:
+    - python -m pip install --require-hashes -r requirements.txt
 ```
+
+Fallback keys are checked in order after a miss. If none exists, installation must still work. A pull-push job writes to the primary key on success. Keep cache and artifact paths separate because the runner restores caches before downloading artifacts.
 
 Cache guidance:
 
@@ -136,9 +133,9 @@ Cache guidance:
 ```yaml
 unit_tests:
   stage: test
+  image: python:3.12-slim
   script:
-    - python -m unittest discover -s tests -v
-    - python scripts/create_junit.py
+    - python -B -m scripts.run_tests
   artifacts:
     when: always
     reports:
@@ -147,15 +144,17 @@ unit_tests:
       - reports/junit.xml
 ```
 
-JUnit reports enable test visibility in the GitLab UI. The report file must conform to supported XML structure. A job's exit status still determines whether tests passed; **never generate a fake success report after a failed test**.
+This example uses the runner in Section 7. GitLab attempts to upload declared reports on both success and failure. `when: always` also requests the ordinary downloadable archive under `paths` after a failed test. Including the XML in both places can store it twice. Missing files, timeouts or runner failures can prevent collection. The report displays outcomes while the script exit status determines the job result.
 
 ### Coverage
 
-GitLab supports coverage extraction from job output and structured coverage report formats, subject to GitLab version and features. A percentage shown in a pipeline is not evidence that all important behaviors are tested. For production, use a real coverage tool and publish its genuine output.
+Use `coverage` with a matching regular expression to extract a percentage from actual tool output. Use `artifacts:reports:coverage_report` with Cobertura or JaCoCo XML for line annotations in the MR diff. Configure both for both views. The standard-library lab does not generate coverage data.
 
 ### Dotenv
 
 ```yaml
+stages: [package, verify]
+
 build_metadata:
   stage: package
   script:
@@ -164,9 +163,17 @@ build_metadata:
   artifacts:
     reports:
       dotenv: dist/build.env
+
+read_metadata:
+  stage: verify
+  needs:
+    - job: build_metadata
+      artifacts: true
+  script:
+    - test "$BUILD_CHANNEL" = "training"
 ```
 
-Dotenv reports are intended for small, nonsecret runtime metadata. They have format, size and variable-count limits and can be downloaded or propagated depending on job permissions. **Never store credentials in dotenv artifacts.**
+GitLab makes the value available to the downstream job at runtime. It arrives too late for pipeline creation rules. Avoid a conflicting project or pipeline variable of the same name. Dotenv reports are intended for small, nonsecret runtime metadata. They have format, size and variable-count limits and can be downloaded or propagated depending on job permissions. **Never store credentials in dotenv artifacts.**
 
 ### Other reports
 
@@ -181,23 +188,43 @@ Depending on supported GitLab features, pipelines can ingest code quality, secur
 - Git CLI, optional local Python 3.12.
 - No production credentials.
 
-### Step A — Repository structure
+### Step A — Prepare the project
+
+Initialize a fresh project with a README on main. Use Bash (Git Bash on Windows), Python 3.12 and an isolated Docker or Kubernetes runner accepting untagged jobs. Replace the URL and verify the remote before editing. Stop on unexpected errors.
+
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch014-artifacts
+mkdir -p src tests scripts
+touch src/__init__.py tests/__init__.py scripts/__init__.py
+printf '__pycache__/\n*.pyc\ndist/\nreports/\n.cache/\n' > .gitignore
+```
+
+Use this layout.
 
 ```text
 demo-app/
+├── .gitignore
 ├── .gitlab-ci.yml
 ├── README.md
 ├── src/
 │   ├── __init__.py
 │   └── calculator.py
 ├── tests/
+│   ├── __init__.py
 │   └── test_calculator.py
 └── scripts/
+    ├── __init__.py
     ├── run_tests.py
-    └── package.py
+    ├── package.py
+    └── verify.py
 ```
 
-Create empty `src/__init__.py`.
+Leave all three `__init__.py` files empty. Run the scripts as modules from the project root.
 
 `src/calculator.py`:
 
@@ -248,72 +275,42 @@ Disposable GitLab artifacts, caching and reports lab.
 `scripts/run_tests.py`:
 
 ```python
-import sys
 import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+names = ("test_add", "test_divide", "test_zero_division")
+group = "tests.test_calculator.CalculatorTests"
+root = ET.Element("testsuite", name="demo-app", tests=str(len(names)))
+counts = {"failure": 0, "error": 0, "skipped": 0}
+runner = unittest.TextTestRunner(verbosity=2)
+for name in names:
+    suite = unittest.defaultTestLoader.loadTestsFromName(f"{group}.{name}")
+    start = time.perf_counter()
+    result = runner.run(suite)
+    case = ET.SubElement(root, "testcase", classname=group, name=name,
+                         file="tests/test_calculator.py",
+                         time=f"{time.perf_counter() - start:.6f}")
+    if result.errors or result.testsRun != 1 or result.unexpectedSuccesses:
+        outcome = "error"
+    elif result.failures or result.expectedFailures:
+        outcome = "failure"
+    elif result.skipped:
+        outcome = "skipped"
+    else:
+        continue
+    counts[outcome] += 1
+    ET.SubElement(case, outcome).text = f"Required case {name}: {outcome}"
 
-class RecordingResult(unittest.TextTestResult):
-    def startTest(self, test):
-        self._start = time.perf_counter()
-        super().startTest(test)
-
-    def stopTest(self, test):
-        elapsed = time.perf_counter() - self._start
-        if not hasattr(self, "durations"):
-            self.durations = {}
-        self.durations[test.id()] = elapsed
-        super().stopTest(test)
-
-
-suite = unittest.defaultTestLoader.discover("tests")
-runner = unittest.TextTestRunner(resultclass=RecordingResult, verbosity=2)
-result = runner.run(suite)
-
-root = ET.Element(
-    "testsuite",
-    name="demo-app",
-    tests=str(result.testsRun),
-    failures=str(len(result.failures)),
-    errors=str(len(result.errors)),
-    skipped=str(len(result.skipped)),
-)
-failures = {case.id(): details for case, details in result.failures}
-errors = {case.id(): details for case, details in result.errors}
-skipped = {case.id(): reason for case, reason in result.skipped}
-
-for test in list(suite):
-    # This lab uses a single-level discovered suite; recurse for nested suites.
-    def visit(item):
-        if isinstance(item, unittest.TestSuite):
-            for child in item:
-                yield from visit(child)
-        else:
-            yield item
-
-    for case in visit(test):
-        case_id = case.id()
-        item = ET.SubElement(
-            root, "testcase",
-            classname=case.__class__.__module__ + "." + case.__class__.__name__,
-            name=case._testMethodName,
-            time=f"{getattr(result, 'durations', {}).get(case_id, 0.0):.4f}",
-        )
-        if case_id in failures:
-            ET.SubElement(item, "failure", message="assertion failure").text = failures[case_id]
-        if case_id in errors:
-            ET.SubElement(item, "error", message="test error").text = errors[case_id]
-        if case_id in skipped:
-            ET.SubElement(item, "skipped", message=skipped[case_id])
-
+for key, value in counts.items():
+    root.set("skipped" if key == "skipped" else key + "s", str(value))
 Path("reports").mkdir(exist_ok=True)
 ET.ElementTree(root).write("reports/junit.xml", encoding="utf-8", xml_declaration=True)
-sys.exit(0 if result.wasSuccessful() else 1)
+raise SystemExit(1 if any(counts.values()) else 0)
 ```
 
-**Validation note:** This script writes results from real `unittest` execution. For larger production suites, use a maintained JUnit-reporting test runner rather than custom XML generation.
+The runner executes each named case once and records its outcome immediately. A skipped required case also fails this lab. A missing method is reported as an error. The fixed list does not discover additional tests. Use a maintained JUnit reporter for larger suites and restrict access to test logs.
 
 ### Step C — Packaging and manifest
 
@@ -331,20 +328,57 @@ out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
 
 with tarfile.open(archive, "w:gz") as tar:
-    tar.add("src", arcname="src")
+    for name in ("src/__init__.py", "src/calculator.py"):
+        if Path(name).is_symlink() or not Path(name).is_file():
+            raise SystemExit("Expected regular source files")
+        tar.add(name, arcname=name)
 
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "SHA256SUMS").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
 (out / "manifest.json").write_text(
     json.dumps({
         "name": "demo-app",
-        "commit": os.environ.get("CI_COMMIT_SHA", "local"),
-        "pipeline": os.environ.get("CI_PIPELINE_ID", "local"),
+        "commit": os.environ["CI_COMMIT_SHA"],
+        "pipeline": os.environ["CI_PIPELINE_ID"],
         "sha256": digest
     }, indent=2) + "\n",
     encoding="utf-8"
 )
 print(f"Created training archive sha256={digest}")
+```
+
+`scripts/verify.py`:
+
+```python
+import hashlib
+import json
+import os
+from pathlib import Path
+import tarfile
+
+out = Path("dist")
+archive = out / "demo-app.tar.gz"
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
+    raise SystemExit("Checksum mismatch")
+expected = {
+    "name": "demo-app",
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
+    "sha256": digest,
+}
+if json.loads((out / "manifest.json").read_text(encoding="utf-8")) != expected:
+    raise SystemExit("Manifest differs from this pipeline")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/calculator.py"]:
+        raise SystemExit("Unexpected source list")
+    for member in tar.getmembers():
+        if not member.isfile():
+            raise SystemExit("Expected a regular file")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != Path(member.name).read_bytes():
+            raise SystemExit("Packaged source differs from checkout")
+print("PASS: package, manifest and checkout agree")
 ```
 
 ### Step D — Complete pipeline
@@ -355,7 +389,7 @@ print(f"Created training archive sha256={digest}")
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages: [validate, test, package, verify]
@@ -378,13 +412,14 @@ unit_tests:
     - job: lint
       artifacts: false
   script:
-    - python scripts/run_tests.py
+    - python -B -m scripts.run_tests
   artifacts:
     when: always
     reports:
       junit: reports/junit.xml
     paths:
       - reports/junit.xml
+    access: developer
     expire_in: 7 days
 
 package:
@@ -393,8 +428,9 @@ package:
     - job: unit_tests
       artifacts: false
   script:
-    - python scripts/package.py
+    - python -B -m scripts.package
   artifacts:
+    access: developer
     paths:
       - dist/demo-app.tar.gz
       - dist/SHA256SUMS
@@ -407,47 +443,44 @@ verify:
     - job: package
       artifacts: true
   script:
-    - cd dist
-    - sha256sum -c SHA256SUMS
-    - python -c 'import json; from pathlib import Path; m=json.loads(Path("manifest.json").read_text()); assert m["name"]=="demo-app"; print("PASS: manifest")'
+    - python -B -m scripts.verify
 ```
 
 This pipeline uses only standard-library Python, so it deliberately does **not** require dependency caching. In Step H, you will add a safe cache experiment separately; a cache with no reusable inputs is not a useful optimization.
 
+The workflow admits MR events and pushes to the default branch. The training image tag can move. Pin a reviewed digest in production. Use a GitLab version supporting `artifacts:access` and confirm the intended users can download the files.
+
 ### Step E — Run locally
 
+Use the project root. These local labels are placeholders. Verification checks consistency with the current source, not publisher identity.
+
 ```bash
-python -m compileall -q src tests scripts
-python scripts/run_tests.py
-python scripts/package.py
-cd dist
-sha256sum -c SHA256SUMS
-```
-
-On Windows PowerShell, validate the archive digest without `sha256sum`:
-
-```powershell
-$m = Get-Content .\manifest.json | ConvertFrom-Json
-$actual = (Get-FileHash .\demo-app.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($actual -ne $m.sha256) { throw "Checksum mismatch" }
-"PASS: checksum verified"
+(
+  set -eu
+  export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
+  python -m compileall -q src tests scripts
+  python -B -m scripts.run_tests
+  python -B -m scripts.package
+  python -B -m scripts.verify
+)
 ```
 
 ### Step F — Create MR and inspect reports
 
+Check the complete pipeline in GitLab CI Lint. Review the staged diff and ensure generated reports and archives are absent.
+
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch014-artifacts
-# Create the files above using your editor
-git add .gitlab-ci.yml README.md src/ tests/ scripts/
+git add .gitignore .gitlab-ci.yml README.md src/ tests/ scripts/
+git diff --cached --check
+git diff --cached
+```
+
+```bash
 git commit -m "ci: add artifact transfer and JUnit reporting lab"
 git push -u origin feature/ch014-artifacts
 ```
 
-Open an MR and validate YAML with GitLab CI Lint.
+Open an MR to main and keep it open during the exercises.
 
 Expected:
 
@@ -466,7 +499,7 @@ Change the expected `test_add` value from `5` to `6`, commit and push.
 
 Expected:
 - `unit_tests` fails.
-- The JUnit artifact still uploads because `when: always` is set.
+- Check that the failed job produced JUnit XML and GitLab received both the report and downloadable file.
 - The report includes a failure, not a fabricated success.
 - `package` and `verify` do not run.
 
@@ -486,22 +519,28 @@ cache_demo:
     policy: pull-push
   script:
     - mkdir -p .cache/demo
-    - python -c 'from pathlib import Path; p=Path(".cache/demo/marker.txt"); print("Cache present before write:", p.exists()); p.write_text("synthetic-cache-data\n")'
+    - |
+      if test -f .cache/demo/marker.txt; then
+        echo "Marker present"
+      else
+        echo "Marker absent"
+      fi
+      printf '%s\n' synthetic-cache-data > .cache/demo/marker.txt
 ```
 
-Run twice and inspect job logs for cache restoration/upload. Cache availability depends on runner storage, branch protection partitioning and configuration; the second run may miss. **Never make a required build result depend on a cache hit.**
+Append the job to the lab YAML. Run two MR pipelines on the same branch and inspect runner logs for cache restoration and upload. A marker alone cannot prove a restore because a reused workspace may retain files. Cache availability depends on runner storage, branch protection partitioning and configuration; the second run may miss. **Never make a required build result depend on a cache hit.**
 
 For a production dependency cache, use dependency lockfile keys, separate protected/unprotected cache scopes and verify downloaded packages independently.
 
 ### Step I — Negative test: missing producer artifact
 
-In a separate disposable MR, temporarily change `verify.needs` to `artifacts: false` while keeping its checksum command.
+Use a fresh checkout with no tracked or cached `dist/` files. In a separate disposable MR based on the working lab, change only the `package` entry under `verify.needs` to `artifacts: false`. Keep the verification script unchanged. The job still waits for packaging.
 
 Expected: `verify` cannot find the required `dist` files and fails. Restore `artifacts: true` and confirm recovery.
 
 ### Step J — Cleanup
 
-Remove the temporary cache demo job if not needed, remove failure-injection edits, and merge or close the training MR. Delete disposable branches. Do not delete audit evidence under retention or modify shared runners.
+Close the negative-test MR without merging. Remove the optional cache job and failure edits from the original MR before final review. Delete disposable branches. Do not delete audit evidence under retention or modify shared runners.
 
 ## 8. Enterprise data governance
 
@@ -548,7 +587,7 @@ For enterprise use, classify artifacts, enforce access, review retention, and au
 ## 11. Knowledge checks
 
 1. Why are artifacts appropriate for passing a package between jobs, but caches are not?
-2. Why should JUnit reports use `when: always`?
+2. How does `when: always` affect the ordinary archive when JUnit is also declared under `reports`?
 3. What does `needs: artifacts: true` accomplish?
 4. Why can an artifact survive longer than its configured `expire_in`?
 5. How can cache poisoning cross CI trust boundaries?
@@ -559,4 +598,23 @@ For enterprise use, classify artifacts, enforce access, review retention, and au
 
 **Pass:** You run a four-job MR pipeline, produce a genuine JUnit report, verify an archive via explicit artifact transfer, observe a failed test correctly reported, and demonstrate that caching is optional.
 
-**Next: Chapter 015 — GitLab CI/CD Fundamentals and Pipeline Reliability Capstone**, completing Part 03.
+## Official references
+
+- [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/)
+- [GitLab YAML reference](https://docs.gitlab.com/ci/yaml/)
+- [Report types](https://docs.gitlab.com/ci/yaml/artifacts_reports/)
+- [Cache policies and fallback keys](https://docs.gitlab.com/ci/caching/)
+- [JUnit reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
+- [Coverage reporting](https://docs.gitlab.com/ci/testing/code_coverage/)
+- [Dotenv reports](https://docs.gitlab.com/ci/variables/dotenv_variables/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Job dependencies](https://docs.gitlab.com/ci/yaml/needs/)
+- [Runner execution order](https://docs.gitlab.com/ci/jobs/job_execution/)
+- [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
+- [Python unittest](https://docs.python.org/3.12/library/unittest.html)
+- [Python tarfile](https://docs.python.org/3.12/library/tarfile.html)
+- [Python hashlib](https://docs.python.org/3.12/library/hashlib.html)
+- [ElementTree XML](https://docs.python.org/3.12/library/xml.etree.elementtree.html)
+
+[Previous — Chapter 013](013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) · [Next — Chapter 015 · Pipeline reliability capstone](015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md)
