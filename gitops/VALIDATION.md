@@ -126,7 +126,18 @@ Reviewed sections 1–12 in [448e716](https://github.com/sssamant21/platform-eng
 - Eight locally modeled events matched the Step 6 configuration. MR events selected four jobs and default-branch pushes selected five. Feature pushes, tag pushes, schedules, API, web and trigger-token runs were excluded.
 - Pending on GitLab — CI Lint, include resolution, real event selection and scheduling, downstream failure blocking, runner isolation and artifact transfer and retention. No deployment or publication.
 
-Next review starts at Chapter 012.
+## Chapter 012 findings · 2026-12-26
+
+Reviewed sections 1–12 in [59f043c](https://github.com/sssamant21/platform-engineering-tutorials/commit/59f043c6fafab2007b172465e5e0b695af9be46a). Added 16 official references and checked both neighboring chapters.
+
+- Sections 1–6 explain stage barriers, optional versus allowed failures, artifact selection, concurrency and project-scoped resource groups. The original verification command parsed as a YAML mapping.
+- Sections 7–12 separate advisory documentation from compilation, require three named tests, validate the manifest against the pipeline and check the archive against the source checkout. GitLab timing evidence remains required.
+- Linux, Python 3.12.16 and Git 2.56.1. Parsed nine YAML examples including fragments and checked script entry types. Ran six Bash blocks against a disposable local remote. All six job scripts passed in separate checkouts with synthetic pipeline ID and local copies of the three declared artifacts.
+- Nine negative cases and recoveries passed — incorrect expectation, missing test, synthetic marker, whitespace-only and empty README, syntax error, altered checksum record, wrong manifest pipeline ID and checkout mismatch.
+- Calculated the expected 12, 7 and 9 minute paths from the example durations. Confirmed the comparison configuration changes only unit_tests and package. These are modeled times.
+- Pending on GitLab — CI Lint, actual scheduling and gate enforcement, artifact transfer and retention, retries, cancellation, runner permissions and measured benchmark results. No publishing or deployment.
+
+Next review starts at Chapter 013.
 
 ## Chapter status
 
@@ -143,7 +154,7 @@ Next review starts at Chapter 012.
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Pending | Unverified |
+| [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Pending | Unverified |
 | [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Pending | Unverified |
 | [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Pending | Unverified |
