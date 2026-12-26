@@ -23,34 +23,17 @@ After this chapter, you can:
 
 ## 2. Reference architecture
 
-\`\`\`text
-GitLab merge request
-      |
-      +--> lint / unit tests / security checks
-      |           (untrusted, no publish credentials)
-      |
-Approved merge to protected main
-      |
-      v
-Trusted build runner / BuildKit
-      |
-      +--> deterministic source context
-      +--> multi-stage Dockerfile
-      +--> non-root runtime
-      |
-      v
-Container registry
-      |
-      +--> human-readable tag (mutable pointer)
-      +--> immutable manifest digest (sha256:...)
-      |
-      v
-Reviewed GitOps MR updates image@sha256:...
-      |
-      v
-Argo CD sync to Kubernetes namespaces
-demo-dev -> demo-test -> demo-staging -> demo-prod
-\`\`\`
+```mermaid
+flowchart TD
+    A["Merge request"] --> B["Tests and scans"]
+    B --> C["Approved merge to protected main"]
+    C --> D["Isolated trusted build"]
+    D --> E["Publish to release registry"]
+    E --> F["Verify digest and provenance"]
+    F --> G["Reviewed GitOps change"]
+    G --> H["Argo CD syncs Dev"]
+    H --> I["Promote same digest through Test, Staging and Production"]
+```
 
 **Core principle:** Build once and promote the exact same digest. Do not rebuild separately for each environment, because different builds can produce different artifacts even from the same source commit.
 
@@ -60,9 +43,9 @@ An OCI-compatible image is a content-addressed collection of configuration and f
 
 | Concept | Example | Operational meaning |
 | --- | --- | --- |
-| Repository | \`registry.example.com/training/demo-app\` | Image namespace |
-| Tag | \`:main-abc1234\` | Human-readable reference, usually mutable |
-| Manifest digest | \`@sha256:...\` | Content-addressed image reference |
+| Repository | `registry.example.com/training/demo-app` | Image namespace |
+| Tag | `:main-abc1234` | Human-readable reference, usually mutable |
+| Manifest digest | `@sha256:...` | Content-addressed image reference |
 | Layer | Compressed filesystem change | Shared/cached build content |
 | Image config | Entrypoint, user, env, labels | Runtime defaults |
 | Multi-platform index | linux/amd64 + linux/arm64 | Platform selection |
@@ -72,12 +55,14 @@ An OCI-compatible image is a content-addressed collection of configuration and f
 
 ### Why tags are not enough
 
-\`\`\`text
+A commit-based tag can still move unless a registry rule prevents updates. Protected tags restrict who can change them. GitLab immutable tag rules prevent overwriting or deleting matching tags while enforced. Check availability on your instance (generally available in GitLab 18.10, Ultimate). Record the effective rule and rollback retention separately. The abbreviated digests below are illustrative.
+
+```text
 demo-app:main  -> sha256:AAAA  (Monday)
 demo-app:main  -> sha256:BBBB  (Tuesday)
-\`\`\`
+```
 
-A Kubernetes manifest referencing only \`demo-app:main\` may resolve differently over time. A GitOps manifest referencing \`demo-app@sha256:AAAA\` selects the same immutable content as long as the registry retains it and the platform supports it.
+A Kubernetes manifest referencing only `demo-app:main` may resolve differently over time. A GitOps manifest referencing `demo-app@sha256:AAAA` selects the same immutable content as long as the registry retains it and the platform supports it.
 
 Do not confuse a source commit SHA, an image tag containing a commit SHA, and an OCI registry digest. They are different identifiers.
 
@@ -86,10 +71,10 @@ Do not confuse a source commit SHA, an image tag containing a commit SHA, and an
 - Use a trusted, reviewed base image pinned by digest for production.
 - Use a multi-stage build to exclude compilers and build tools from runtime.
 - Use a non-root UID and a minimal runtime filesystem.
-- Do not put secrets in \`ARG\`, \`ENV\`, image layers, build logs or committed files.
+- Do not put secrets in `ARG`, `ENV`, image layers, build logs or committed files.
 - Use BuildKit secret mounts for authorized build-time secrets when necessary.
 - Pin dependency versions and verify dependency integrity.
-- Limit build context with \`.dockerignore\`.
+- Limit build context with `.dockerignore`.
 - Scan dependencies, source and built image with supported scanners.
 - Keep the trusted publish runner isolated from untrusted MR code.
 - Produce SBOM and provenance attestations in later chapters.
@@ -101,8 +86,8 @@ Do not confuse a source commit SHA, an image tag containing a commit SHA, and an
 
 ### Prerequisites
 
-- Disposable repository \`demo-app\`.
-- Docker Engine with BuildKit or a supported rootless builder.
+- Fresh disposable Git checkout `demo-app` with an initialized default branch. Work on a training branch from the repository root.
+- Bash, Git, curl, Docker Engine with BuildKit and the Buildx plugin. Use an isolated training account and Docker context with no existing credentials for the target registry. A standalone BuildKit daemon does not supply Docker run or login commands.
 - Python 3.12 for local tests.
 - An authorized disposable registry repository, such as a GitLab Container Registry project.
 - Permission to inspect the registry and create scoped tokens.
@@ -110,8 +95,9 @@ Do not confuse a source commit SHA, an image tag containing a commit SHA, and an
 
 ### Step 1 — Create files
 
-\`\`\`text
+```text
 demo-app/
+├── .gitlab-ci.yml
 ├── .dockerignore
 ├── Dockerfile
 ├── README.md
@@ -120,13 +106,13 @@ demo-app/
 │   └── server.py
 └── tests/
     └── test_server.py
-\`\`\`
+```
 
-Create an empty \`src/__init__.py\`.
+Create `src/` and `tests/`, then an empty `src/__init__.py`. This single-threaded Python HTTP server is for local training only. It matches the exact request target, so `/healthz?probe=1` returns 404.
 
-\`src/server.py\`:
+`src/server.py`:
 
-\`\`\`python
+```python
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -150,11 +136,11 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
-\`\`\`
+```
 
-\`tests/test_server.py\`:
+`tests/test_server.py`:
 
-\`\`\`python
+```python
 import unittest
 from src.server import response
 
@@ -169,164 +155,192 @@ class ServerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-\`\`\`
+```
 
-\`README.md\`:
+`README.md`:
 
-\`\`\`markdown
+```markdown
 # demo-app
 
 Disposable image build and registry digest lab.
-\`\`\`
+```
 
-### Step 2 — Create \`.dockerignore\`
+### Step 2 — Create `.dockerignore`
 
-\`\`\`dockerignore
-.git
-.gitlab
-.gitlab-ci.yml
-.env
-*.pem
-*.key
-__pycache__/
-.pytest_cache/
-tests/
-dist/
-reports/
-*.log
-\`\`\`
+```dockerignore
+**
+!Dockerfile
+!src/
+src/**
+!src/__init__.py
+!src/server.py
+```
 
 This reduces accidental inclusion of sensitive or irrelevant files. It does not replace secret scanning.
 
 ### Step 3 — Multi-stage Dockerfile
 
-\`\`\`dockerfile
+```dockerfile
 # syntax=docker/dockerfile:1
 # Training base tag; production should pin a reviewed digest.
 FROM python:3.12-slim AS build
 WORKDIR /build
-COPY src/ ./src/
+COPY src/__init__.py src/server.py ./src/
 RUN python -m compileall -q src
 
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY --from=build /build/src/ /app/src/
+COPY --from=build /build/src/__init__.py /build/src/server.py /app/src/
 USER 65532:65532
 EXPOSE 8080
 CMD ["python", "-m", "src.server"]
-\`\`\`
+```
 
-This example has no third-party Python packages. A production build should replace the training base tag with an approved digest, verify that the base includes a compatible interpreter, and document rebuild cadence for security updates.
+The build stage checks syntax. The final stage copies only the two source files and excludes generated bytecode. Both stages use the same Python base, so this example does not demonstrate a smaller base image. A production build should replace the training base tag with an approved digest, verify that the base includes a compatible interpreter, and document rebuild cadence for security updates.
 
 ### Step 4 — Local unit tests
 
-\`\`\`bash
-python -m unittest discover -s tests -v
-\`\`\`
+```bash
+python -B -m unittest discover -s tests -v
+```
 
-Expected: 2 tests pass.
+Expect two passing tests. Create the validation file in section 6 before committing. Review the staged files and commit only the training sources.
+
+```bash
+git add .dockerignore Dockerfile README.md src/__init__.py src/server.py tests/test_server.py .gitlab-ci.yml
+git diff --cached --stat
+# Stop if any unexpected files are staged.
+git commit -m "Add Chapter 021 disposable image lab"
+```
+
+Save the Bash blocks in steps 5–10 in order as **one script outside the checkout**. Review the script first, then run it from the project root with Bash in an interactive terminal. It stops on failure. Use a dedicated training registry account. The script checks the checkout before building. Keep generated files outside the checkout. Do not source the script into your login shell.
 
 ### Step 5 — Build the image
 
-\`\`\`bash
+```bash
+set +x
+set -euo pipefail
+work=$(mktemp -d)
+cid=""
+logged_in=0
+cleanup() {
+  if [[ -n "$cid" ]]; then docker stop "$cid" >/dev/null || true; fi
+  if [[ "$logged_in" == 1 ]]; then docker logout "$registry" || true; fi
+  rm -f "$work/push.log" "$work/inspect.txt"
+  rmdir "$work" || true
+}
+trap cleanup EXIT
+state=$(git status --porcelain)
+[[ -z "$state" ]] || { echo "Use a clean training checkout"; exit 1; }
+commit=$(git rev-parse --verify HEAD)
+python -B -m unittest discover -s tests -v
 docker build --pull -t demo-app:ch021 .
-docker image inspect demo-app:ch021 \
-  --format '{{.Config.User}} {{.Config.Entrypoint}} {{.Config.Cmd}}'
-\`\`\`
+image_id=$(docker image inspect demo-app:ch021 --format '{{.Id}}')
+[[ -n "$image_id" ]]
+user=$(docker image inspect "$image_id" --format '{{.Config.User}}')
+[[ "$user" == "65532:65532" ]] || exit 1
+```
 
-Expected user: \`65532:65532\`. Confirm the image contains no secrets or development-only files.
+Use the local image ID for the run and tag steps. This ID identifies the local image configuration, not the registry manifest. A user check alone does not detect embedded secrets.
 
 ### Step 6 — Run the container without extra privileges
 
-\`\`\`bash
-docker run --rm --name demo-app-ch021 \
-  --read-only \
-  --cap-drop ALL \
-  --security-opt no-new-privileges \
-  -p 127.0.0.1:8080:8080 \
-  -d demo-app:ch021
-
-curl --fail --silent http://127.0.0.1:8080/healthz
-docker logs demo-app-ch021
-docker stop demo-app-ch021
-\`\`\`
+```bash
+cid=$(docker run --rm --read-only --cap-drop ALL \
+  --security-opt no-new-privileges=true \
+  -p 127.0.0.1:8080:8080 -d "$image_id")
+docker inspect "$cid" --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}'
+docker exec "$cid" python -c 'import os, sys; sys.exit((os.getuid(), os.getgid()) != (65532, 65532))'
+curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
+  --max-time 3 --fail --silent --show-error http://127.0.0.1:8080/healthz |
+  python -c 'import json, sys; data=json.load(sys.stdin); print(json.dumps(data)); sys.exit(data != {"status":"ok"})'
+docker logs "$cid"
+docker stop "$cid"
+cid=""
+```
 
 Expected response:
 
-\`\`\`json
+```json
 {"status": "ok"}
-\`\`\`
+```
 
 The read-only filesystem works for this simple app; more complex applications may require an explicitly mounted writable temporary directory. If the port is already occupied, choose another local host port.
 
 ### Step 7 — Tag for a disposable registry
 
-Use the registry path provided by your authorized GitLab project. Replace the placeholder below; do not literally push to \`registry.example.com\`.
+Enter the exact disposable repository path from the project, including any registry port, without a URL scheme or tag. Never use a release repository. The unique suffix reduces collisions on rebuilds.
 
-\`\`\`bash
-export IMAGE_REPO="registry.example.com/training/demo-app"
-export IMAGE_TAG="lab-$(git rev-parse --short=12 HEAD)"
-docker tag demo-app:ch021 "$IMAGE_REPO:$IMAGE_TAG"
-\`\`\`
-
-If working outside a Git checkout, set a unique training tag manually.
+```bash
+read -r -p "Training registry host[:port]/group/project: " repo
+registry=${repo%%/*}
+[[ "$repo" == */* && -n "$registry" && "$repo" != *://* && "$repo" != *@* ]] || exit 1
+tag="lab-${commit:0:12}-$(date -u +%Y%m%d%H%M%S)"
+ref="$repo:$tag"
+printf 'Commit %s, push target %s\n' "$commit" "$ref"
+read -r -p "Retype the approved training repository to confirm: " approved
+[[ "$approved" == "$repo" ]] || exit 1
+docker tag "$image_id" "$ref"
+```
 
 ### Step 8 — Authenticate securely
 
-Use an approved, least-privilege registry token. A GitLab CI job should use the supported CI registry variables or a short-lived credential, not a personal password stored in YAML.
+Use an expiring training deploy token with GitLab `read_registry` and `write_registry` for a push. Use only `read_registry` for pulls. Docker can persist credentials in a helper or local configuration. The exit trap logs out after a successful login. Check logout and revoke the token after the lab.
 
-\`\`\`bash
-read -r -s -p "Registry token: " REGISTRY_TOKEN
+```bash
+read -r -p "Registry username: " username
+read -r -s -p "Registry token: " token
 printf '\n'
-printf '%s' "$REGISTRY_TOKEN" | docker login registry.example.com \
-  --username "<REGISTRY_USERNAME>" --password-stdin
-unset REGISTRY_TOKEN
-\`\`\`
-
-Replace the registry hostname and username with approved values. Docker may store credentials using its configured credential helper or local config; inspect and follow your organization's credential-storage policy. Never print the token.
+[[ -n "$username" && -n "$token" ]] || exit 1
+printf '%s' "$token" | docker login "$registry" --username "$username" --password-stdin
+unset token
+logged_in=1
+```
 
 ### Step 9 — Push and inspect the digest
 
-\`\`\`bash
-docker push "$IMAGE_REPO:$IMAGE_TAG"
-docker buildx imagetools inspect "$IMAGE_REPO:$IMAGE_TAG"
-\`\`\`
+```bash
+docker push "$ref" | tee "$work/push.log"
+digest=$(awk '{for(i=1;i<NF;i++) if($i=="digest:") print $(i+1)}' "$work/push.log")
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No unique push digest"; exit 1; }
+docker buildx imagetools inspect "$ref" | tee "$work/inspect.txt"
+observed=$(awk '$1=="Digest:" {print $2; exit}' "$work/inspect.txt")
+[[ "$observed" == "$digest" ]] || { echo "Tag digest mismatch"; exit 1; }
+```
 
-Record the registry manifest or index digest shown by the inspection command. Some local Docker image IDs and RepoDigests are not the same as the intended multi-platform index digest; use the registry's reported reference.
-
-If \`docker buildx imagetools\` is unavailable, use an approved OCI-aware registry inspection tool such as \`skopeo\` or \`crane\`.
+The script expects standard Docker CLI text output. If the format differs, stop and compare the push receipt with the registry’s top-level manifest or index using approved tooling. Never silently substitute a new tag resolution. A matching digest does not authenticate the builder.
 
 ### Step 10 — Pull by digest
 
-Set \`IMAGE_DIGEST\` to the actual \`sha256:...\` value reported by the registry inspection:
+```bash
+pinned="$repo@$digest"
+docker pull "$pinned"
+pulled_id=$(docker image inspect "$pinned" --format '{{.Id}}')
+[[ "$pulled_id" == "$image_id" ]] || { echo "Unexpected platform image"; exit 1; }
+printf 'Verified training reference: %s\n' "$pinned"
+```
 
-\`\`\`bash
-export IMAGE_DIGEST="sha256:<REPLACE_WITH_ACTUAL_DIGEST>"
-docker pull "$IMAGE_REPO@$IMAGE_DIGEST"
-docker image inspect "$IMAGE_REPO@$IMAGE_DIGEST" --format '{{.Config.User}}'
-\`\`\`
-
-Do not use a fabricated digest. Validate the actual digest resolves from the registry and the runtime user remains non-root.
+This comparison assumes the same local platform for build and pull. For a multi-platform release, retain the index digest and verify each required platform separately. Save the verified reference and commit in the worksheet before cleanup.
 
 ## 6. GitLab CI architecture: validation vs publishing
 
-A safe enterprise design uses two runner trust tiers:
+Separate these three roles. GitLab can provide a per-job registry user and password with read-write access to the job’s own project registry. Omitting a login command or choosing a runner tag does not revoke that access. Keep the release registry in a separate controlled project or registry. Confirm validation identities cannot write there, review job token access and isolate trusted credentials from MR code.
 
 | Runner pool | Pipeline source | Permissions |
 | --- | --- | --- |
-| \`mr-validation\` | Merge requests | Tests/scans only, no registry write |
-| \`trusted-build\` | Protected default branch | Registry push with scoped credentials |
-| \`release-automation\` | Approved promotion workflow | GitOps change proposal, no direct cluster-admin |
+| `mr-validation` | Merge requests | Tests/scans only, no release registry write |
+| `trusted-build` | Protected default branch | Registry push with scoped credentials |
+| `release-automation` | Approved promotion workflow | GitOps change proposal, no direct cluster-admin |
 
-The following pipeline is a **validation-only executable example**. It does not require Docker-in-Docker, privileged runners or registry credentials:
+Save this **validation-only** pipeline as `.gitlab-ci.yml`. Use an eligible `mr-validation` runner for both permitted sources. It does not require Docker-in-Docker, privileged runners or registry credentials:
 
-\`\`\`yaml
+```yaml
 workflow:
-  rules:
+  rules: &validation_rules
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages: [validate, test]
@@ -336,24 +350,26 @@ default:
   tags: [mr-validation]
 
 syntax:
+  rules: *validation_rules
   stage: validate
   script:
     - python -m compileall -q src tests
 
 unit_tests:
+  rules: *validation_rules
   stage: test
   needs:
     - job: syntax
       artifacts: false
   script:
-    - python -m unittest discover -s tests -v
-\`\`\`
+    - python -B -m unittest discover -s tests -v
+```
 
 A **separate, centrally governed trusted publish pipeline** should run only on protected refs and a dedicated build runner. Choose a supported nonprivileged BuildKit/build service and implement registry authentication via a secret manager or approved GitLab CI registry variables. Do not copy MR-supplied arbitrary Dockerfiles into a highly privileged build environment without threat-modeling the build process.
 
 ### Trusted publish pseudo-workflow
 
-\`\`\`text
+```text
 1. Verify protected ref and approvals.
 2. Fetch reviewed commit.
 3. Build with approved, pinned base images.
@@ -363,7 +379,7 @@ A **separate, centrally governed trusted publish pipeline** should run only on p
 7. Record commit, digest, builder identity, scan results and provenance.
 8. Open reviewed GitOps MR updating image digest for demo-dev.
 9. Promote same digest through demo-test, demo-staging, demo-prod.
-\`\`\`
+```
 
 This sequence is a production architecture checklist, not a claim that the validation-only YAML publishes images.
 
@@ -371,7 +387,7 @@ This sequence is a production architecture checklist, not a claim that the valid
 
 Illustrative GitOps Deployment excerpt:
 
-\`\`\`yaml
+```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -387,6 +403,10 @@ spec:
       labels:
         app: demo-app
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: demo-app
           image: registry.example.com/training/demo-app@sha256:<ACTUAL_DIGEST>
@@ -398,6 +418,7 @@ spec:
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 65532
+            runAsGroup: 65532
             capabilities:
               drop: ["ALL"]
           resources:
@@ -407,11 +428,11 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
-\`\`\`
+```
 
-**Not directly applyable:** Replace \`<ACTUAL_DIGEST>\` with the verified digest, confirm image pull credentials and admission policies, and validate with \`kubectl apply --dry-run=server\` in an authorized training namespace. A Kubernetes cluster might also require \`seccompProfile: RuntimeDefault\` to satisfy Restricted Pod Security. This chapter does not deploy into the shared cluster.
+Replace the entire image value with the verified `repository@sha256:…` reference. Verify the training namespace, context, admission policies and pull credentials before a server-side dry run. This example includes a pod-level seccomp profile. It does not deploy anything. With `IfNotPresent`, a cached image can mask a missing registry object. Check rollback availability against the registry directly.
 
-For Helm, configure the chart to render an image reference by digest. Do not accidentally concatenate both a tag and digest incorrectly; test the rendered manifest.
+For Helm, inspect the rendered reference. Kubernetes accepts `name:tag@digest` and uses the digest for pulling. Prefer `name@digest` to keep the intended identity clear.
 
 ## 8. Operational failure injections
 
@@ -425,15 +446,15 @@ Push a different harmless training image to the **same disposable tag** (only if
 
 ### Test B — Wrong digest
 
-Try to pull a clearly invalid digest in the disposable registry.
+Compare a malformed digest with a correctly formatted but confirmed absent digest in the disposable repository.
 
-**Expected:** Manifest unknown/not found. Correct to the verified digest.
+**Expected:** Malformed syntax can fail locally. An authenticated request for an absent manifest can return `MANIFEST_UNKNOWN` or a not-found response. Distinguish these from access denial. Restore the verified reference.
 
 ### Test C — Authentication denied
 
 Attempt a push using a credential with read-only scope, or inspect permissions without issuing a push.
 
-**Expected:** Registry denies push. Restore a properly scoped credential; do not widen permissions unnecessarily.
+**Expected:** A read-only credential cannot publish. Mark a permissions-only review separately from a tested denial.
 
 ### Test D — Runtime privilege review
 
@@ -500,7 +521,7 @@ A Git rollback changes desired configuration; it does not resurrect an image tha
 - [ ] OCI tag, digest, manifest and index distinctions explained.
 - [ ] Multi-stage image builds successfully.
 - [ ] Application unit tests pass.
-- [ ] Non-root container responds to \`/healthz\`.
+- [ ] Non-root container responds to `/healthz`.
 - [ ] Read-only filesystem and dropped capabilities validated.
 - [ ] Registry authentication uses scoped credentials.
 - [ ] Image pushed only to authorized disposable repository.
@@ -512,7 +533,7 @@ A Git rollback changes desired configuration; it does not resurrect an image tha
 
 ## 13. Evidence worksheet
 
-\`\`\`text
+```text
 CHAPTER 021 — SECURE IMAGE BUILD AND REGISTRY LAB
 Date:
 GitLab project:
@@ -535,7 +556,7 @@ Pull-by-digest test:
 Retention review:
 Reviewer:
 Open risks and owners:
-\`\`\`
+```
 
 ## 14. Knowledge checks
 
@@ -550,5 +571,24 @@ Open risks and owners:
 ## 15. Completion
 
 **Pass:** You build and run a non-root image, publish it to an authorized disposable registry, retrieve and pull by its real digest, demonstrate the operational risks of mutable tags, and document trusted publishing and GitOps promotion boundaries.
+
+## Official references
+
+- [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
+- [Build context and ignore rules](https://docs.docker.com/build/building/context/)
+- [Docker push](https://docs.docker.com/reference/cli/docker/image/push/)
+- [Docker login](https://docs.docker.com/reference/cli/docker/login/)
+- [Buildx registry inspection](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)
+- [Container runtime options](https://docs.docker.com/engine/containers/run/)
+- [GitLab registry authentication](https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/)
+- [Immutable container tags](https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/)
+- [Job token access](https://docs.gitlab.com/ci/jobs/ci_job_token/)
+- [Kubernetes images](https://kubernetes.io/docs/concepts/containers/images/)
+- [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+- [Python HTTP server](https://docs.python.org/3.12/library/http.server.html)
+- [OCI image index](https://github.com/opencontainers/image-spec/blob/main/image-index.md)
+- [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [Build secrets](https://docs.docker.com/build/building/secrets/)
+- [Pulling by digest](https://docs.docker.com/reference/cli/docker/image/pull/)
 
 **Next: Chapter 022 — Container Image Vulnerability Scanning, SBOM Generation and Dependency Security.**
