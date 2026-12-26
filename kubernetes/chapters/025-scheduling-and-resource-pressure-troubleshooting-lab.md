@@ -386,7 +386,12 @@ spec:
 '@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
 Invoke-Ch025Kubectl apply -f .\taint-blocked.yaml
-$oldUid = Wait-Ch025Blocked taint-blocked 'workload\.example\.com/dedicated'
+# Some scheduler events report an untolerated taint without including its key.
+$targetNode = Invoke-Ch025Kubectl get node $workers[0] -o json | ConvertFrom-Json
+if (!($targetNode.spec.taints | Where-Object {
+    $_.key -eq 'workload.example.com/dedicated' -and $_.value -eq 'training' -and $_.effect -eq 'NoSchedule'
+})) { throw 'Expected NoSchedule taint missing on the selected worker' }
+$oldUid = Wait-Ch025Blocked taint-blocked 'workload\.example\.com/dedicated|untolerated taint'
 Invoke-Ch025Kubectl -n ch025 describe pod taint-blocked
 ```
 

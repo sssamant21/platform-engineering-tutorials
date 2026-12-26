@@ -330,7 +330,12 @@ spec:
 '@.Replace('PLACEHOLDER', $hostnames[0]) | Set-Content -Encoding ascii .\taint-blocked.yaml
 
 Invoke-Ch023Kubectl apply -f .\taint-blocked.yaml
-$blockedUid = Wait-Ch023Blocked taint-blocked 'workload\.example\.com/dedicated'
+# Some scheduler events report an untolerated taint without including its key.
+$targetNode = Invoke-Ch023Kubectl get node $workers[0] -o json | ConvertFrom-Json
+if (!($targetNode.spec.taints | Where-Object {
+    $_.key -eq 'workload.example.com/dedicated' -and $_.value -eq 'training' -and $_.effect -eq 'NoSchedule'
+})) { throw 'Expected NoSchedule taint missing on the selected worker' }
+$blockedUid = Wait-Ch023Blocked taint-blocked 'workload\.example\.com/dedicated|untolerated taint'
 Invoke-Ch023Kubectl -n ch023 get pod taint-blocked -o wide
 Invoke-Ch023Kubectl -n ch023 describe pod taint-blocked
 ```
@@ -458,13 +463,19 @@ $added = $false
 try {
     Invoke-Ch023Kubectl taint node $workers[2] workload.example.com/maintenance=planned:NoExecute
     $added = $true
+    Write-Host "Taint applied after $($start.ToString('o'))"
     Invoke-Ch023Kubectl -n ch023 wait --for=delete pod/finite-toleration --timeout=120s
     $end = [DateTime]::UtcNow
     $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
     $events.items | Format-Table reason,message -Wrap
     Write-Output "UID=$uid elapsed seconds=$(($end - $start).TotalSeconds)"
     if (!($events.items | Where-Object reason -eq TaintManagerEviction)) {
-        Write-Warning 'Deletion observed. Verify eviction cause before passing Lab D.'
+        # Some controller events omit the Pod UID. Keep these separate from UID matches.
+        $byName = Invoke-Ch023Kubectl -n ch023 get events --field-selector 'involvedObject.kind=Pod,involvedObject.name=finite-toleration,reason=TaintManagerEviction' -o json | ConvertFrom-Json
+        $byName.items | Select-Object reason,message,lastTimestamp,eventTime,
+            @{Name='Created';Expression={$_.metadata.creationTimestamp}},
+            @{Name='PodUID';Expression={$_.involvedObject.uid}} | Format-List
+        Write-Warning 'No UID match. Compare event times with the taint window and check for Pod name reuse. Leave the cause open if ambiguous.'
     }
 } finally {
     if ($added) {

@@ -347,10 +347,19 @@ spec:
 '@ | Set-Content -Encoding ascii .\secure.yaml
 Invoke-Ch029Kubectl apply -f .\secure.yaml
 function Test-Ch029Tls {
-    $status = curl.exe --noproxy '*' --cacert .\ch029.crt -sS --max-time 5 -o NUL -w '%{http_code}' `
-      --resolve web.ch029.test:8443:127.0.0.1 https://web.ch029.test:8443/index.html
-    if ($LASTEXITCODE -ne 0 -or $status -ne '200') { throw 'Check TLS trust, SAN, route and reconciliation' }
-    Write-Host "Verified HTTPS $status"
+    # The controller may still be serving its default certificate during reconciliation.
+    foreach ($attempt in 1..30) {
+        $status = curl.exe --noproxy '*' --cacert .\ch029.crt -sS --max-time 5 -o NUL -w '%{http_code}' `
+          --resolve web.ch029.test:8443:127.0.0.1 https://web.ch029.test:8443/index.html
+        $exit = $LASTEXITCODE
+        if ($exit -eq 0 -and $status -eq '200') {
+            Write-Host "Verified HTTPS $status"
+            return
+        }
+        if ($exit -notin 0,60) { throw "Inspect the local forward and curl exit $exit" }
+        Start-Sleep 2
+    }
+    throw 'Check TLS trust, SAN, route and reconciliation'
 }
 Test-Ch029Tls
 ```
