@@ -18,29 +18,7 @@ By completing this chapter, you will be able to:
 
 ## 2. Why repository protection matters
 
-```text
-Developer
-   |
-   v
-feature/change --> Merge Request --> CI checks --> Code owner review
-                                            |              |
-                                            +------+-------+
-                                                   |
-                                          protected main
-                                                   |
-                                          trusted build
-                                                   |
-                                          image@sha256:...
-                                                   |
-                                      GitOps promotion MR
-                                                   |
-                                   production release approval
-                                                   |
-                                               Argo CD
-                                                   |
-                                       shared Kubernetes cluster
-                                    dev | test | staging | prod
-```
+A developer opens a merge request (MR). CI checks the revision while reviewers inspect the change. An authorized merger checks the results and approvals before merging into protected `main`. A trusted build publishes an image digest. A separate GitOps MR promotes that digest, and Argo CD reconciles the approved revision.
 
 **Key distinction:** Approval to merge application source is not the same as authorization to deploy to production. Production changes must pass separate GitOps and Argo CD controls.
 
@@ -52,13 +30,13 @@ A protected branch controls which actors may push, merge and (where supported) f
 
 | Branch / ref | Direct push | Merge | Review / checks |
 | --- | --- | --- | --- |
-| `main` in application repo | Deny ordinary developers | Authorized maintainers / eligible merge roles | Passing CI and independent review |
-| `main` in Helm repo | Deny ordinary developers | Chart maintainers | Lint, rendering, policy and owner review |
-| `main` in GitOps repo | Deny ordinary developers | Restricted release maintainers | Policy checks, path owners, approved promotion |
+| `main` in application repo | No one | Authorized maintainers / eligible merge roles | Passing CI and independent review |
+| `main` in Helm repo | No one | Chart maintainers | Lint, rendering, policy and owner review |
+| `main` in GitOps repo | No one | Restricted release maintainers | Policy checks, path owners, approved promotion |
 | `release/*` | Explicitly restricted | Approved release operators | Release verification |
 | `feature/*` | Authorized contributors | Merge via MR to protected target | Standard CI and review |
 
-Avoid assuming that a wildcard rule such as `*` plus a more specific `main` rule always yields the strictest outcome. GitLab can evaluate overlapping protected-branch rules using the most permissive applicable rule for certain settings. Inspect **all** matching rules and validate with test accounts.
+Set **Allowed to push and merge** explicitly to **No one**. Configure **Allowed to merge** separately. A user who can push directly can skip MR checks. If `main` denies pushes but `*` allows Developers, the wildcard can still grant access. GitLab combines matching push, merge and force-push rules permissively. Required Code Owner approval is an exception. If any matching rule requires it, that requirement applies to the MR.
 
 ### Minimum requirements
 
@@ -79,24 +57,25 @@ A protected tag does **not** by itself guarantee a signed, immutable release art
 - Immutable image digest publication and provenance.
 - Registry retention and artifact-signing controls.
 
-Example read-only validation:
+Branch and tag protections are separate. Check every matching tag pattern because another wildcard can grant creation. Deleting a protected tag in GitLab requires Maintainer or Owner access and permission to create that tag.
+
+Inspect the remote from a verified clone without updating local refs.
 
 ```bash
-git fetch --tags
-git tag --list 'v*'
-git show --no-patch --format=fuller v1.0.0
+git ls-remote --tags --refs origin 'refs/tags/v*'
 ```
 
-Run the last command only after the tag exists. Never use `git push --force --tags` against shared release history.
+For annotated tags the listed ID identifies a tag object. Listing refs does not verify signatures.
 
 ## 5. CODEOWNERS and approval policies
 
-`CODEOWNERS` maps repository paths to responsible reviewers. GitLab typically supports a root `CODEOWNERS` file or supported alternative locations such as `.gitlab/CODEOWNERS` or `docs/CODEOWNERS`; verify the applicable behavior in your version.
+GitLab uses the first file found on the target branch in this order — `CODEOWNERS`, `docs/CODEOWNERS`, then `.gitlab/CODEOWNERS`. Additional files are ignored. Introduce ownership rules on the target before testing them in a subsequent MR.
 
 ### Example for an application repository
 
 ```text
 # Replace placeholder groups with actual authorized GitLab groups
+/CODEOWNERS             @platform-reviewers
 /.gitlab-ci.yml         @platform-reviewers
 /Dockerfile             @platform-reviewers
 /scripts/               @platform-reviewers
@@ -106,18 +85,26 @@ Run the last command only after the tag exists. Never use `git push --force --ta
 ### Example for a GitOps repository
 
 ```text
-# All environment configuration reviewed by platform owners
+[Platform]
+/CODEOWNERS             @platform-reviewers
+/.gitlab-ci.yml         @platform-reviewers
 /environments/          @platform-reviewers
+/argocd/                @platform-reviewers
 
-# Additional production ownership
+[Production]
 /environments/prod/     @release-approvers
-
-# Platform-level Argo CD controls
-/argocd/projects/       @platform-reviewers
-/argocd/applications/   @platform-reviewers
 ```
 
-**Important:** CODEOWNERS syntax and rule precedence can be subtle. A later matching entry may supersede an earlier entry within a section. If you need approvals from **multiple independent groups**, configure supported CODEOWNERS sections and approval rules, then test them; do not assume two plain matching lines automatically require two approvals.
+The last matching entry wins within each section. Distinct sections apply independently. With mandatory Code Owner approval enabled and eligible groups, expect these requirements.
+
+| Changed path | Required sections |
+| --- | --- |
+| `environments/dev/demo-app-values.yaml` | Platform |
+| `environments/prod/demo-app-values.yaml` | Platform and Production |
+| `argocd/projects/demo.yaml` | Platform |
+| `CODEOWNERS` | Platform |
+
+**One approval can count toward several rules.** If policy requires two people, use disjoint eligible reviewer groups and verify the first approval leaves the other requirement pending. Only eligible direct members of a referenced group count as its Code Owners.
 
 ### Approval policy requirements
 
@@ -158,15 +145,15 @@ All four environments may share the same Kubernetes cluster, but have distinct n
 
 - Disposable private GitLab project `training-platform/demo-app`.
 - Administrator or Maintainer authorized to configure project rules.
-- Separate test Developer and Reviewer identities.
-- Git CLI and a GitLab Runner for CI validation.
+- Separate sessions for the Developer author, an eligible non-owner reviewer and a platform Code Owner. Use a distinct release owner for the optional two-group exercise.
+- Bash, Git and an isolated Docker or Kubernetes runner accepting untagged jobs. Git Bash works on Windows.
 - No production secrets, projects or real release tags.
 
 If your GitLab tier cannot enforce an approval policy, record it as **Not Verified** and do not represent the lab as a successful enforcement test.
 
 ### Step 1 — Initialize the project
 
-In the disposable project, create `README.md`:
+Initialize the private project on `main` through an approved setup change. Create `README.md`:
 
 ```markdown
 # demo-app
@@ -180,7 +167,7 @@ Add `.gitlab-ci.yml`:
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -188,7 +175,7 @@ stages:
 
 validate_repository:
   stage: validate
-  image: alpine:3.21
+  image: alpine:3.23
   script:
     - test -s README.md
     - test -s CODEOWNERS
@@ -201,18 +188,16 @@ Add `CODEOWNERS`:
 /CODEOWNERS @platform-reviewers
 ```
 
-Replace the placeholder group with an actual test group having appropriate access.
+Use the full group path, for example `@training-platform/platform-reviewers`. Invite the group to the project with Developer access if needed. Verify direct membership and owner eligibility. Validate the YAML with CI Lint and confirm a passing main pipeline. The job checks file presence and size only. The workflow admits MR events and default-branch pushes. It excludes tag pipelines. Pin an approved image digest in production.
 
 ### Step 2 — Configure protected main
 
 In GitLab, open the project branch-rule settings (menu location varies).
 
-Set `main` to:
-1. Deny direct push for ordinary Developer accounts.
-2. Allow merging only for the roles/groups intended by the policy.
-3. Disable force-push.
-4. Require passing pipelines and any required independent approvals.
-5. Require code-owner approval where supported.
+1. Set **Allowed to push and merge** to **No one**, **Allowed to merge** to **Maintainers** and disable force pushes.
+2. Enable **Pipelines must succeed**. Keep skipped pipelines from counting as successful.
+3. On Premium or Ultimate, require one independent approval on main. Include the non-owner reviewer as an eligible general approver. Prevent author approval and editing approval rules in individual MRs. Enable mandatory Code Owner approval on the protected target.
+4. Record the approval reset setting. GitLab Free approvals are optional. Mark unavailable enforcement unverified.
 
 Inspect other branch rules and wildcard patterns to ensure they do not accidentally broaden access.
 
@@ -220,13 +205,16 @@ Inspect other branch rules and wildcard patterns to ensure they do not accidenta
 
 Create a protected tag pattern `v*` and restrict tag creation to a release-maintainer test group or approved role.
 
-Do not create a real production release tag for this exercise.
+Choose Maintainers under **Allowed to create** for this lab. Confirm no additional grant applies to the Developer. Check external integrations and hooks. Run Step 7 only when unexpected tag creation cannot publish or deploy anything.
 
 ### Step 4 — Create a feature branch
 
+As the Developer, replace the URL with the disposable project URL. Start in a fresh directory. Stop on errors and verify the remote before pushing.
+
 ```bash
-git clone https://gitlab.example.com/training-platform/demo-app.git
+git clone https://gitlab.example.com/training-platform/demo-app.git demo-app
 cd demo-app
+git remote -v
 git switch main
 git pull --ff-only origin main
 git switch -c feature/ch007-branch-protection
@@ -236,69 +224,82 @@ git commit -m "docs: validate repository governance"
 git push -u origin feature/ch007-branch-protection
 ```
 
-**PowerShell alternative for appending text:**
+Open an MR targeting `main`. The lab file assigns no owner to README. Confirm the general approval is pending after CI passes, obtain review and merge through GitLab. Keep this clone.
 
-```powershell
-Add-Content README.md 'Review and governance test.'
-```
+### Step 5 — Check direct push permission
 
-Open an MR targeting `main`. Confirm CI passes, then verify the merge remains blocked until required approvals are provided.
+As the Developer, use an approved authenticated read-only client for `GET /api/v4/projects/:id/repository/branches/main` with the numeric project ID. Verify `protected: true` and `can_push: false`. This describes the caller’s reported permission. Do not record it as a rejected push. If `can_push` is true, stop and inspect all matching rules and memberships.
 
-### Step 5 — Test unauthorized direct push
+### Step 6 — Test CODEOWNERS enforcement
 
-Using the **Developer test identity** and a disposable clone:
+As the Developer, branch from the merged main and change a covered file.
 
 ```bash
 git switch main
 git pull --ff-only origin main
-git switch -c feature/direct-push-test
-printf '\nTemporary direct-push test.\n' >> README.md
-git add README.md
-git commit -m "test: verify protected main"
-git push origin HEAD:main
+git switch -c feature/ch007-owner-review
+printf '\n# Exercise platform review\n' >> .gitlab-ci.yml
+git add .gitlab-ci.yml
+git diff --cached --check
+git commit -m "ci: exercise platform review"
+git push -u origin feature/ch007-owner-review
 ```
 
-Expected: GitLab rejects the push to `main`. The commit remains on the local feature branch; no history is lost. **Do not run this test as a Maintainer/Owner or in a production project.**
+Open a second MR targeting main. Leave auto-merge off and keep it open through Step 8. Verify the non-owner’s approval clears the general rule while the platform requirement still blocks merging. Obtain the owner’s approval and record the source SHA, successful pipeline and remaining requirements.
 
-### Step 6 — Test CODEOWNERS enforcement
+For the optional two-group test, use a separate disposable GitOps project initialized with the Section 5 GitOps file, an appropriate pipeline and the same protections. Change a production values file in an MR. Verify both sections appear, one approval leaves the other pending and a distinct eligible reviewer clears it.
 
-Modify `.gitlab-ci.yml` in a second disposable feature branch and open an MR.
+### Step 7 — Test protected tag creation
 
-Verify:
-- The correct owner group is requested.
-- A non-owner's approval does not satisfy the code-owner requirement if enforcement is configured.
-- The MR cannot merge until required code-owner approval and pipeline checks pass.
-
-If the GitLab tier does not support mandatory owner approval, record the missing control and propose a compensating policy.
-
-### Step 7 — Test tag creation restriction
-
-As an unauthorized Developer, attempt to create a disposable protected-pattern tag:
+Use the same Developer clone after Step 3’s isolation checks. This Bash function creates an annotated local tag on the fetched main commit and attempts to push only that tag.
 
 ```bash
-git tag v0.0.0-training
-git push origin v0.0.0-training
+check_training_tag() (
+  set -eu
+  tag=v0.0.0-training
+  ref="refs/tags/$tag"
+  git fetch origin main
+  git tag -a "$tag" FETCH_HEAD -m "Disposable permission test"
+  trap 'git tag -d "$tag"' EXIT
+  before=$(git ls-remote --refs origin "$ref")
+  if test -n "$before"; then
+    echo "Remote tag already exists. Stop."
+    exit 2
+  fi
+  if git push origin "$ref:$ref"; then
+    echo "Unexpected tag creation. Stop and notify the administrator."
+    exit 1
+  fi
+  after=$(git ls-remote --refs origin "$ref")
+  test -z "$after"
+  echo "Tag absent. Check the server message for a protected-tag denial."
+)
+check_training_tag
 ```
 
-Expected: GitLab rejects the remote tag creation. The local tag may still exist; remove it locally:
-
-```bash
-git tag -d v0.0.0-training
-```
-
-If the push succeeds unexpectedly, treat this as a **failed security control**. Review effective protected-tag permissions and overlapping policies, then remove the remote training tag only with authorization.
+An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.
 
 ### Step 8 — Validate approval reset behavior
 
-After receiving initial approval, push another change to the MR branch. Verify whether approvals are reset or retained in accordance with the configured project policy. Do not assume the default behavior.
+After the initial approvals on the second MR, change the owned file again.
+
+```bash
+test "$(git branch --show-current)" = feature/ch007-owner-review &&
+  printf '\n# Verify approval reset on a changed diff\n' >> .gitlab-ci.yml &&
+  git add .gitlab-ci.yml &&
+  git commit -m "ci: verify approval reset" &&
+  git push origin feature/ch007-owner-review
+```
+
+Wait for GitLab to process the new diff. Compare the approval state and pipeline SHA with Step 6. With **Remove all approvals** enabled, expect fresh approvals. With selective Code Owner reset, expect the platform approval to clear because its file changed. With retention configured, record what remained. GitLab uses patch IDs when assessing changes, so an unchanged rebase is a poor reset test.
 
 ### Step 9 — Collect evidence
 
 | Test | Expected evidence |
 | --- | --- |
 | Branch protection | Screenshot/export of effective rule |
-| Direct push denied | Rejected push output |
-| MR CI gate | Successful pipeline linked to MR |
+| Developer push capability | Protected main reports `can_push: false` for the Developer |
+| MR CI gate | Observe pending pipeline blocking merge and successful latest pipeline clearing that gate |
 | Owner approval | Required approval not satisfied by non-owner |
 | Protected tag | Unauthorized tag push rejected |
 | Approval reset | Behavior matches documented project policy |
@@ -306,7 +307,7 @@ After receiving initial approval, push another change to the MR branch. Verify w
 
 ### Step 10 — Cleanup
 
-Delete only disposable feature branches and local test tags. Keep evidence according to the training policy. Remove the training project only when authorized and no shared users depend on it.
+Close any outstanding lab MRs first. Delete only disposable feature branches and local test tags. Keep evidence according to the training policy. Remove the training project only when authorized and no shared users depend on it.
 
 ## 8. GitOps production change governance
 
@@ -363,10 +364,30 @@ Use protected paths, appropriate reviewer separation, automated policy validatio
 3. How do protected tags differ from signed release artifacts?
 4. Why must production GitOps approval be separate from application MR approval?
 5. How can CI tokens bypass an otherwise well-designed repository policy?
-6. What negative test proves a branch-protection rule is working?
+6. How does reported branch permission differ from a server-rejected push?
 
 ## 12. Chapter completion
 
 **Pass:** You have verified protected branches, protected tags, effective CODEOWNERS approvals, pipeline gating, independent review and documented negative access tests in a disposable GitLab project.
 
-**Next: Chapter 008 — GitLab Merge Request Workflows, Branching Strategies and Release Governance.**
+## Official references
+
+- [Protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
+- [Protected tags](https://docs.gitlab.com/user/project/protected_tags/)
+- [Code Owners and file locations](https://docs.gitlab.com/user/project/codeowners/)
+- [CODEOWNERS syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
+- [Advanced ownership rules](https://docs.gitlab.com/user/project/codeowners/advanced/)
+- [Approval tiers](https://docs.gitlab.com/user/project/merge_requests/approvals/)
+- [Approval reset settings](https://docs.gitlab.com/user/project/merge_requests/approvals/settings/)
+- [Approval rules and eligibility](https://docs.gitlab.com/user/project/merge_requests/approvals/rules/)
+- [Pipeline merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Branches API](https://docs.gitlab.com/api/branches/)
+- [Protected tags API](https://docs.gitlab.com/api/protected_tags/)
+- [Overlapping branch rules](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
+- [Git remote reference listing](https://git-scm.com/docs/git-ls-remote)
+- [Git tags](https://git-scm.com/docs/git-tag)
+- [Git push refspecs](https://git-scm.com/docs/git-push)
+
+[Previous — Chapter 006](006-enterprise-gitlab-groups-projects-access-control.md) · [Next — Chapter 008 · Merge requests, branching strategies and release governance](008-gitlab-merge-request-workflows-branching-strategies-release-governance.md)
