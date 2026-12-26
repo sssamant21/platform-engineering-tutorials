@@ -199,7 +199,15 @@ Reviewed sections 1–15 in [2366d34](https://github.com/sssamant21/platform-eng
 - Confirmed 15 expected failures and successful recovery. Five test cases covered regression, skip, empty discovery, renamed method and import error. Three covered syntax, missing README and synthetic marker. Seven covered missing artifacts plus archive, checksum and four manifest field changes. Ran tamper checks with Python optimization enabled.
 - Project CI Lint, live MR scheduling, runner eligibility, artifact and JUnit uploads, merge enforcement, real scanners and GitLab recovery experiments remain unverified. The marker check only exercises synthetic policy.
 
-Next review starts at Chapter 020.
+## Chapter 020 findings · 2026-12-26
+
+Reviewed sections 1–19 against 14 official references in [5cb5056](https://github.com/sssamant21/platform-engineering-tutorials/commit/5cb50562ded760b328a4207e4e961549508959a7). Reproduced and fixed the child command parsing as a YAML mapping, missing Python import path and corrupted archive passing under optimized Python. Aligned the DAG, runner selection, job rules, JUnit coverage and pipeline timing with the lab.
+
+- Parsed four YAML files, checked three Bash blocks, exercised Git against a local bare remote and ran seven script jobs in separate clones with simulated CI variables. Three unit tests passed. Checked XML counts, archive contents, local includes and trigger dependencies.
+- Confirmed 31 expected failures with recovery. These included 14 absent or incorrect runner ID cases, five test suite failures, three syntax or policy cases, one contract failure and eight artifact checks including a parent/child pipeline ID mismatch.
+- Part 04 documentation review now covers Chapters 016–020. Live acceptance and scoring remain pending. Local scripts and manual artifact copying cannot establish GitLab CI Lint, runner isolation, queue metrics, JUnit upload, artifact transfer, trigger scheduling, status mirroring or governance. Run the live matrix before signing off.
+
+Next review starts at Chapter 021.
 
 ## Chapter status
 
@@ -224,7 +232,7 @@ Next review starts at Chapter 020.
 | [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Reviewed and corrected | Local checks passed, cluster pending |
 | [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Reviewed and corrected | Local checks passed, GitLab pending |
 | [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Reviewed and corrected | Local checks passed, GitLab pending |
-| [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Pending | Unverified |
+| [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Reviewed and corrected | Local checks passed, live capstone pending |
 | [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Pending | Unverified |
 | [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Pending | Unverified |
 | [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Pending | Unverified |
