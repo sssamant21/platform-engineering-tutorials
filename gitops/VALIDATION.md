@@ -62,7 +62,18 @@ Reviewed sections 1–13 in [d8493bf](https://github.com/sssamant21/platform-eng
 - Verification rejected all six individually altered manifest fields even under Python optimization. It also rejected changes to the checksum file, archive or checkout and a missing pipeline ID. The restored baseline passed.
 - GitLab CI Lint, actual MR and default-branch pipelines, JUnit display, artifact transfers and expiry, downstream blocking, runner isolation, protected branches and approval enforcement remain unverified. Part 01 has five content reviews and remains open for live acceptance.
 
-Next review starts at Chapter 006.
+## Chapter 006 findings · 2026-12-25
+
+Reviewed sections 1–12 in [4e7cea9](https://github.com/sssamant21/platform-engineering-tutorials/commit/4e7cea96cf14f905e4cdb41f788983bd430526bd). The chapter links to 24 GitLab references. Both neighboring chapter targets were retrieved.
+
+- Sections 1–6 clarify inherited and shared grants, private versus internal visibility, role limitations, automation credentials, deploy-key revocation and independent GitOps approval.
+- Sections 7–8 add a reversible Reporter inheritance exercise, user-specific branch permission checks and a synthetic direct-versus-effective membership comparison. Reported can_push values and observed push rejections are distinct evidence. API inventories require pagination and visibility checks.
+- Sections 9–12 distinguish a missing pipeline from a pending job and retain an explicit live acceptance requirement.
+- Local Linux checks with Git 2.56.1 and Python 3.12.16. Both Bash blocks passed syntax checks and ran with a local bare remote substituted for GitLab. The feature branch matched the pushed commit and main was unchanged. Parsed the YAML and ran the validation script against populated, empty and missing README files. All three outcomes were as expected.
+- Nine synthetic inventory cases passed, including duplicate, malformed and incomplete snapshots. Seven modeled workflow events matched the intended MR and default-branch push policy.
+- Live GitLab checks pending — account and role changes, API visibility, private project access, branch permissions, approval enforcement, runner execution, CI Lint and revocation. No GitLab permissions or resources were modified.
+
+Next review starts at Chapter 007.
 
 ## Chapter status
 
@@ -73,7 +84,7 @@ Next review starts at Chapter 006.
 | [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Pending | Unverified |
+| [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Pending | Unverified |
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Pending | Unverified |
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Pending | Unverified |
