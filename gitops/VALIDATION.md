@@ -223,7 +223,15 @@ Reviewed sections 1–18 in [9f55705](https://github.com/sssamant21/platform-eng
 - Passed 32 synthetic policy cases, six SBOM header and inventory cases and nine simulated CI cases with a scanner stub. Tests covered missing and malformed reports, duplicate keys, severity handling, absent findings, target and repository mismatches, and scanner failure.
 - Trivy, Syft and Docker were unavailable. Real image scanning, tool-version compatibility, schema validation, database freshness, SBOM completeness, registry permissions and live GitLab enforcement remain pending. A passing fixture cannot establish release readiness.
 
-Next review starts at Chapter 023.
+## Chapter 023 findings · 2026-12-26
+
+Reviewed sections 1–20 in [f6b1b1d](https://github.com/sssamant21/platform-engineering-tutorials/commit/f6b1b1d761b15b0569bb84434b7b8df0352a42a4) with 13 official references. Restored Markdown fences, explained SLSA v1.2 Build levels and transparency disclosures, separated registry identities, and added subject and predicate checks after verification. Clarified wrong-key diagnostics, admission scope and the distinction between a valid signature and release authorization.
+
+- Pandoc recognized 15 fenced blocks. Checked ten Bash blocks and parsed the GitLab YAML and JSON predicate. The deliberately incomplete CI signing job failed with and without a digest.
+- Tested five reference and credential-directory cases and 14 synthetic envelope cases with jq. Checked the edited predicate and simulated CLI success and failure paths. These are content and control-flow tests only.
+- Cosign and Docker were unavailable. No keys or real signatures were created. Registry attachment, live verification and negative trust tests, transparency logging, GitLab OIDC, KMS, admission and SLSA level assessment remain pending. No assurance level claimed.
+
+Next review starts at Chapter 024.
 
 ## Chapter status
 
@@ -251,7 +259,7 @@ Next review starts at Chapter 023.
 | [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Reviewed and corrected | Local checks passed, live capstone pending |
 | [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Reviewed and corrected | Local checks passed, container and registry pending |
 | [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Reviewed and corrected | Local checks passed, live scanners pending |
-| [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Pending | Unverified |
+| [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Reviewed and corrected | Local checks passed, live signing pending |
 | [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Pending | Unverified |
 | [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Pending | Unverified |
 | [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Pending | Unverified |
