@@ -175,7 +175,15 @@ Reviewed sections 1–13 in [8e790c3](https://github.com/sssamant21/platform-eng
 - Linux, Python 3.12.16 and Git 2.56.1. Parsed three YAML blocks and one sanitized TOML excerpt. Syntax checked all seven Bash blocks. Executed three repository blocks using a local bare remote. Both job scripts accepted the expected synthetic ID and rejected absent and incorrect IDs. Wrong assertion and missing test failed, followed by successful recovery. Eight modeled event cases and all three local probe scripts passed.
 - Docker and GitLab Runner binaries were absent. No real registration, service checks, retirement or cloud operations ran. CI Lint, executor isolation, runner eligibility, pause/resume, concurrency, queue timing and token lifecycle require live validation. Local probes do not establish runner capacity.
 
-Next review starts at Chapter 017.
+## Chapter 017 findings · 2026-12-26
+
+Reviewed sections 1–18 in [e335a0e](https://github.com/sssamant21/platform-engineering-tutorials/commit/e335a0efe2d868291fad6b7001ba6d6a7be3f0f4). Added 22 references and checked adjacent chapter titles.
+
+- Separated runner manager and job identities, disabled automatic job token mounting for the Kubernetes API, pinned the selected Helm chart through installation and removed the runner token from command arguments. Clarified admission, scheduling and autoscaling failure modes.
+- Passed syntax checks for 19 Bash blocks, parsed six YAML examples and embedded TOML, and checked identity and security settings. Exercised Git steps against a local bare remote. Both job scripts passed all eight combined positive and negative cases as UID 1000, including two passing Python smoke tests.
+- Stubbed commands checked dummy and empty token handling, five rollback inputs and nine authorization requests. Actual RBAC decisions, chart rendering and installation, GitLab scheduling, admission, network enforcement, scaling, rollback and cleanup still require a live lab.
+
+Next review starts at Chapter 018.
 
 ## Chapter status
 
@@ -197,7 +205,7 @@ Next review starts at Chapter 017.
 | [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Reviewed and corrected | Local scripts passed, runner lifecycle pending |
-| [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Pending | Unverified |
+| [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Reviewed and corrected | Local checks passed, cluster pending |
 | [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Pending | Unverified |
 | [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Pending | Unverified |
 | [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Pending | Unverified |
