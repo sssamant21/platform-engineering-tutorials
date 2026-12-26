@@ -33,29 +33,18 @@ GitLab group: training-platform/
 │   └── platform-environments/   # Dev/Test/Staging/Prod desired state
 └── platform-automation/
     └── release-orchestration/   # Restricted automation
-
-Developer -> feature MR -> review + CI -> protected main
-                                            |
-                                       immutable image
-                                      (later modules)
-                                            |
-                                     GitOps promotion MR
-                                            |
-                                     Argo CD sync
-                                            |
-                                shared Kubernetes cluster
-                           demo-dev / demo-test /
-                           demo-staging / demo-prod
 ```
+
+The source merge request (MR) runs CI before review and integration. Later modules build an immutable image, promote its digest through a separate GitOps MR and use Argo CD to sync each namespace.
 
 **Production boundary:** A developer's permission to merge application code must not imply permission to approve production GitOps changes. GitLab repository permissions, Argo CD Projects/RBAC and Kubernetes RBAC are independently enforced.
 
 ## 3. Prerequisites and safety
 
 - Authorized administrative access to a **disposable** GitLab group or training subgroup.
-- Two distinct test identities: Developer and Reviewer/Owner.
-- A GitLab Runner for nonprivileged validation jobs.
-- Git CLI (Git Bash or PowerShell).
+- Separate test accounts for the Developer author, a non-owner reviewer, eligible platform, security and release reviewers, and an authorized merger. Keep platform and release approvers disjoint for the two-person test.
+- An isolated unprivileged Docker or Kubernetes runner accepting untagged jobs. No production identity or shared privileged cache.
+- Git, Bash (Git Bash on Windows) and Python 3.12.
 - A known GitLab version/tier, recorded in the evidence sheet.
 - No production secrets, tokens, clusters, runners or actual organization-specific names.
 
@@ -83,7 +72,7 @@ Record owners and purpose:
 
 ### Membership tests
 
-1. Grant Developer test identity access to `demo-app` only.
+1. Give the Developer direct Developer access only to the application project. Avoid granting that role at the common parent.
 2. Grant Reviewer identity the appropriate review rights.
 3. Confirm the Developer cannot read or write the private GitOps project unless intentionally granted.
 4. Review direct, inherited and shared membership on all projects.
@@ -93,14 +82,30 @@ Record owners and purpose:
 
 ## 5. Lab 2 — Protect branches, tags and sensitive paths
 
-Configure `main` protection on the application, chart and GitOps repositories.
+Initialize all four private projects on `main` with a nonempty README, a root CODEOWNERS and a passing baseline pipeline through the approved setup process. Use the application ownership file in Section 6 and the GitOps file below. For the chart and automation projects, assign a real eligible team with a catch-all rule such as `* @platform-reviewers`.
 
-- Disallow ordinary direct pushes and force-pushes.
-- Require merge requests and passing pipelines.
-- Require independent review.
-- Enable enforced code-owner approvals where supported.
-- Protect release tag pattern `v*`.
-- Review overlapping wildcard branch rules for permissive exceptions.
+Use this minimal root `.gitlab-ci.yml` on the fresh training projects. It only checks that two files have content. The application MR in Lab 3 replaces this training job with a stricter check covering both files. Preserve any other existing checks. Use CI Lint and confirm that an eligible runner completes the pipeline before requiring it.
+
+```yaml
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+baseline:
+  image: python:3.12-slim
+  script:
+    - test -s README.md
+    - test -s CODEOWNERS
+```
+
+Configure all four projects as follows.
+
+- Protect main. Set **Allowed to push and merge** explicitly to **No one**, restrict **Allowed to merge** to Maintainers and disable force pushes. Inspect overlapping group and project rules.
+- Enable **Pipelines must succeed** and keep skipped pipelines from counting as successful. Use **Merge commit** without squashing for the application recovery lab.
+- Require independent review. On Premium or Ultimate require Code Owner approval on main, prevent author approval and restrict MR rule edits. Free approvals are optional.
+- Protect `v*` tags separately. Restrict creation to Maintainers and review overlapping tag patterns.
 
 In the GitOps repository, create a generic layout:
 
@@ -125,24 +130,39 @@ environmentName: dev
 applicationName: demo-app
 ```
 
-Replace `dev` with the corresponding environment in each file. No Kubernetes resources are created.
+Replace `dev` with the corresponding environment in each file. Git does not track empty directories. Add a training README under each Argo CD folder if you need the folders in the checkout. Do not connect this project to a live reconciler.
 
 ### CODEOWNERS
 
 ```text
-# Replace with actual GitLab groups authorized in the training instance
+[Platform]
 /environments/       @platform-reviewers
-/environments/prod/  @release-approvers
 /argocd/             @platform-reviewers
 /CODEOWNERS          @platform-reviewers
 /.gitlab-ci.yml      @platform-reviewers
+
+[Production]
+/environments/prod/  @release-approvers
 ```
 
-**Important:** Multiple matching CODEOWNERS entries do not necessarily accumulate approvals. If both platform and release approvals are required for production, configure appropriate supported CODEOWNERS sections and approval rules and validate the actual behavior. Do not assume the example alone enforces dual approval.
+Within one section only the last matching rule applies. Separate sections retain both production requirements. A single approval can count toward multiple rules, so confirm disjoint eligible membership. Use the actual invited group paths and verify direct membership. With the file already on main, have an authorized GitOps contributor propose a harmless comment in the production values file. Verify platform approval leaves release approval outstanding, then verify a different release reviewer clears it. Close the test MR after collecting evidence.
 
 ## 6. Lab 3 — Implement a security and repository CI gate
 
-In the disposable `demo-app` project create:
+Use the Developer account in a fresh directory. Replace the URL and verify the remote, branch and existing setup files before continuing. Stop on unexpected errors.
+
+```bash
+git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch010-governance-capstone
+mkdir -p security src tests
+touch src/__init__.py tests/__init__.py
+```
+
+Prepare this layout in the disposable application clone.
 
 ```text
 demo-app/
@@ -155,6 +175,7 @@ demo-app/
 │   ├── __init__.py
 │   └── app.py
 └── tests/
+    ├── __init__.py
     └── test_app.py
 ```
 
@@ -181,37 +202,51 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-Create empty `src/__init__.py`.
+Keep both `__init__.py` files empty.
 
 ### `security/check.py`
 
 ```python
+import os
 from pathlib import Path
 
-required = [
-    Path("README.md"),
-    Path("CODEOWNERS"),
-    Path(".gitlab-ci.yml"),
-    Path("src/app.py"),
-    Path("tests/test_app.py"),
-]
-missing = [str(p) for p in required if not p.is_file()]
-if missing:
-    raise SystemExit(f"FAIL: missing required files: {missing}")
+# Construct the harmless marker at runtime so the checker can scan itself.
+marker = b"DEMO_FORBIDDEN_" + b"MARKER_123"
+required = {"README.md", "CODEOWNERS", ".gitlab-ci.yml",
+            "security/check.py", "src/app.py", "tests/test_app.py"}
 
-# Synthetic lab marker only. This is NOT a production secret scanner.
-for p in Path(".").rglob("*"):
-    if not p.is_file() or ".git" in p.parts:
-        continue
-    if p.suffix not in {".py", ".md", ".yml", ".yaml", ".txt"}:
-        continue
-    if "DEMO_FORBIDDEN_MARKER_123" in p.read_text(
-        encoding="utf-8", errors="replace"
-    ):
-        raise SystemExit(f"FAIL: synthetic forbidden marker in {p}")
 
-print("PASS: training repository policy")
+def stop_on_error(error):
+    raise SystemExit("FAIL: cannot inspect directory") from error
+
+
+for root, dirs, files in os.walk(".", onerror=stop_on_error, followlinks=False):
+    if root == "." and ".git" in dirs:
+        dirs.remove(".git")
+    for name in dirs + files:
+        path = Path(root, name)
+        if path.is_symlink():
+            raise SystemExit("FAIL: symlinks are outside the lab policy")
+    for name in files:
+        path = Path(root, name)
+        if path.as_posix() == ".git":
+            continue
+        if not path.is_file():
+            raise SystemExit("FAIL: unexpected file type")
+        if path.stat().st_size > 1_048_576:
+            raise SystemExit("FAIL: file exceeds the 1 MiB lab limit")
+        data = path.read_bytes()
+        if marker in data:
+            raise SystemExit("FAIL: synthetic marker detected")
+        if data.strip():
+            required.discard(path.as_posix())
+
+if required:
+    raise SystemExit("FAIL: missing or empty required files: " + ", ".join(sorted(required)))
+print("PASS: required files present and no synthetic marker found")
 ```
+
+Run the checker from the small lab repository root. It reads regular files including its own source, excludes root Git metadata and rejects symlinks and files larger than 1 MiB. Keep this tutorial outside the clone. This exercise tests a synthetic checkout policy only. It does not inspect history or provide native secret detection.
 
 ### `.gitlab-ci.yml`
 
@@ -219,7 +254,7 @@ print("PASS: training repository policy")
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -239,7 +274,7 @@ unit_tests:
   needs:
     - repository_policy
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m unittest -v tests.test_app.HealthTests.test_health
 ```
 
 ### `CODEOWNERS` in the application repository
@@ -250,18 +285,21 @@ unit_tests:
 /CODEOWNERS     @platform-reviewers
 ```
 
-Replace the groups with real training groups and verify approval enforcement.
+Confirm this file already exists on main with eligible training groups. Both workflows admit MR events and default-branch pushes. Pin reviewed image digests outside the lab.
 
 ### Commit and run
 
 ```bash
-git clone https://gitlab.example.com/training-platform/applications/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch010-governance-capstone
-# Create the files shown above using your editor
-git add README.md CODEOWNERS .gitlab-ci.yml security/ src/ tests/
+python security/check.py
+python -B -m unittest -v tests.test_app.HealthTests.test_health
+git add .gitlab-ci.yml security/check.py src/__init__.py src/app.py tests/__init__.py tests/test_app.py
+git diff --cached --check
+git diff --cached
+```
+
+Review the staged changes and check the YAML with CI Lint before pushing.
+
+```bash
 git commit -m "security: add repository governance capstone"
 git push -u origin feature/ch010-governance-capstone
 ```
@@ -273,58 +311,58 @@ repository_policy  passed
 unit_tests         passed
 ```
 
-The pipeline is deliberately nonprivileged and uses no cloud or production secrets.
+Keep the MR open with auto-merge disabled through Lab 4. Verify runner isolation separately. YAML alone cannot establish the runner’s privileges.
 
 ## 7. Lab 4 — Negative security and access tests
 
 ### Test A — Synthetic marker rejection
 
-Create `security/lab-marker.txt` containing:
-
-```text
-DEMO_FORBIDDEN_MARKER_123
-```
-
-Commit and push. Expected: `repository_policy` fails and `unit_tests` does not run. Remove the marker and push again; expect green.
-
-### Test B — Direct protected-branch push denied
-
-Using a separate nonprivileged Developer identity and disposable clone, make a harmless commit on a local test branch and attempt:
+Create a harmless marker only in the training clone. Stop if the file already exists.
 
 ```bash
-git push origin HEAD:main
+( set -C; printf '%s\n' DEMO_FORBIDDEN_MARKER_123 > security/lab-marker.txt )
 ```
 
-Expected: GitLab rejects the direct push. Do not perform this test using privileged admin credentials.
+Run `python security/check.py` separately. Require a nonzero result with the synthetic marker message. Commit only the training fixture.
+
+```bash
+git add security/lab-marker.txt
+git commit -m "test: demonstrate synthetic policy failure"
+git push origin feature/ch010-governance-capstone
+```
+
+Wait for the latest MR pipeline. Confirm the policy job fails, unit tests do not run and merging is blocked. Record the SHA and pipeline ID before restoring the clean state.
+
+```bash
+git rm -- security/lab-marker.txt
+python security/check.py
+git commit -m "test: restore clean training checkout"
+git push origin feature/ch010-governance-capstone
+```
+
+Confirm both jobs pass on the new SHA. The harmless marker remains in history. This exercise does not demonstrate native push protection.
+
+### Test B — Developer branch permissions
+
+As the Developer, inspect `GET /api/v4/projects/:id/repository/branches/main` with the numeric application project ID using an authorized read-only client. Require `protected: true` and `can_push: false`. This records the caller’s reported capability. Do not report an observed push rejection from this check. If a real denial is required by your organization, keep that evidence pending until observed.
 
 ### Test C — Protected tag creation denied
 
-As an unauthorized Developer:
-
-```bash
-git tag v0.0.0-training
-git push origin v0.0.0-training
-```
-
-Expected: remote tag creation is rejected. Remove the local test tag:
-
-```bash
-git tag -d v0.0.0-training
-```
-
-If a remote tag was unexpectedly created, treat the control as failed and coordinate authorized cleanup.
+As the Developer, follow [Chapter 007, Step 7](007-gitlab-protected-branches-tags-codeowners-approval-policies.md) in the application clone. First verify there are no tag-triggered publishing integrations. Require an explicit protected-tag denial and confirm the remote tag remains absent. Authentication failures are inconclusive. Unexpected creation fails the control and requires authorized cleanup.
 
 ### Test D — CODEOWNERS enforcement
 
-Modify `.gitlab-ci.yml` in a disposable MR. Verify the correct owner group is requested and that a non-owner cannot satisfy a mandatory owner approval. If enforcement is unavailable, record the limitation and compensating control.
+Use the open application MR that changes `.gitlab-ci.yml` and `security/check.py`. Verify the correct owner group is requested and that a non-owner cannot satisfy a mandatory owner approval. If enforcement is unavailable, record the limitation and compensating control.
 
 ### Test E — Production GitOps access denied
 
-With the Developer test identity, attempt to open the private `platform-environments` project. Expected: access denied unless a separately authorized membership grants access.
+With the Developer test identity, attempt to open the private `platform-environments` project. Verify that the administrator can open the same URL and the Developer can still open the application. Unexpected access fails this exercise. Investigate ancestor groups and shares.
 
 ### Test F — Audit visibility
 
-Inspect available audit events for membership, branch-rule or token changes. Record actual event coverage, time range and retention. Do not claim event availability without observing it.
+Inspect available audit events for membership, branch-rule or token changes. Record actual event coverage, time range and retention. GitLab documents indefinite retention for stored audit events. Check event coverage separately from export retention. Project and group audit views require Premium or Ultimate. Record an observed actor, event type, UTC timestamp and target using sanitized identifiers.
+
+After collecting the results, obtain the required approvals, merge the recovered application MR through GitLab and confirm its main pipeline passes before Lab 5 and recovery.
 
 ## 8. Lab 5 — Token, runner and secret governance review
 
@@ -342,7 +380,7 @@ Use the GitLab UI to inspect:
 | Audit events | Available categories and retention |
 | MR approval settings | Independent review and owner enforcement |
 
-Never copy credential values into the evidence sheet. Prefer short-lived OIDC-based credentials for later trusted build and cloud operations.
+Record native scanner availability separately. Pipeline secret detection can run on all tiers. Secret push protection requires Ultimate. Check actual reports and settings independently of the training job. Never copy credential values into the evidence sheet. Prefer short-lived OIDC-based credentials for later trusted build and cloud operations.
 
 ## 9. Evidence template
 
@@ -355,11 +393,15 @@ GitLab version/tier:
 Training group:
 Application MR URL:
 Application pipeline ID:
-Protected main direct-push test: PASS / FAIL / NOT VERIFIED
+Developer protected / can_push values:
+Observed direct push denial, if tested: PASS / FAIL / NOT VERIFIED
+GitOps two-reviewer evidence:
+Baseline, failed and restored pipeline IDs and SHAs:
+Recovery MR and restored tree comparison:
 Protected tag test: PASS / FAIL / NOT VERIFIED
 CODEOWNERS enforcement: PASS / FAIL / UNAVAILABLE
 Independent approval gate: PASS / FAIL / NOT VERIFIED
-Synthetic marker rejection: PASS / FAIL
+Synthetic marker rejection: PASS / FAIL / NOT VERIFIED
 Unprivileged runner isolation: PASS / FAIL / NOT VERIFIED
 Developer GitOps access denial: PASS / FAIL / NOT VERIFIED
 Token inventory: COMPLETE / INCOMPLETE
@@ -372,17 +414,55 @@ Follow-up owner/date:
 
 ## 10. Recovery and rollback exercise
 
-For a merged training change, practice a reviewed revert MR. For a regular commit:
+Revert a separate README change so the policy and CI remain in force. Keep the same Bash session, use the configured merge commit method and pause other merges during this exercise. Start from a clean clone of the integrated application.
 
 ```bash
 git switch main
 git pull --ff-only origin main
+test -z "$(git status --porcelain)"
+baseline=$(git rev-parse HEAD)
+git switch -c docs/ch010-recovery
+printf '\nTemporary recovery exercise.\n' >> README.md
+git add README.md
+git commit -m "docs: exercise controlled recovery"
+change=$(git rev-parse HEAD)
+git push -u origin docs/ch010-recovery
+```
+
+Open a documentation MR, obtain review and passing CI, then merge through GitLab. Check that main contains the expected two-parent merge with the baseline first. Stop if the comparison fails.
+
+```bash
+git switch main
+git pull --ff-only origin main
+target=$(git rev-parse HEAD)
+test "$(git show -s --format=%P "$target")" = "$baseline $change"
+```
+
+The first parent preserves the governance baseline. If the revert conflicts, stop and use `git revert --abort` to cancel the in-progress operation.
+
+```bash
 git switch -c revert/ch010-governance
-git revert <COMMIT_SHA>
+git revert --no-edit -m 1 "$target"
+git diff --exit-code "$baseline" HEAD
+python security/check.py
+python -B -m unittest -v tests.test_app.HealthTests.test_health
+```
+
+Require an empty diff and both checks passing before pushing.
+
+```bash
 git push -u origin revert/ch010-governance
 ```
 
-Use the actual commit SHA. For a merge commit, use GitLab's revert UI or verify parent selection before a manual revert. Require CI and review for the revert. Never force-push protected `main`.
+Open a revert MR and repeat review and CI. After merging, confirm the main pipeline passes and the tree matches the baseline.
+
+```bash
+git switch main
+git pull --ff-only origin main
+git diff --exit-code "$baseline" HEAD
+```
+
+Keep sanitized evidence. Remove only disposable branches and grants after confirming ownership and dependencies.
 
 For a suspected real secret exposure, **revoke and rotate immediately**; deleting a Git commit does not erase clones, mirrors, caches or logs.
 
@@ -396,7 +476,7 @@ For a suspected real secret exposure, **revoke and rotate immediately**; deletin
 | CODEOWNERS not mandatory | Tier or approval configuration | Record limitation; enforce supported compensating control |
 | MR pipeline missing | Workflow rules, MR pipeline settings | Validate YAML and pipeline source |
 | Runner job pending | Runner unavailable, tags, scope | Restore safe runner capacity |
-| Synthetic marker not detected | File type/path not covered | Review test scanner scope |
+| Synthetic marker not detected | Wrong revision or fixture | Confirm job SHA, working directory and test file |
 | Audit events unavailable | Tier, permission or retention | Document and centralize supported logs |
 | Privileged token exposed | Incorrect CI scope or untrusted runner | Revoke/rotate, investigate, tighten identity |
 
@@ -406,7 +486,7 @@ For a suspected real secret exposure, **revoke and rotate immediately**; deletin
 | --- | --- |
 | Group architecture | Application, charts, GitOps and automation ownership separated |
 | Access | Least privilege, inherited membership reviewed |
-| Branch/tag protection | Unauthorized direct push and release-tag creation rejected |
+| Branch/tag protection | Developer lacks main push permission and protected tag creation is rejected |
 | MR governance | Independent review and passing pipeline |
 | CODEOWNERS | Enforced where supported; otherwise explicitly unresolved |
 | CI security | Untrusted jobs have no production secrets or privileged runners |
@@ -421,4 +501,24 @@ For a suspected real secret exposure, **revoke and rotate immediately**; deletin
 
 **Deliverable:** A governed training GitLab hierarchy with validated branch/tag protection, review and pipeline controls, least-privilege membership, security/audit inventory, negative test evidence and a documented recovery process.
 
-**Next: Chapter 011 — GitLab CI/CD YAML Fundamentals, Pipeline Structure and Execution Rules**, beginning Part 03 — GitLab CI/CD Fundamentals.
+## Official references
+
+- [CODEOWNERS syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
+- [Approval rules](https://docs.gitlab.com/user/project/merge_requests/approvals/rules/)
+- [Branch rule precedence](https://docs.gitlab.com/user/project/repository/branches/protection_rules/)
+- [Protected tags](https://docs.gitlab.com/user/project/protected_tags/)
+- [Pipeline merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [Merge methods](https://docs.gitlab.com/user/project/merge_requests/methods/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Job dependencies](https://docs.gitlab.com/ci/yaml/needs/)
+- [Audit event access and retention](https://docs.gitlab.com/user/compliance/audit_events/)
+- [Pipeline secret detection](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)
+- [Secret push protection](https://docs.gitlab.com/user/application_security/secret_detection/secret_push_protection/)
+- [Project membership](https://docs.gitlab.com/user/project/members/)
+- [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
+- [Branches API](https://docs.gitlab.com/api/branches/)
+- [Git revert](https://git-scm.com/docs/git-revert)
+- [Python unittest](https://docs.python.org/3.12/library/unittest.html)
+
+[Previous — Chapter 009](009-gitlab-repository-security-audit-compliance-secret-protection.md) · [Next — Chapter 011 · GitLab CI/CD YAML fundamentals](../03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md)
