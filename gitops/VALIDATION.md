@@ -302,7 +302,15 @@ Applied the Markdown examples to a copy of Chapter 031. Helm 3.22.2 and 4.3.3 pa
 
 Live metrics, scaling, eviction, CNI traffic enforcement, image pulls, GitLab runner execution and Argo CD reconciliation and recovery remain unverified.
 
-Next review starts at Chapter 033.
+## Chapter 033 findings · 2026-12-26
+
+Reviewed sections 1–26 in [e18bdcd](https://github.com/sssamant21/platform-engineering-tutorials/commit/e18bdcd92b0ace8855b454076e8ed8a25072de56). Reproduced the Chapter 032 schema rejecting the library on both CLIs. Allowed only the expected library and empty global maps, removed a duplicate managed-by label, required the lock before CI builds and separated validation, protected signing and publication. Distinguished the archive hash from the manifest digest.
+
+Helm 3.22.2 and 4.3.3 passed dependency update/list/build, strict lint, packaging, inspection, four environment renders and extracted validation and packaging scripts. Signed with disposable lab keys, verified locally, pushed and pulled with verification against an isolated loopback Distribution 2.8.2 registry over HTTP. For each CLI the manifest digests matched and the pulled archive was byte-identical. Altered archives failed checksum and provenance checks. Missing versions, stale locks and missing library paths failed as expected. A missing lock failed CI but bare build regenerated it. A same-version helper edit changed the render with an unchanged lock. Restored source and reran validation.
+
+Publication script syntax only. External TLS, registry authentication, immutable tags, production signer trust, GitLab runner and approval enforcement, Argo CD and live recovery remain unverified.
+
+Next review starts at Chapter 034.
 
 ## Chapter status
 
@@ -340,7 +348,7 @@ Next review starts at Chapter 033.
 | [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone pending |
 | [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
 | [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
-| [033](07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) | Pending | Unverified |
+| [033](07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) | Reviewed and corrected | Signed local OCI round trips passed, external integration pending |
 | [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Pending | Unverified |
 | [035](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) | Pending | Unverified |
 | [036](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md) | Pending | Unverified |
