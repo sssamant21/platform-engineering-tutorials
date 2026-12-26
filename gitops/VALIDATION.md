@@ -310,7 +310,15 @@ Helm 3.22.2 and 4.3.3 passed dependency update/list/build, strict lint, packagin
 
 Publication script syntax only. External TLS, registry authentication, immutable tags, production signer trust, GitLab runner and approval enforcement, Argo CD and live recovery remain unverified.
 
-Next review starts at Chapter 034.
+## Chapter 034 findings · 2026-12-26
+
+Reviewed sections 1–27 in [2794797](https://github.com/sssamant21/platform-engineering-tutorials/commit/279479715af6b9cf463916c6fcb1bc42073910e9). Corrected version-specific release listing, wait, replacement and automatic rollback guidance. Both failed-upgrade examples now target a disposable modified copy and retain the same overlays. Added explicit context, ownership, signed package, image, manifest comparison, recovery and cleanup checks.
+
+Helm 3.22.2 and 4.3.3 verified the respective Chapter 033 lab signatures and passed package lint, the extracted CI shell script and baseline, upgrade and fault renders. Validated 24 objects against strict Kubernetes 1.34 schemas. Confirmed selector alignment, feature toggle, changed upgrade checksum and identical upgrade/fault manifests except the readiness path. Repeated renders matched. The image guard rejected the synthetic placeholder and a mismatch, then accepted a matching fixture. Syntax checked all 16 Bash blocks.
+
+No authorized live target or approved runtime image was supplied. Kubernetes admission, live installation, failed readiness, release history, manual and automatic rollback, SLO recovery, cleanup, GitLab runner and Argo CD behavior remain unverified.
+
+Next review starts at Chapter 035.
 
 ## Chapter status
 
@@ -349,7 +357,7 @@ Next review starts at Chapter 034.
 | [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
 | [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
 | [033](07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) | Reviewed and corrected | Signed local OCI round trips passed, external integration pending |
-| [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Pending | Unverified |
+| [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Reviewed and corrected | Offline release checks passed, live rollback pending |
 | [035](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) | Pending | Unverified |
 | [036](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md) | Pending | Unverified |
 | [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Pending | Unverified |
