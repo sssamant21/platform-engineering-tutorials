@@ -50,7 +50,19 @@ Reviewed sections 1–11 in [c662ec3](https://github.com/sssamant21/platform-eng
 - Cold and restored cache simulations, an assertion failure and recovery all produced the expected test report and exit code. Confirmed a single source file with byte-identical contents. Verification accepted the intact copy and rejected altered and missing archives. Seven locally modeled workflow events matched the intended rules.
 - Pending on GitLab — CI Lint, runner execution, actual file-variable injection and precedence, protected access, failure propagation, cache transfer, artifact uploads and expiry. Identity federation remains illustrative and untested.
 
-Next review starts at Chapter 005.
+## Chapter 005 findings · 2026-12-25
+
+Reviewed sections 1–13 in [d8493bf](https://github.com/sssamant21/platform-engineering-tutorials/commit/d8493bfe6ab3fe7df96f91eb4475554548986159). The chapter includes 16 official GitLab and Python references.
+
+- Sections 1–5 separate MR and integrated revisions. Fixed a YAML command parsed as a mapping, replaced duplicate test runs with required cases and JUnit XML, and verified the manifest, checksum, archive membership and source bytes.
+- Sections 6–9 establish target-branch ownership before review, limit staged files, and distinguish independent review, merge enforcement and local evidence.
+- Sections 10–13 preserve the eight-control acceptance gate and deferred production requirements.
+- Linux, Python 3.12.16, Git 2.56.1. Parsed YAML and checked script value types. All four Bash blocks ran with a local bare remote. Ran four job scripts in separate checkouts with a synthetic pipeline ID, copying only declared package artifacts into verification.
+- Three distinct JUnit cases passed. An incorrect assertion, missing test and skipped test each returned failure with one XML failure, then recovery passed. A missing source file failed validation. Three archive builds matched byte for byte, including after a timestamp change and local compilation.
+- Verification rejected all six individually altered manifest fields even under Python optimization. It also rejected changes to the checksum file, archive or checkout and a missing pipeline ID. The restored baseline passed.
+- GitLab CI Lint, actual MR and default-branch pipelines, JUnit display, artifact transfers and expiry, downstream blocking, runner isolation, protected branches and approval enforcement remain unverified. Part 01 has five content reviews and remains open for live acceptance.
+
+Next review starts at Chapter 006.
 
 ## Chapter status
 
@@ -60,7 +72,7 @@ Next review starts at Chapter 005.
 | [002](01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md) | Reviewed and corrected | Local Git passed, GitLab pending |
 | [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Pending | Unverified |
+| [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Pending | Unverified |
 | [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Pending | Unverified |
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Pending | Unverified |
