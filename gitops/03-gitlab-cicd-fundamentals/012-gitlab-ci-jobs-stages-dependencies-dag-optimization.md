@@ -18,27 +18,11 @@ You will be able to:
 
 ## 2. Execution model
 
-```text
-GitLab pipeline created
-         |
-         v
-Job rules evaluated
-         |
-         v
-Dependency graph constructed
-         |
-         +--> lint ----------+
-         |                   |
-         +--> security ------+--> package --> verify
-         |                   |
-         +--> unit tests ----+
-         |
-         +--> docs check (independent)
-```
+GitLab evaluates workflow and job rules, validates the graph and makes eligible jobs available to runners. In the lab, compilation and the security check can run in parallel. Unit tests need compilation. Packaging needs both checks and the tests. Verification needs the package artifact. Documentation runs independently as an advisory check.
 
-With stage barriers, all jobs in an earlier stage must finish before the next stage begins. With `needs`, jobs may begin as soon as **their own declared dependencies** succeed, even if unrelated earlier-stage jobs are still running.
+With default stage ordering, jobs wait for previous stages to complete successfully. Allowed failures and skipped optional manual jobs can count as successful for scheduling. With `needs`, jobs may begin as soon as **their own declared dependencies** succeed, even if unrelated earlier-stage jobs are still running.
 
-**Security principle:** A DAG is an optimization, not an authorization mechanism. A packaging job must explicitly depend on every required quality/security gate; otherwise it may begin too early.
+**Security principle:** A DAG is an optimization, not an authorization mechanism. Every mandatory gate must block packaging through a direct or transitive dependency. Keep mandatory jobs present and leave `allow_failure` false.
 
 ## 3. Jobs and runner lifecycle
 
@@ -49,7 +33,7 @@ unit_tests:
   stage: test
   image: python:3.12-slim
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m unittest -v tests.test_math_service.MathServiceTests.test_total tests.test_math_service.MathServiceTests.test_average tests.test_math_service.MathServiceTests.test_empty_average
   timeout: 10m
   retry:
     max: 1
@@ -96,6 +80,8 @@ Here `unit_tests` waits for both `lint` and `docs` because they share the previo
 
 ### DAG optimization
 
+Replace only `unit_tests` in the preceding example. Leave the other jobs and stage list intact.
+
 ```yaml
 unit_tests:
   stage: test
@@ -121,11 +107,21 @@ Example durations:
 | package | 2 min | lint, security, unit tests |
 | verify | 1 min | package |
 
-The release candidate can finish after approximately **7 minutes** (lint 1 + tests 3 + package 2 + verify 1), assuming enough runners and no overhead; the unrelated docs check completes at 6 minutes. If docs is a mandatory release gate, packaging must also depend on it, increasing the release candidate's critical path to **9 minutes** (docs 6 + package 2 + verify 1).
+Assume sufficient execution slots, no retries, no queueing and no setup overhead. Three validation jobs start together. Tests start at minute 1. Security and tests both finish at minute 4.
+
+| Design | Earliest package start | Verification complete |
+| --- | ---: | ---: |
+| Stage barriers | 6 + 3 = 9 min | 12 min |
+| DAG with advisory docs | max(1, 4, 1 + 3) = 4 min | 7 min |
+| DAG with docs required before packaging | max(4, 6) = 6 min | 9 min |
+
+Each row adds two minutes for packaging and one for verification. The full pipeline finishes when its last job finishes, including independent work. These are modeled times. The lab does not add artificial delays.
 
 **Do not claim performance improvements without measuring actual runner queue time, cache behavior and job durations.**
 
 ## 5. Correct dependency semantics
+
+Sections 5 and 6 contain separate examples. The first two package fragments assume the named prerequisite jobs and stages are defined elsewhere. Use the complete configuration in Section 7 for the lab.
 
 ### Required dependencies
 
@@ -140,7 +136,7 @@ package:
     - echo "All required gates passed"
 ```
 
-If a required job fails, packaging does not run.
+Under the default `when: on_success` policy, failure of a required job blocks packaging unless its failure is allowed.
 
 ### Optional dependencies
 
@@ -149,24 +145,33 @@ package:
   stage: package
   needs:
     - job: lint
+    - job: security_check
+    - job: unit_tests
     - job: optional_docs_check
       optional: true
   script:
     - echo "Packaging after mandatory checks"
 ```
 
-Use `optional: true` **only** when the referenced job may be absent from the pipeline because of `rules` or `only/except`. It does not turn a mandatory security check into an optional one.
+Use `optional: true` when a job can be omitted by rules. If present, the job still participates in scheduling and a non-allowed failure blocks the dependent job. If absent, GitLab waits only for the remaining dependencies. With only absent optional dependencies, a job can start immediately. Use `allow_failure: true` separately for an advisory result.
 
 ### Artifact dependencies
 
 ```yaml
+stages: [package, verify]
+
 package:
   stage: package
+  image: python:3.12-slim
+  script:
+    - mkdir -p dist
+    - python -m tarfile -c dist/demo-app.tar.gz src/__init__.py src/math_service.py
   artifacts:
     paths: [dist/demo-app.tar.gz]
 
 verify:
   stage: verify
+  image: python:3.12-slim
   needs:
     - job: package
       artifacts: true
@@ -174,7 +179,7 @@ verify:
     - test -s dist/demo-app.tar.gz
 ```
 
-Jobs using `needs` should declare precisely which producer artifacts they need. Do not rely on implicit downloads of every earlier-stage artifact.
+This example uses the source files from Section 7. With `needs`, artifact downloads are limited to listed producers and default to true for each entry. Use `artifacts: false` to wait without transferring files. The separate `dependencies` keyword selects artifact sources from earlier stages without changing scheduling. Avoid combining it with `needs` on the same job.
 
 ### Special `needs: []`
 
@@ -203,14 +208,14 @@ staging_change:
   script:
     - echo "Serialized non-production training change"
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 ```
 
-A resource group serializes jobs sharing the same resource name across pipelines. It is **not** an approval mechanism and does not replace GitOps change review. This sample performs no deployment.
+A resource group serializes jobs using the same key across pipelines in one project. The default process mode is unordered. Separate projects need separate coordination for shared infrastructure. It is **not** an approval mechanism and does not replace GitOps change review. This sample performs no deployment.
 
 ### Interruptible work
 
-`interruptible: true` is appropriate for disposable MR lint/test work, but avoid blindly applying it to publishing, migrations, signing or state-changing jobs. Understand project auto-cancel behavior before enabling interruption.
+`interruptible: true` is appropriate for disposable MR lint/test work, but avoid blindly applying it to publishing, migrations, signing or state-changing jobs. The flag alone does not cancel jobs. Check redundant-pipeline auto-cancellation settings. Under conservative auto-cancellation, a started non-interruptible job prevents cancellation of that pipeline by a newer commit.
 
 ### Runner capacity
 
@@ -222,26 +227,45 @@ Monitor pending job count, queue age, CPU, memory, executor concurrency and per-
 
 - Disposable private project `https://gitlab.example.com/training/demo-app`.
 - GitLab Runner with a Docker/container executor, no privileged socket or cloud credentials.
-- Git, Python 3.12 (local testing optional).
+- Git, Bash (Git Bash on Windows) and Python 3.12 for the local exercise.
 - Merge-request pipelines enabled and protected default branch.
 
-### Step A — Create the files
+### Step A — Create the branch and files
+
+Initialize a fresh project with a README on `main`. Use an isolated Docker or Kubernetes runner accepting untagged jobs. Replace the placeholder URL. Stop at unexpected errors and verify the remote before editing.
+
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch012-dag-optimization
+mkdir -p src tests scripts
+touch src/__init__.py tests/__init__.py
+printf 'dist/\n__pycache__/\n*.pyc\n' > .gitignore
+```
+
+Use the following project layout.
 
 ```text
 demo-app/
+├── .gitignore
 ├── .gitlab-ci.yml
 ├── README.md
 ├── src/
 │   ├── __init__.py
 │   └── math_service.py
 ├── tests/
+│   ├── __init__.py
 │   └── test_math_service.py
 └── scripts/
     ├── check_security.py
-    └── package.py
+    ├── package.py
+    └── verify.py
 ```
 
-Create an empty `src/__init__.py`.
+Keep both `__init__.py` files empty. Give README.md one nonempty line such as `Chapter 012 training project`.
 
 `src/math_service.py`:
 
@@ -286,6 +310,8 @@ from pathlib import Path
 
 # Harmless lab sentinel, not a production secrets scanner.
 for path in list(Path("src").rglob("*.py")) + list(Path("tests").rglob("*.py")):
+    if path.is_symlink():
+        raise SystemExit("Unexpected symbolic link")
     if "DEMO_FORBIDDEN_MARKER_123" in path.read_text(encoding="utf-8"):
         raise SystemExit(f"FAIL: synthetic forbidden marker in {path}")
 print("PASS: synthetic security policy")
@@ -304,19 +330,56 @@ out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
 with tarfile.open(archive, "w:gz") as tar:
-    tar.add("src", arcname="src")
+    for name in ("src/__init__.py", "src/math_service.py"):
+        if Path(name).is_symlink() or not Path(name).is_file():
+            raise SystemExit("Expected a regular source file")
+        tar.add(name, arcname=name)
 
 sha = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "SHA256SUMS").write_text(f"{sha}  {archive.name}\n", encoding="utf-8")
 (out / "manifest.json").write_text(
     json.dumps({
         "application": "demo-app",
-        "commit": os.environ.get("CI_COMMIT_SHA", "local"),
-        "pipeline": os.environ.get("CI_PIPELINE_ID", "local"),
+        "commit": os.environ["CI_COMMIT_SHA"],
+        "pipeline": os.environ["CI_PIPELINE_ID"],
         "sha256": sha
     }, indent=2) + "\n", encoding="utf-8"
 )
 print(f"Packaged {archive} with SHA256 {sha}")
+```
+
+`scripts/verify.py`:
+
+```python
+import hashlib
+import json
+import os
+from pathlib import Path
+import tarfile
+
+out = Path("dist")
+archive = out / "demo-app.tar.gz"
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
+    raise SystemExit("Checksum mismatch")
+expected = {
+    "application": "demo-app",
+    "commit": os.environ["CI_COMMIT_SHA"],
+    "pipeline": os.environ["CI_PIPELINE_ID"],
+    "sha256": digest,
+}
+if json.loads((out / "manifest.json").read_text(encoding="utf-8")) != expected:
+    raise SystemExit("Manifest differs from this pipeline")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/math_service.py"]:
+        raise SystemExit("Unexpected source list")
+    for member in tar.getmembers():
+        if not member.isfile():
+            raise SystemExit("Expected a regular file")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != Path(member.name).read_bytes():
+            raise SystemExit("Packaged source differs from checkout")
+print("PASS: package, manifest and checkout agree")
 ```
 
 ### Step B — Create the DAG pipeline
@@ -327,7 +390,7 @@ print(f"Packaged {archive} with SHA256 {sha}")
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages: [validate, test, package, verify]
@@ -343,7 +406,6 @@ lint:
   stage: validate
   script:
     - python -m compileall -q src tests scripts
-    - test -s README.md
 
 security_check:
   stage: validate
@@ -352,8 +414,9 @@ security_check:
 
 docs_check:
   stage: validate
+  allow_failure: true
   script:
-    - test -s README.md
+    - grep -q '[^[:space:]]' README.md
 
 unit_tests:
   stage: test
@@ -361,7 +424,7 @@ unit_tests:
     - job: lint
       artifacts: false
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m unittest -v tests.test_math_service.MathServiceTests.test_total tests.test_math_service.MathServiceTests.test_average tests.test_math_service.MathServiceTests.test_empty_average
 
 package:
   stage: package
@@ -387,50 +450,44 @@ verify:
     - job: package
       artifacts: true
   script:
-    - cd dist
-    - sha256sum -c SHA256SUMS
-    - python -c 'import json; from pathlib import Path; m=json.loads(Path("manifest.json").read_text()); assert m["application"]=="demo-app"; print("PASS: release manifest")'
+    - python scripts/verify.py
 ```
 
-**Gate policy:** `lint`, `security_check`, and `unit_tests` must pass before `package`. `docs_check` is intentionally an independent nonrelease job. If documentation review is mandatory for your release, add it to `package.needs`.
+**Gate policy.** The job named `lint` checks compilation only. The package waits for compilation, the synthetic security check and all three named tests. The marker check covers Python files under src and tests only. Use a dedicated scanner for real secrets. The documentation job requires at least one non-whitespace character and can fail with a warning. To make it mandatory, remove `allow_failure: true` and add `docs_check` to the package needs list. Verification downloads the three declared files. Review actual expiry because latest successful artifacts can be retained longer.
 
-### Step C — Run locally
+### Step C — Validate locally
+
+Run in the project root. The local labels identify an uncommitted training run. The verifier compares metadata, checksum and source contents. It cannot authenticate who produced the archive.
 
 ```bash
-python -m compileall -q src tests scripts
-python scripts/check_security.py
-python -m unittest discover -s tests -v
-python scripts/package.py
-cd dist
-sha256sum -c SHA256SUMS
+(
+  set -eu
+  export CI_COMMIT_SHA=local-checkout CI_PIPELINE_ID=local-run
+  python -m compileall -q src tests scripts
+  python scripts/check_security.py
+  test -s README.md
+  python -B -m unittest -v tests.test_math_service.MathServiceTests.test_total tests.test_math_service.MathServiceTests.test_average tests.test_math_service.MathServiceTests.test_empty_average
+  python scripts/package.py
+  python scripts/verify.py
+)
 ```
-
-PowerShell checksum equivalent from the `dist` directory:
-
-```powershell
-$m = Get-Content .\manifest.json | ConvertFrom-Json
-$actual = (Get-FileHash .\demo-app.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($actual -ne $m.sha256) { throw "Checksum mismatch" }
-"PASS: checksum verified"
-```
-
-The checksum demonstrates integrity within this lab; it is not a signature or trusted provenance.
 
 ### Step D — Open a merge request
 
+Run CI Lint on the full YAML. Its default-branch simulation cannot establish merge request (MR) behavior. Review the staged files before publishing the branch.
+
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch012-dag-optimization
-# Create the files above using your editor
-git add .gitlab-ci.yml README.md src/ tests/ scripts/
+git add .gitignore .gitlab-ci.yml README.md src/__init__.py src/math_service.py tests/__init__.py tests/test_math_service.py scripts/check_security.py scripts/package.py scripts/verify.py
+git diff --cached --check
+git diff --cached
+```
+
+```bash
 git commit -m "ci: implement gated DAG pipeline"
 git push -u origin feature/ch012-dag-optimization
 ```
 
-Open an MR and validate the YAML with GitLab CI Lint.
+Open an MR targeting main. The workflow admits MR events and default-branch pushes only. Keep the MR open with auto-merge disabled during the exercises.
 
 Expected:
 
@@ -461,7 +518,23 @@ Expected: `security_check` fails; packaging is blocked even if unit tests pass. 
 
 In the same disposable project, capture the current DAG pipeline job start/end times and total duration.
 
-Create a separate feature branch from the clean baseline and remove the `needs` declarations from `unit_tests` and `package`, retaining the explicit artifact download for `verify` as needed. Run the equivalent stage-barrier pipeline. Compare:
+Once the DAG branch is clean and restored, create a second branch from its latest commit. Remove the entire `needs` lists from `unit_tests` and `package` only. Leave `verify` unchanged because the package is its only producer. Keep the same jobs, scripts, advisory status and runner configuration.
+
+```bash
+git switch feature/ch012-dag-optimization
+git switch -c experiment/ch012-stages
+```
+
+After editing the file, confirm only the two dependency lists changed and rerun CI Lint.
+
+```bash
+git diff -- .gitlab-ci.yml
+git add .gitlab-ci.yml
+git commit -m "ci: measure stage barriers with the same checks"
+git push -u origin experiment/ch012-stages
+```
+
+Open a second MR to main. Compare successful pipelines of the same type. From job details or the Jobs API, record `started_at`, `finished_at`, `duration` and `queued_duration`. Subtract the lint finish time from the test start time to measure the wait. A stage-based run waits for documentation to finish even when its result is advisory. Compare elapsed pipeline times separately from summed job times because jobs can overlap.
 
 | Metric | Stage barrier | DAG |
 | --- | --- | --- |
@@ -476,7 +549,7 @@ Run more than once if practical and compare similar runner load. **Do not invent
 
 ### Step H — Cleanup
 
-Remove temporary failure-injection changes and disposable branches. Merge only after approvals and a passing pipeline. If a merged training change needs reversal, use a reviewed revert MR, never a force-push to protected `main`.
+Close the stage comparison MR without merging and remove its branch. Remove temporary failure-injection changes from the DAG branch. Merge only after approvals and a passing pipeline. If a merged training change needs reversal, use a reviewed revert MR, never a force-push to protected `main`.
 
 ## 8. Operational troubleshooting
 
@@ -484,7 +557,7 @@ Remove temporary failure-injection changes and disposable branches. Merge only a
 | --- | --- | --- |
 | Pipeline creation fails | `needs` references a job excluded by rules | Align rules or use `optional: true` only when truly optional |
 | Package starts before security completes | Missing security dependency | Add required `needs` edge |
-| Artifact missing in verify | `needs: artifacts` omitted, path/expiry issue | Declare producer artifacts explicitly |
+| Artifact missing in verify | Producer absent from needs, transfer disabled, wrong path or expiry | Declare producer artifacts explicitly |
 | Pipeline slower after DAG | Runner saturation, queueing, cache misses | Inspect metrics and tune concurrency |
 | Job never starts | Runner tags, protection, offline status | Validate runner eligibility and capacity |
 | Retries hide flaky tests | Blanket retry policy | Fix flaky tests; retry only transient infra failures |
@@ -532,4 +605,23 @@ Remove temporary failure-injection changes and disposable branches. Merge only a
 
 **Pass:** The clean DAG pipeline succeeds, deliberate unit/security failures block packaging, artifacts are verified, and actual pipeline timing evidence is recorded.
 
-**Next: Chapter 013 — GitLab CI/CD Variables, Environments, Secrets and Configuration Precedence.**
+## Official references
+
+- [GitLab CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
+- [DAG scheduling](https://docs.gitlab.com/ci/yaml/needs/)
+- [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/)
+- [Resource groups](https://docs.gitlab.com/ci/resource_groups/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Pipeline settings](https://docs.gitlab.com/ci/pipelines/settings/)
+- [Runner configuration](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [MR pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [Jobs API](https://docs.gitlab.com/api/jobs/)
+- [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
+- [Python unittest](https://docs.python.org/3.12/library/unittest.html)
+- [Python tarfile](https://docs.python.org/3.12/library/tarfile.html)
+- [Python compileall](https://docs.python.org/3.12/library/compileall.html)
+- [Python hashlib](https://docs.python.org/3.12/library/hashlib.html)
+
+[Previous — Chapter 011](011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) · [Next — Chapter 013 · Variables, environments and secrets](013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md)
