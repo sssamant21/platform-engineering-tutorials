@@ -100,10 +100,15 @@ $root101 = 'infra/environments/staging'
 $planDir101 = Read-Host 'Existing private directory outside the checkout'
 $plan101 = Join-Path (Resolve-Path -LiteralPath $planDir101).Path 'staging.tfplan'
 if (Test-Path -LiteralPath $plan101) { throw 'Use a fresh plan directory' }
+$expected101 = Read-Host 'Full approved Git commit from the build record'
+$head101 = git rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0 -or !$expected101 -or $head101 -cne $expected101) { throw 'Unapproved build revision' }
 $changes101 = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes101) { throw 'Require a clean reviewed checkout' }
-git diff --check HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Review working tree changes' }
+$base101 = Read-Host 'Full baseline commit for the reviewed change'
+if ($base101 -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') { throw 'Invalid baseline' }
+git diff --check $base101 $head101 --
+if ($LASTEXITCODE -ne 0) { throw 'Check baseline availability and whitespace errors' }
 terraform fmt -check -recursive infra
 if ($LASTEXITCODE -ne 0) { throw 'Format check failed' }
 terraform "-chdir=$root101" init -input=false -lockfile=readonly
@@ -120,7 +125,7 @@ switch ($LASTEXITCODE) {
 }
 ```
 
-This example assumes a workspace named staging. Stop for unreviewed files, unexpected account or backend, replacement of shared resources, broad permissions, public exposure or excess cost. Have the protected pipeline apply the exact reviewed plan only after approval. Record commit, plan identifier, workspace, approver and resulting resource IDs. Replan after any change. Require a clean follow-up plan or explain drift. Rebuild independently in another isolated environment before claiming reproducibility.
+This example assumes a workspace named staging and an existing baseline commit. For a first commit, review the complete initial tree instead of comparing with a prior commit. The diff check detects whitespace problems. Review the actual changes and plan separately. Stop for unreviewed files, unexpected account or backend, replacement of shared resources, broad permissions, public exposure or excess cost. Have the protected pipeline apply the exact reviewed plan only after approval. Record commit, plan identifier, workspace, approver and resulting resource IDs. Replan after any change. Require a clean follow-up plan or explain drift. Rebuild independently in another isolated environment before claiming reproducibility.
 
 ## 6. Lab 04 — Provision networking
 
@@ -209,19 +214,35 @@ $readerFile = Read-Host 'Trusted reader kubeconfig path'
 $readerContext = Read-Host 'Reader context'
 $readerName = Read-Host 'Approved reader username'
 if (!$readerFile -or !$readerContext -or !$readerName -or $readerName -ceq $user101) { throw 'Check reader enrollment' }
+$readerFile = (Resolve-Path -LiteralPath $readerFile).Path
 $reader101 = @('--kubeconfig',$readerFile,'--context',$readerContext,'--request-timeout=20s')
-$view = kubectl @reader101 config view --minify -o json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or $view.clusters[0].cluster.server -cne $url101 -or
-    $view.clusters[0].cluster.'insecure-skip-tls-verify') { throw 'Reader endpoint mismatch' }
-$principal = kubectl @reader101 auth whoami -o 'jsonpath={.status.userInfo.username}'
-if ($LASTEXITCODE -ne 0 -or $principal -cne $readerName) { throw 'Wrong reader' }
+function Confirm-Reader101 {
+    Confirm-Ch101
+    $view = kubectl @reader101 config view --minify -o json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $view.clusters[0].cluster.server -cne $url101 -or
+        $view.clusters[0].cluster.'insecure-skip-tls-verify') { throw 'Reader endpoint mismatch' }
+    $principal = kubectl @reader101 auth whoami -o 'jsonpath={.status.userInfo.username}'
+    if ($LASTEXITCODE -ne 0 -or $principal -cne $readerName) { throw 'Wrong reader' }
+}
+Confirm-Reader101
 kubectl @reader101 get pods -n ch101
 if ($LASTEXITCODE -ne 0) { throw 'Expected namespace list permission' }
-$answer = kubectl @reader101 auth can-i create rolebindings.rbac.authorization.k8s.io -n ch101
-if ($LASTEXITCODE -ne 1 -or $answer -cne 'no') { throw 'Expected an explicit denial' }
+function Test-ReaderDenial101($verb,$resource,$namespace) {
+    Confirm-Reader101
+    $answer = kubectl @reader101 auth can-i $verb $resource -n $namespace
+    $code = $LASTEXITCODE
+    if ($code -ne 1 -or @($answer).Count -ne 1 -or $answer -cnotmatch '^no( - .+)?$') {
+        throw "Expected explicit denial for $verb $resource in $namespace"
+    }
+    "$verb $resource in $namespace returned $answer"
+}
+Test-ReaderDenial101 create rolebindings.rbac.authorization.k8s.io ch101
+Test-ReaderDenial101 get pods ch101
+Test-ReaderDenial101 patch deployments.apps ch101
+foreach ($verb in @('get','list','watch')) { Test-ReaderDenial101 $verb secrets ch101 }
 ```
 
-A collection read uses `list`. Reading a named object uses `get`. Review group and cluster grants too. The negative test queries authorization without attempting to grant privileges. Confirm the reader cannot list Pods in another tenant. Separately bind a workload identity to a dedicated service account and test one permitted and one denied cloud resource. Avoid static credentials and disable automatic API token mounting when unused.
+These checks assume the dedicated reader has only the illustrated Pod list permission in this namespace. They query authorization without retrieving any Secret. A collection read uses `list`. Reading a named object uses `get`. Review group and cluster grants too. The negative test queries authorization without attempting to grant privileges. Confirm the reader cannot list Pods in another tenant. Separately bind a workload identity to a dedicated service account and test one permitted and one denied cloud resource. Avoid static credentials and disable automatic API token mounting when unused.
 
 ## 9. Lab 07 — Security baseline and policy-as-code
 
@@ -232,7 +253,7 @@ Confirm-Ch101
 Invoke-Ch101 get namespace ch101 --show-labels
 Invoke-Ch101 auth can-i create pods -n ch101
 $image101 = Read-Host 'Approved BusyBox image with sha256 digest'
-if ($image101 -cnotmatch '^\S+@sha256:[0-9a-f]{64}$') { throw 'Expected pinned image' }
+if ($image101 -cmatch '@sha256:0{64}$' -or $image101 -cnotmatch '^\S+@sha256:[0-9a-f]{64}$') { throw 'Expected pinned image' }
 $pod101 = @{
     apiVersion='v1'
     kind='Pod'
@@ -249,13 +270,18 @@ $pod101 = @{
     }
 }
 function Test-Ch101Admission {
+    Confirm-Ch101
     $pod101 | ConvertTo-Json -Depth 12 | kubectl @target101 '--request-timeout=20s' create -n ch101 --dry-run=server -f -
 }
 Test-Ch101Admission
 if ($LASTEXITCODE -ne 0) { throw 'Investigate compliant Pod failure' }
 $pod101.spec.containers[0].securityContext.runAsNonRoot = $false
-Test-Ch101Admission
-if ($LASTEXITCODE -eq 0) { throw 'Expected restricted policy to deny this Pod' }
+$denial101 = Test-Ch101Admission 2>&1
+$exit101 = $LASTEXITCODE
+$text101 = $denial101 | Out-String
+$text101
+if ($exit101 -eq 0 -or $text101 -notmatch 'violates PodSecurity "restricted:' -or
+    $text101 -notmatch 'runAsNonRoot') { throw 'Missing expected restricted Pod Security denial' }
 ```
 
 Require the first dry-run to succeed and the second to name the restricted PodSecurity rule for runAsNonRoot. A schema error, permission failure, unreachable webhook or different policy denial is inconclusive for this control. Never submit the negative fixture without server dry-run. Verify the namespace remains unchanged.
