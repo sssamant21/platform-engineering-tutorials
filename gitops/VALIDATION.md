@@ -73,7 +73,18 @@ Reviewed sections 1–12 in [4e7cea9](https://github.com/sssamant21/platform-eng
 - Nine synthetic inventory cases passed, including duplicate, malformed and incomplete snapshots. Seven modeled workflow events matched the intended MR and default-branch push policy.
 - Live GitLab checks pending — account and role changes, API visibility, private project access, branch permissions, approval enforcement, runner execution, CI Lint and revocation. No GitLab permissions or resources were modified.
 
-Next review starts at Chapter 007.
+## Chapter 007 findings · 2026-12-25
+
+Reviewed sections 1–12 in [514c07d](https://github.com/sssamant21/platform-engineering-tutorials/commit/514c07daeefa9d2184ef075b94b4ef4d33c3eb8e). Added 17 GitLab and Git references and verified both neighboring chapters.
+
+- Sections 1–6 distinguish permissive branch grants from mandatory owner review. Separate Platform and Production sections keep both requirements for production files. Overlapping eligible approvers can satisfy multiple rules.
+- Section 7 now separates general and owner review, uses caller-specific branch permission evidence, and tests approval reset on an actual change to an owned file. The tag exercise checks for existing refs and distinguishes policy rejection from unrelated errors.
+- Sections 8–12 retain the production approval boundary and distinguish reported permission from observed rejection.
+- Git 2.56.1 on Linux. All five Bash blocks passed syntax checks and ran with a disposable local remote. A second clone simulated integration. Four tag scenarios passed — local hook denial, existing local tag, unexpected acceptance and existing remote tag. No GitLab tags were created.
+- Parsed YAML and verified the owned-file edits preserved its configuration. Five local script cases passed with valid files, either file empty or either missing. A simple path model matched four ownership examples. It covers only the literal paths and directory prefixes in this example.
+- Still pending on GitLab — CI Lint, actual runner execution, Developer branch permissions, protected tag denial, group eligibility, approval enforcement and reset behavior. The local hook and path model cannot establish these controls.
+
+Next review starts at Chapter 008.
 
 ## Chapter status
 
@@ -85,7 +96,7 @@ Next review starts at Chapter 007.
 | [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Pending | Unverified |
+| [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Pending | Unverified |
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Pending | Unverified |
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Pending | Unverified |
