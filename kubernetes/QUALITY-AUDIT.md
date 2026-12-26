@@ -1,6 +1,6 @@
 # Kubernetes curriculum quality audit
 
-**25 December 2026 · 105 chapters · 21 parts · Educational draft**
+**26 December 2026 · 105 chapters · 21 parts · Educational draft**
 
 **Recommendation — Ready for release review.** All chapters completed documentation review. None has final lab acceptance. Use disposable environments and obtain authorization before provisioning infrastructure, incurring cloud charges or testing failures. The [progress tracker](PROGRESS-TRACKER.md) keeps lab acceptance separate from editorial progress.
 
@@ -22,7 +22,21 @@ The [reviewed chapter snapshot](https://github.com/sssamant21/platform-engineeri
 | [091–100](REVIEW-091-100.md) | GitOps and platform operations | 210 |
 | [101–105](REVIEW-101-105.md) | Capstones and assessment | 126 |
 
-## Regression results
+## Lab evidence and publication readiness
+
+The [lab records](PROGRESS-TRACKER.md#lab-records) cover all 105 chapters in 11 batches. The course remains an educational draft. No chapter has full operational acceptance.
+
+| Evidence | Decision |
+|---|---|
+| [Networking](LAB-021-030.md) and [tenant governance](LAB-091-100.md) | Chapters 026, 030, 093 and 095 observed successful requests where isolation was expected. The lab networks lacked policy enforcement. Repeat both allowed and denied traffic tests with an enforcing CNI before accepting isolation. |
+| [Fundamentals](LAB-001-010.md), [workloads](LAB-011-020.md), [storage](LAB-031-040.md) and [security](LAB-041-050.md) | Retain the Linux lab substitutions and the outstanding Windows, storage, identity and upgrade checks in the published records. |
+| [Monitoring](LAB-051-060.md) and [scaling](LAB-061-070.md) | Chapter 058 recorded both firing and resolution at a local receiver. External delivery and receiver outages remain open. Chapters 066 and 070 recovered to one Ready replica. |
+| [Recovery and EKS](LAB-071-080.md) and [AKS and GKE](LAB-081-090.md) | Keep local volume checks separate from live CSI, Velero and managed cloud validation. |
+| [Capstones](LAB-101-105.md) | The latest batch used offline models. The earlier PostgreSQL run below is separate evidence. Live capstone execution and independent assessment remain open. |
+
+The 26 December source audit rendered 132 Kubernetes Markdown pages locally, including the 11 lab records. All three chapter lists matched, all 1,999 section links followed the chapter order and all 585 distinct HTTPS destinations matched the review inventory. Local links and fragments resolved. The audit also parsed 202 YAML blocks, checked Bash and Python syntax and repeated the capstone checks. It did not refresh external HTTP results or rerun strict Kubernetes schemas.
+
+## Regression results from 25 December
 
 | Area | Evidence and limits |
 |---|---|
@@ -34,7 +48,7 @@ The [reviewed chapter snapshot](https://github.com/sssamant21/platform-engineeri
 | Database | The final batch exercised 19 SQL blocks on PostgreSQL 18.7 with two streaming standbys and a separate point-in-time restore. CloudNativePG orchestration remains untested. |
 | Assessment | 16 exercises across nine domains total 100 points. The scorer was checked across every total with both readiness states and with missing or invalid evidence. No candidate was assessed. |
 
-## Local website rehearsal
+## Local website rehearsal from 25 December
 
 A local preview used the existing Pages stylesheet and navigation shell with a Markdown renderer and newly rendered SVGs. It contained 105 chapters, four navigation and audit pages, 11 review reports and the original reference inventory. All 121 pages loaded in Chromium at 390 and 1,440 pixels with one main title, no page-level horizontal overflow and no missing images. All 5,662 local link and asset references checked from the Kubernetes pages and the root landing page resolved. The OpenShift files matched the existing Pages snapshot byte for byte. These results apply to the preview. Public deployment and live verification remain pending.
 
@@ -53,13 +67,14 @@ Run from the repository root with Python 3.12 and Bash in a disposable environme
 ```bash
 python -m pip install markdown-it-py==4.4.0 PyYAML==6.0.3 kubernetes-validate==1.37.0
 python kubernetes/check_curriculum.py
+python kubernetes/check_capstones.py
 ```
 
-The [checker](check_curriculum.py) checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The PowerShell, Prometheus, diagram, database, assessment behavior and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.
+The [checker](check_curriculum.py) checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The [capstone checker](check_capstones.py) tests assessment behavior and offline models. Run it only after reviewing the embedded Python. PowerShell, Prometheus, diagram, live database and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.
 
 ## Release checklist
 
 - Keep draft notices, evidence limits and cost warnings visible. Obtain release approval before publishing.
-- Include all review pages, preserve the existing OpenShift routes and check the generated site again at the exact deployment revision. Verify public routes after deployment.
-- For operational acceptance, run the remaining Windows, Kubernetes, network, storage, provider, controller, recovery and upgrade workflows in authorized disposable environments. Record versions and cleanup evidence. Resolve outstanding batch limitations, including the partial Chapter 058 notification exercise.
+- Include all 132 Markdown pages and both linked Python checkers, preserve the existing OpenShift routes and check the generated site again at the exact deployment revision. Verify public routes after deployment.
+- For operational acceptance, run the remaining Windows, Kubernetes, network, storage, provider, controller, recovery and upgrade workflows in authorized disposable environments. Record versions and cleanup evidence. Resolve outstanding batch limitations, especially network isolation in Chapters 026, 030, 093 and 095.
 - Obtain independent technical review before marking chapters complete.
