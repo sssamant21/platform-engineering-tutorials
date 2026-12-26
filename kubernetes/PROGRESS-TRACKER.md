@@ -116,6 +116,8 @@
 
 **Isolated execution for Chapters 031–040.** The [lab record](LAB-031-040.md) covers storage, configuration, credential rotation and rollback exercises. Full platform acceptance stays open.
 
+**Isolated execution for Chapters 041–050.** The [lab record](LAB-041-050.md) covers identity, admission, maintenance, trust and recovery. The version upgrade remains a rehearsal.
+
 **Isolated execution for Chapters 011–020.** The [lab record](LAB-011-020.md) covers Linux workload tests, the Chapter 015 scale-down correction and remaining platform checks. Full acceptance stays open.
 
 **Isolated execution for Chapters 001–010.** The [lab record](LAB-001-010.md) lists live Linux results, the BusyBox DNS correction, platform substitutions and outstanding acceptance steps. The historical log below records earlier runs.
