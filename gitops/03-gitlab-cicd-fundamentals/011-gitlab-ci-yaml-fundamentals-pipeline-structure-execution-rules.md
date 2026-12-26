@@ -22,48 +22,22 @@ After this chapter you can:
 
 ## 2. GitLab CI/CD execution architecture
 
-```text
-Git push / merge request / schedule / trigger
-                  |
-                  v
-        GitLab evaluates workflow
-           create pipeline?
-                  |
-                  v
-           Evaluate job rules
-                  |
-                  v
-           Pipeline job graph
-       validate -> test -> package
-                  |
-                  v
-       Runner claims eligible job
-                  |
-                  v
-         Executor runs script
-                  |
-                  v
-      Job status + artifacts/logs
-                  |
-                  v
-       Protected main merge gate
-                  |
-                  v
-   Trusted image build (later chapter)
-                  |
-                  v
-   Approved GitOps MR + Argo CD sync
-```
+1. GitLab resolves included configuration and evaluates the workflow for the event. A rejected event creates no pipeline.
+2. For an admitted event, job rules select the jobs. GitLab validates their dependency graph before scheduling any work.
+3. A matching runner executes each eligible job and returns its status, logs and configured artifacts.
+4. The project’s merge checks determine whether the merge request (MR) may proceed. A later trusted build and a separately approved GitOps change are outside this lab.
 
 **Responsibility split:** GitLab controls pipeline creation and job scheduling; runners execute jobs. GitLab CI must not silently modify production desired state or perform unrestricted `kubectl apply` to the shared Kubernetes cluster.
 
 ## 3. Anatomy of `.gitlab-ci.yml`
 
+This example uses the files in Section 7. Treat the examples in Sections 3–6 as separate configurations or fragments. Use only the complete Section 7 configuration for the lab.
+
 ```yaml
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -85,7 +59,7 @@ syntax_check:
 unit_tests:
   stage: test
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m unittest -v tests.test_calculator.CalculatorTests.test_add tests.test_calculator.CalculatorTests.test_multiply
 ```
 
 | Keyword | Function | Operational concern |
@@ -102,15 +76,17 @@ unit_tests:
 | `artifacts` | Stores job outputs | Retention and access matter |
 | `cache` | Speeds up dependency reuse | Untrusted and potentially stale |
 
+GitLab copies a supported `default` keyword only when the job has no value for that keyword. A job’s own value replaces that default. The quoted variable value is a string. `PYTHONDONTWRITEBYTECODE` suppresses automatic bytecode writes on import. Explicit `compileall` still produces bytecode. The package job later selects only source files.
+
 ## 4. Pipeline creation with `workflow: rules`
 
-GitLab evaluates `workflow: rules` before it creates jobs. A common enterprise pattern is to run merge-request pipelines for proposed changes and default-branch pipelines after approved merges:
+GitLab evaluates `workflow: rules` before it creates jobs. A common enterprise pattern is to run merge-request pipelines for proposed changes and pipelines on pushes to the default branch. This includes merge results and any permitted direct pushes. Branch protection and review settings establish authorization.
 
 ```yaml
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 ```
 
@@ -123,11 +99,14 @@ Expected behavior:
 | Push/merge to default branch | Created |
 | Tag push | Not created |
 | Schedule | Not created |
-| API trigger | Not created |
+| API, web or trigger-token pipeline on main | Not created |
+| Feature push event with an open MR | Not created for the push event. The separate MR event is admitted |
 
-These rules are intentional for the lab; production teams may need explicit scheduled, tag or security pipelines. Add only required sources, with appropriate authorization and tests.
+Testing the branch name alone would also admit a schedule or an API request targeting main. A tag push has source `push` but lacks `CI_COMMIT_BRANCH`. The explicit source and branch tests work together. These rules are intentional for the lab. In production, teams may need explicit scheduled, tag or security pipelines. Add only required sources, with appropriate authorization and tests.
 
 ### Job-level rules
+
+Add this fragment to Section 3 to require a README check for both admitted events. Rules are evaluated in order. The first match sets the job behavior. When no rule matches, GitLab omits that job. Job rules cannot admit an event rejected by the workflow.
 
 ```yaml
 docs_check:
@@ -136,7 +115,7 @@ docs_check:
     - test -f README.md
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 ```
 
 **Avoid this common error:** Using broad fallback `when: always` rules alongside MR rules without a matching workflow policy can create duplicate push and MR pipelines.
@@ -163,9 +142,21 @@ package:
 
 All jobs in a stage normally wait for earlier stages to complete successfully.
 
-### DAG ordering with `needs`
+### Directed acyclic graph (DAG) ordering with `needs`
+
+The following independent example adds a second validation job. Tests can start while documentation checks are running. Packaging must wait for both paths.
 
 ```yaml
+stages: [validate, test, package]
+
+lint:
+  stage: validate
+  script: ["echo lint"]
+
+docs:
+  stage: validate
+  script: ["echo docs"]
+
 test:
   stage: test
   needs: [lint]
@@ -173,13 +164,13 @@ test:
 
 package:
   stage: package
-  needs: [test]
+  needs: [test, docs]
   script: ["echo package"]
 ```
 
-`needs` expresses direct dependencies. A job with `needs` may run before all jobs in preceding stages finish. Use `needs:optional` when referencing jobs that may be omitted by `rules`, otherwise pipeline creation can fail if a required job does not exist.
+In the graph above, a failed docs job still blocks packaging. If a required dependency can disappear under `rules`, align the rules or pipeline creation can fail. For a genuinely optional job, a dependency entry can be written as `{job: docs, optional: true}`. If present, the job still has to satisfy the dependency. If all needs are optional and absent, the dependent job can start immediately. Keep mandatory checks required.
 
-For artifact-consuming jobs, explicitly specify `needs:artifacts` in the supported YAML structure; do not assume a DAG job downloads every prior artifact.
+A job with `needs` can fetch artifacts only from listed producers. Transfer defaults to true per entry. Use `artifacts: false` inside an entry when only ordering matters.
 
 ## 6. Reuse and configuration composition
 
@@ -197,22 +188,26 @@ lint:
     - python -m compileall -q src
 ```
 
-A job name beginning with a dot is a hidden template; it is not executed as a standalone job.
+The leading dot makes `.python_job` a hidden template. `extends` merges mappings by key. Child values win and arrays such as `script` are replaced rather than concatenated. The example runs `python --version` before compilation. Compilation checks syntax, not style.
 
 ### YAML anchors
 
 ```yaml
-.common_steps: &common_steps
-  - python --version
-  - python -m compileall -q src
+.common_steps:
+  script: &commands
+    - python --version
+    - python -m compileall -q src
 
 validate:
-  script: *common_steps
+  image: python:3.12-slim
+  script: *commands
 ```
 
 Anchors are YAML-level reuse within the same YAML file; they do not provide general cross-file inheritance.
 
 ### `include`
+
+Save the complete `extends` example as `ci/quality.yml` in the same repository and revision. Use this root file to load it.
 
 ```yaml
 include:
@@ -223,18 +218,30 @@ Use `include` for maintained templates and reusable jobs. In production, review 
 
 ### `before_script` and `after_script`
 
-`before_script` runs setup commands before the job's main script. `after_script` runs separately after the main execution and is useful for cleanup/diagnostics, but it has distinct execution behavior and should not be relied on to make a failed job succeed or to guarantee cleanup under every failure mode.
+The runner combines `before_script` and `script` in the same shell. It starts `after_script` in a separate shell before artifact and cache uploads. Shell exports from setup do not carry into that shell. Files in the workspace can persist. A failing `after_script` does not turn an otherwise successful script into a failed job. Put required verification in `script`. Timeouts can prevent cleanup.
 
 ## 7. Hands-on lab — rules, stages, dependencies and validation
 
 ### Prerequisites
 
 - Disposable private GitLab project such as `https://gitlab.example.com/training/demo-app`.
-- An authorized nonprivileged runner supporting a container executor.
-- Git installed on Windows (Git Bash or PowerShell) or Linux/macOS.
-- No cloud credentials or Kubernetes access.
+- Initialize a fresh project with a README on `main`. Use a nonprivileged Docker or Kubernetes runner accepting untagged jobs. Keep earlier labs in their own projects.
+- Use Git, Bash (Git Bash on Windows) and Python 3.12. No cloud credentials or Kubernetes access are required.
 
-### Step 1 — Create application files
+### Step 1 — Create the branch and application files
+
+Replace the URL, start in a fresh directory and check the remote before editing. Stop on unexpected errors.
+
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch011-ci-yaml
+mkdir -p src tests
+touch src/__init__.py tests/__init__.py
+```
 
 ```text
 demo-app/
@@ -244,10 +251,11 @@ demo-app/
 │   ├── __init__.py
 │   └── calculator.py
 └── tests/
+    ├── __init__.py
     └── test_calculator.py
 ```
 
-Create empty `src/__init__.py`.
+Leave both `__init__.py` files empty.
 
 `src/calculator.py`:
 
@@ -295,7 +303,7 @@ Disposable GitLab CI/CD YAML fundamentals lab.
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -315,7 +323,7 @@ variables:
   before_script:
     - python --version
 
-lint:
+validate_source:
   extends: .python_job
   stage: validate
   script:
@@ -326,9 +334,9 @@ unit_tests:
   extends: .python_job
   stage: test
   needs:
-    - lint
+    - validate_source
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m unittest -v tests.test_calculator.CalculatorTests.test_add tests.test_calculator.CalculatorTests.test_multiply
 
 package:
   extends: .python_job
@@ -337,7 +345,7 @@ package:
     - unit_tests
   script:
     - mkdir -p dist
-    - tar -czf dist/demo-app-source.tar.gz src
+    - python -m tarfile -c dist/demo-app-source.tar.gz src/__init__.py src/calculator.py
   artifacts:
     paths:
       - dist/demo-app-source.tar.gz
@@ -351,10 +359,25 @@ verify:
       artifacts: true
   script:
     - test -s dist/demo-app-source.tar.gz
-    - tar -tzf dist/demo-app-source.tar.gz
+    - |
+      python - <<'PY'
+      import tarfile
+      from pathlib import Path
+
+      with tarfile.open("dist/demo-app-source.tar.gz", "r:gz") as archive:
+          if archive.getnames() != ["src/__init__.py", "src/calculator.py"]:
+              raise SystemExit("Unexpected archive contents")
+          for entry in archive.getmembers():
+              if not entry.isfile():
+                  raise SystemExit("Expected regular files")
+              data = archive.extractfile(entry)
+              if data is None or data.read() != Path(entry.name).read_bytes():
+                  raise SystemExit("Source mismatch")
+      print("Archive matches checkout")
+      PY
 ```
 
-**Expected:** Four jobs succeed. This source archive is a training artifact, not a production container image.
+Expect four jobs in sequence. The named tests fail if either required method disappears. The archive contains just the two source files. Verification checks their names, types and contents against a separate checkout. This does not establish release provenance. The latest successful artifacts on a ref may be retained beyond seven days. Pin a reviewed image digest for production.
 
 ### Step 3 — Validate with GitLab CI Lint
 
@@ -365,28 +388,29 @@ Open GitLab's Pipeline Editor or CI Lint page and validate the file. Review:
 - Rules for merge-request and default-branch events.
 - Availability of a matching runner.
 
-CI Lint syntax validity does not prove that permissions, runner isolation or production policies are correct.
+CI Lint’s pipeline simulation models a default-branch push. Verify MR behavior with a real MR. Check runner assignment separately because configuration validation cannot establish availability or isolation.
 
 ### Step 4 — Commit and create MR
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch011-ci-yaml
-# Create files shown in Steps 1 and 2 using your editor
-git add .gitlab-ci.yml README.md src/ tests/
+git add .gitlab-ci.yml README.md src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py
+git diff --cached --check
+git diff --cached
+```
+
+After reviewing the staged changes, publish the branch.
+
+```bash
 git commit -m "ci: add pipeline rules and DAG fundamentals lab"
 git push -u origin feature/ch011-ci-yaml
 ```
 
-Create an MR targeting `main`.
+Create an MR targeting `main`. Keep it open with auto-merge off through the negative test. A feature push before opening the MR should not create a branch pipeline.
 
 Expected pipeline:
 
 ```text
-lint          passed
+validate_source  passed
 unit_tests    passed
 package       passed
 verify        passed
@@ -397,30 +421,30 @@ verify        passed
 Temporarily change the test expectation from `5` to `6`, commit and push.
 
 Expected:
-- `lint` passes.
+- `validate_source` passes.
 - `unit_tests` fails.
 - `package` and `verify` do not run.
 
-Restore `5`, push again and confirm green.
+Record the failed pipeline ID before restoring `5`. Commit and push the fix. Verify that both tests ran and all four jobs passed for the new SHA.
 
 ### Step 6 — Negative test: job rule omission
 
 Add a temporary job to the pipeline:
 
 ```yaml
-never_run_on_mr:
+main_only:
   stage: validate
   script:
-    - echo "This job is intentionally absent from MR pipelines"
+    - echo "Default branch push"
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 ```
 
 Expected:
 - On an MR pipeline, the job is omitted.
 - After approved merge to `main`, the default-branch pipeline includes it.
 
-Remove the temporary job after observing the behavior.
+Commit and push the additional job while the MR is open. Expect four MR jobs. After review and merge expect five jobs on main. Because `unit_tests` needs only `validate_source`, it can start before `main_only` finishes. Keep this demonstration job informational. Add it as a required dependency with matching rules if it must gate downstream work.
 
 ### Step 7 — Verify pipeline source and artifacts
 
@@ -435,7 +459,7 @@ Do not print protected variables or authentication tokens into logs.
 
 ### Step 8 — Cleanup
 
-After approval, merge the MR or close it and delete the training branch. Remove only disposable lab resources. For merged changes requiring rollback, create a reviewed revert MR rather than force-pushing protected `main`.
+Remove the temporary job through a follow-up reviewed MR after collecting the default-branch evidence. Delete only merged disposable branches. If the first MR was closed without merging, record the default-branch check as unverified.
 
 ## 8. Production design guidance
 
@@ -509,4 +533,23 @@ Do not build a different image per environment. Namespaces within one cluster do
 
 **Pass:** A disposable GitLab MR pipeline successfully executes the four jobs, a failing unit test blocks downstream jobs, a default-branch-only job is omitted from MR pipelines, and you can explain the pipeline creation and runner execution lifecycle.
 
-**Next: Chapter 012 — GitLab CI/CD Jobs, Stages, Dependencies and DAG Optimization.**
+## Official references
+
+- [CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [Job dependencies](https://docs.gitlab.com/ci/yaml/needs/)
+- [YAML reuse](https://docs.gitlab.com/ci/yaml/yaml_optimization/)
+- [Includes](https://docs.gitlab.com/ci/yaml/includes/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
+- [Artifact retention](https://docs.gitlab.com/ci/jobs/job_artifacts/)
+- [Predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [MR pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [Runner configuration](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
+- [Job execution flow](https://docs.gitlab.com/ci/jobs/job_execution/)
+- [Python unittest](https://docs.python.org/3.12/library/unittest.html)
+- [Python tarfile](https://docs.python.org/3.12/library/tarfile.html)
+- [Python compileall](https://docs.python.org/3.12/library/compileall.html)
+
+[Previous — Chapter 010](../02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) · [Next — Chapter 012 · Jobs, stages and dependencies](012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md)
