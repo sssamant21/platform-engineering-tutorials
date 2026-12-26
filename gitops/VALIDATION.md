@@ -246,7 +246,15 @@ Reviewed sections 1–22 against 12 references in [22c8344](https://github.com/s
 - No plan was emitted in 34 rejection cases covering 17 missing fields, 12 stage mutations, the rejected fixture, malformed JSON, duplicate keys, NaN and a missing file. Pandoc recognized 22 fenced blocks. Manual substitution matched the image reference.
 - Part 05 documentation review covers Chapters 021–025. Full scoring remains pending. Live image builds, registry retention, scanner and SBOM output, signing, GitLab execution, Helm rendering, admission and Argo CD require integration validation. No deployment or publication performed.
 
-Next review starts at Chapter 026.
+## Chapter 026 findings · 2026-12-26
+
+Reviewed sections 1–21 in [9dd6716](https://github.com/sssamant21/platform-engineering-tutorials/commit/9dd6716a14902b66c9d831ebc445db0510c127f5) with 18 references. Restored Markdown, distinguished API authorization from admission, Pod creation failures from scheduling and port forwarding from in-cluster routing. Added explicit context and image checks, create-only setup, revision preview, UID review and offline CI validation guidance.
+
+- Pandoc recognized 23 fenced blocks. Validated five manifests against the Kubernetes 1.34.0 standalone strict schemas from yannh/kubernetes-json-schema using Python jsonschema. All five unknown-field mutations were rejected. Checked selectors, ports, probes, security settings and three-Pod surge arithmetic.
+- Passed syntax checks for 14 Bash blocks and the CI script. Simulated seven preflight/create cases and five revision inputs with stubbed kubectl. No live API requests were made.
+- The example digest remains a placeholder. Live kubectl, kubeconform and GitLab CI execution, admission, scheduling, probes, Service traffic, failure drills, rollback and cleanup remain pending. Schema checks cannot establish live cluster behavior.
+
+Next review starts at Chapter 027.
 
 ## Chapter status
 
@@ -277,7 +285,7 @@ Next review starts at Chapter 026.
 | [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Reviewed and corrected | Local checks passed, live signing pending |
 | [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Reviewed and corrected | Local policy checks passed, integrations pending |
 | [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Reviewed and corrected | Offline lab passed, live capstone pending |
-| [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Pending | Unverified |
+| [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Reviewed and corrected | Offline schema checks passed, live cluster pending |
 | [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Pending | Unverified |
 | [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Pending | Unverified |
 | [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Pending | Unverified |
