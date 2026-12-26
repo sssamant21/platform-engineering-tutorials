@@ -416,7 +416,10 @@ function Wait-Ch029Route {
         $r = Invoke-Ch029Kubectl -n ch029 get httproute web-route -o json | ConvertFrom-Json
         $parent = @($r.status.parents | Where-Object {
             $_.controllerName -eq 'traefik.io/gateway-controller' -and
-            $_.parentRef.name -eq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
+            (!$_.parentRef.namespace -or $_.parentRef.namespace -ceq 'ch029') -and
+            (!$_.parentRef.kind -or $_.parentRef.kind -ceq 'Gateway') -and
+            ($null -eq $_.parentRef.group -or $_.parentRef.group -ceq 'gateway.networking.k8s.io') -and
+            $_.parentRef.name -ceq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
         })
         $listener = @($g.status.listeners | Where-Object name -eq 'http')
         $accepted = @($listener.conditions | Where-Object {
@@ -427,13 +430,13 @@ function Wait-Ch029Route {
             $_.observedGeneration -eq $g.metadata.generation -and $_.status -eq 'True'
         } | ForEach-Object { $_.type })
         $rc = @($parent.conditions | Where-Object { $_.observedGeneration -eq $r.metadata.generation })
-        $refs = $rc | Where-Object type -eq ResolvedRefs
+        $refs = @($rc | Where-Object type -eq ResolvedRefs)
         if ($listener.Count -eq 1 -and $listener[0].attachedRoutes -eq 1 -and $accepted.Count -eq 1 -and
             $parent.Count -eq 1 -and $gc -contains 'Accepted' -and $gc -contains 'Programmed' -and
             ($rc | Where-Object { $_.type -eq 'Accepted' -and $_.status -eq 'True' }) -and
-            $refs.status -eq $Resolved) {
+            $refs.Count -eq 1 -and $refs[0].status -eq $Resolved) {
             $rc | Format-Table type,status,reason,observedGeneration | Out-Host
-            if ($Resolved -eq 'False' -and $refs.reason -ne 'BackendNotFound') { throw 'Unexpected failure reason' }
+            if ($Resolved -eq 'False' -and $refs[0].reason -ne 'BackendNotFound') { throw 'Unexpected failure reason' }
             return
         }
         Start-Sleep 2

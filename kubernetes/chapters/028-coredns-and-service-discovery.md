@@ -418,7 +418,10 @@ function Wait-Ch028Web {
     param([string]$Service)
     foreach ($attempt in 1..30) {
         $pods = (Invoke-Ch028Kubectl -n ch028 get pods -l app=web -o json | ConvertFrom-Json).items
-        $wanted = @($pods | Where-Object { !$_.metadata.deletionTimestamp } |
+        $wanted = @($pods | Where-Object {
+            !$_.metadata.deletionTimestamp -and $_.status.podIP -and
+            ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+        } |
             ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
         $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l "kubernetes.io/service-name=$Service" -o json | ConvertFrom-Json).items
         $ready = @($slices | ForEach-Object { $_.endpoints } |
@@ -540,8 +543,9 @@ try {
     Invoke-Ch028Kubectl -n ch028 get service web-alias -o yaml
     Test-Ch028Web $webIP
     foreach ($ip in (Wait-Ch028Web web)) { Test-Ch028Web $ip }
-    $failure = Invoke-Ch028Kubectl -n ch028 exec client '--' sh -c 'wget -T 3 -O- http://$1/ 2>&1; echo result=$?' probe $aliasIP
+    $failure = Invoke-Ch028Kubectl -n ch028 exec client '--' sh -c 'wget -T 3 -S -O /dev/null http://$1/ 2>&1; echo result=$?' probe $aliasIP
     $failure | Tee-Object -FilePath .\evidence\alias-failure.txt
+    if ($failure -match 'HTTP/\S+ [0-9]{3}\b') { throw 'HTTP response observed. A later timeout cannot prove loss of connectivity.' }
     if (!($failure -match 'refused|timed out') -or !($failure -match '^result=[1-9][0-9]*$')) {
         throw 'Expected connection failure not established'
     }
