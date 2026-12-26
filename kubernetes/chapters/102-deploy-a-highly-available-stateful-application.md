@@ -7,7 +7,7 @@
 
 ## Mission
 
-Build a three-instance PostgreSQL service, identify the writer, check both replicas and recover a known set of transactions. The worked example uses the CloudNativePG 1.28 API and PostgreSQL 18. These are reproducibility references. Select a currently supported, patched combination for your deployment and revalidate the installed schema and operator behavior.
+Build a three-instance PostgreSQL service, identify the writer, check both replicas and recover a known set of transactions. The worked example uses the postgresql.cnpg.io/v1 API from CloudNativePG 1.31 and PostgreSQL 18. These are reproducibility references. Select a currently supported, patched combination for your deployment and revalidate the installed schema and operator behavior.
 
 **Safety:** execute on disposable, non-sensitive data. No exercise authorizes a production primary failover, PVC deletion, unsafe finalizer removal or destructive storage test.
 
@@ -218,7 +218,7 @@ COMMIT;
 SELECT pg_current_wal_insert_lsn() AS after_commit;
 ```
 
-Save the returned position after the client observes COMMIT. It can include unrelated WAL. On the same primary timeline wait until **each** standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.
+Use a direct session on the same writer for the transaction and position query. Save the returned position after the client observes COMMIT. Record the PostgreSQL system identifier and timeline from the database operator’s inventory. A numeric LSN is comparable only on the same WAL history. It can include unrelated WAL. On the same primary timeline wait until **each** standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.
 
 Run the following on the writer and each standby in a fresh snapshot after replay.
 
@@ -244,7 +244,7 @@ foreach ($name in @('ledger-rw','ledger-ro','ledger-r')) {
 }
 ```
 
-For the lab client generate one durable request ID per logical operation. Submit this transaction twice with the same values to rehearse a retry.
+For the lab client generate one durable request ID per logical operation. Submit this transaction twice with the same values to rehearse a retry. The returned flag compares the stored payload with the requested one, including when a conflicting ID prevents insertion. Use the same input value for both parameters in client code.
 
 ```sql
 BEGIN;
@@ -252,11 +252,12 @@ SET LOCAL statement_timeout = '5s';
 INSERT INTO ha102.markers (request_id, detail)
 VALUES ('retry-001', 'sample request')
 ON CONFLICT (request_id) DO NOTHING;
-SELECT detail FROM ha102.markers WHERE request_id = 'retry-001';
+SELECT detail, detail = 'sample request' AS same_request
+FROM ha102.markers WHERE request_id = 'retry-001';
 COMMIT;
 ```
 
-Require exactly one matching record. Treat a reused ID with different content as an error. If the connection drops during commit, record the outcome as unknown and reconcile against the current writer before retrying. Bound retries, use jitter, discard stale pooled sessions and re-resolve the writer endpoint. External side effects require their own deduplication.
+Require exactly one row with same_request true and an acknowledged COMMIT before reporting success. ON CONFLICT DO NOTHING alone cannot distinguish a legitimate retry from a conflicting payload. Treat a reused ID with different content as an error. If the connection drops during commit, record the outcome as unknown and reconcile against the current writer before retrying. Bound retries, use jitter, discard stale pooled sessions and re-resolve the writer endpoint. External side effects require their own deduplication.
 
 ## 12. Lab 10 — Probes, PDBs and disruption handling
 
@@ -322,8 +323,8 @@ INSERT INTO ha102.markers VALUES ('after-target', 'source only');
 SELECT request_id FROM ha102.markers ORDER BY request_id;
 ```
 
-4. Use the operator’s supported recovery bootstrap for a **new** cluster with distinct storage, identity, client routing and archive destination. Specify the source backup, correct timeline and named target using the version-matched recovery configuration. For CloudNativePG 1.28 object-store recovery set `spec.bootstrap.recovery.source` to the configured external cluster and supply both `recoveryTarget.backupID` and `recoveryTarget.targetName` under that recovery stanza. A named target requires the explicit backup ID. Use the actual completed backup ID and the identical restore point name. If named targets are unavailable, redesign the test around a supported target before starting. Isolate clients, outbound side effects and source archive writes.
-5. Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. Expect seed, retry-001 and before-target on the restored copy. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.
+4. Use the operator’s supported recovery bootstrap for a **new** cluster with distinct storage, identity, client routing and archive destination. Specify the source backup, correct timeline and named target using the version-matched recovery configuration. For CloudNativePG 1.31 object-store recovery set `spec.bootstrap.recovery.source` to the configured external cluster and supply both `recoveryTarget.backupID` and `recoveryTarget.targetName` under that recovery stanza. A named target requires the explicit backup ID. Use the actual completed backup ID and the identical restore point name. If named targets are unavailable, redesign the test around a supported target before starting. Isolate clients, outbound side effects and source archive writes.
+5. Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. For this initial run, require exactly seed, retry-001 and before-target with their original details on the restored copy. For subsequent drills record any earlier markers and use new IDs for both boundary writes. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.
 6. Time recovery from simulated impact through verified application service. Compare the latest consistent recoverable commit to the simulated loss time for RPO. A deliberately earlier target tests historical recovery precision. It cannot by itself establish the freshest achievable recovery point.
 
 Storage snapshots require application-aware consistency and a verified restore path. A successful backup job alone does not demonstrate PITR.
@@ -394,14 +395,14 @@ Kubernetes can schedule and restart stateful Pods, but database availability req
 
 ## References
 
-- [CloudNativePG quickstart](https://cloudnative-pg.io/docs/1.28/quickstart/)
-- [Architecture](https://cloudnative-pg.io/docs/1.28/architecture/)
-- [Service management](https://cloudnative-pg.io/docs/1.28/service_management/)
-- [Replication](https://cloudnative-pg.io/docs/1.28/replication/)
-- [Scheduling](https://cloudnative-pg.io/docs/1.28/scheduling/)
-- [Backup](https://cloudnative-pg.io/docs/1.28/backup/)
-- [Recovery](https://cloudnative-pg.io/docs/1.28/recovery/)
-- [CloudNativePG kubectl plugin](https://cloudnative-pg.io/docs/1.28/kubectl-plugin/)
+- [CloudNativePG quickstart](https://cloudnative-pg.io/docs/1.31/quickstart/)
+- [Architecture](https://cloudnative-pg.io/docs/1.31/architecture/)
+- [Service management](https://cloudnative-pg.io/docs/1.31/service_management/)
+- [Replication](https://cloudnative-pg.io/docs/1.31/replication/)
+- [Scheduling](https://cloudnative-pg.io/docs/1.31/scheduling/)
+- [Backup](https://cloudnative-pg.io/docs/1.31/backup/)
+- [Recovery](https://cloudnative-pg.io/docs/1.31/recovery/)
+- [CloudNativePG kubectl plugin](https://cloudnative-pg.io/docs/1.31/kubectl-plugin/)
 - [PostgreSQL statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [WAL and recovery functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [Standby servers](https://www.postgresql.org/docs/18/warm-standby.html)
@@ -410,7 +411,7 @@ Kubernetes can schedule and restart stateful Pods, but database availability req
 - [WAL durability settings](https://www.postgresql.org/docs/18/runtime-config-wal.html)
 - [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Storage classes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
-- [CloudNativePG 1.28.1 Cluster CRD](https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.28.1/config/crd/bases/postgresql.cnpg.io_clusters.yaml)
+- [CloudNativePG 1.31.0 Cluster CRD](https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.31.0/config/crd/bases/postgresql.cnpg.io_clusters.yaml)
 
 **Draft.** Local PostgreSQL and API tests cover part of the chapter. Operator-managed recovery, live infrastructure and independent acceptance remain pending.
 
