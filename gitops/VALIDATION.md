@@ -191,7 +191,15 @@ Reviewed sections 1–14 in [c9a2bcf](https://github.com/sssamant21/platform-eng
 - Eight expected failures confirmed locally including missing artifacts, failed contract, marker, missing source, three altered artifact files and wrong commit. Checked recovery with restored artifacts under optimized Python.
 - Local artifact copying and script execution do not validate GitLab scheduling. Project CI Lint, live MR and child creation, runner artifact transfer, status mirroring and server-side negative tests remain pending.
 
-Next review starts at Chapter 019.
+## Chapter 019 findings · 2026-12-26
+
+Reviewed sections 1–15 in [2366d34](https://github.com/sssamant21/platform-engineering-tutorials/commit/2366d34cc90b9e97181bef76dd5b99484ff17b86) against 11 official references. Reproduced the original import failure without PYTHONPATH and a corrupted archive passing under optimized Python. Corrected both, added required-test checks, explicit job rules and clearer merge, scanner and recovery guidance.
+
+- Parsed three YAML examples, checked three Bash blocks and exercised Git against a local bare remote. Ran six job scripts in separate checkouts on Python 3.12. Three unit tests passed. Verified JUnit counts, required dependencies, explicit artifact copying and archive contents.
+- Confirmed 15 expected failures and successful recovery. Five test cases covered regression, skip, empty discovery, renamed method and import error. Three covered syntax, missing README and synthetic marker. Seven covered missing artifacts plus archive, checksum and four manifest field changes. Ran tamper checks with Python optimization enabled.
+- Project CI Lint, live MR scheduling, runner eligibility, artifact and JUnit uploads, merge enforcement, real scanners and GitLab recovery experiments remain unverified. The marker check only exercises synthetic policy.
+
+Next review starts at Chapter 020.
 
 ## Chapter status
 
@@ -215,7 +223,7 @@ Next review starts at Chapter 019.
 | [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Reviewed and corrected | Local scripts passed, runner lifecycle pending |
 | [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Reviewed and corrected | Local checks passed, cluster pending |
 | [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Reviewed and corrected | Local checks passed, GitLab pending |
-| [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Pending | Unverified |
+| [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Reviewed and corrected | Local checks passed, GitLab pending |
 | [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Pending | Unverified |
 | [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Pending | Unverified |
 | [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Pending | Unverified |
