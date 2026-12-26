@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 026 — Kubernetes Networking Architecture and CNI · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 026 — Kubernetes Networking Architecture and CNI</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-learning-objectives">1. Production scenario and learning objectives</a><a href="#2-kubernetes-networking-contracts">2. Kubernetes networking contracts</a><a href="#3-networking-architecture-and-responsibility-boundaries">3. Networking architecture and responsibility boundaries</a><a href="#4-pod-network-namespaces-veth-and-routing">4. Pod network namespaces, veth and routing</a><a href="#5-what-cni-actually-does">5. What CNI actually does</a><a href="#6-cni-implementation-models">6. CNI implementation models</a><a href="#7-same-node-versus-cross-node-packet-flow">7. Same-node versus cross-node packet flow</a><a href="#8-service-networking-versus-pod-networking">8. Service networking versus Pod networking</a><a href="#9-networkpolicy-fundamentals-and-caveats">9. NetworkPolicy fundamentals and caveats</a><a href="#10-network-mtu-fragmentation-and-performance">10. Network MTU, fragmentation and performance</a><a href="#11-lab-environment-and-safety">11. Lab environment and safety</a><a href="#12-lab-a--discover-cni-pod-cidrs-and-node-networking">12. Lab A — Discover CNI, Pod CIDRs and node networking</a><a href="#13-lab-b--pod-network-namespace-and-localhost">13. Lab B — Pod network namespace and localhost</a><a href="#14-lab-c--same-node-and-cross-node-pod-connectivity">14. Lab C — Same-node and cross-node Pod connectivity</a><a href="#15-lab-d--service-and-endpointslice-routing">15. Lab D — Service and EndpointSlice routing</a><a href="#16-lab-e--dns-diagnosis-name-versus-ip">16. Lab E — DNS diagnosis: name versus IP</a><a href="#17-lab-f--inspect-cni-config-routes-and-network-state">17. Lab F — Inspect CNI config, routes and network state</a><a href="#18-lab-g--networkpolicy-enforcement-capability-check">18. Lab G — NetworkPolicy enforcement capability check</a><a href="#19-production-troubleshooting-decision-tree">19. Production troubleshooting decision tree</a><a href="#20-incident-symptom-matrix">20. Incident symptom matrix</a><a href="#21-sredbre-networking-incident-runbook">21. SRE/DBRE networking incident runbook</a><a href="#22-evidence-collection-and-acceptance">22. Evidence collection and acceptance</a><a href="#23-cleanup-and-rollback">23. Cleanup and rollback</a><a href="#24-knowledge-check">24. Knowledge check</a><a href="#25-status-and-next-chapter">25. Status and next chapter</a></aside><main><div class="kicker">Part 06 — Kubernetes Networking</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-026--kubernetes-networking-architecture-and-cni">Chapter 026 — Kubernetes Networking Architecture and CNI</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking</strong><br/>
-<strong>Status:</strong> Draft — first content review complete, runtime acceptance pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-learning-objectives">1. Production scenario and learning objectives</a><a href="#2-kubernetes-networking-contracts">2. Kubernetes networking contracts</a><a href="#3-networking-architecture-and-responsibility-boundaries">3. Networking architecture and responsibility boundaries</a><a href="#4-pod-network-namespaces-veth-and-routing">4. Pod network namespaces, veth and routing</a><a href="#5-what-cni-actually-does">5. What CNI actually does</a><a href="#6-cni-implementation-models">6. CNI implementation models</a><a href="#7-same-node-versus-cross-node-packet-flow">7. Same-node versus cross-node packet flow</a><a href="#8-service-networking-versus-pod-networking">8. Service networking versus Pod networking</a><a href="#9-networkpolicy-fundamentals-and-caveats">9. NetworkPolicy fundamentals and caveats</a><a href="#10-network-mtu-fragmentation-and-performance">10. Network MTU, fragmentation and performance</a><a href="#11-lab-environment-and-safety">11. Lab environment and safety</a><a href="#12-lab-a--discover-cni-pod-cidrs-and-node-networking">12. Lab A — Discover CNI, Pod CIDRs and node networking</a><a href="#13-lab-b--pod-network-namespace-and-localhost">13. Lab B — Pod network namespace and localhost</a><a href="#14-lab-c--same-node-and-cross-node-pod-connectivity">14. Lab C — Same-node and cross-node Pod connectivity</a><a href="#15-lab-d--service-and-endpointslice-routing">15. Lab D — Service and EndpointSlice routing</a><a href="#16-lab-e--dns-diagnosis-name-versus-ip">16. Lab E — DNS diagnosis: name versus IP</a><a href="#17-lab-f--inspect-cni-config-routes-and-network-state">17. Lab F — Inspect CNI config, routes and network state</a><a href="#18-lab-g--networkpolicy-enforcement-capability-check">18. Lab G — NetworkPolicy enforcement capability check</a><a href="#19-production-troubleshooting-decision-tree">19. Production troubleshooting decision tree</a><a href="#20-incident-symptom-matrix">20. Incident symptom matrix</a><a href="#21-sredbre-networking-incident-runbook">21. SRE/DBRE networking incident runbook</a><a href="#22-evidence-collection-and-acceptance">22. Evidence collection and acceptance</a><a href="#23-cleanup-and-rollback">23. Cleanup and rollback</a><a href="#24-knowledge-check">24. Knowledge check</a><a href="#25-status-and-next-chapter">25. Status and next chapter</a></aside><main><div class="kicker">Part 06 — Kubernetes Networking</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-026--kubernetes-networking-architecture-and-cni">Chapter 026 — Kubernetes Networking Architecture and CNI</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking</strong><br />
+<strong>Status:</strong> Draft — first content review complete, runtime acceptance pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 001–025; PowerShell 7.3+ on Windows, Docker Desktop, kind, kubectl</p>
 <h2 id="1-production-scenario-and-learning-objectives">1. Production scenario and learning objectives</h2>
 <p>Your application team reports that two Pods on different Kubernetes nodes cannot communicate reliably. A Service sometimes appears healthy, but requests time out after a node replacement. The network team asks whether the fault is in the CNI plugin, Pod routing, DNS, a NetworkPolicy, or the application itself.</p>
@@ -350,7 +348,7 @@ spec:
           memory: 32Mi
     - name: client
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
@@ -360,7 +358,7 @@ spec:
 Invoke-Ch026Kubectl apply -f .\shared-network.yaml
 Invoke-Ch026Kubectl -n ch026 wait --for=condition=Ready pod/shared-network --timeout=180s
 Invoke-Ch026Kubectl -n ch026 get pod shared-network -o wide
-Invoke-Ch026Kubectl -n ch026 exec shared-network -c client -- wget -T 4 -qO- http://127.0.0.1/
+Invoke-Ch026Kubectl -n ch026 exec shared-network -c client '--' wget -T 4 -qO- http://127.0.0.1/
 </code></pre>
 <p><strong>Expected:</strong> NGINX default HTML is returned over <code>localhost</code> from the second container. This demonstrates network namespace sharing, not cross-Pod routing.</p>
 <h2 id="14-lab-c--same-node-and-cross-node-pod-connectivity">14. Lab C — Same-node and cross-node Pod connectivity</h2>
@@ -375,7 +373,7 @@ metadata:
     app: crossnode-web
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "NODE_A"
+    kubernetes.io/hostname: &quot;NODE_A&quot;
   containers:
     - name: web
       image: nginx:stable
@@ -398,7 +396,7 @@ metadata:
     app: crossnode-web
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "NODE_B"
+    kubernetes.io/hostname: &quot;NODE_B&quot;
   containers:
     - name: web
       image: nginx:stable
@@ -427,11 +425,11 @@ metadata:
   namespace: ch026
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "NODE_A"
+    kubernetes.io/hostname: &quot;NODE_A&quot;
   containers:
     - name: client
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
@@ -449,7 +447,7 @@ if ($client.spec.nodeName -ne $workers[0] -or $a.spec.nodeName -ne $workers[0] -
     $b.spec.nodeName -ne $workers[1] -or !$ipA -or !$ipB -or $ipA -eq $ipB) { throw 'Inspect node assignments and IPs' }
 function Test-Ch026Http {
     param([string]$Destination)
-    Invoke-Ch026Kubectl -n ch026 exec net-client -- wget -T 4 -qO- "http://$Destination/"
+    Invoke-Ch026Kubectl -n ch026 exec net-client '--' wget -T 4 -qO- &quot;http://$Destination/&quot;
 }
 Test-Ch026Http $ipA
 Test-Ch026Http $ipB
@@ -505,21 +503,22 @@ Test-Ch026Http $fqdn
 <p>The next helper runs a fresh HTTP request inside the client. It captures the remote wget result separately from kubectl errors. Review the diagnostic text for timeout or refusal. An HTTP error response still means a server answered.</p>
 <pre><code class="language-powershell">function Get-Ch026Probe {
     param([string]$Destination)
-    $script = 'wget -T 3 -O /dev/null "http://$1/" 2&gt;&amp;1; echo "result=$?"'
-    $output = Invoke-Ch026Kubectl -n ch026 exec net-client -- sh -c $script probe $Destination
+    $script = 'wget -T 3 -S -O /dev/null &quot;http://$1/&quot; 2&gt;&amp;1; echo &quot;result=$?&quot;'
+    $output = Invoke-Ch026Kubectl -n ch026 exec net-client '--' sh -c $script probe $Destination
     $detail = $output -join ' '
     $state = if ($detail -match 'result=0$') { 'Success' }
-             elseif ($detail -match 'timed out|refused|timeout|unreachable') { 'Connection failure' }
+             elseif ($output -match 'HTTP/\S+ [0-9]{3}\b') { 'Inconclusive' }
+             elseif (($output -match '^result=[1-9][0-9]*$') -and ($detail -match 'timed out|refused|timeout|unreachable')) { 'Connection failure' }
              else { 'Inconclusive' }
     [pscustomobject]@{Destination=$Destination; State=$state; Detail=$detail}
 }
-'{"spec":{"selector":{"app":"no-such-app"}}}' | Set-Content -Encoding ascii .\broken.json
-'{"spec":{"selector":{"app":"crossnode-web"}}}' | Set-Content -Encoding ascii .\restore.json
+'{&quot;spec&quot;:{&quot;selector&quot;:{&quot;app&quot;:&quot;no-such-app&quot;}}}' | Set-Content -Encoding ascii .\broken.json
+'{&quot;spec&quot;:{&quot;selector&quot;:{&quot;app&quot;:&quot;crossnode-web&quot;}}}' | Set-Content -Encoding ascii .\restore.json
 try {
     Invoke-Ch026Kubectl -n ch026 patch service web --type=merge --patch-file .\broken.json
     Wait-Ch026Targets 0
     Invoke-Ch026Kubectl -n ch026 get endpointslices -l kubernetes.io/service-name=web -o yaml &gt; .\evidence\broken-slices.yaml
-    Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup $fqdn
+    Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup $fqdn
     Test-Ch026Http $ipA
     Test-Ch026Http $ipB
     $deadline = (Get-Date).AddSeconds(30)
@@ -543,9 +542,9 @@ Test-Ch026Http $fqdn
 <p>If a request fails immediately after the target change, allow forwarding to converge and repeat the check. Record the time to confirmed recovery.</p>
 <h2 id="16-lab-e--dns-diagnosis-name-versus-ip">16. Lab E — DNS diagnosis: name versus IP</h2>
 <pre><code class="language-powershell">Test-Ch026Http $vip
-Invoke-Ch026Kubectl -n ch026 exec net-client -- cat /etc/resolv.conf
-Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup web.ch026.svc.cluster.local
-Invoke-Ch026Kubectl -n ch026 exec net-client -- nslookup kubernetes.default.svc.cluster.local
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' cat /etc/resolv.conf
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup web.ch026.svc.cluster.local
+Invoke-Ch026Kubectl -n ch026 exec net-client '--' nslookup kubernetes.default.svc.cluster.local
 Invoke-Ch026Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
 $vip
 Test-Ch026Http $fqdn
@@ -568,7 +567,7 @@ foreach ($worker in $workers) {
     if ($LASTEXITCODE -ne 0) { throw 'Interface inspection unavailable' }
     docker exec $worker ip route
     if ($LASTEXITCODE -ne 0) { throw 'Route inspection unavailable' }
-    $files = docker exec $worker sh -c 'for f in /etc/cni/net.d/*.conf /etc/cni/net.d/*.conflist; do if test -f "$f"; then echo "$f"; fi; done'
+    $files = docker exec $worker sh -c 'for f in /etc/cni/net.d/*.conf /etc/cni/net.d/*.conflist; do if test -f &quot;$f&quot;; then echo &quot;$f&quot;; fi; done'
     if ($LASTEXITCODE -ne 0 -or !$files) { throw 'Check runtime configuration paths' }
     foreach ($file in $files) {
         $raw = docker exec $worker cat $file
@@ -755,28 +754,28 @@ Invoke-Ch026Kubectl -n ch026 get networkpolicies
 </ol>
 <h2 id="22-evidence-collection-and-acceptance">22. Evidence collection and acceptance</h2>
 <pre><code class="language-powershell">New-Item -ItemType Directory -Force .\evidence | Out-Null
-(Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
+(Get-Date).ToUniversalTime().ToString(&quot;o&quot;) | Set-Content .\evidence\capture-time-utc.txt
 Invoke-Ch026Kubectl get nodes -o wide &gt; .\evidence\nodes.txt
 Invoke-Ch026Kubectl -n ch026 get pods -o wide &gt; .\evidence\pods.txt
-Invoke-Ch026Kubectl -n ch026 get services,endpointslices &gt; .\evidence\services-endpoints.txt
+Invoke-Ch026Kubectl -n ch026 get 'services,endpointslices' &gt; .\evidence\services-endpoints.txt
 Invoke-Ch026Kubectl -n ch026 get events --sort-by=.metadata.creationTimestamp &gt; .\evidence\events.txt
 Invoke-Ch026Kubectl -n ch026 get networkpolicies &gt; .\evidence\networkpolicies.txt
 </code></pre>
 <p>Review files for sensitive addresses and metadata before sharing. Do not export Secrets.</p>
 <h3 id="acceptance-checklist">Acceptance checklist</h3>
 <ul>
-<li>☐ A01 — Correct disposable context and three Ready nodes.</li>
-<li>☐ A02 — CNI, node IPs and Pod CIDR behavior inspected.</li>
-<li>☐ A03 — Shared-Pod localhost communication confirmed.</li>
-<li>☐ A04 — Same-node Pod IP HTTP confirmed.</li>
-<li>☐ A05 — Cross-node Pod IP HTTP confirmed.</li>
-<li>☐ A06 — Service ClusterIP/DNS and EndpointSlices confirmed.</li>
-<li>☐ A07 — Wrong Service selector failure reproduced and recovered.</li>
-<li>☐ A08 — CoreDNS resolution and resolv.conf inspected.</li>
-<li>☐ A09 — CNI configuration and node routes inspected read-only.</li>
-<li>☐ A10 — NetworkPolicy enforcement capability observed and documented.</li>
-<li>☐ A11 — Application connectivity restored and verified.</li>
-<li>☐ A12 — Evidence sanitized and disposable resources cleaned up.</li>
+<li>[ ] A01 — Correct disposable context and three Ready nodes.</li>
+<li>[ ] A02 — CNI, node IPs and Pod CIDR behavior inspected.</li>
+<li>[ ] A03 — Shared-Pod localhost communication confirmed.</li>
+<li>[ ] A04 — Same-node Pod IP HTTP confirmed.</li>
+<li>[ ] A05 — Cross-node Pod IP HTTP confirmed.</li>
+<li>[ ] A06 — Service ClusterIP/DNS and EndpointSlices confirmed.</li>
+<li>[ ] A07 — Wrong Service selector failure reproduced and recovered.</li>
+<li>[ ] A08 — CoreDNS resolution and resolv.conf inspected.</li>
+<li>[ ] A09 — CNI configuration and node routes inspected read-only.</li>
+<li>[ ] A10 — NetworkPolicy enforcement capability observed and documented.</li>
+<li>[ ] A11 — Application connectivity restored and verified.</li>
+<li>[ ] A12 — Evidence sanitized and disposable resources cleaned up.</li>
 </ul>
 <p><strong>Full lab validation</strong> requires observed results for A01–A09, A11–A12. A10 is a capability assessment; do not claim NetworkPolicy enforcement if the CNI lacks it.</p>
 <h3 id="acceptance-report-template">Acceptance report template</h3>
@@ -881,7 +880,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <h3 id="validation-status">Validation status</h3>
 <p><strong>Draft.</strong> The first content review is complete. Live networking, policy observations and cleanup remain unverified.</p>
-<hr/>
+<hr />
 <p><a href="025-scheduling-and-resource-pressure-troubleshooting-lab.html">← Previous · 025</a> · <a href="../index.html">Chapter index</a> · <a href="027-services-and-load-balancing.html">Next · Chapter 027 — Services and Load Balancing →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/026-kubernetes-networking-architecture-and-cni.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/026-kubernetes-networking-architecture-and-cni.md">Markdown source</a></footer></main></div></body></html>

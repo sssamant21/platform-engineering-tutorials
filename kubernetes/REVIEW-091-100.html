@@ -1,0 +1,1245 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 091–100 · Documentation review and offline evidence</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#findings-and-changes">Findings and changes</a><a href="#offline-results">Offline results</a><a href="#supplemental-source-material">Supplemental source material</a><a href="#remaining-work">Remaining work</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-091100--documentation-review-and-offline-evidence">Kubernetes Chapters 091–100 · Documentation review and offline evidence</h1>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/c52920f586197b3f1827767929a095dfad813d41/kubernetes">Starting revision</a> · <a href="REFERENCE-AUDIT.html">Reference inventory</a></p>
+<p>The index includes 189 numbered sections and 21 additional headings covering objectives, cleanup, runbooks and references. The ten chapters cite 99 distinct destinations in 131 chapter and URL pairs. The index also uses related references from other chapters. R156 links directly to the installation guide identified by the earlier audit. Counts describe coverage, not a new HTTP availability scan. Local identifies course-specific objectives, checklists or exercise decisions. Treat the fictional prices, thresholds, timings and approval procedures as examples.</p>
+<h2 id="findings-and-changes">Findings and changes</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Finding and correction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>091</td>
+<td>Comparison status alone could describe a different revision from the successful sync. Check Argo CD operation, health and sync against the approved commit. Check Flux suspension, source identity, applied and attempted revisions and current Ready generations.</td>
+</tr>
+<tr>
+<td>092</td>
+<td>A generic nonzero exit cannot identify the rule that denied admission. Require the fixture message, inspect the responsible policy and recheck object UIDs around the change to enforcement.</td>
+</tr>
+<tr>
+<td>093</td>
+<td>An unavailable client or replacement server could look like network isolation. Check both UIDs and readiness before probing. Extend RBAC decisions to Pod reads and Deployment deletion.</td>
+</tr>
+<tr>
+<td>094</td>
+<td>Exclude empty Pod identities in usage metrics, clarify the comparison population and assert the three forecast totals and peak unit cost.</td>
+</tr>
+<tr>
+<td>095</td>
+<td>The all-zero rendering digest satisfied the format test. Reject it explicitly. Test both server IPs per tenant, repeat positive controls and compare server UID and address pairs. Exercise all granted Deployment verbs.</td>
+</tr>
+<tr>
+<td>096</td>
+<td>Preserve the opaque resource version with UTF-8 encoding. Stop on a missing token. A controller that already reported a foreign child should wait for a change instead of repeating the write.</td>
+</tr>
+<tr>
+<td>097</td>
+<td>Check the single-container GPU contract in the preview and live Pod, verify identity after collecting logs and require one success marker. Require explicit cost inputs. Use the direct NVIDIA DCGM installation guide.</td>
+</tr>
+<tr>
+<td>098</td>
+<td>A rollout watch could follow a later release. Pin the site-specific Deployment revision and compare UID, generation, updated replicas and availability around the watch.</td>
+</tr>
+<tr>
+<td>099</td>
+<td>Check the same Deployment identity and two-replica release contract before accepting a completed watch. Verify the Git revision and real client response separately.</td>
+</tr>
+<tr>
+<td>100</td>
+<td>Ignore duplicate endpoint identities and hold when a stale Service owner, unexpected port, wrong Pod address, unavailable replica or surge invalidates the fixed two-replica exercise. Recheck the Service resource version after sampling.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Chapters 091–097 also check the selected kubeconfig for disabled TLS verification before making the identity request. Continue to verify the trusted CA, inventory and authorized subject independently.</p>
+<h2 id="offline-results">Offline results</h2>
+<ul>
+<li>PowerShell 7.4.19 parsed 130 blocks on Linux. Static screening compared flags on 335 kubectl command lines with 24 kubectl 1.37.0 help paths and global options. Dynamic inputs still need runtime checks. Bash parsed the host diagnostic block. The embedded CUDA Python compiled.</li>
+<li>The 40 YAML blocks contain 45 objects checked against strict built-in 1.37 schemas, five local Kustomize files, seven objects checked against upstream CRDs, the sample AppConfig, a generated-kind Gatekeeper constraint and a local fleet inventory. The generated constraint needs its installed template for live validation. The inventory is a course data structure.</li>
+<li>Rendered the staging overlay, both tenants and both fleet sites using kubectl kustomize. All twelve rendered objects passed built-in schemas. Checked Service selectors, namespaces and the site labels. Eleven loopback HTTP checks passed with temporary paths and ports, BusyBox 1.37 and supplied environment values. This does not exercise the pinned images, Downward API or CNI.</li>
+<li>Chapter 091 simulated successful Argo CD and Flux status and rejected a wrong successful sync revision, suspension, stale condition and old applied artifact. Chapter 092 passed strict OPA 1.4.2 compilation and four Rego and CEL label cases. The CEL namespace condition excluded the outside example. The Chapter 095 CEL expressions accepted both rendered tenant workloads per tenant after synthetic nonzero digest substitution. They rejected zero digests, mismatched team and cost labels, invalid images and missing resources. These checks used cel-python and OPA outside the controllers.</li>
+<li>Simulated fifteen RBAC decisions against the two Role definitions. The tenant traffic harness exercised twelve local checks and four cross-tenant probes. Actual rejection reasons and policy enforcement require live evidence.</li>
+<li>Prometheus 3.5 promtool passed five expressions against seven days of synthetic samples, including the subquery percentile. Verified the allocation examples, forecasts, six scaling cases and GPU cost calculations including zero success and negative input handling.</li>
+<li>AppConfig passed three positive and four negative schema cases with RE2 pattern evaluation. The controller exercise passed all 80 combinations of the four Boolean inputs and five child states.</li>
+<li>Both rollout helpers accepted the intended revision and held on replacement, availability loss, changed generation or changed revision. The recovery helper accepted a healthy sample and duplicate slices and held on twelve adverse cases. The local SQLite backup restored only the pre-backup marker and passed integrity_check.</li>
+<li>The repository curriculum checker passed for 105 chapters and 715 internal links. It counted 585 distinct external destinations.</li>
+</ul>
+<h2 id="supplemental-source-material">Supplemental source material</h2>
+<p>The schema checks used the retrieved <a href="https://github.com/argoproj/argo-cd/blob/stable/manifests/crds/application-crd.yaml">Argo CD Application</a> and <a href="https://github.com/argoproj/argo-cd/blob/stable/manifests/crds/appproject-crd.yaml">AppProject</a>, <a href="https://github.com/fluxcd/source-controller/blob/main/config/crd/bases/source.toolkit.fluxcd.io_gitrepositories.yaml">Flux source</a>, <a href="https://github.com/fluxcd/kustomize-controller/blob/main/config/crd/bases/kustomize.toolkit.fluxcd.io_kustomizations.yaml">Flux Kustomization</a>, <a href="https://github.com/open-policy-agent/gatekeeper/blob/master/deploy/gatekeeper.yaml">Gatekeeper</a> and <a href="https://github.com/kyverno/kyverno/blob/main/config/crds/policies.kyverno.io_validatingpolicies.yaml">Kyverno</a> definitions. These branches can change. Repeat validation against the installed versions before execution.</p>
+<h2 id="remaining-work">Remaining work</h2>
+<p>Run the examples on Windows and isolated infrastructure. Verify controller-specific builds, Kyverno and Gator CLI results, webhook admission, CNI and DNS enforcement, real telemetry and invoices, GPU and Triton execution, rollout and drain behavior, writer fencing, restore consistency, failover and cleanup. Separate reads cannot prevent concurrent changes. Independent review and publication remain pending.</p>
+<h2 id="section-index">Section index</h2>
+<h3 id="chapter-091--gitops-with-argo-cd-and-flux">Chapter 091 — GitOps with Argo CD and Flux</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://opengitops.dev/">R520</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#2-gitops-architecture">2. GitOps architecture</a></td>
+<td>Prose</td>
+<td><a href="https://opengitops.dev/">R520</a> <a href="https://argo-cd.readthedocs.io/en/stable/">R001</a> <a href="https://fluxcd.io/flux/">R178</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#3-argo-cd-versus-flux">3. Argo CD versus Flux</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">R007</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> <a href="https://fluxcd.io/flux/components/source/gitrepositories/">R180</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#4-lab-1--verify-git-kubectl-and-cluster-context">4. Lab 1 — Verify Git, kubectl and cluster context</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#5-lab-2--create-a-gitops-repository-layout">5. Lab 2 — Create a GitOps repository layout</a></td>
+<td>Prose</td>
+<td><a href="https://opengitops.dev/">R520</a> <a href="https://fluxcd.io/flux/security/best-practices/">R182</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#6-lab-3--build-a-minimal-kustomize-application">6. Lab 3 — Build a minimal Kustomize application</a></td>
+<td>4 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#7-lab-4--prepare-a-disposable-namespace">7. Lab 4 — Prepare a disposable namespace</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#8-lab-5--inspect-an-existing-argo-cd-installation">8. Lab 5 — Inspect an existing Argo CD installation</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/">R001</a> <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">R007</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#9-lab-6--define-an-argo-cd-application">9. Lab 6 — Define an Argo CD Application</a></td>
+<td>2 yaml, 1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">R003</a> <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/">R005</a> <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">R008</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#10-lab-7--argo-cd-reconciliation-and-drift-review">10. Lab 7 — Argo CD reconciliation and drift review</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/">R005</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#11-lab-8--inspect-an-existing-flux-installation">11. Lab 8 — Inspect an existing Flux installation</a></td>
+<td>1 powershell</td>
+<td><a href="https://fluxcd.io/flux/">R178</a> <a href="https://fluxcd.io/flux/security/">R181</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#12-lab-9--define-flux-gitrepository-and-kustomization">12. Lab 9 — Define Flux GitRepository and Kustomization</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> <a href="https://fluxcd.io/flux/components/source/gitrepositories/">R180</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#13-lab-10--flux-reconciliation-and-drift-review">13. Lab 10 — Flux reconciliation and drift review</a></td>
+<td>1 powershell</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> <a href="https://fluxcd.io/flux/components/source/gitrepositories/">R180</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#14-lab-11--secure-git-credentials-and-controller-access">14. Lab 11 — Secure Git credentials and controller access</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">R007</a> <a href="https://fluxcd.io/flux/security/">R181</a> <a href="https://fluxcd.io/flux/security/best-practices/">R182</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#15-lab-12--environment-promotion-and-rollback">15. Lab 12 — Environment promotion and rollback</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#16-lab-13--drift-and-outage-incident-tabletop">16. Lab 13 — Drift and outage incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#17-lab-14--gitops-monitoring-and-slo-acceptance">17. Lab 14 — GitOps monitoring and SLO acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/">R005</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#18-production-operations-runbooks">18. Production operations runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">R007</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#19-troubleshooting-matrix">19. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://fluxcd.io/flux/components/source/gitrepositories/">R180</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#20-cleanup-and-safeguards">20. Cleanup and safeguards</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">R004</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#21-acceptance-checklist">21. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/091-gitops-with-argo-cd-and-flux.html#22-references">22. References</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/">R001</a> <a href="https://fluxcd.io/flux/">R178</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-092--policy-as-code-with-kyverno-and-gatekeeper">Chapter 092 — Policy as Code with Kyverno and Gatekeeper</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#1-architecture-and-operational-boundaries">1. Architecture and operational boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a> <a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#2-prepare-a-staging-environment-lab-01">2. Prepare a staging environment (Lab 01)</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#3-install-kyverno-lab-02">3. Install Kyverno (Lab 02)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kyverno.io/docs/installation/installation/">R444</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#4-audit-required-labels-with-kyverno-lab-03">4. Audit required labels with Kyverno (Lab 03)</a></td>
+<td>2 yaml, 3 powershell</td>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a> <a href="https://kyverno.io/docs/kyverno-cli/reference/kyverno_apply/">R445</a> <a href="https://kyverno.io/docs/guides/reports/">R443</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-scheduling-readiness/">R283</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#5-enforce-after-verifying-scope-lab-04">5. Enforce after verifying scope (Lab 04)</a></td>
+<td>3 powershell</td>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#6-gatekeeper-installation-lab-05">6. Gatekeeper installation (Lab 05)</a></td>
+<td>1 powershell</td>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/install/">R517</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#7-write-a-constrainttemplate-lab-06">7. Write a ConstraintTemplate (Lab 06)</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/constrainttemplates/">R514</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#8-audit-and-enforce-gatekeeper-constraints-lab-07">8. Audit and enforce Gatekeeper constraints (Lab 07)</a></td>
+<td>1 yaml, 3 powershell</td>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/gator/">R515</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/audit/">R513</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#9-image-registry-controls-lab-08">9. Image registry controls (Lab 08)</a></td>
+<td>Prose</td>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#10-security-context-and-resource-governance-lab-09">10. Security context and resource governance (Lab 09)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a> <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#11-gitops-promotion-and-change-control-lab-10">11. GitOps promotion and change control (Lab 10)</a></td>
+<td>Prose</td>
+<td><a href="https://opengitops.dev/">R520</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#12-exceptions-and-emergency-recovery-lab-11">12. Exceptions and emergency recovery (Lab 11)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#13-troubleshooting-commands-lab-12">13. Troubleshooting commands (Lab 12)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kyverno.io/docs/guides/reports/">R443</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/audit/">R513</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#14-incident-simulation-lab-13">14. Incident simulation (Lab 13)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#15-operational-acceptance-lab-14">15. Operational acceptance (Lab 14)</a></td>
+<td>Prose</td>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#cleanup-and-safeguards">Cleanup and safeguards</a></td>
+<td>1 powershell</td>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a> <a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a></td>
+</tr>
+<tr>
+<td><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-093--multi-tenancy-and-namespace-governance">Chapter 093 — Multi-Tenancy and Namespace Governance</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#1-multi-tenancy-architecture">1. Multi-tenancy architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">R289</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#2-governance-contract">2. Governance contract</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">R289</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#3-lab-prerequisites-and-safety-lab-01">3. Lab prerequisites and safety (Lab 01)</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#4-rbac-least-privilege-namespace-access-lab-02">4. RBAC: least-privilege namespace access (Lab 02)</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#5-human-access-and-escalation-lab-03">5. Human access and escalation (Lab 03)</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#6-resourcequota-tenant-budgets-lab-04">6. ResourceQuota: tenant budgets (Lab 04)</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#7-limitrange-defaults-and-boundaries-lab-05">7. LimitRange: defaults and boundaries (Lab 05)</a></td>
+<td>2 yaml, 3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/limit-range/">R273</a> <a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#8-pod-security-admission-lab-06">8. Pod Security Admission (Lab 06)</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#9-networkpolicy-deny-by-default-lab-07">9. NetworkPolicy: deny by default (Lab 07)</a></td>
+<td>2 yaml, 3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#10-controlled-dns-and-intra-tenant-access-lab-08">10. Controlled DNS and intra-tenant access (Lab 08)</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/">R405</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#11-verify-isolation-with-real-traffic-lab-09">11. Verify isolation with real traffic (Lab 09)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#12-service-accounts-and-workload-identity-lab-10">12. Service accounts and workload identity (Lab 10)</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#13-namespace-lifecycle-through-gitops-lab-11">13. Namespace lifecycle through GitOps (Lab 11)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">R289</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#14-admission-policy-and-exception-governance-lab-12">14. Admission policy and exception governance (Lab 12)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#15-troubleshooting-and-incident-recovery-lab-13">15. Troubleshooting and incident recovery (Lab 13)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#16-operational-acceptance-lab-14">16. Operational acceptance (Lab 14)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">R289</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#cleanup-and-rollback">Cleanup and rollback</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/093-multi-tenancy-and-namespace-governance.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-094--kubernetes-cost-management-and-finops">Chapter 094 — Kubernetes Cost Management and FinOps</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#1-finops-operating-model">1. FinOps operating model</a></td>
+<td>Prose</td>
+<td><a href="https://www.finops.org/framework/phases/">R572</a> <a href="https://www.finops.org/framework/capabilities/allocation/">R571</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#2-kubernetes-cost-anatomy">2. Kubernetes cost anatomy</a></td>
+<td>Prose</td>
+<td><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/billed-cost/">R183</a> <a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/">R184</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#3-lab-01--establish-a-trustworthy-baseline">3. Lab 01 — Establish a trustworthy baseline</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">R366</a> <a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">R345</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#4-lab-02--build-tenant-ownership-and-allocation">4. Lab 02 — Build tenant ownership and allocation</a></td>
+<td>2 powershell</td>
+<td><a href="https://www.finops.org/framework/capabilities/allocation/">R571</a> <a href="https://opencost.io/docs/specification/">R519</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#5-lab-03--install-or-evaluate-a-cost-visibility-tool">5. Lab 03 — Install or evaluate a cost visibility tool</a></td>
+<td>1 powershell</td>
+<td><a href="https://opencost.io/docs/integrations/api/">R518</a> <a href="https://opencost.io/docs/specification/">R519</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#6-lab-04--cpu-and-memory-request-to-usage-analysis">6. Lab 04 — CPU and memory request-to-usage analysis</a></td>
+<td>1 powershell, 5 promql</td>
+<td><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md">R207</a> <a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">R345</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#7-lab-05--right-size-one-noncritical-workload">7. Lab 05 — Right-size one noncritical workload</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a> <a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">R315</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#8-lab-06--node-utilization-bin-packing-and-consolidation">8. Lab 06 — Node utilization, bin packing and consolidation</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">R248</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#9-lab-07--autoscaling-economics">9. Lab 07 — Autoscaling economics</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">R315</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">R248</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#10-lab-08--spotpreemptible-and-commitment-strategy">10. Lab 08 — Spot/preemptible and commitment strategy</a></td>
+<td>Prose</td>
+<td><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/">R184</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#11-lab-09--storage-snapshots-and-data-lifecycle">11. Lab 09 — Storage, snapshots and data lifecycle</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#12-lab-10--network-ingress-and-observability-cost">12. Lab 10 — Network, ingress and observability cost</a></td>
+<td>1 powershell</td>
+<td><a href="https://opencost.io/docs/specification/">R519</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#13-lab-11--budgets-alerts-and-governance">13. Lab 11 — Budgets, alerts and governance</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#14-lab-12--forecast-growth-and-capacity">14. Lab 12 — Forecast growth and capacity</a></td>
+<td>1 powershell</td>
+<td><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/">R184</a> <a href="https://www.finops.org/framework/capabilities/allocation/">R571</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#15-lab-13--cost-regression-incident-simulation">15. Lab 13 — Cost regression incident simulation</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">R248</a> <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#16-lab-14--finops-acceptance-and-executive-reporting">16. Lab 14 — FinOps acceptance and executive reporting</a></td>
+<td>Prose</td>
+<td><a href="https://www.finops.org/framework/capabilities/allocation/">R571</a> <a href="https://www.finops.org/framework/phases/">R572</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#cleanup-and-recovery">Cleanup and recovery</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#monthly-cost-review-runbook">Monthly cost review runbook</a></td>
+<td>Prose</td>
+<td><a href="https://www.finops.org/framework/capabilities/allocation/">R571</a> <a href="https://www.finops.org/framework/phases/">R572</a></td>
+</tr>
+<tr>
+<td><a href="chapters/094-kubernetes-cost-management-and-finops.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-095--gitops-and-governance-project">Chapter 095 — GitOps and Governance Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#project-objective">Project objective</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#1-architecture-and-trust-boundaries">1. Architecture and trust boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#2-safety-rules-and-project-scope">2. Safety rules and project scope</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#3-deliverables-and-evidence">3. Deliverables and evidence</a></td>
+<td>Prose</td>
+<td><a href="https://opencost.io/docs/specification/">R519</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#4-reference-git-repository-layout-lab-01">4. Reference Git repository layout (Lab 01)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#5-establish-a-safe-baseline-lab-02">5. Establish a safe baseline (Lab 02)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#6-bootstrap-gitops-safely-lab-03">6. Bootstrap GitOps safely (Lab 03)</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">R004</a> <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#7-create-tenant-boundaries-lab-04">7. Create tenant boundaries (Lab 04)</a></td>
+<td>2 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#8-enforce-baseline-workload-security-lab-05">8. Enforce baseline workload security (Lab 05)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#9-network-isolation-and-allowed-dependencies-lab-06">9. Network isolation and allowed dependencies (Lab 06)</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#10-policy-as-code-audit-then-enforce-lab-07">10. Policy as code: audit then enforce (Lab 07)</a></td>
+<td>1 yaml</td>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#11-deploy-tenant-workloads-lab-08">11. Deploy tenant workloads (Lab 08)</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#12-resource-budgets-and-scheduling-lab-09">12. Resource budgets and scheduling (Lab 09)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a> <a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#13-cost-allocation-and-guardrails-lab-10">13. Cost allocation and guardrails (Lab 10)</a></td>
+<td>1 powershell</td>
+<td><a href="https://opencost.io/docs/specification/">R519</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#14-drift-detection-and-change-promotion-lab-11">14. Drift detection and change promotion (Lab 11)</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#15-security-incident-simulation-lab-12">15. Security incident simulation (Lab 12)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#16-cost-and-capacity-regression-simulation-lab-13">16. Cost and capacity regression simulation (Lab 13)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#17-gitops-failure-and-recovery-drill-lab-14">17. GitOps failure and recovery drill (Lab 14)</a></td>
+<td>1 powershell</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#18-observability-and-reliability-acceptance-lab-15">18. Observability and reliability acceptance (Lab 15)</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#19-final-review-and-acceptance-report-lab-16">19. Final review and acceptance report (Lab 16)</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#20-cleanup-and-rollback">20. Cleanup and rollback</a></td>
+<td>1 powershell</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">R004</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/095-gitops-and-governance-project.html#21-capstone-reflection-and-production-handoff">21. Capstone reflection and production handoff</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-096--crds-operators-and-custom-controllers">Chapter 096 — CRDs, Operators and Custom Controllers</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#1-architecture-desired-state-and-reconciliation">1. Architecture: desired state and reconciliation</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/">R259</a> <a href="https://kubernetes.io/docs/concepts/architecture/controller/">R240</a> <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">R262</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#2-key-api-design-principles">2. Key API design principles</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#3-lab-01--discover-installed-api-extensions">3. Lab 01 — Discover installed API extensions</a></td>
+<td>1 powershell</td>
+<td><a href="https://helm.sh/docs/chart_best_practices/custom_resource_definitions/">R217</a> <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/">R259</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#4-lab-02--define-a-safe-sample-crd">4. Lab 02 — Define a safe sample CRD</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#5-lab-03--create-and-validate-a-custom-resource">5. Lab 03 — Create and validate a custom resource</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#6-lab-04--understand-spec-status-and-generations">6. Lab 04 — Understand spec, status and generations</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#7-lab-05--reconciliation-algorithm-walkthrough">7. Lab 05 — Reconciliation algorithm walkthrough</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/controller/">R240</a> <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">R262</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#8-lab-06--owner-references-and-garbage-collection">8. Lab 06 — Owner references and garbage collection</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">R272</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#9-lab-07--finalizers-and-deletion-lifecycle">9. Lab 07 — Finalizers and deletion lifecycle</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#10-lab-08--controller-deployment-and-rbac">10. Lab 08 — Controller deployment and RBAC</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a> <a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#11-lab-09--operator-installation-and-lifecycle">11. Lab 09 — Operator installation and lifecycle</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">R262</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#12-lab-10--controller-observability">12. Lab 10 — Controller observability</a></td>
+<td>1 powershell</td>
+<td><a href="https://book.kubebuilder.io/reference/metrics-reference">R013</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#13-lab-11--failure-injection-and-recovery">13. Lab 11 — Failure injection and recovery</a></td>
+<td>Prose</td>
+<td><a href="https://book.kubebuilder.io/reference/envtest">R012</a> <a href="https://kubernetes.io/docs/concepts/architecture/controller/">R240</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#14-lab-12--crd-versioning-and-conversion">14. Lab 12 — CRD versioning and conversion</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/">R425</a> <a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#15-lab-13--gitops-and-operator-interactions">15. Lab 13 — GitOps and operator interactions</a></td>
+<td>Prose</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> <a href="https://kubernetes.io/docs/concepts/architecture/controller/">R240</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#16-lab-14--security-and-supply-chain-review">16. Lab 14 — Security and supply-chain review</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#17-lab-15--upgrade-and-rollback-rehearsal">17. Lab 15 — Upgrade and rollback rehearsal</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/">R425</a> <a href="https://book.kubebuilder.io/reference/envtest">R012</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#18-lab-16--production-style-troubleshooting-runbook">18. Lab 16 — Production-style troubleshooting runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/controller/">R240</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#19-operational-acceptance">19. Operational acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#20-cleanup">20. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a> <a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+</tr>
+<tr>
+<td><a href="chapters/096-crds-operators-and-custom-controllers.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-097--gpu-scheduling-and-ai-workloads">Chapter 097 — GPU Scheduling and AI Workloads</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#1-gpu-workload-architecture">1. GPU workload architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">R260</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/">R279</a> <a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#2-lab-01--preflight-inventory-and-safety">2. Lab 01 — Preflight inventory and safety</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a> <a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#3-lab-02--gpu-node-hardware-and-drivers">3. Lab 02 — GPU node hardware and drivers</a></td>
+<td>1 bash</td>
+<td><a href="https://github.com/NVIDIA/k8s-device-plugin">R189</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#4-lab-03--nvidia-runtime-and-device-plugin">4. Lab 03 — NVIDIA runtime and device plugin</a></td>
+<td>1 powershell</td>
+<td><a href="https://github.com/NVIDIA/k8s-device-plugin">R189</a> <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">R260</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#5-lab-04--gpu-requests-limits-and-scheduling">5. Lab 04 — GPU requests, limits and scheduling</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a> <a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#6-lab-05--gpu-affinity-taints-and-tolerations">6. Lab 05 — GPU affinity, taints and tolerations</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#7-lab-06--diagnose-pending-gpu-pods">7. Lab 06 — Diagnose Pending GPU Pods</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a> <a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#8-lab-07--cuda-runtime-verification">8. Lab 07 — CUDA runtime verification</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_available.html">R162</a> <a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.synchronize.html">R163</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#9-lab-08--gpu-isolation-and-sharing-modes">9. Lab 08 — GPU isolation and sharing modes</a></td>
+<td>Prose</td>
+<td><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html">R154</a> <a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html">R155</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/">R279</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#10-lab-09--deploy-a-model-serving-workload">10. Lab 09 — Deploy a model-serving workload</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_repository.html">R157</a> <a href="https://docs.nvidia.com/deploy/nvidia-smi/index.html">R158</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">R331</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#11-lab-10--model-serving-health-and-performance">11. Lab 10 — Model-serving health and performance</a></td>
+<td>1 powershell</td>
+<td><a href="https://github.com/kserve/open-inference-protocol/blob/main/specification/protocol/inference_rest.md">R195</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">R331</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#12-lab-11--gpu-observability">12. Lab 11 — GPU observability</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.nvidia.com/datacenter/dcgm/latest/installation/install-dcgm-exporter.html">R156</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#13-lab-12--scaling-and-cost-controls">13. Lab 12 — Scaling and cost controls</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">R315</a> <a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html">R155</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#14-lab-13--gpu-workload-security">14. Lab 13 — GPU workload security</a></td>
+<td>Prose</td>
+<td><a href="https://github.com/NVIDIA/k8s-device-plugin">R189</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#15-lab-14--failure-simulation-and-recovery">15. Lab 14 — Failure simulation and recovery</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">R260</a> <a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#16-production-troubleshooting-runbook">16. Production troubleshooting runbook</a></td>
+<td>Prose</td>
+<td><a href="https://github.com/NVIDIA/k8s-device-plugin">R189</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">R331</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#17-lab-15--operational-acceptance">17. Lab 15 — Operational acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_available.html">R162</a> <a href="https://github.com/kserve/open-inference-protocol/blob/main/specification/protocol/inference_rest.md">R195</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#18-cleanup-and-cost-hygiene">18. Cleanup and cost hygiene</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/097-gpu-scheduling-and-ai-workloads.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-098--multi-cluster-administration-and-fleet-management">Chapter 098 — Multi-Cluster Administration and Fleet Management</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#1-multi-cluster-architecture">1. Multi-cluster architecture</a></td>
+<td>Prose</td>
+<td><a href="https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/">R511</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#2-fleet-topology-and-tenancy-decisions">2. Fleet topology and tenancy decisions</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#3-lab-01--safe-fleet-inventory">3. Lab 01 — Safe fleet inventory</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#4-lab-02--kubeconfig-and-identity-separation">4. Lab 02 — Kubeconfig and identity separation</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#5-lab-03--fleet-metadata-and-ownership">5. Lab 03 — Fleet metadata and ownership</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#6-lab-04--fleet-gitops-repository-layout">6. Lab 04 — Fleet GitOps repository layout</a></td>
+<td>Prose</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">R002</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#7-lab-05--configuration-and-drift-detection">7. Lab 05 — Configuration and drift detection</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#8-lab-06--policy-consistency-and-security-posture">8. Lab 06 — Policy consistency and security posture</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#9-lab-07--cross-cluster-networking-and-dns">9. Lab 07 — Cross-cluster networking and DNS</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/">R511</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#10-lab-08--fleet-observability-and-alert-routing">10. Lab 08 — Fleet observability and alert routing</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">R366</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#11-lab-09--upgrade-waves-and-compatibility">11. Lab 09 — Upgrade waves and compatibility</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">R397</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#12-lab-10--backup-and-recovery-boundaries">12. Lab 10 — Backup and recovery boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#13-lab-11--controlled-cross-cluster-failover-rehearsal">13. Lab 11 — Controlled cross-cluster failover rehearsal</a></td>
+<td>3 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/">R361</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#14-lab-12--fleet-incident-lost-api-connectivity">14. Lab 12 — Fleet incident: lost API connectivity</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#15-lab-13--fleet-incident-configuration-drift">15. Lab 13 — Fleet incident: configuration drift</a></td>
+<td>1 powershell</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">R002</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#16-lab-14--capacity-and-finops-across-clusters">16. Lab 14 — Capacity and FinOps across clusters</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">R366</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#17-lab-15--fleet-governance-acceptance">17. Lab 15 — Fleet governance acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">R397</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#18-fleet-operations-runbook">18. Fleet operations runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/">R511</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#19-cleanup-and-production-guardrails">19. Cleanup and production guardrails</a></td>
+<td>Prose</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/098-multi-cluster-administration-and-fleet-management.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-099--production-change-management-and-sre-runbooks">Chapter 099 — Production Change Management and SRE Runbooks</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#learning-outcomes">Learning outcomes</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#1-production-change-management-principles">1. Production change management principles</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/canarying-releases/">R556</a> <a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#2-change-classification-and-risk-scoring">2. Change classification and risk scoring</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/canarying-releases/">R556</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#3-lab-01--establish-the-change-boundary">3. Lab 01 — Establish the change boundary</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#4-lab-02--write-a-complete-change-request">4. Lab 02 — Write a complete change request</a></td>
+<td>1 text</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#5-lab-03--preflight-health-and-capacity">5. Lab 03 — Preflight health and capacity</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#6-lab-04--validate-manifests-and-configuration">6. Lab 04 — Validate manifests and configuration</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">R347</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#7-lab-05--plan-deployment-waves-and-blast-radius">7. Lab 05 — Plan deployment waves and blast radius</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/canarying-releases/">R556</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#8-lab-06--safe-deployment-rollout">8. Lab 06 — Safe Deployment rollout</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/">R361</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#9-lab-07--verify-application-slos">9. Lab 07 — Verify application SLOs</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/canarying-releases/">R556</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#10-lab-08--rollback-and-forward-fix-decision">10. Lab 08 — Rollback and forward-fix decision</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">R362</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#11-lab-09--node-maintenance-and-draining">11. Lab 09 — Node maintenance and draining</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#12-lab-10--stateful-change-readiness">12. Lab 10 — Stateful change readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#13-lab-11--network-dns-and-admission-changes">13. Lab 11 — Network, DNS and admission changes</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#14-lab-12--change-communications-and-command-roles">14. Lab 12 — Change communications and command roles</a></td>
+<td>1 text</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#15-lab-13--incident-during-a-change">15. Lab 13 — Incident during a change</a></td>
+<td>1 powershell</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#16-lab-14--write-a-reusable-sre-runbook">16. Lab 14 — Write a reusable SRE runbook</a></td>
+<td>1 text</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#17-lab-15--game-day-and-tabletop-review">17. Lab 15 — Game day and tabletop review</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#18-lab-16--final-change-acceptance">18. Lab 16 — Final change acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/canarying-releases/">R556</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#19-production-runbook-change-failure-response">19. Production runbook: change failure response</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#20-cleanup-and-handoff">20. Cleanup and handoff</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/099-production-change-management-and-sre-runbooks.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="chapter-100--advanced-production-recovery-project">Chapter 100 — Advanced Production Recovery Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Examples</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#mission-and-learning-objectives">Mission and learning objectives</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#1-recovery-architecture-and-dependencies">1. Recovery architecture and dependencies</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#2-lab-environment-and-guardrails">2. Lab environment and guardrails</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#3-lab-01--create-incident-charter-and-roles">3. Lab 01 — Create incident charter and roles</a></td>
+<td>1 text</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#4-lab-02--establish-a-healthy-baseline">4. Lab 02 — Establish a healthy baseline</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#5-lab-03--observability-and-alert-acceptance">5. Lab 03 — Observability and alert acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#6-lab-04--application-configuration-outage">6. Lab 04 — Application configuration outage</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#7-lab-05--deployment-failure-and-rollback">7. Lab 05 — Deployment failure and rollback</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/">R361</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#8-lab-06--node-disruption-and-workload-rescheduling">8. Lab 06 — Node disruption and workload rescheduling</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#9-lab-07--admission-policy-regression">9. Lab 07 — Admission-policy regression</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#10-lab-08--operator-and-crd-reconciliation-failure">10. Lab 08 — Operator and CRD reconciliation failure</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#11-lab-09--gpu-workload-recovery-optional-hardware-track">11. Lab 09 — GPU workload recovery (optional hardware track)</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#12-lab-10--stateful-recovery-and-data-integrity">12. Lab 10 — Stateful recovery and data integrity</a></td>
+<td>1 python</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://docs.python.org/3/library/sqlite3.html">R160</a> <a href="https://www.sqlite.org/pragma.html#pragma_integrity_check">R584</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#13-lab-11--gitops-reconciliation-delay">13. Lab 11 — GitOps reconciliation delay</a></td>
+<td>Prose</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#14-lab-12--cluster-api-connectivity-incident">14. Lab 12 — Cluster API connectivity incident</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#15-lab-13--multi-cluster-service-recovery">15. Lab 13 — Multi-cluster service recovery</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#16-lab-14--compound-incident-simulation">16. Lab 14 — Compound incident simulation</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a> <a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#17-lab-15--recovery-verification-and-acceptance-gates">17. Lab 15 — Recovery verification and acceptance gates</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a> <a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#18-lab-16--incident-timeline-and-blameless-review">18. Lab 16 — Incident timeline and blameless review</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#19-lab-17--recovery-automation-and-guardrails">19. Lab 17 — Recovery automation and guardrails</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#20-lab-18--final-capstone-review">20. Lab 18 — Final capstone review</a></td>
+<td>Prose</td>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#21-cleanup-and-handoff">21. Cleanup and handoff</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#22-part-20-summary">22. Part 20 summary</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/100-advanced-production-recovery-project.html#references">References</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-091-100.md">Markdown source</a></footer></main></div></body></html>

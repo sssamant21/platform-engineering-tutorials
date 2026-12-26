@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 051 — High Availability Control Plane Design · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 051 — High Availability Control Plane Design</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-requests-reach-cluster-state">2. How requests reach cluster state</a><a href="#3-architecture-choices-and-failure-domains">3. Architecture choices and failure domains</a><a href="#4-lab-prerequisites-and-guardrails">4. Lab prerequisites and guardrails</a><a href="#5-lab-1--build-a-topology-inventory">5. Lab 1 — Build a topology inventory</a><a href="#6-lab-2--separate-reachability-readiness-and-capacity">6. Lab 2 — Separate reachability, readiness and capacity</a><a href="#7-lab-3--observe-leader-election-and-useful-work">7. Lab 3 — Observe leader election and useful work</a><a href="#8-lab-4--test-voter-placement-against-zone-loss">8. Lab 4 — Test voter placement against zone loss</a><a href="#9-lab-5--evaluate-application-availability-independently">9. Lab 5 — Evaluate application availability independently</a><a href="#10-lab-6--write-the-architecture-decision">10. Lab 6 — Write the architecture decision</a><a href="#11-lab-7--diagnose-an-intermittent-outage">11. Lab 7 — Diagnose an intermittent outage</a><a href="#12-control-plane-ha-monitoring-and-slos">12. Control-plane HA monitoring and SLOs</a><a href="#13-production-incident-runbook">13. Production incident runbook</a><a href="#14-failure-and-recovery-matrix">14. Failure and recovery matrix</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 11 — High Availability and Resilience</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-051--high-availability-control-plane-design">Chapter 051 — High Availability Control Plane Design</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 11 — High Availability and Disaster Recovery</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes platform architects, cluster administrators<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-requests-reach-cluster-state">2. How requests reach cluster state</a><a href="#3-architecture-choices-and-failure-domains">3. Architecture choices and failure domains</a><a href="#4-lab-prerequisites-and-guardrails">4. Lab prerequisites and guardrails</a><a href="#5-lab-1--build-a-topology-inventory">5. Lab 1 — Build a topology inventory</a><a href="#6-lab-2--separate-reachability-readiness-and-capacity">6. Lab 2 — Separate reachability, readiness and capacity</a><a href="#7-lab-3--observe-leader-election-and-useful-work">7. Lab 3 — Observe leader election and useful work</a><a href="#8-lab-4--test-voter-placement-against-zone-loss">8. Lab 4 — Test voter placement against zone loss</a><a href="#9-lab-5--evaluate-application-availability-independently">9. Lab 5 — Evaluate application availability independently</a><a href="#10-lab-6--write-the-architecture-decision">10. Lab 6 — Write the architecture decision</a><a href="#11-lab-7--diagnose-an-intermittent-outage">11. Lab 7 — Diagnose an intermittent outage</a><a href="#12-control-plane-ha-monitoring-and-slos">12. Control-plane HA monitoring and SLOs</a><a href="#13-production-incident-runbook">13. Production incident runbook</a><a href="#14-failure-and-recovery-matrix">14. Failure and recovery matrix</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 11 — High Availability and Disaster Recovery</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-051--high-availability-control-plane-design">Chapter 051 — High Availability Control Plane Design</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 11 — High Availability and Disaster Recovery</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes platform architects, cluster administrators<br />
 <strong>Prerequisites:</strong> Chapters 006–010, 021–025, 046–050; kubectl, PowerShell 7.3+, Python 3.11+ and approved staging read access. Provider monitoring can substitute for hidden control-plane data.</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A healthcare application platform must tolerate the loss of a control-plane VM or availability zone. The existing architecture has one stable API endpoint and three control-plane instances, but the team has not verified load-balancer health checks, etcd quorum placement, leader election, zone distribution or recovery procedures. A single control-plane outage must not turn into a prolonged management-plane outage or unsafe etcd recovery.</p>
@@ -22,19 +20,18 @@
 </ol>
 <h2 id="2-how-requests-reach-cluster-state">2. How requests reach cluster state</h2>
 <p>A stable endpoint gives clients one address even as API server instances change. The address can be backed by redundant load balancers. One DNS name alone says nothing about how many independent paths serve it.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow14.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
-    Clients["Operators and kubelets"] --&gt; LB["Stable API endpoint"]
-    LB --&gt; A["API server A"]
-    LB --&gt; B["API server B"]
-    LB --&gt; C["API server C"]
-    A --&gt; EA["etcd voter A"]
-    B --&gt; EB["etcd voter B"]
-    C --&gt; EC["etcd voter C"]
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow14.svg"><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+    Clients[&quot;Operators and kubelets&quot;] --&gt; LB[&quot;Stable API endpoint&quot;]
+    LB --&gt; A[&quot;API server A&quot;]
+    LB --&gt; B[&quot;API server B&quot;]
+    LB --&gt; C[&quot;API server C&quot;]
+    A --&gt; EA[&quot;etcd voter A&quot;]
+    B --&gt; EB[&quot;etcd voter B&quot;]
+    C --&gt; EC[&quot;etcd voter C&quot;]
     EA &lt;--&gt; EB
     EB &lt;--&gt; EC
     EA &lt;--&gt; EC
-</code></pre></details>
-<p>This example shows the request path for three stacked kubeadm hosts, one per zone. Each API server uses its local etcd endpoint. The peer links carry consensus traffic. A successful state change needs a communicating majority of voters. Clients contact the API endpoint and do not participate in the etcd vote.</p>
+</code></pre></details><p>This example shows the request path for three stacked kubeadm hosts, one per zone. Each API server uses its local etcd endpoint. The peer links carry consensus traffic. A successful state change needs a communicating majority of voters. Clients contact the API endpoint and do not participate in the etcd vote.</p>
 <p>API servers normally serve requests concurrently. The scheduler and controller manager are separate API clients. In a typical HA installation, replicas of each component elect a leader for their own work. They observe and update objects through the API server. The scheduler does not write its bindings directly to etcd. The etcd Raft leader is a third, independent role.</p>
 <p><strong>Follow one failure.</strong> If the scheduler leader stops, a healthy API server may still accept a Pod. That Pod may wait for scheduling until a successor takes over. A failed API readiness probe, a growing unscheduled backlog and a lost etcd majority therefore call for different evidence.</p>
 <h2 id="3-architecture-choices-and-failure-domains">3. Architecture choices and failure domains</h2>
@@ -136,7 +133,7 @@ function Read-Ch051Cluster {
 }
 Read-Ch051Cluster config view --minify -o jsonpath='{.clusters[0].cluster.server}'
 </code></pre>
-<p>Confirm the endpoint against your cluster inventory. Keep the context unchanged. Record UTC timestamps, client network, cluster type and evidence source. Redact private addresses and sensitive object details from shared reports. An unavailable query is an evidence gap. Continue with independent monitoring if the API is unavailable.</p>
+<p>Confirm the endpoint against your cluster inventory. The wrapper stops on any nonzero exit. A denied auth can-i check therefore stops its block. Record the denial and run only independently authorized checks. Keep the context unchanged. Record UTC timestamps, client network, cluster type and evidence source. Redact private addresses and sensitive object details from shared reports. An unavailable query is an evidence gap. Continue with independent monitoring if the API is unavailable.</p>
 <h2 id="5-lab-1--build-a-topology-inventory">5. Lab 1 — Build a topology inventory</h2>
 <pre><code class="language-powershell">Get-Date -AsUTC -Format o
 Read-Ch051Cluster version
@@ -266,25 +263,25 @@ Read-Ch051Cluster get deployments -A
 
 def evaluate(counts):
     if not counts or any(n &lt; 0 for n in counts) or sum(counts) == 0:
-        raise ValueError("Supply nonnegative counts with at least one voter")
+        raise ValueError(&quot;Supply nonnegative counts with at least one voter&quot;)
     total = sum(counts)
     quorum = total // 2 + 1
     remaining = [total - lost for lost in counts]
     return quorum, remaining, min(remaining) &gt;= quorum
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Check one-zone voter loss")
-    parser.add_argument("counts", type=int, nargs="+")
+if __name__ == &quot;__main__&quot;:
+    parser = argparse.ArgumentParser(description=&quot;Check one-zone voter loss&quot;)
+    parser.add_argument(&quot;counts&quot;, type=int, nargs=&quot;+&quot;)
     args = parser.parse_args()
     try:
         quorum, survivors, safe = evaluate(args.counts)
     except ValueError as error:
         parser.error(str(error))
-    print("Quorum", quorum)
+    print(&quot;Quorum&quot;, quorum)
     for index, count in enumerate(survivors, 1):
-        print("Zone", index, "lost, survivors", count, "margin", count - quorum)
-    print("PASS" if safe else "HOLD")
+        print(&quot;Zone&quot;, index, &quot;lost, survivors&quot;, count, &quot;margin&quot;, count - quorum)
+    print(&quot;PASS&quot; if safe else &quot;HOLD&quot;)
     raise SystemExit(0 if safe else 1)
 </code></pre>
 <pre><code class="language-powershell">python .\zone_check.py 2 2 1
@@ -299,7 +296,7 @@ python .\zone_check.py 3 1 1
 </ol>
 <p>Snapshot restore can discard writes after the recovery point. Plan for Kubernetes watches and informer caches using the version-specific etcd recovery guidance. Reconcile external resources and databases separately. With a healthy majority and one failed member, follow the member repair procedure.</p>
 <h2 id="9-lab-5--evaluate-application-availability-independently">9. Lab 5 — Evaluate application availability independently</h2>
-<pre><code class="language-powershell">Read-Ch051Cluster get deployments,statefulsets -A
+<pre><code class="language-powershell">Read-Ch051Cluster get 'deployments,statefulsets' -A
 Read-Ch051Cluster get pdb -A -o wide
 Read-Ch051Cluster get pods -A -o wide
 Read-Ch051Cluster get nodes -L topology.kubernetes.io/zone
@@ -314,7 +311,7 @@ if ($ns -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or $service -cnotmatch '^[a-z0-9][a-z
     throw 'Review namespace and Service name'
 }
 Read-Ch051Cluster -n $ns get service $service -o wide
-Read-Ch051Cluster -n $ns get endpointslices -l "kubernetes.io/service-name=$service" -o wide
+Read-Ch051Cluster -n $ns get endpointslices -l &quot;kubernetes.io/service-name=$service&quot; -o wide
 Read-Ch051Cluster -n $ns get pods -o wide
 </code></pre>
 <p>For each zone, remove its capacity on paper. Account for topology spread, anti-affinity, DaemonSet overhead, available IPs and volume node affinity. A PodDisruptionBudget can constrain voluntary eviction but cannot prevent zone failure. Existing traffic may continue during API loss while failed Pods cannot be replaced and routing information becomes stale.</p>
@@ -532,20 +529,20 @@ Read-Ch051Cluster -n $ns get pods -o wide
 </table></div>
 <h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
 <ul>
-<li>☐ Control-plane ownership and topology documented.</li>
-<li>☐ Stable API endpoint and LB HA design reviewed.</li>
-<li>☐ API server readiness and connectivity inspected.</li>
-<li>☐ Scheduler/controller-manager leader election assessed.</li>
-<li>☐ Stacked versus external etcd tradeoffs documented.</li>
-<li>☐ Quorum arithmetic and AZ failure tolerance validated.</li>
-<li>☐ etcd backup and restore test requirements recorded.</li>
-<li>☐ Worker, storage and application HA assessed separately.</li>
-<li>☐ HA monitoring signals and escalation ownership defined.</li>
-<li>☐ Control-plane outage tabletop completed.</li>
-<li>☐ RTO/RPO, runbook and design decision record produced.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Control-plane ownership and topology documented.</li>
+<li>[ ] Stable API endpoint and LB HA design reviewed.</li>
+<li>[ ] API server readiness and connectivity inspected.</li>
+<li>[ ] Scheduler/controller-manager leader election assessed.</li>
+<li>[ ] Stacked versus external etcd tradeoffs documented.</li>
+<li>[ ] Quorum arithmetic and AZ failure tolerance validated.</li>
+<li>[ ] etcd backup and restore test requirements recorded.</li>
+<li>[ ] Worker, storage and application HA assessed separately.</li>
+<li>[ ] HA monitoring signals and escalation ownership defined.</li>
+<li>[ ] Control-plane outage tabletop completed.</li>
+<li>[ ] RTO/RPO, runbook and design decision record produced.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent technical review pending.</p>
 <h2 id="16-references">16. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">Kubernetes HA Topology Options</a></li>
@@ -558,7 +555,6 @@ Read-Ch051Cluster -n $ns get pods -o wide
 <li><a href="https://etcd.io/docs/v3.6/op-guide/failures/">etcd failure modes</a></li>
 <li><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">etcd disaster recovery and revision handling</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="050-cluster-upgrade-and-maintenance-project.html">← Previous · 050</a> · <a href="../index.html">Chapter index</a> · <a href="052-etcd-operations-quorum-and-recovery.html">Next · Chapter 052 — etcd Operations, Quorum and Recovery →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/051-high-availability-control-plane-design.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/051-high-availability-control-plane-design.md">Markdown source</a></footer></main></div></body></html>

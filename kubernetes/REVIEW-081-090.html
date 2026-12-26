@@ -1,0 +1,1253 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 081–090 · AKS and GKE review</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#findings-and-corrections">Findings and corrections</a><a href="#evidence-from-the-corrected-files">Evidence from the corrected files</a><a href="#remaining-validation">Remaining validation</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-081090--aks-and-gke-review">Kubernetes Chapters 081–090 · AKS and GKE review</h1>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/f2b1b6c57a9f9284c2a0a2541733e2bae5cca0b6/kubernetes">Starting revision</a> · <a href="REFERENCE-AUDIT.html">Reference inventory</a></p>
+<p>The section index covers 205 numbered sections. It maps topics to primary sources, including supporting references from related chapters. The ten chapters cite 124 distinct destinations across 194 chapter and URL pairs. The inventory count is separate from live link availability. Local denotes exercise instructions or editorial criteria. Lab costs, sample incident times, thresholds, fictional observations, score weights and change approvals are teaching examples.</p>
+<h2 id="findings-and-corrections">Findings and corrections</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Change and reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>081</td>
+<td>Verify the <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">Kubernetes username</a> separately from the Azure sign-in and API endpoint. Require captured object IDs. Clarify system pool Pod capacity, supported VM types and sizing guidance.</td>
+</tr>
+<tr>
+<td>082</td>
+<td>Refresh the VMSS pool after approval. Inspect the admitted kind, name, namespace, replica count and pool selection. Capture the UID from creation to reduce the risk of recording a replacement.</td>
+</tr>
+<tr>
+<td>083</td>
+<td>Require a single HTTP response line. Check the completed Pod UID, exact checksum line, Azure Disk driver and PVC–PV relationship across reader handoff and cleanup.</td>
+</tr>
+<tr>
+<td>084</td>
+<td>Test Pod get, list and watch plus explicit denial of logs, Secret reads, Deployment deletion and cross-namespace reads. Include service account groups. Preserve zero Pending counts when phase samples exist.</td>
+</tr>
+<tr>
+<td>085</td>
+<td>Apply the same HTTP and disk checks to the AKS project. Reject terminating claims, mismatched PV identities and unexpected reclaim policy.</td>
+</tr>
+<tr>
+<td>086</td>
+<td>Validate every proposed IPv4 network prefix, including host bits and prefix length. Require exactly one expected HTTP response line. An operator must still review the combined network exposure.</td>
+</tr>
+<tr>
+<td>087</td>
+<td>Compare the complete Standard pool change arguments, including total bounds. Recheck the pool after approval and verify the admitted Deployment replica count.</td>
+</tr>
+<tr>
+<td>088</td>
+<td>Check the exact checksum and emitting Pod, then verify the zonal disk handle, driver and both Kubernetes identities across the writer-to-reader transition.</td>
+</tr>
+<tr>
+<td>089</td>
+<td>Test all granted Pod verbs and the optional log subresource. Keep transport failures distinct from authorization denials. Clarify metric sources and two-step upgrade constraints.</td>
+</tr>
+<tr>
+<td>090</td>
+<td>Carry disk checks into the GKE project and constrain node targets and recovery options using the emulated control plane version.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The HTTP labs also drop the BusyBox wget retry option. The tests check response content and command success. They do not assert the number of network attempts. See <a href="https://git.busybox.net/busybox/tree/networking/wget.c?h=1_36_stable">BusyBox wget</a> and <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#uids">Kubernetes object UIDs</a>.</p>
+<h2 id="evidence-from-the-corrected-files">Evidence from the corrected files</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result and boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PowerShell</td>
+<td>PowerShell 7.4.19 parsed all 141 blocks on Linux. No Windows host or cloud credentials were used.</td>
+</tr>
+<tr>
+<td>kubectl</td>
+<td>Static screening covered 457 invocation lines using 18 help paths and global options from kubectl 1.37.0. Splatting, runtime values and server behavior require separate validation.</td>
+</tr>
+<tr>
+<td>YAML</td>
+<td>Parsed 26 fences. Strict Kubernetes 1.37 schemas passed for 40 complete objects. The remaining Pod template excerpt matched the Chapter 082 Deployment. Checked Service selectors and ports, PDB selectors, HPA targets, RoleBinding references and PVC links.</td>
+</tr>
+<tr>
+<td>Cloud commands</td>
+<td>Checked provisioning and scaling options against Azure and Google CLI references, including <a href="https://docs.cloud.google.com/sdk/gcloud/reference">gcloud global flags</a>. Compiled 12 Azure JMESPath expressions. Verified one valid CIDR list and seven rejection cases with the Chapter 086 loop. No provider CLI calls were executed.</td>
+</tr>
+<tr>
+<td>Permissions</td>
+<td>Ran both PowerShell access helpers with simulated kubectl decisions derived from the Role rules. Fourteen allow or deny cases passed. Both rejected missing decisions. These fixtures exclude actual IAM, group grants and other bindings.</td>
+</tr>
+<tr>
+<td>HTTP</td>
+<td>Eight Deployment commands returned the expected marker with BusyBox httpd and wget over loopback. Used temporary directories, a local port and BusyBox 1.37. The supplied 1.36 image, networking and security contexts need cluster execution.</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Four pairs of writer and reader scripts passed missing-file rejection, write, overwrite rejection and readback with the documented SHA-256 values in temporary directories. Each PowerShell checker accepted the expected line and rejected a bad digest, suffix, wrong path, duplicate lines and changed Pod UID.</td>
+</tr>
+<tr>
+<td>Monitoring</td>
+<td>Prometheus 3.5 promtool passed twelve cases across six expressions. Each platform covered Pending counts of zero and one, a 15-minute counter increase, healthy node exclusion and two unhealthy samples. These tests assume the documented labels and collection coverage.</td>
+</tr>
+<tr>
+<td>Curriculum</td>
+<td>Repository checker passed for 105 chapters and 715 internal links. It inventories 585 distinct external destinations.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="remaining-validation">Remaining validation</h2>
+<p>Run the examples in approved Windows sessions against isolated AKS and GKE environments. Verify private endpoint and identity mapping, actual provider CLI output, Terraform configuration, supported versions, admission, scheduling, costs, network controls, IAM, telemetry, disk attachment, backup recovery and cleanup. Review live ownership before deletion. UID checks cannot make a separate read and delete atomic. Neither cloud infrastructure nor the published site was changed. Independent review remains open.</p>
+<h2 id="section-index">Section index</h2>
+<h3 id="081--azure-aks-architecture-and-provisioning">081 · Azure AKS Architecture and Provisioning</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/">R447</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#2-aks-architecture-and-shared-responsibility">2. AKS architecture and shared responsibility</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-clusters-workloads">R457</a> <a href="https://learn.microsoft.com/en-us/azure/aks/">R447</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#3-lab-1--verify-azure-identity-subscription-and-tools">3. Lab 1 — Verify Azure identity, subscription and tools</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks">R496</a> <a href="https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access">R461</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#4-lab-2--inventory-existing-aks-clusters-and-networking">4. Lab 2 — Inventory existing AKS clusters and networking</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks">R496</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#5-lab-3--design-vnet-subnet-and-pod-ip-capacity">5. Lab 3 — Design VNet, subnet and Pod IP capacity</a></td>
+<td>1 text, 1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">R450</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">R459</a> <a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq">R495</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#6-lab-4--private-cluster-and-api-endpoint-design">6. Lab 4 — Private cluster and API endpoint design</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/private-clusters">R475</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#7-lab-5--understand-microsoft-entra-azure-rbac-and-managed-identities">7. Lab 5 — Understand Microsoft Entra, Azure RBAC and managed identities</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">R466</a> <a href="https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac">R470</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-managed-identity">R484</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#8-lab-6--plan-system-and-user-node-pools">8. Lab 6 — Plan system and user node pools</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">R488</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">R485</a> <a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#9-lab-7--prepare-azure-cli-provisioning-configuration">9. Lab 7 — Prepare Azure CLI provisioning configuration</a></td>
+<td>2 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks">R496</a> <a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a> <a href="https://learn.microsoft.com/en-us/azure/aks/private-clusters">R475</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#10-lab-8--infrastructure-as-code-governance">10. Lab 8 — Infrastructure as Code governance</a></td>
+<td>1 text, 1 powershell</td>
+<td><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">R064</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#11-lab-9--configure-kubectl-and-kubelogin">11. Lab 9 — Configure kubectl and kubelogin</a></td>
+<td>1 powershell</td>
+<td><a href="https://azure.github.io/kubelogin/">R010</a> <a href="https://azure.github.io/kubelogin/cli/convert-kubeconfig.html">R011</a> <a href="https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access">R461</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#12-lab-10--validate-cluster-networking-and-add-ons">12. Lab 10 — Validate cluster networking and add-ons</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">R450</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#13-lab-11--deploy-an-isolated-application-smoke-test">13. Lab 11 — Deploy an isolated application smoke test</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-clusters-workloads">R457</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#14-lab-12--validate-storage-monitoring-and-security-baseline">14. Lab 12 — Validate storage, monitoring and security baseline</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a> <a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#15-lab-13--provisioning-failure-tabletop">15. Lab 13 — Provisioning failure tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/private-clusters">R475</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-managed-identity">R484</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#16-production-provisioning-runbook">16. Production provisioning runbook</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks">R496</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">R488</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access">R461</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#18-cleanup-and-cost-safeguards">18. Cleanup and cost safeguards</a></td>
+<td>2 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a></td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/081-azure-aks-architecture-and-provisioning.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/">R447</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="082--aks-node-pools-and-autoscaling">082 · AKS Node Pools and Autoscaling</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#2-aks-node-pool-architecture">2. AKS node pool architecture</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">R488</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">R485</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#3-lab-1--verify-subscription-cluster-and-node-pool-inventory">3. Lab 1 — Verify subscription, cluster and node pool inventory</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#4-lab-2--inspect-node-capacity-topology-and-pressure">4. Lab 2 — Inspect node capacity, topology and pressure</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/">R245</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#5-lab-3--inspect-node-pool-configuration-and-vmss-backing">5. Lab 3 — Inspect node pool configuration and VMSS backing</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">R485</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#6-lab-4--design-system-and-user-pool-separation">6. Lab 4 — Design system and user pool separation</a></td>
+<td>1 yaml</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-labels">R483</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">R488</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#7-lab-5--understand-aks-cluster-autoscaler">7. Lab 5 — Understand AKS cluster autoscaler</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">R454</a> <a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#8-lab-6--plan-a-bounded-autoscaler-change">8. Lab 6 — Plan a bounded autoscaler change</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a> <a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">R454</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#9-lab-7--generate-safe-staging-scheduling-demand">9. Lab 7 — Generate safe staging scheduling demand</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-labels">R483</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#10-lab-8--distinguish-hpa-from-node-autoscaling">10. Lab 8 — Distinguish HPA from node autoscaling</a></td>
+<td>1 powershell, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">R436</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/">R245</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#11-lab-9--spot-node-pool-design-and-interruption-handling">11. Lab 9 — Spot node pool design and interruption handling</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/spot-node-pool">R477</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#12-lab-10--poddisruptionbudgets-and-graceful-node-drains">12. Lab 10 — PodDisruptionBudgets and graceful node drains</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#13-lab-11--node-image-and-kubernetes-upgrade-planning">13. Lab 11 — Node image and Kubernetes upgrade planning</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade">R473</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster">R478</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">R482</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#14-lab-12--autoscaler-failure-incident-tabletop">14. Lab 12 — Autoscaler failure incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">R459</a> <a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#15-lab-13--cost-and-capacity-acceptance-project">15. Lab 13 — Cost and capacity acceptance project</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">R454</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">R485</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#16-production-node-pool-operations-runbook">16. Production node pool operations runbook</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">R482</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#18-cleanup-and-safety">18. Cleanup and safety</a></td>
+<td>2 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">R454</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#19-acceptance-checklist">19. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/082-aks-node-pools-and-autoscaling.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="083--aks-networking-load-balancing-and-storage">083 · AKS Networking, Load Balancing and Storage</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#2-aks-networking-and-storage-architecture">2. AKS networking and storage architecture</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#3-lab-1--verify-identity-and-cluster-network-profile">3. Lab 1 — Verify identity and cluster network profile</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">R450</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#4-lab-2--inspect-vnet-subnets-nsgs-and-routes">4. Lab 2 — Inspect VNet, subnets, NSGs and routes</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">R459</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#5-lab-3--compare-azure-cni-overlay-and-pod-subnet">5. Lab 3 — Compare Azure CNI Overlay and Pod Subnet</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">R450</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">R459</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#6-lab-4--inspect-cni-coredns-and-service-routing">6. Lab 4 — Inspect CNI, CoreDNS and Service routing</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#7-lab-5--deploy-an-isolated-clusterip-service">7. Lab 5 — Deploy an isolated ClusterIP Service</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#8-lab-6--design-internal-and-external-azure-load-balancer-services">8. Lab 6 — Design internal and external Azure Load Balancer Services</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/internal-lb">R467</a> <a href="https://learn.microsoft.com/en-us/azure/aks/load-balancer-standard">R469</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#9-lab-7--review-ingress-and-tls-architecture">9. Lab 7 — Review ingress and TLS architecture</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/app-routing">R448</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#10-lab-8--networkpolicy-nsg-and-private-endpoint-security">10. Lab 8 — NetworkPolicy, NSG and private endpoint security</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-network-policies">R486</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#11-lab-9--inspect-azure-disk-csi-and-storageclasses">11. Lab 9 — Inspect Azure Disk CSI and StorageClasses</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#12-lab-10--provision-a-disposable-azure-disk-pvc">12. Lab 10 — Provision a disposable Azure Disk PVC</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk">R463</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy">R494</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#13-lab-11--evaluate-azure-files-csi-shared-storage">13. Lab 11 — Evaluate Azure Files CSI shared storage</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/azure-files-aks">R451</a> <a href="https://learn.microsoft.com/en-us/azure/storage/files/storage-files-networking-overview">R493</a> <a href="https://learn.microsoft.com/en-us/troubleshoot/azure/azure-storage/files/security/files-troubleshoot-linux-nfs">R501</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#14-lab-12--network-and-storage-incident-tabletop">14. Lab 12 — Network and storage incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy">R494</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#15-lab-13--observability-and-cost-acceptance">15. Lab 13 — Observability and cost acceptance</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/load-balancer-standard">R469</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#16-production-troubleshooting-runbooks">16. Production troubleshooting runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk">R463</a> <a href="https://learn.microsoft.com/en-us/azure/aks/internal-lb">R467</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#18-cleanup-and-data-protection">18. Cleanup and data protection</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/083-aks-networking-load-balancing-and-storage.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="084--aks-identity-security-monitoring-and-upgrades">084 · AKS Identity, Security, Monitoring and Upgrades</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#2-identity-and-observability-architecture">2. Identity and observability architecture</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">R466</a> <a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#3-lab-1--verify-azure-identity-cluster-and-access-mode">3. Lab 1 — Verify Azure identity, cluster and access mode</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access">R461</a> <a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">R466</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#4-lab-2--audit-microsoft-entra-and-azure-rbac">4. Lab 2 — Audit Microsoft Entra and Azure RBAC</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a> <a href="https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac">R470</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#5-lab-3--verify-kubelogin-and-kubernetes-authorization">5. Lab 3 — Verify kubelogin and Kubernetes authorization</a></td>
+<td>2 powershell, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#6-lab-4--audit-managed-identities-and-aks-workload-identity">6. Lab 4 — Audit managed identities and AKS Workload Identity</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-managed-identity">R484</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster">R489</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a> <a href="https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential">R499</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#7-lab-5--key-vault-and-csi-secrets-design">7. Lab 5 — Key Vault and CSI secrets design</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-configuration-options">R464</a> <a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver">R465</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#8-lab-6--pod-security-network-policy-and-image-controls">8. Lab 6 — Pod security, network policy and image controls</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#9-lab-7--audit-azure-diagnostic-logs-and-activity-records">9. Lab 7 — Audit Azure diagnostic logs and activity records</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#10-lab-8--establish-monitoring-and-slo-baselines">10. Lab 8 — Establish monitoring and SLO baselines</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#11-lab-9--prometheus-grafana-and-alert-acceptance">11. Lab 9 — Prometheus, Grafana and alert acceptance</a></td>
+<td>3 promql</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/containers/prometheus-metrics-scrape-default">R491</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#12-lab-10--assess-aks-upgrade-compatibility">12. Lab 10 — Assess AKS upgrade compatibility</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">R479</a> <a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#13-lab-11--prepare-a-controlled-aks-upgrade-runbook">13. Lab 11 — Prepare a controlled AKS upgrade runbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version">R476</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">R479</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image">R481</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#14-lab-12--identity-and-upgrade-incident-tabletop">14. Lab 12 — Identity and upgrade incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a> <a href="https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version">R476</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#15-lab-13--security-and-upgrade-operational-acceptance">15. Lab 13 — Security and upgrade operational acceptance</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac">R470</a> <a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#16-production-incident-runbooks">16. Production incident runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">R479</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver">R465</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#18-cost-and-governance">18. Cost and governance</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#19-cleanup-and-acceptance-checklist">19. Cleanup and acceptance checklist</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="085--aks-production-operations-project">085 · AKS Production Operations Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#1-capstone-mission-and-production-scenario">1. Capstone mission and production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#2-reference-production-architecture">2. Reference production architecture</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/">R447</a> <a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#3-exercise-charter-and-stop-conditions">3. Exercise charter and stop conditions</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#4-lab-1--verify-azure-identity-and-aks-cluster-baseline">4. Lab 1 — Verify Azure identity and AKS cluster baseline</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#5-lab-2--inventory-node-pools-and-autoscaling">5. Lab 2 — Inventory node pools and autoscaling</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">R454</a> <a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a> <a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">R485</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#6-lab-3--validate-azure-cni-vnet-and-coredns">6. Lab 3 — Validate Azure CNI, VNet and CoreDNS</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">R459</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#7-lab-4--deploy-a-disposable-staging-application">7. Lab 4 — Deploy a disposable staging application</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#8-lab-5--review-azure-load-balancer-and-ingress">8. Lab 5 — Review Azure Load Balancer and ingress</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/internal-lb">R467</a> <a href="https://learn.microsoft.com/en-us/azure/aks/app-routing">R448</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#9-lab-6--validate-azure-disk-csi-and-data-integrity">9. Lab 6 — Validate Azure Disk CSI and data integrity</a></td>
+<td>3 powershell, 2 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk">R463</a> <a href="https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy">R494</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#10-lab-7--audit-entra-azure-rbac-and-workload-identity">10. Lab 7 — Audit Entra, Azure RBAC and workload identity</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">R466</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#11-lab-8--review-key-vault-and-secrets-controls">11. Lab 8 — Review Key Vault and secrets controls</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-configuration-options">R464</a> <a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver">R465</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#12-lab-9--build-monitoring-and-incident-response-scorecard">12. Lab 9 — Build monitoring and incident response scorecard</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#13-lab-10--multi-layer-aks-incident-simulation">13. Lab 10 — Multi-layer AKS incident simulation</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a> <a href="https://learn.microsoft.com/en-us/azure/aks/internal-lb">R467</a> <a href="https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy">R494</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#14-lab-11--aks-upgrade-and-maintenance-readiness">14. Lab 11 — AKS upgrade and maintenance readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version">R476</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">R479</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#15-lab-12--dr-backup-and-cost-readiness">15. Lab 12 — DR, backup and cost readiness</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#16-lab-13--final-operational-handover-and-acceptance">16. Lab 13 — Final operational handover and acceptance</a></td>
+<td>1 text</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#17-production-operations-runbooks">17. Production operations runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a> <a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#18-troubleshooting-matrix">18. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#19-cleanup-and-safety">19. Cleanup and safety</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk">R463</a></td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#20-capstone-acceptance-checklist">20. Capstone acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/085-aks-production-operations-project.html#21-references">21. References</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="086--google-gke-architecture-control-plane-and-cluster-provisioning">086 · Google GKE Architecture, Control Plane and Cluster Provisioning</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">R026</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#2-gke-architecture-and-shared-responsibility">2. GKE architecture and shared responsibility</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">R026</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#3-lab-1--verify-tooling-identity-project-and-billing-boundary">3. Lab 1 — Verify tooling, identity, project and billing boundary</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control">R119</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#4-lab-2--inventory-existing-gke-clusters-and-cluster-modes">4. Lab 2 — Inventory existing GKE clusters and cluster modes</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://cloud.google.com/sdk/gcloud/reference/container/clusters">R043</a> <a href="https://docs.cloud.google.com/sdk/gcloud/reference/billing/projects/describe">R141</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters">R139</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#5-lab-3--standard-versus-autopilot">5. Lab 3 — Standard versus Autopilot</a></td>
+<td>1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#6-lab-4--regional-versus-zonal-architecture">6. Lab 4 — Regional versus zonal architecture</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">R031</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#7-lab-5--vpc-native-networking-and-ip-capacity">7. Lab 5 — VPC-native networking and IP capacity</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr">R129</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#8-lab-6--private-control-plane-access-and-dns">8. Lab 6 — Private control-plane access and DNS</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/private-cluster-concept">R030</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">R133</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#9-lab-7--iam-kubernetes-rbac-and-workload-identity">9. Lab 7 — IAM, Kubernetes RBAC and workload identity</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control">R119</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts">R136</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#10-lab-8--provisioning-plan-with-gcloud">10. Lab 8 — Provisioning plan with gcloud</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/create">R142</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">R133</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#11-lab-9--infrastructure-as-code-review">11. Lab 9 — Infrastructure as Code review</a></td>
+<td>1 text, 1 powershell</td>
+<td><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">R064</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#12-lab-10--configure-kubeconfig-and-verify-cluster-access">12. Lab 10 — Configure kubeconfig and verify cluster access</a></td>
+<td>2 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a> <a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials">R143</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#13-lab-11--inspect-gke-networking-and-csi">13. Lab 11 — Inspect GKE networking and CSI</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">R118</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#14-lab-12--deploy-an-isolated-smoke-test">14. Lab 12 — Deploy an isolated smoke test</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#15-lab-13--logging-monitoring-and-security-readiness">15. Lab 13 — Logging, monitoring and security readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs">R016</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">R032</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#16-lab-14--provisioning-failure-tabletop">16. Lab 14 — Provisioning failure tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">R133</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts">R136</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#17-production-provisioning-runbook">17. Production provisioning runbook</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">R026</a> <a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/create">R142</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#18-troubleshooting-matrix">18. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#19-cleanup-and-safeguards">19. Cleanup and safeguards</a></td>
+<td>2 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a></td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#20-acceptance-checklist">20. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#21-references">21. References</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">R026</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="087--gke-standard-vs-autopilot-node-pools-and-autoscaling">087 · GKE Standard vs Autopilot, Node Pools and Autoscaling</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#2-architecture-and-scaling-layers">2. Architecture and scaling layers</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview">R019</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#3-lab-1--verify-project-cluster-and-operating-mode">3. Lab 1 — Verify project, cluster and operating mode</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/sdk/gcloud/reference/container/node-pools">R045</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools">R028</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#4-lab-2--compare-standard-and-autopilot">4. Lab 2 — Compare Standard and Autopilot</a></td>
+<td>1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">R120</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#5-lab-3--inventory-standard-node-pools-and-machine-capacity">5. Lab 3 — Inventory Standard node pools and machine capacity</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools">R028</a> <a href="https://cloud.google.com/sdk/gcloud/reference/container/node-pools">R045</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#6-lab-4--identify-scheduler-constraints">6. Lab 4 — Identify scheduler constraints</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">R120</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#7-lab-5--design-bounded-standard-cluster-autoscaling">7. Lab 5 — Design bounded Standard cluster autoscaling</a></td>
+<td>2 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler">R126</a> <a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools/update">R145</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#8-lab-6--isolated-workload-scheduling-test">8. Lab 6 — Isolated workload scheduling test</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">R120</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools">R028</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#9-lab-7--horizontal-pod-autoscaler">9. Lab 7 — Horizontal Pod Autoscaler</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">R436</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#10-lab-8--vpa-and-resource-request-governance">10. Lab 8 — VPA and resource request governance</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/verticalpodautoscaler">R123</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#11-lab-9--spot-vm-and-interruption-tolerant-capacity">11. Lab 9 — Spot VM and interruption-tolerant capacity</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms">R040</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/autopilot-spot-pods">R125</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#12-lab-10--poddisruptionbudgets-and-maintenance-safety">12. Lab 10 — PodDisruptionBudgets and maintenance safety</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#13-lab-11--node-upgrades-and-release-channel-readiness">13. Lab 11 — Node upgrades and release channel readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-auto-upgrades">R027</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">R032</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">R121</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">R137</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#14-lab-12--autoscaling-failure-tabletop">14. Lab 12 — Autoscaling failure tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler">R126</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#15-lab-13--capacity-and-finops-acceptance">15. Lab 13 — Capacity and FinOps acceptance</a></td>
+<td>1 text</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/pricing">R140</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">R120</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#16-production-operations-runbook">16. Production operations runbook</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">R121</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools">R028</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler">R126</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#18-cleanup">18. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools/update">R145</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#19-acceptance-checklist">19. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="088--gke-networking-vpc-native-clusters-load-balancing-and-storage">088 · GKE Networking, VPC-Native Clusters, Load Balancing and Storage</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#1-incident-scenario-and-objectives">1. Incident scenario and objectives</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#2-reference-architecture">2. Reference architecture</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#3-lab-1--verify-project-cluster-and-identity">3. Lab 1 — Verify project, cluster and identity</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#4-lab-2--inventory-vpc-subnet-and-secondary-ranges">4. Lab 2 — Inventory VPC, subnet and secondary ranges</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr">R129</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#5-lab-3--investigate-pod-ip-exhaustion">5. Lab 3 — Investigate Pod IP exhaustion</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr">R129</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#6-lab-4--validate-dns-services-and-endpointslices">6. Lab 4 — Validate DNS, Services and EndpointSlices</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">R118</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#7-lab-5--deploy-isolated-clusterip-smoke-test">7. Lab 5 — Deploy isolated ClusterIP smoke test</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#8-lab-6--internal-and-external-loadbalancer-services">8. Lab 6 — Internal and external LoadBalancer Services</a></td>
+<td>1 yaml</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer">R034</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer-parameters">R122</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/internal-load-balancing">R131</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#9-lab-7--ingress-and-gateway-api">9. Lab 7 — Ingress and Gateway API</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">R024</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/ingress">R025</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/deploying-gateways">R128</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#10-lab-8--networkpolicy-dataplane-v2-and-firewall-controls">10. Lab 8 — NetworkPolicy, Dataplane V2 and firewall controls</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2">R023</a> <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#11-lab-9--inspect-persistent-disk-csi-and-storageclasses">11. Lab 9 — Inspect Persistent Disk CSI and StorageClasses</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#12-lab-10--disposable-persistent-disk-pvc-test">12. Lab 10 — Disposable Persistent Disk PVC test</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#13-lab-11--filestore-csi-and-shared-filesystem-evaluation">13. Lab 11 — Filestore CSI and shared filesystem evaluation</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver">R039</a> <a href="https://docs.cloud.google.com/sdk/gcloud/reference/filestore/instances/list">R146</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#14-lab-12--hybrid-connectivity-and-private-dns-incident-tabletop">14. Lab 12 — Hybrid connectivity and private DNS incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">R118</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#15-lab-13--zonal-disk-attach-incident-tabletop">15. Lab 13 — Zonal disk attach incident tabletop</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/regional-pd">R135</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#16-lab-14--monitoring-cost-and-operational-readiness">16. Lab 14 — Monitoring, cost and operational readiness</a></td>
+<td>1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer">R034</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#17-production-runbooks">17. Production runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer-parameters">R122</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#18-troubleshooting-matrix">18. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">R118</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/regional-pd">R135</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#19-cleanup-and-safety">19. Cleanup and safety</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#20-acceptance-checklist">20. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#21-references">21. References</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="089--gke-security-workload-identity-federation-iam-monitoring-and-upgrades">089 · GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">R033</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#2-security-and-observability-architecture">2. Security and observability architecture</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">R033</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard">R017</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#3-lab-1--verify-project-identity-and-cluster">3. Lab 1 — Verify project, identity and cluster</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control">R119</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#4-lab-2--audit-google-cloud-iam-and-kubernetes-rbac">4. Lab 2 — Audit Google Cloud IAM and Kubernetes RBAC</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/iam">R130</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#5-lab-3--namespace-scoped-rbac-test">5. Lab 3 — Namespace-scoped RBAC test</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#6-lab-4--workload-identity-federation-for-gke">6. Lab 4 — Workload Identity Federation for GKE</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity">R138</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#7-lab-5--secret-manager-and-secrets-delivery">7. Lab 5 — Secret Manager and secrets delivery</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component">R148</a> <a href="https://docs.cloud.google.com/secret-manager/docs/audit-logging">R147</a> <a href="https://cloud.google.com/secret-manager/docs/overview">R046</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#8-lab-6--pod-security-and-admission-governance">8. Lab 6 — Pod security and admission governance</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">R033</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#9-lab-7--cloud-audit-logs-and-security-events">9. Lab 7 — Cloud Audit Logs and security events</a></td>
+<td>2 text</td>
+<td><a href="https://cloud.google.com/logging/docs/audit">R042</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/audit-logging">R124</a> <a href="https://docs.cloud.google.com/secret-manager/docs/audit-logging">R147</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#10-lab-8--cloud-monitoring-and-slo-baselines">10. Lab 8 — Cloud Monitoring and SLO baselines</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs">R016</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics">R127</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#11-lab-9--managed-service-for-prometheus-and-alert-acceptance">11. Lab 9 — Managed Service for Prometheus and alert acceptance</a></td>
+<td>3 promql</td>
+<td><a href="https://cloud.google.com/stackdriver/docs/managed-prometheus">R047</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/kube-state-metrics">R132</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#12-lab-10--gke-release-channels-and-upgrade-compatibility">12. Lab 10 — GKE release channels and upgrade compatibility</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">R032</a> <a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-upgrade-info">R144</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">R137</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#13-lab-11--standard-and-autopilot-upgrade-planning">13. Lab 11 — Standard and Autopilot upgrade planning</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">R121</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#14-lab-12--identity-and-admission-incident-tabletop">14. Lab 12 — Identity and admission incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/iam">R130</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity">R138</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#15-lab-13--security-monitoring-and-upgrade-acceptance">15. Lab 13 — Security, monitoring and upgrade acceptance</a></td>
+<td>1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard">R017</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics">R127</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#16-production-troubleshooting-runbooks">16. Production troubleshooting runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component">R148</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">R033</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/audit-logging">R124</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#18-cost-and-governance">18. Cost and governance</a></td>
+<td>1 text</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics">R127</a> <a href="https://cloud.google.com/stackdriver/docs/managed-prometheus">R047</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#19-cleanup-and-acceptance-checklist">19. Cleanup and acceptance checklist</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">R033</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="090--gke-production-administration-troubleshooting-and-recovery-project">090 · GKE Production Administration, Troubleshooting and Recovery Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#1-capstone-mission">1. Capstone mission</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/best-practices">R015</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#2-reference-architecture">2. Reference architecture</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">R026</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#3-exercise-charter-and-safety-gates">3. Exercise charter and safety gates</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#4-lab-1--verify-project-identity-and-cluster">4. Lab 1 — Verify project, identity and cluster</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a> <a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#5-lab-2--inventory-standardautopilot-capacity">5. Lab 2 — Inventory Standard/Autopilot capacity</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#6-lab-3--vpc-native-networking-and-dns-assessment">6. Lab 3 — VPC-native networking and DNS assessment</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">R118</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#7-lab-4--deploy-an-isolated-staging-application">7. Lab 4 — Deploy an isolated staging application</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#8-lab-5--hpa-and-scheduling-review">8. Lab 5 — HPA and scheduling review</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">R315</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#9-lab-6--ingress-and-load-balancer-review">9. Lab 6 — Ingress and load balancer review</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer">R034</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/ingress">R025</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#10-lab-7--persistent-disk-csi-and-integrity-smoke-test">10. Lab 7 — Persistent Disk CSI and integrity smoke test</a></td>
+<td>3 powershell, 2 yaml</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#11-lab-8--iam-rbac-and-workload-identity-federation">11. Lab 8 — IAM, RBAC and Workload Identity Federation</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/iam">R130</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#12-lab-9--logging-monitoring-and-slo-baseline">12. Lab 9 — Logging, monitoring and SLO baseline</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics">R127</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs">R016</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#13-lab-10--multi-domain-incident-tabletop">13. Lab 10 — Multi-domain incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#14-lab-11--gke-upgrade-readiness">14. Lab 11 — GKE upgrade readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">R032</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">R121</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#15-lab-12--dr-data-recovery-and-failure-domain-tabletop">15. Lab 12 — DR, data recovery and failure-domain tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">R117</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#16-lab-13--cost-quota-and-capacity-acceptance">16. Lab 13 — Cost, quota and capacity acceptance</a></td>
+<td>1 text</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/best-practices">R015</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#17-lab-14--final-operational-handover">17. Lab 14 — Final operational handover</a></td>
+<td>1 text</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#18-production-runbooks">18. Production runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/best-practices">R015</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#19-troubleshooting-matrix">19. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer">R034</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#20-cleanup-and-safety">20. Cleanup and safety</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">R315</a></td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#21-acceptance-checklist">21. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html#22-references">22. References</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/best-practices">R015</a></td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-081-090.md">Markdown source</a></footer></main></div></body></html>

@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 046 — Node Architecture, Kubelet and Node Conditions · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 046 — Node Architecture, Kubelet and Node Conditions</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-worker-node-architecture">2. Worker node architecture</a><a href="#3-node-conditions-and-meanings">3. Node conditions and meanings</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--identify-the-machine-and-software">5. Lab 1 — Identify the machine and software</a><a href="#6-lab-2--read-conditions-and-placement-restrictions">6. Lab 2 — Read conditions and placement restrictions</a><a href="#7-lab-3--compare-lease-renewals-with-ready">7. Lab 3 — Compare Lease renewals with Ready</a><a href="#8-lab-4--compare-capacity-requests-and-usage">8. Lab 4 — Compare capacity, requests and usage</a><a href="#9-lab-5--map-assigned-pods-and-find-replacements">9. Lab 5 — Map assigned Pods and find replacements</a><a href="#10-lab-6--narrow-the-fault-domain">10. Lab 6 — Narrow the fault domain</a><a href="#11-lab-7--node-incident-tabletop-and-acceptance">11. Lab 7 — Node incident tabletop and acceptance</a><a href="#12-scheduling-eviction-and-disruption-protection">12. Scheduling, eviction and disruption protection</a><a href="#13-production-node-health-runbook">13. Production node-health runbook</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 10 — Node and Cluster Lifecycle</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-046--node-architecture-kubelet-and-node-conditions">Chapter 046 — Node Architecture, Kubelet and Node Conditions</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 10 — Node Operations and Troubleshooting</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-worker-node-architecture">2. Worker node architecture</a><a href="#3-node-conditions-and-meanings">3. Node conditions and meanings</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--identify-the-machine-and-software">5. Lab 1 — Identify the machine and software</a><a href="#6-lab-2--read-conditions-and-placement-restrictions">6. Lab 2 — Read conditions and placement restrictions</a><a href="#7-lab-3--compare-lease-renewals-with-ready">7. Lab 3 — Compare Lease renewals with Ready</a><a href="#8-lab-4--compare-capacity-requests-and-usage">8. Lab 4 — Compare capacity, requests and usage</a><a href="#9-lab-5--map-assigned-pods-and-find-replacements">9. Lab 5 — Map assigned Pods and find replacements</a><a href="#10-lab-6--narrow-the-fault-domain">10. Lab 6 — Narrow the fault domain</a><a href="#11-lab-7--node-incident-tabletop-and-acceptance">11. Lab 7 — Node incident tabletop and acceptance</a><a href="#12-scheduling-eviction-and-disruption-protection">12. Scheduling, eviction and disruption protection</a><a href="#13-production-node-health-runbook">13. Production node-health runbook</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 10 — Node Operations and Troubleshooting</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-046--node-architecture-kubelet-and-node-conditions">Chapter 046 — Node Architecture, Kubelet and Node Conditions</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 10 — Node Operations and Troubleshooting</strong><br />
+<strong>Status:</strong> Draft — documentation and offline checks complete, live validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 006–010, 016–025 and 041–045; kubectl and PowerShell 7.3+ with read access to Nodes, Pods, Events and node Leases. Metrics and host access are optional.</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>During an application incident, one worker node reports <code>NotReady</code>. Some Pods remain in <code>Running</code>, while replacements are Pending. The on-call engineer must determine whether the issue involves kubelet, container runtime, API connectivity, node resource pressure or the underlying VM. The investigation must avoid unnecessary evictions and preserve forensic evidence.</p>
@@ -130,7 +128,7 @@ Invoke-Ch046Kubectl config view --minify -o jsonpath='{.clusters[0].cluster.serv
 Invoke-Ch046Kubectl get nodes -o wide
 $node = (Read-Host 'Affected node name from the inventory').Trim()
 if ($node -cnotmatch '^[a-z0-9][a-z0-9.-]*$') { throw 'Enter one exact node name' }
-Invoke-Ch046Kubectl auth can-i get "nodes/$node"
+Invoke-Ch046Kubectl auth can-i get &quot;nodes/$node&quot;
 $initial = Invoke-Ch046Kubectl get node $node -o json | ConvertFrom-Json
 $nodeUid = $initial.metadata.uid
 if (!$nodeUid -or $initial.metadata.name -cne $node) { throw 'Check node identity' }
@@ -141,7 +139,7 @@ $nodeUid
 <h2 id="5-lab-1--identify-the-machine-and-software">5. Lab 1 — Identify the machine and software</h2>
 <pre><code class="language-powershell">function Get-Ch046Node {
     $currentNode = Invoke-Ch046Kubectl get node $node -o json | ConvertFrom-Json
-    if (!$nodeUid -or $currentNode.metadata.uid -ne $nodeUid) {
+    if (!$nodeUid -or $currentNode.metadata.deletionTimestamp -or $currentNode.metadata.uid -ne $nodeUid) {
         throw 'Node object changed. Start a separate timeline.'
     }
     return $currentNode
@@ -160,13 +158,13 @@ $snapshot.status.conditions | Select-Object type,status,reason,lastHeartbeatTime
 $snapshot.spec.unschedulable -eq $true
 $snapshot.spec.taints | Select-Object key,value,effect,timeAdded
 Invoke-Ch046Kubectl auth can-i list events --all-namespaces
-Invoke-Ch046Kubectl get events -A --field-selector "involvedObject.uid=$nodeUid" --sort-by=.metadata.creationTimestamp
+Invoke-Ch046Kubectl get events -A --field-selector &quot;involvedObject.uid=$nodeUid&quot; --sort-by=.metadata.creationTimestamp
 </code></pre>
 <p>lastTransitionTime records a change in condition status. A fresh heartbeat does not reset that time when the status stays the same. A missing unschedulable flag normally means the node is not cordoned. That alone does not make a Pod eligible.</p>
 <p>Expect the not-ready taint for Ready=False or unreachable for Ready=Unknown after controller reconciliation. Check the actual effect and matching tolerations. Pressure taints can independently restrict placement. Events are transient and may aggregate repeated observations. Sorting by creation time orders Event objects, not every occurrence. Inspect eventTime, series.lastObservedTime or lastTimestamp where populated. Keep an empty event history distinct from a failed query.</p>
 <h2 id="7-lab-3--compare-lease-renewals-with-ready">7. Lab 3 — Compare Lease renewals with Ready</h2>
 <p>A node normally has a Lease of the same name in kube-node-lease. By default the kubelet renews it about every ten seconds, independently of Node status updates. An unchanged Ready heartbeat during a short sample can be normal.</p>
-<pre><code class="language-powershell">Invoke-Ch046Kubectl auth can-i get "leases.coordination.k8s.io/$node" -n kube-node-lease
+<pre><code class="language-powershell">Invoke-Ch046Kubectl auth can-i get &quot;leases.coordination.k8s.io/$node&quot; -n kube-node-lease
 function Get-Ch046Heartbeat {
     $lease = Invoke-Ch046Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     $n = Get-Ch046Node
@@ -175,7 +173,8 @@ function Get-Ch046Heartbeat {
         throw 'Missing Ready condition or Lease data'
     }
     $owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
-    if ($owners.Count -gt 0 -and $owners[0].uid -ne $nodeUid) { throw 'Lease belongs to another Node UID' }
+    if ($owners.Count -gt 1 -or ($owners.Count -eq 1 -and
+        ($owners[0].uid -ne $nodeUid -or $owners[0].name -cne $node))) { throw 'Lease belongs to another Node UID' }
     [pscustomobject]@{
         ObservedUTC = [DateTimeOffset]::UtcNow
         NodeUID = $n.metadata.uid
@@ -193,7 +192,7 @@ $second = Get-Ch046Heartbeat
 $first, $second | Format-List
 if ($first.LeaseUID -ne $second.LeaseUID) { throw 'Lease replaced. Rebaseline before comparing.' }
 $advance = ($second.RenewUTC - $first.RenewUTC).TotalSeconds
-"Renewal timestamp change in seconds = $advance"
+&quot;Renewal timestamp change in seconds = $advance&quot;
 </code></pre>
 <div class="scroll"><table>
 <thead>
@@ -237,7 +236,7 @@ Invoke-Ch046Kubectl describe node $node
 <p>Record the measurement window and source. Missing metrics do not imply zero utilization. Inspect disk bytes and inodes, PID availability and eviction signals through approved node monitoring. CPU and memory readings alone cannot rule out those failures.</p>
 <h2 id="9-lab-5--map-assigned-pods-and-find-replacements">9. Lab 5 — Map assigned Pods and find replacements</h2>
 <p>First inventory assigned Pods. If you can only see one namespace, replace -A with -n followed by that namespace in the inventory command and document the narrower coverage.</p>
-<pre><code class="language-powershell">$assigned = Invoke-Ch046Kubectl get pods -A --field-selector "spec.nodeName=$node" -o json | ConvertFrom-Json
+<pre><code class="language-powershell">$assigned = Invoke-Ch046Kubectl get pods -A --field-selector &quot;spec.nodeName=$node&quot; -o json | ConvertFrom-Json
 foreach ($pod in $assigned.items) {
     $controller = $pod.metadata.ownerReferences | Where-Object { $_.controller -eq $true }
     $condition = $pod.status.conditions | Where-Object { $_.type -eq 'Ready' }
@@ -268,7 +267,7 @@ $target.spec.nodeName
 $target.status.conditions | Select-Object type,status,reason,message | Format-List
 $target.spec.tolerations | Select-Object key,operator,value,effect,tolerationSeconds
 $target.spec.volumes | Where-Object { $_.persistentVolumeClaim } | ForEach-Object { $_.persistentVolumeClaim.claimName }
-Invoke-Ch046Kubectl -n $ns get events --field-selector "involvedObject.uid=$($target.metadata.uid)" --sort-by=.metadata.creationTimestamp
+Invoke-Ch046Kubectl -n $ns get events --field-selector &quot;involvedObject.uid=$($target.metadata.uid)&quot; --sort-by=.metadata.creationTimestamp
 </code></pre>
 <p>If no replacement exists, investigate the owner's desired replica count, deletion state, admission events and controller behavior. An unassigned Pod with PodScheduled=False and FailedScheduling points toward placement. A scheduled Pending Pod may instead be waiting for a sandbox, image, volume or init container. Correlate Pod readiness with EndpointSlice membership, error rates and a representative application transaction.</p>
 <h2 id="10-lab-6--narrow-the-fault-domain">10. Lab 6 — Narrow the fault domain</h2>
@@ -327,9 +326,9 @@ Invoke-Ch046Kubectl -n $ns get events --field-selector "involvedObject.uid=$($ta
 <p><strong>Optional host-level checks (authorized node access only):</strong></p>
 <p>For an authorized Linux host with systemd and containerd, first match the machine to the provider ID. Use the actual incident window. Review logs locally and redact sensitive data. These commands run on the host, outside the PowerShell session.</p>
 <pre><code class="language-bash">sudo systemctl status kubelet --no-pager
-sudo journalctl -u kubelet --since "30 minutes ago" --no-pager
+sudo journalctl -u kubelet --since &quot;30 minutes ago&quot; --no-pager
 sudo systemctl status containerd --no-pager
-sudo journalctl -u containerd --since "30 minutes ago" --no-pager
+sudo journalctl -u containerd --since &quot;30 minutes ago&quot; --no-pager
 df -h
 df -i
 free -h
@@ -501,18 +500,18 @@ free -h
 <p>The core labs are read-only and create no Kubernetes resources. Remove any local incident evidence only according to your organization's retention policy. Do not delete Nodes, Leases, Pods or system DaemonSets as cleanup.</p>
 <h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
 <ul>
-<li>☐ Node components and kubelet responsibilities explained.</li>
-<li>☐ Node OS, runtime, kubelet and provider metadata inspected.</li>
-<li>☐ Node conditions and taints interpreted.</li>
-<li>☐ Two Lease samples compared with Ready and peer evidence.</li>
-<li>☐ Capacity, allocatable, requests and usage distinguished.</li>
-<li>☐ Assigned Pods and unassigned replacements investigated separately.</li>
-<li>☐ Node fault domains classified without disruptive actions.</li>
-<li>☐ Stateful and storage risks considered before recovery.</li>
-<li>☐ Node incident report and validation evidence produced.</li>
-<li>☐ Runtime lab validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Node components and kubelet responsibilities explained.</li>
+<li>[ ] Node OS, runtime, kubelet and provider metadata inspected.</li>
+<li>[ ] Node conditions and taints interpreted.</li>
+<li>[ ] Two Lease samples compared with Ready and peer evidence.</li>
+<li>[ ] Capacity, allocatable, requests and usage distinguished.</li>
+<li>[ ] Assigned Pods and unassigned replacements investigated separately.</li>
+<li>[ ] Node fault domains classified without disruptive actions.</li>
+<li>[ ] Stateful and storage risks considered before recovery.</li>
+<li>[ ] Node incident report and validation evidence produced.</li>
+<li>[ ] Runtime lab validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft. Live testing and independent technical review remain pending.</p>
 <h2 id="17-references">17. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">Kubernetes Nodes</a></li>
@@ -527,7 +526,6 @@ free -h
 <li><a href="https://kubernetes.io/releases/version-skew-policy/">Version skew policy</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/architecture/leases/">Lease API</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="045-kubernetes-security-hardening-project.html">← Previous · 045</a> · <a href="../index.html">Chapter index</a> · <a href="047-cordon-drain-and-node-maintenance.html">Next · Chapter 047 — Cordon, Drain and Node Maintenance →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/046-node-architecture-kubelet-and-node-conditions.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/046-node-architecture-kubelet-and-node-conditions.md">Markdown source</a></footer></main></div></body></html>

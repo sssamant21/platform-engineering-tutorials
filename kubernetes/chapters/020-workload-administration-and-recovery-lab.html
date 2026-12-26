@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 020 — Workload Administration and Recovery Lab · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 020 — Workload Administration and Recovery Lab</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-scenario">1. Mission and scenario</a><a href="#2-outcomes">2. Outcomes</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-acceptance-matrix">5. Acceptance matrix</a><a href="#6-phase-1--establish-the-application-baseline">6. Phase 1 — Establish the application baseline</a><a href="#7-phase-2--simulate-a-stalled-deployment-rollout">7. Phase 2 — Simulate a stalled Deployment rollout</a><a href="#8-phase-3--init-container-failure-and-recovery">8. Phase 3 — Init-container failure and recovery</a><a href="#9-phase-4--liveness-failure-versus-application-crash">9. Phase 4 — Liveness failure versus application crash</a><a href="#10-phase-5--controller-reconciliation-and-pod-identity">10. Phase 5 — Controller reconciliation and Pod identity</a><a href="#11-phase-6--statefulset-identity-and-persistence">11. Phase 6 — StatefulSet identity and persistence</a><a href="#12-phase-7--daemonset-node-coverage">12. Phase 7 — DaemonSet node coverage</a><a href="#13-phase-8--failed-job-and-controlled-retry">13. Phase 8 — Failed Job and controlled retry</a><a href="#14-phase-9--cronjob-scheduling-and-controlled-execution">14. Phase 9 — CronJob scheduling and controlled execution</a><a href="#15-phase-10--evidence-collection-and-operational-assessment">15. Phase 10 — Evidence collection and operational assessment</a><a href="#16-production-incident-response-runbook">16. Production incident-response runbook</a><a href="#17-production-safeguards-and-common-anti-patterns">17. Production safeguards and common anti-patterns</a><a href="#18-cleanup-and-rollback">18. Cleanup and rollback</a><a href="#19-final-acceptance-checklist">19. Final acceptance checklist</a><a href="#20-part-04-writing-milestone-and-next-chapter">20. Part 04 writing milestone and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-020--workload-administration-and-recovery-lab">Chapter 020 — Workload Administration and Recovery Lab</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-scenario">1. Mission and scenario</a><a href="#2-outcomes">2. Outcomes</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-acceptance-matrix">5. Acceptance matrix</a><a href="#6-phase-1--establish-the-application-baseline">6. Phase 1 — Establish the application baseline</a><a href="#7-phase-2--simulate-a-stalled-deployment-rollout">7. Phase 2 — Simulate a stalled Deployment rollout</a><a href="#8-phase-3--init-container-failure-and-recovery">8. Phase 3 — Init-container failure and recovery</a><a href="#9-phase-4--liveness-failure-versus-application-crash">9. Phase 4 — Liveness failure versus application crash</a><a href="#10-phase-5--controller-reconciliation-and-pod-identity">10. Phase 5 — Controller reconciliation and Pod identity</a><a href="#11-phase-6--statefulset-identity-and-persistence">11. Phase 6 — StatefulSet identity and persistence</a><a href="#12-phase-7--daemonset-node-coverage">12. Phase 7 — DaemonSet node coverage</a><a href="#13-phase-8--failed-job-and-controlled-retry">13. Phase 8 — Failed Job and controlled retry</a><a href="#14-phase-9--cronjob-scheduling-and-controlled-execution">14. Phase 9 — CronJob scheduling and controlled execution</a><a href="#15-phase-10--evidence-collection-and-operational-assessment">15. Phase 10 — Evidence collection and operational assessment</a><a href="#16-production-incident-response-runbook">16. Production incident-response runbook</a><a href="#17-production-safeguards-and-common-anti-patterns">17. Production safeguards and common anti-patterns</a><a href="#18-cleanup-and-rollback">18. Cleanup and rollback</a><a href="#19-final-acceptance-checklist">19. Final acceptance checklist</a><a href="#20-part-04-writing-milestone-and-next-chapter">20. Part 04 writing milestone and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-020--workload-administration-and-recovery-lab">Chapter 020 — Workload Administration and Recovery Lab</h1>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 04:</strong> Pods and Workload Controllers · <strong>Type:</strong> Integrated capstone · <strong>Status:</strong> Draft — first content review complete, runtime acceptance pending</p>
 <h2 id="1-mission-and-scenario">1. Mission and scenario</h2>
 <p>You are the on-call platform engineer for a Kubernetes application namespace. A web application has a stalled rollout, a batch workload is failing, and a node-level telemetry agent needs a coverage check. A stateful service must retain its data through a Pod replacement. Your job is to diagnose each condition, recover service without unsafe deletion, and produce a reproducible incident report.</p>
@@ -60,7 +58,7 @@
 </table></div>
 <p>The cluster is intentionally small. It does not test multi-zone HA, production CSI recovery, cross-node quorum, autoscaling or security multi-tenancy.</p>
 <h2 id="4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</h2>
-<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal <code>'--'</code> before a container command so PowerShell forwards the separator to kubectl.</p>
 <pre><code class="language-powershell">docker context show
 docker version
 kind version
@@ -199,7 +197,7 @@ metadata:
   labels:
     environment: lab
     team: platform
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch020Kubectl create -f .\namespace.yaml
 Invoke-Ch020Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch020 --timeout=60s
 $nsUid = Invoke-Ch020Kubectl get namespace ch020 -o jsonpath='{.metadata.uid}'
@@ -273,12 +271,12 @@ spec:
   ports:
     - port: 80
       targetPort: http
-'@ | Set-Content -Encoding ascii .\baseline.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\baseline.yaml
 
 Invoke-Ch020Kubectl apply --dry-run=server -f .\baseline.yaml
 Invoke-Ch020Kubectl apply -f .\baseline.yaml
 Invoke-Ch020Kubectl -n ch020 rollout status deployment/web --timeout=180s
-Invoke-Ch020Kubectl -n ch020 get deployment,replicaset,pod,service -o wide
+Invoke-Ch020Kubectl -n ch020 get 'deployment,replicaset,pod,service' -o wide
 Invoke-Ch020Kubectl -n ch020 get endpointslices -l kubernetes.io/service-name=web
 </code></pre>
 <p><strong>Expected:</strong> three Ready web Pods, one active ReplicaSet and three ready Service endpoints. Capture the Deployment UID and revision before changes.</p>
@@ -293,16 +291,16 @@ spec:
   containers:
     - name: toolbox
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
           memory: 16Mi
-'@ | Set-Content -Encoding ascii .\client.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\client.yaml
 
 Invoke-Ch020Kubectl apply -f .\client.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Ready pod/client --timeout=180s
-Invoke-Ch020Kubectl -n ch020 exec client -- nslookup web.ch020.svc.cluster.local
+Invoke-Ch020Kubectl -n ch020 exec client '--' nslookup web.ch020.svc.cluster.local
 function Wait-Ch020Web {
     param([int]$Count = 3)
     $deadline = (Get-Date).AddSeconds(180)
@@ -320,7 +318,7 @@ function Wait-Ch020Web {
         } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
-            Invoke-Ch020Kubectl -n ch020 exec client -- wget -T 5 -t 1 -qO- http://web/ | Out-Host
+            Invoke-Ch020Kubectl -n ch020 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
             return $ready
         }
         Start-Sleep 2
@@ -352,13 +350,13 @@ Invoke-Ch020Kubectl -n ch020 rollout history deployment/web
 $healthyPods = $first
 $goodSets = $initialSets
 $goodRevision = [int]$initial.metadata.annotations.$revisionKey
-if ($goodRevision -le 0 -or $goodSets[0].metadata.annotations.$revisionKey -ne "$goodRevision") { throw 'Check baseline revision' }
+if ($goodRevision -le 0 -or $goodSets[0].metadata.annotations.$revisionKey -ne &quot;$goodRevision&quot;) { throw 'Check baseline revision' }
 Invoke-Ch020Kubectl -n ch020 rollout history deployment/web --revision=$goodRevision
 </code></pre>
 <p><strong>Expected:</strong> DNS resolves the Service and HTTP returns NGINX content. The helper compares distinct Ready Pod UIDs with ready, non-terminating target UIDs. A request samples one route at one instant. Record results at each checkpoint without claiming continuous availability.</p>
 <h2 id="7-phase-2--simulate-a-stalled-deployment-rollout">7. Phase 2 — Simulate a stalled Deployment rollout</h2>
 <h3 id="71--introduce-a-bad-readiness-probe">7.1 — Introduce a bad readiness probe</h3>
-<pre><code class="language-powershell">'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/missing-health"}]' | Set-Content -Encoding ascii .\bad.json
+<pre><code class="language-powershell">'[{&quot;op&quot;:&quot;test&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/&quot;},{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/missing-health&quot;}]' | Set-Content -ErrorAction Stop -Encoding ascii .\bad.json
 Invoke-Ch020Kubectl -n ch020 patch deployment web --type=json --patch-file .\bad.json
 $deadline = (Get-Date).AddSeconds(180)
 do {
@@ -368,7 +366,7 @@ do {
     })
     if ($bad.Count -eq 1 -and $bad[0].status.containerStatuses -and $bad[0].status.containerStatuses[0].state.running) {
         $uid = $bad[0].metadata.uid
-        $events = Invoke-Ch020Kubectl -n ch020 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $events = Invoke-Ch020Kubectl -n ch020 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
         $failure = $events.items | Where-Object { $_.message -match 'Readiness probe failed.*404' }
         if ($failure -and $bad[0].status.containerStatuses[0].ready -eq $false) { break }
     }
@@ -408,7 +406,7 @@ if (Compare-Object $healthyPods.metadata.uid $confirmed.metadata.uid) { throw 'C
 Invoke-Ch020Kubectl -n ch020 get replicasets -l app=web -o wide
 Invoke-Ch020Kubectl -n ch020 rollout history deployment/web --revision=$goodRevision
 $now = Get-Ch020Deployment
-$target = @(Get-Ch020Sets | Where-Object { $_.metadata.annotations.$revisionKey -eq "$goodRevision" })
+$target = @(Get-Ch020Sets | Where-Object { $_.metadata.annotations.$revisionKey -eq &quot;$goodRevision&quot; })
 if ($now.metadata.uid -ne $deploymentUid -or $now.spec.paused -or
     $now.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/missing-health' -or
     $target.Count -ne 1 -or $target[0].metadata.uid -ne $goodSets[0].metadata.uid -or
@@ -438,7 +436,7 @@ spec:
   initContainers:
     - name: prepare
       image: busybox:1.36.1
-      command: ["sh", "-c", "echo prerequisite-failed; exit 1"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo prerequisite-failed; exit 1&quot;]
       resources:
         requests:
           cpu: 10m
@@ -446,12 +444,12 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "echo app-started; sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo app-started; sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
           memory: 16Mi
-'@ | Set-Content -Encoding ascii .\init-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\init-demo.yaml
 
 Invoke-Ch020Kubectl apply -f .\init-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -470,7 +468,7 @@ Invoke-Ch020Kubectl -n ch020 logs init-demo -c prepare --previous
 </code></pre>
 <p><strong>Expected:</strong> Pod reports an init failure/backoff; the app container has not started. Record <code>initContainerStatuses</code> and restart count.</p>
 <h3 id="82-correct-the-immutable-init-command">8.2 Correct the immutable init command</h3>
-<pre><code class="language-powershell">(Get-Content .\init-demo.yaml -Raw).Replace('echo prerequisite-failed; exit 1','echo prerequisite-ready; exit 0') | Set-Content -Encoding ascii .\init-fixed.yaml
+<pre><code class="language-powershell">(Get-Content .\init-demo.yaml -Raw).Replace('echo prerequisite-failed; exit 1','echo prerequisite-ready; exit 0') | Set-Content -ErrorAction Stop -Encoding ascii .\init-fixed.yaml
 $fixed = Invoke-Ch020Kubectl create --dry-run=client -f .\init-fixed.yaml -o json | ConvertFrom-Json
 if ($fixed.spec.initContainers[0].command[2] -ne 'echo prerequisite-ready; exit 0') { throw 'Check command replacement' }
 Invoke-Ch020Kubectl -n ch020 delete pod init-demo --timeout=120s
@@ -507,14 +505,14 @@ spec:
         requests:
           cpu: 25m
           memory: 32Mi
-'@ | Set-Content -Encoding ascii .\liveness-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\liveness-demo.yaml
 
 Invoke-Ch020Kubectl apply -f .\liveness-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
 do {
     $live = Invoke-Ch020Kubectl -n ch020 get pod liveness-demo -o json | ConvertFrom-Json
     $uid = $live.metadata.uid
-    $events = Invoke-Ch020Kubectl -n ch020 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+    $events = Invoke-Ch020Kubectl -n ch020 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
     $probe = $events.items | Where-Object { $_.message -match 'Liveness probe failed.*404' }
     $kill = $events.items | Where-Object { $_.reason -eq 'Killing' -and $_.message -match 'liveness' }
     $nginx = $live.status.containerStatuses | Where-Object name -eq nginx
@@ -601,7 +599,7 @@ spec:
       volumes:
         - name: scratch
           emptyDir: {}
-'@ | Set-Content -Encoding ascii .\stateful-identity.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful-identity.yaml
 
 Invoke-Ch020Kubectl apply --dry-run=server -f .\stateful-identity.yaml
 Invoke-Ch020Kubectl apply -f .\stateful-identity.yaml
@@ -612,26 +610,31 @@ function Replace-Ch020Pod {
     param([ValidateSet('identity-0','stateful-0')][string]$Name)
     $old = Invoke-Ch020Kubectl -n ch020 get pod $Name -o json | ConvertFrom-Json
     $controller = $old.metadata.ownerReferences | Where-Object controller
-    if ($controller.kind -ne 'StatefulSet' -or !$old.metadata.uid) { throw 'Unexpected lab Pod' }
+    $expectedSet = $Name -replace '-[0-9]+$', ''
+    $expectedUid = Invoke-Ch020Kubectl -n ch020 get statefulset $expectedSet -o jsonpath='{.metadata.uid}'
+    if (!$expectedUid -or $controller.kind -ne 'StatefulSet' -or $controller.name -ne $expectedSet -or
+        $controller.uid -ne $expectedUid -or !$old.metadata.uid -or $old.metadata.deletionTimestamp) {
+        throw 'Verify the original Pod and current StatefulSet before deletion'
+    }
     Invoke-Ch020Kubectl -n ch020 delete pod $Name --timeout=120s
     $deadline = (Get-Date).AddSeconds(180)
     do {
         $new = Invoke-Ch020Kubectl -n ch020 get pod $Name --ignore-not-found -o json | ConvertFrom-Json
-        if ($new.metadata.uid -and $new.metadata.uid -ne $old.metadata.uid -and
+        if ($new.metadata.uid -and !$new.metadata.deletionTimestamp -and $new.metadata.uid -ne $old.metadata.uid -and
             ($new.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })) {
             $owner = $new.metadata.ownerReferences | Where-Object controller
-            if ($owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
-            Write-Output "$Name old=$($old.metadata.uid) new=$($new.metadata.uid)"
+            if ($owner.kind -ne 'StatefulSet' -or $owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
+            Write-Output &quot;$Name old=$($old.metadata.uid) new=$($new.metadata.uid)&quot;
             return
         }
         Start-Sleep 2
     } while ((Get-Date) -lt $deadline)
     throw 'Check Pod events, readiness and volume attachment'
 }
-Invoke-Ch020Kubectl -n ch020 exec identity-0 -- touch /scratch/before
-Invoke-Ch020Kubectl -n ch020 exec identity-0 -- test -f /scratch/before
+Invoke-Ch020Kubectl -n ch020 exec identity-0 '--' touch /scratch/before
+Invoke-Ch020Kubectl -n ch020 exec identity-0 '--' test -f /scratch/before
 Replace-Ch020Pod -Name identity-0
-Invoke-Ch020Kubectl -n ch020 exec identity-0 -- sh -c 'test -d /scratch &amp;&amp; test ! -e /scratch/before'
+Invoke-Ch020Kubectl -n ch020 exec identity-0 '--' sh -c 'test -d /scratch &amp;&amp; test ! -e /scratch/before'
 </code></pre>
 <p>Record the unchanged name, changed UID and missing scratch marker. The StatefulSet preserves identity while the new Pod receives a fresh <code>emptyDir</code>.</p>
 <h4 id="storage-compatibility-gate-for-a11">Storage compatibility gate for A11</h4>
@@ -673,7 +676,7 @@ spec:
       containers:
         - name: app
           image: busybox:1.36.1
-          command: ["sh", "-c", "sleep 3600"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
           volumeMounts:
             - name: data
               mountPath: /data
@@ -685,11 +688,11 @@ spec:
     - metadata:
         name: data
       spec:
-        accessModes: ["ReadWriteOnce"]
+        accessModes: [&quot;ReadWriteOnce&quot;]
         resources:
           requests:
             storage: 100Mi
-'@ | Set-Content -Encoding ascii .\stateful.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful.yaml
 
 Invoke-Ch020Kubectl apply -f .\stateful.yaml
 Invoke-Ch020Kubectl -n ch020 rollout status statefulset/stateful --timeout=180s
@@ -703,13 +706,13 @@ Invoke-Ch020Kubectl get pv $pvName -o wide
 <p><strong>Expected:</strong> <code>stateful-0</code> Ready and PVC Bound.</p>
 <h3 id="113-verify-persistence-after-pod-replacement">11.3 Verify persistence after Pod replacement</h3>
 <pre><code class="language-powershell">$marker = [guid]::NewGuid().ToString()
-Invoke-Ch020Kubectl -n ch020 exec stateful-0 -- sh -c "echo $marker &gt; /data/check.txt"
+Invoke-Ch020Kubectl -n ch020 exec stateful-0 '--' sh -c &quot;echo $marker &gt; /data/check.txt&quot;
 Replace-Ch020Pod -Name stateful-0
 $after = Invoke-Ch020Kubectl -n ch020 get pvc data-stateful-0 -o json | ConvertFrom-Json
-$readBack = Invoke-Ch020Kubectl -n ch020 exec stateful-0 -- cat /data/check.txt
+$readBack = Invoke-Ch020Kubectl -n ch020 exec stateful-0 '--' cat /data/check.txt
 if ($after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
     $readBack -ne $marker) { throw 'Check claim identity, binding and file contents' }
-Write-Output "Verified claim $claimUid on $pvName"
+Write-Output &quot;Verified claim $claimUid on $pvName&quot;
 </code></pre>
 <p><strong>Expected:</strong> stable name <code>stateful-0</code>, different UID, and the same unique marker from the same PVC. This proves persistence across a Pod replacement in the lab, <strong>not</strong> multi-node disaster recovery or backup correctness.</p>
 <h2 id="12-phase-7--daemonset-node-coverage">12. Phase 7 — DaemonSet node coverage</h2>
@@ -731,12 +734,12 @@ spec:
       containers:
         - name: agent
           image: busybox:1.36.1
-          command: ["sh", "-c", "while true; do echo node-agent-alive; sleep 30; done"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;while true; do echo node-agent-alive; sleep 30; done&quot;]
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\daemonset.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\daemonset.yaml
 
 Invoke-Ch020Kubectl apply -f .\daemonset.yaml
 Invoke-Ch020Kubectl -n ch020 rollout status daemonset/node-agent --timeout=180s
@@ -766,18 +769,18 @@ spec:
       containers:
         - name: task
           image: busybox:1.36.1
-          command: ["sh", "-c", "echo validation-failed; exit 2"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo validation-failed; exit 2&quot;]
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\batch-failure.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\batch-failure.yaml
 
 Invoke-Ch020Kubectl apply -f .\batch-failure.yaml
 function Get-Ch020Attempts {
     param([string]$JobName)
     $job = Invoke-Ch020Kubectl -n ch020 get job $JobName -o json | ConvertFrom-Json
-    $pods = Invoke-Ch020Kubectl -n ch020 get pods -l "batch.kubernetes.io/job-name=$JobName" -o json | ConvertFrom-Json
+    $pods = Invoke-Ch020Kubectl -n ch020 get pods -l &quot;batch.kubernetes.io/job-name=$JobName&quot; -o json | ConvertFrom-Json
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object controller
         if (!$job.metadata.uid -or $owner.uid -ne $job.metadata.uid) { throw 'Check Job UID' }
@@ -818,12 +821,12 @@ spec:
       containers:
         - name: task
           image: busybox:1.36.1
-          command: ["sh", "-c", "echo validation-passed; exit 0"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo validation-passed; exit 0&quot;]
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\batch-recovered.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\batch-recovered.yaml
 
 Invoke-Ch020Kubectl apply -f .\batch-recovered.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=complete job/batch-recovered --timeout=240s
@@ -843,8 +846,8 @@ metadata:
   name: periodic-check
   namespace: ch020
 spec:
-  schedule: "*/5 * * * *"
-  timeZone: "Etc/UTC"
+  schedule: &quot;*/5 * * * *&quot;
+  timeZone: &quot;Etc/UTC&quot;
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 120
   successfulJobsHistoryLimit: 2
@@ -859,12 +862,12 @@ spec:
           containers:
             - name: check
               image: busybox:1.36.1
-              command: ["sh", "-c", "date -u; echo periodic-check-ok"]
+              command: [&quot;sh&quot;, &quot;-c&quot;, &quot;date -u; echo periodic-check-ok&quot;]
               resources:
                 requests:
                   cpu: 10m
                   memory: 16Mi
-'@ | Set-Content -Encoding ascii .\cronjob.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\cronjob.yaml
 
 Invoke-Ch020Kubectl apply -f .\cronjob.yaml
 Invoke-Ch020Kubectl -n ch020 get cronjob periodic-check
@@ -886,13 +889,13 @@ do {
 } while ($true)
 $run = $scheduled[0].metadata.name
 $scheduled[0].metadata.annotations.$stampKey
-Invoke-Ch020Kubectl -n ch020 wait --for=condition=Complete "job/$run" --timeout=180s
-$scheduledLog = Invoke-Ch020Kubectl -n ch020 logs "job/$run"
+Invoke-Ch020Kubectl -n ch020 wait --for=condition=Complete &quot;job/$run&quot; --timeout=180s
+$scheduledLog = Invoke-Ch020Kubectl -n ch020 logs &quot;job/$run&quot;
 $scheduledLog
 if ($scheduledLog -notcontains 'periodic-check-ok') { throw 'Check scheduled output' }
 </code></pre>
 <p>Suspend future starts before the manual test. Suspension leaves existing Jobs running. A manually created Job can still run from the template.</p>
-<pre><code class="language-powershell">'{"spec":{"suspend":true}}' | Set-Content -Encoding ascii .\suspend.json
+<pre><code class="language-powershell">'{&quot;spec&quot;:{&quot;suspend&quot;:true}}' | Set-Content -ErrorAction Stop -Encoding ascii .\suspend.json
 Invoke-Ch020Kubectl -n ch020 patch cronjob periodic-check --type=merge --patch-file .\suspend.json
 Invoke-Ch020Kubectl -n ch020 wait --for=jsonpath='{.spec.suspend}'=true cronjob/periodic-check --timeout=30s
 Invoke-Ch020Kubectl -n ch020 create job manual-check --from=cronjob/periodic-check
@@ -906,7 +909,7 @@ Invoke-Ch020Kubectl -n ch020 get cronjob periodic-check
 <h2 id="15-phase-10--evidence-collection-and-operational-assessment">15. Phase 10 — Evidence collection and operational assessment</h2>
 <h3 id="151-read-only-diagnostic-snapshot">15.1 Read-only diagnostic snapshot</h3>
 <pre><code class="language-powershell">Invoke-Ch020Kubectl get nodes -o wide
-Invoke-Ch020Kubectl -n ch020 get deployment,replicaset,statefulset,daemonset,job,cronjob,pod,service -o wide
+Invoke-Ch020Kubectl -n ch020 get 'deployment,replicaset,statefulset,daemonset,job,cronjob,pod,service' -o wide
 Invoke-Ch020Kubectl -n ch020 get endpointslices
 Invoke-Ch020Kubectl -n ch020 get pvc
 Invoke-Ch020Kubectl -n ch020 get events --sort-by=.metadata.creationTimestamp
@@ -1081,21 +1084,21 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="19-final-acceptance-checklist">19. Final acceptance checklist</h2>
 <ul>
-<li>☐ Disposable cluster and context verified.</li>
-<li>☐ Baseline web Deployment healthy at three replicas.</li>
-<li>☐ Service DNS and HTTP verified.</li>
-<li>☐ Stalled rollout reproduced with old ready endpoints preserved.</li>
-<li>☐ Rollback restored healthy revision.</li>
-<li>☐ Init failure diagnosed and corrected by Pod recreation.</li>
-<li>☐ Probe-driven container restart demonstrated.</li>
-<li>☐ Controller-managed Pod recreated with new UID.</li>
-<li>☐ StatefulSet ordinal identity verified.</li>
-<li>☐ PVC data survived Pod replacement, or compatibility block recorded.</li>
-<li>☐ DaemonSet eligible-node coverage verified.</li>
-<li>☐ Failed Job diagnosed and new corrected Job completed.</li>
-<li>☐ CronJob scheduled run, suspension and manual execution verified.</li>
-<li>☐ Incident timeline, evidence, and root causes documented.</li>
-<li>☐ Disposable resources cleaned up safely.</li>
+<li>[ ] Disposable cluster and context verified.</li>
+<li>[ ] Baseline web Deployment healthy at three replicas.</li>
+<li>[ ] Service DNS and HTTP verified.</li>
+<li>[ ] Stalled rollout reproduced with old ready endpoints preserved.</li>
+<li>[ ] Rollback restored healthy revision.</li>
+<li>[ ] Init failure diagnosed and corrected by Pod recreation.</li>
+<li>[ ] Probe-driven container restart demonstrated.</li>
+<li>[ ] Controller-managed Pod recreated with new UID.</li>
+<li>[ ] StatefulSet ordinal identity verified.</li>
+<li>[ ] PVC data survived Pod replacement, or compatibility block recorded.</li>
+<li>[ ] DaemonSet eligible-node coverage verified.</li>
+<li>[ ] Failed Job diagnosed and new corrected Job completed.</li>
+<li>[ ] CronJob scheduled run, suspension and manual execution verified.</li>
+<li>[ ] Incident timeline, evidence, and root causes documented.</li>
+<li>[ ] Disposable resources cleaned up safely.</li>
 </ul>
 <h2 id="20-part-04-writing-milestone-and-next-chapter">20. Part 04 writing milestone and next chapter</h2>
 <div class="scroll"><table>
@@ -1156,7 +1159,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Persistent volumes and reclaim policy</a></li>
 <li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">API dry runs</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="019-statefulsets-daemonsets-jobs-and-cronjobs.html">← Previous · 019</a> · <a href="../index.html">Chapter index</a> · <a href="021-kubernetes-scheduler-internals.html">Next · Chapter 021 — Kubernetes Scheduler Internals →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/020-workload-administration-and-recovery-lab.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/020-workload-administration-and-recovery-lab.md">Markdown source</a></footer></main></div></body></html>

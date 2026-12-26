@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — Vertical Pod Autoscaler · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — Vertical Pod Autoscaler</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-a-recommendation-reaches-a-pod">2. How a recommendation reaches a Pod</a><a href="#3-requests-limits-and-scheduling">3. Requests, limits and scheduling</a><a href="#4-lab-1--check-the-installed-api">4. Lab 1 — Check the installed API</a><a href="#5-lab-2--define-the-baseline">5. Lab 2 — Define the baseline</a><a href="#6-lab-3--create-an-isolated-workload">6. Lab 3 — Create an isolated workload</a><a href="#7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</a><a href="#8-lab-5--interpret-vpa-recommendations">8. Lab 5 — Interpret VPA recommendations</a><a href="#9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</a><a href="#10-lab-7--analyze-resource-policy-and-limit-behavior">10. Lab 7 — Analyze resource policy and limit behavior</a><a href="#11-lab-8--vpa-and-hpa-interaction">11. Lab 8 — VPA and HPA interaction</a><a href="#12-lab-9--vpa-and-node-capacity-planning">12. Lab 9 — VPA and node capacity planning</a><a href="#13-lab-10--troubleshoot-missing-or-unexpected-recommendations">13. Lab 10 — Troubleshoot missing or unexpected recommendations</a><a href="#14-lab-11--stateful-database-adoption-tabletop">14. Lab 11 — Stateful database adoption tabletop</a><a href="#15-lab-12--production-rightsizing-incident-tabletop">15. Lab 12 — Production rightsizing incident tabletop</a><a href="#16-production-runbook">16. Production runbook</a><a href="#17-production-adoption-checklist">17. Production adoption checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Performance and Autoscaling</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-067--vertical-pod-autoscaler">Chapter 067 — Vertical Pod Autoscaler</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-a-recommendation-reaches-a-pod">2. How a recommendation reaches a Pod</a><a href="#3-requests-limits-and-scheduling">3. Requests, limits and scheduling</a><a href="#4-lab-1--check-the-installed-api">4. Lab 1 — Check the installed API</a><a href="#5-lab-2--define-the-baseline">5. Lab 2 — Define the baseline</a><a href="#6-lab-3--create-an-isolated-workload">6. Lab 3 — Create an isolated workload</a><a href="#7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</a><a href="#8-lab-5--interpret-vpa-recommendations">8. Lab 5 — Interpret VPA recommendations</a><a href="#9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</a><a href="#10-lab-7--analyze-resource-policy-and-limit-behavior">10. Lab 7 — Analyze resource policy and limit behavior</a><a href="#11-lab-8--vpa-and-hpa-interaction">11. Lab 8 — VPA and HPA interaction</a><a href="#12-lab-9--vpa-and-node-capacity-planning">12. Lab 9 — VPA and node capacity planning</a><a href="#13-lab-10--troubleshoot-missing-or-unexpected-recommendations">13. Lab 10 — Troubleshoot missing or unexpected recommendations</a><a href="#14-lab-11--stateful-database-adoption-tabletop">14. Lab 11 — Stateful database adoption tabletop</a><a href="#15-lab-12--production-rightsizing-incident-tabletop">15. Lab 12 — Production rightsizing incident tabletop</a><a href="#16-production-runbook">16. Production runbook</a><a href="#17-production-adoption-checklist">17. Production adoption checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Autoscaling and Capacity Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-067--vertical-pod-autoscaler">Chapter 067 — Vertical Pod Autoscaler</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
 <strong>Prerequisites:</strong> Chapter 066; kubectl; Windows PowerShell; isolated staging environment; VPA components installed for executable labs</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A Kubernetes application has been configured with CPU requests of 2 cores and memory requests of 8 GiB per Pod, yet typical usage is much lower. Meanwhile, a separate worker repeatedly experiences memory pressure during batch processing. The team needs reliable resource recommendations without unexpectedly restarting critical Pods or exceeding node capacity.</p>
@@ -83,6 +81,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Check resource policy support' }
 <p>After verifying the endpoint, create a new namespace. Stop if it already exists. Never reuse an existing namespace for this lab.</p>
 <pre><code class="language-powershell">$nsUid = kubectl --context $lab create namespace ch067 -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$nsUid) { throw 'Fresh namespace required' }
+function Confirm-Ch067Namespace {
+    $id = kubectl --context $lab get namespace ch067 -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$nsUid -or $id -ne $nsUid) { throw &quot;Namespace mismatch&quot; }
+}
 kubectl --context $lab -n ch067 get 'limitrange,resourcequota'
 </code></pre>
 <p>Save <code>ch067-workload.yaml</code>. The sleeping worker provides a low-usage baseline. It cannot simulate a production batch peak.</p>
@@ -102,6 +104,8 @@ spec:
         app: vpa-demo
     spec:
       automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -110,12 +114,12 @@ spec:
       containers:
         - name: worker
           image: busybox:1.36
-          command: ["sleep", "3600"]
+          command: [&quot;sleep&quot;, &quot;3600&quot;]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
-              drop: ["ALL"]
+              drop: [&quot;ALL&quot;]
           resources:
             requests:
               cpu: 200m
@@ -124,14 +128,15 @@ spec:
               cpu: 500m
               memory: 256Mi
 </code></pre>
-<pre><code class="language-powershell">kubectl --context $lab -n ch067 create -f .\ch067-workload.yaml
-if ($LASTEXITCODE -ne 0) { throw 'Deployment creation failed' }
+<pre><code class="language-powershell">Confirm-Ch067Namespace
+$workloadUid = kubectl --context $lab -n ch067 create -f .\ch067-workload.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$workloadUid) { throw &quot;Missing workload creation UID. Inspect partial setup.&quot; }
 kubectl --context $lab -n ch067 rollout status deployment/vpa-demo '--timeout=120s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect Pods and events' }
 kubectl --context $lab -n ch067 get pods -l app=vpa-demo -o yaml
 kubectl --context $lab -n ch067 top pods --containers
 </code></pre>
-<p>Expect two Ready Pods. Record each UID, restart count and admitted resources. Metrics can lag startup. Retry after a collection interval and investigate persistent gaps. The Deployment restarts workers after sleep exits, so clean up promptly.</p>
+<p>Expect two Ready Pods. Record each UID, restart count and admitted resources. Metrics can lag startup. Retry after a collection interval and investigate persistent gaps. The kubelet normally restarts each worker in the same Pod when sleep exits under the default Always restart policy, so clean up promptly.</p>
 <h2 id="7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</h2>
 <p><strong>Requires installed VPA CRD and recommender.</strong> Save <code>ch067-vpa.yaml</code>:</p>
 <pre><code class="language-yaml">apiVersion: autoscaling.k8s.io/v1
@@ -145,7 +150,7 @@ spec:
     kind: Deployment
     name: vpa-demo
   updatePolicy:
-    updateMode: "Off"
+    updateMode: &quot;Off&quot;
   resourcePolicy:
     containerPolicies:
       - containerName: worker
@@ -156,12 +161,13 @@ spec:
           cpu: 500m
           memory: 256Mi
         controlledValues: RequestsOnly
-        controlledResources: ["cpu", "memory"]
+        controlledResources: [&quot;cpu&quot;, &quot;memory&quot;]
 </code></pre>
 <pre><code class="language-powershell">kubectl --context $lab -n ch067 create '--dry-run=server' -f .\ch067-vpa.yaml
 if ($LASTEXITCODE -ne 0) { throw 'Check schema and admission' }
-kubectl --context $lab -n ch067 create -f .\ch067-vpa.yaml
-if ($LASTEXITCODE -ne 0) { throw 'VPA creation failed' }
+Confirm-Ch067Namespace
+$vpaUid = kubectl --context $lab -n ch067 create -f .\ch067-vpa.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or !$vpaUid) { throw &quot;Missing vpa creation UID. Inspect partial setup.&quot; }
 kubectl --context $lab -n ch067 get vpa vpa-demo
 kubectl --context $lab -n ch067 describe vpa vpa-demo
 kubectl --context $lab -n ch067 get vpa vpa-demo -o yaml
@@ -275,12 +281,12 @@ kubectl --context $lab -n ch067 describe vpa vpa-demo
 <pre><code class="language-yaml">resourcePolicy:
   containerPolicies:
     - containerName: worker
-      mode: "Auto"
+      mode: &quot;Auto&quot;
       minAllowed:
         cpu: 100m
         memory: 128Mi
       maxAllowed:
-        cpu: "2"
+        cpu: &quot;2&quot;
         memory: 2Gi
       controlledResources:
         - cpu
@@ -471,7 +477,7 @@ kubectl --context $lab -n ch067 get events '--sort-by=.metadata.creationTimestam
 <li>Preserve database quorum and storage safety.</li>
 </ol>
 <h3 id="recover-from-the-incident-in-section-15">Recover from the incident in section 15</h3>
-<p>Have the workload owner freeze competing changes and set the VPA to <code>"Off"</code> in the authoritative configuration. Verify the live mode and check for actions already in flight. Existing Pods retain admitted resources. A Deployment rollback alone may leave the same admission mutation active.</p>
+<p>Have the workload owner freeze competing changes and set the VPA to <code>&quot;Off&quot;</code> in the authoritative configuration. Verify the live mode and check for actions already in flight. Existing Pods retain admitted resources. A Deployment rollback alone may leave the same admission mutation active.</p>
 <p>Inspect Pending Pod events for placement failures and ReplicaSet events for rejected creates. Restore eligible capacity or a known-good template as appropriate. If the template is already correct, a Pending Pod can still carry the previous larger request. After verifying admission behavior, replace affected Pods under the workload's disruption procedure, one at a time. Stop if Ready capacity falls or latency worsens. Verify replacement requests and recovery before continuing.</p>
 <h3 id="verify">Verify</h3>
 <ul>
@@ -483,18 +489,18 @@ kubectl --context $lab -n ch067 get events '--sort-by=.metadata.creationTimestam
 </ul>
 <h2 id="17-production-adoption-checklist">17. Production adoption checklist</h2>
 <ul>
-<li>☐ VPA version and CRD support confirmed.</li>
-<li>☐ Resource usage history covers peak and normal periods.</li>
-<li>☐ CPU/memory requests and limits documented.</li>
-<li>☐ Off mode recommendations collected and reviewed.</li>
-<li>☐ Resource policy min/max bounds established.</li>
-<li>☐ HPA metric interactions assessed.</li>
-<li>☐ Node capacity and autoscaler behavior validated.</li>
-<li>☐ PDB, rollout and graceful termination reviewed.</li>
-<li>☐ Stateful quorum/storage/failover risks assessed.</li>
-<li>☐ Rollback, dashboards and alerting prepared.</li>
-<li>☐ Staging adoption completed before production automation.</li>
-<li>☐ Independent technical review and runtime validation recorded.</li>
+<li>[ ] VPA version and CRD support confirmed.</li>
+<li>[ ] Resource usage history covers peak and normal periods.</li>
+<li>[ ] CPU/memory requests and limits documented.</li>
+<li>[ ] Off mode recommendations collected and reviewed.</li>
+<li>[ ] Resource policy min/max bounds established.</li>
+<li>[ ] HPA metric interactions assessed.</li>
+<li>[ ] Node capacity and autoscaler behavior validated.</li>
+<li>[ ] PDB, rollout and graceful termination reviewed.</li>
+<li>[ ] Stateful quorum/storage/failover risks assessed.</li>
+<li>[ ] Rollback, dashboards and alerting prepared.</li>
+<li>[ ] Staging adoption completed before production automation.</li>
+<li>[ ] Independent technical review and runtime validation recorded.</li>
 </ul>
 <h2 id="18-cleanup">18. Cleanup</h2>
 <p>In the same session, check the original namespace UID. Remove only the two lab objects and leave namespace disposal to the staging owner. Check for any unexpected ownership changes before deletion.</p>
@@ -503,13 +509,20 @@ if ($LASTEXITCODE -ne 0 -or !$nsUid -or $currentUid -ne $nsUid) { throw 'Namespa
 kubectl --context $lab -n ch067 get deployment/vpa-demo vpa/vpa-demo -o yaml
 </code></pre>
 <p>After inspection, run the following in the same session.</p>
-<pre><code class="language-powershell">kubectl --context $lab -n ch067 delete vpa/vpa-demo --ignore-not-found
+<pre><code class="language-powershell">Confirm-Ch067Namespace
+$id = kubectl --context $lab -n ch067 get vpa/vpa-demo --ignore-not-found -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or ($id -and $id -ne $vpaUid)) { throw &quot;Check vpa ownership&quot; }
+kubectl --context $lab -n ch067 delete vpa/vpa-demo --ignore-not-found
 if ($LASTEXITCODE -ne 0) { throw 'Check VPA deletion' }
+Confirm-Ch067Namespace
+$id = kubectl --context $lab -n ch067 get deployment/vpa-demo --ignore-not-found -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or ($id -and $id -ne $workloadUid)) { throw &quot;Check workload ownership&quot; }
 kubectl --context $lab -n ch067 delete deployment/vpa-demo '--cascade=foreground' '--timeout=120s' --ignore-not-found
+if ($LASTEXITCODE -ne 0) { throw &quot;Inspect Deployment cleanup&quot; }
 kubectl --context $lab -n ch067 get 'deployments,pods,vpa'
 </code></pre>
 <p>Confirm the demo resources are gone. Do not uninstall cluster-wide VPA components or CRDs as part of chapter cleanup.</p>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent review pending.</p>
 <h2 id="19-references">19. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/vertical-pod-autoscale/">Kubernetes vertical autoscaling</a></li>
@@ -523,7 +536,6 @@ kubectl --context $lab -n ch067 get 'deployments,pods,vpa'
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
 <li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/">In-place Pod Resize</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="066-horizontal-pod-autoscaler.html">← Previous · 066</a> · <a href="../index.html">Chapter index</a> · <a href="068-cluster-autoscaler-and-karpenter.html">Next · Chapter 068 — Cluster Autoscaler and Karpenter →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/067-vertical-pod-autoscaler.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/067-vertical-pod-autoscaler.md">Markdown source</a></footer></main></div></body></html>

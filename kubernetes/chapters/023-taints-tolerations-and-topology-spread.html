@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 023 — Taints, Tolerations and Topology Spread · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 023 — Taints, Tolerations and Topology Spread</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-scenario-and-learning-outcomes">1. Scenario and learning outcomes</a><a href="#2-mental-model">2. Mental model</a><a href="#3-taints-node-level-repulsion">3. Taints: node-level repulsion</a><a href="#4-toleration-anatomy">4. Toleration anatomy</a><a href="#5-node-condition-taints">5. Node-condition taints</a><a href="#6-topology-spread-constraints">6. Topology spread constraints</a><a href="#7-how-skew-is-calculated">7. How skew is calculated</a><a href="#8-combining-taints-affinity-and-topology-spread">8. Combining taints, affinity and topology spread</a><a href="#9-production-workload-tradeoffs">9. Production workload tradeoffs</a><a href="#10-lab-prerequisites-and-safety">10. Lab prerequisites and safety</a><a href="#11-lab-a--noschedule-taint-blocks-a-pod">11. Lab A — NoSchedule taint blocks a Pod</a><a href="#12-lab-b--matching-toleration-restores-eligibility">12. Lab B — Matching toleration restores eligibility</a><a href="#13-lab-c--prefernoschedule-is-a-soft-preference">13. Lab C — PreferNoSchedule is a soft preference</a><a href="#14-lab-d--noexecute-eviction-and-tolerationseconds">14. Lab D — NoExecute eviction and tolerationSeconds</a><a href="#15-lab-e--hard-hostname-topology-spread">15. Lab E — Hard hostname topology spread</a><a href="#16-lab-f--hard-topology-spread-under-node-loss-of-eligibility">16. Lab F — Hard topology spread under node loss of eligibility</a><a href="#17-lab-g--soft-topology-spread-and-practical-tradeoffs">17. Lab G — Soft topology spread and practical tradeoffs</a><a href="#18-incident-investigation-and-troubleshooting">18. Incident investigation and troubleshooting</a><a href="#19-production-sre-runbook">19. Production SRE runbook</a><a href="#20-cleanup-and-rollback">20. Cleanup and rollback</a><a href="#21-acceptance-checklist">21. Acceptance checklist</a><a href="#22-knowledge-check">22. Knowledge check</a><a href="#23-status-and-next-chapter">23. Status and next chapter</a></aside><main><div class="kicker">Part 05 — Scheduling and Resource Management</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-023--taints-tolerations-and-topology-spread">Chapter 023 — Taints, Tolerations and Topology Spread</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-scenario-and-learning-outcomes">1. Scenario and learning outcomes</a><a href="#2-mental-model">2. Mental model</a><a href="#3-taints-node-level-repulsion">3. Taints: node-level repulsion</a><a href="#4-toleration-anatomy">4. Toleration anatomy</a><a href="#5-node-condition-taints">5. Node-condition taints</a><a href="#6-topology-spread-constraints">6. Topology spread constraints</a><a href="#7-how-skew-is-calculated">7. How skew is calculated</a><a href="#8-combining-taints-affinity-and-topology-spread">8. Combining taints, affinity and topology spread</a><a href="#9-production-workload-tradeoffs">9. Production workload tradeoffs</a><a href="#10-lab-prerequisites-and-safety">10. Lab prerequisites and safety</a><a href="#11-lab-a--noschedule-taint-blocks-a-pod">11. Lab A — NoSchedule taint blocks a Pod</a><a href="#12-lab-b--matching-toleration-restores-eligibility">12. Lab B — Matching toleration restores eligibility</a><a href="#13-lab-c--prefernoschedule-is-a-soft-preference">13. Lab C — PreferNoSchedule is a soft preference</a><a href="#14-lab-d--noexecute-eviction-and-tolerationseconds">14. Lab D — NoExecute eviction and tolerationSeconds</a><a href="#15-lab-e--hard-hostname-topology-spread">15. Lab E — Hard hostname topology spread</a><a href="#16-lab-f--hard-topology-spread-under-node-loss-of-eligibility">16. Lab F — Hard topology spread under node loss of eligibility</a><a href="#17-lab-g--soft-topology-spread-and-practical-tradeoffs">17. Lab G — Soft topology spread and practical tradeoffs</a><a href="#18-incident-investigation-and-troubleshooting">18. Incident investigation and troubleshooting</a><a href="#19-production-sre-runbook">19. Production SRE runbook</a><a href="#20-cleanup-and-rollback">20. Cleanup and rollback</a><a href="#21-acceptance-checklist">21. Acceptance checklist</a><a href="#22-knowledge-check">22. Knowledge check</a><a href="#23-status-and-next-chapter">23. Status and next chapter</a></aside><main><div class="kicker">Part 05 — Scheduling and Resource Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-023--taints-tolerations-and-topology-spread">Chapter 023 — Taints, Tolerations and Topology Spread</h1>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 05:</strong> Scheduling and Resource Management · <strong>Status:</strong> Draft — first content review complete, runtime acceptance pending</p>
 <h2 id="1-scenario-and-learning-outcomes">1. Scenario and learning outcomes</h2>
 <p>Your platform team operates general-purpose, batch and critical-service node pools across multiple failure domains. A rollout leaves Pods Pending because of untolerated taints, while another service places too many replicas on the same node. You need to restore scheduling without weakening isolation or increasing failure blast radius.</p>
@@ -47,7 +45,7 @@
 <p>After binding, the kubelet starts the workload. Adding a hard scheduling rule later does not automatically move existing Pods. A <code>NoExecute</code> taint can instead trigger eviction.</p>
 <p>Taints and tolerations are <strong>not</strong> a node selector. A Pod tolerating a taint can still be placed on another eligible node unless required node affinity or a selector constrains it. Tolerations also do not override CPU/memory, storage, or required affinity constraints.</p>
 <h2 id="3-taints-node-level-repulsion">3. Taints: node-level repulsion</h2>
-<p>Read sections 3–8 as examples. Run commands only in the isolated cluster starting in section 10. A taint has a key, optional value and effect, for example <code>workload.example.com/dedicated=analytics:NoSchedule</code>. A trailing minus sign in the kubectl taint argument requests removal. Inspect existing taints before changing them and use the specific training key and effect.</p>
+<p>Read sections 3–8 as examples. Run commands only in the isolated cluster starting in section 10. A taint has a key, optional value and effect, for example <code>workload.example.com/dedicated=analytics:NoSchedule</code>. A trailing minus sign in the kubectl taint argument requests removal. Removal by key alone affects every effect for that key. Specifying an effect narrows the match, but including the value does not protect a changed value. Verify the current entry and ownership before removal. Use the specific training key and effect.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -121,7 +119,7 @@
       matchLabels:
         app: api
 </code></pre>
-<p>A topology domain is the set of nodes sharing the same value for the specified <code>topologyKey</code>. <code>maxSkew</code> bounds the difference in matching Pod counts across eligible domains, according to the scheduler's skew calculation.</p>
+<p>A topology domain groups nodes with the same value for the specified <code>topologyKey</code>. With <code>DoNotSchedule</code>, the scheduler tests the candidate domain’s projected matching count against the global minimum plus <code>maxSkew</code>. This test does not rebalance existing Pods. With <code>ScheduleAnyway</code>, skew influences scoring.</p>
 <h3 id="key-fields">Key fields</h3>
 <div class="scroll"><table>
 <thead>
@@ -395,7 +393,7 @@ if (!$nsUid) { throw 'Missing namespace UID' }
 foreach ($node in $workers) {
     Invoke-Ch023Kubectl label node $node workload.example.com/pool=training
 }
-Invoke-Ch023Kubectl get nodes -L workload.example.com/pool,kubernetes.io/hostname
+Invoke-Ch023Kubectl get nodes -L 'workload.example.com/pool,kubernetes.io/hostname'
 $workers
 </code></pre>
 <h3 id="how-to-collect-evidence">How to collect evidence</h3>
@@ -409,10 +407,10 @@ function Wait-Ch023Blocked {
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch023Pod $Name
-        if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
+        if ($p.spec.nodeName) { throw &quot;Unexpected placement of $Name&quot; }
         $uid = $p.metadata.uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
-        $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
         $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
             $condition.reason -eq 'Unschedulable' -and $reason) {
@@ -421,7 +419,7 @@ function Wait-Ch023Blocked {
         }
         Start-Sleep 2
     } while ((Get-Date) -lt $deadline)
-    throw "Inspect conditions and events for $Name"
+    throw &quot;Inspect conditions and events for $Name&quot;
 }
 </code></pre>
 <h2 id="11-lab-a--noschedule-taint-blocks-a-pod">11. Lab A — NoSchedule taint blocks a Pod</h2>
@@ -435,11 +433,11 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "PLACEHOLDER"
+    kubernetes.io/hostname: &quot;PLACEHOLDER&quot;
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 20m
@@ -462,7 +460,7 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "PLACEHOLDER"
+    kubernetes.io/hostname: &quot;PLACEHOLDER&quot;
   tolerations:
     - key: workload.example.com/dedicated
       operator: Equal
@@ -471,7 +469,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 20m
@@ -499,11 +497,11 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "PLACEHOLDER"
+    kubernetes.io/hostname: &quot;PLACEHOLDER&quot;
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 20m
@@ -527,7 +525,7 @@ metadata:
   namespace: ch023
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "PLACEHOLDER"
+    kubernetes.io/hostname: &quot;PLACEHOLDER&quot;
   tolerations:
     - key: workload.example.com/maintenance
       operator: Equal
@@ -537,7 +535,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 20m
@@ -549,7 +547,7 @@ Invoke-Ch023Kubectl -n ch023 wait --for=condition=Ready pod/finite-toleration --
 $finite = Get-Ch023Pod finite-toleration
 if ($finite.spec.nodeName -ne $workers[2]) { throw 'Inspect target worker' }
 $uid = $finite.metadata.uid
-Invoke-Ch023Kubectl get pods -A --field-selector "spec.nodeName=$($workers[2])" -o wide
+Invoke-Ch023Kubectl get pods -A --field-selector &quot;spec.nodeName=$($workers[2])&quot; -o wide
 </code></pre>
 <p>Run the next block only after reviewing the worker inventory. Keep the taint in place until the test finishes. The cleanup runs even if the deletion wait times out.</p>
 <pre><code class="language-powershell">$start = [DateTime]::UtcNow
@@ -559,9 +557,9 @@ try {
     $added = $true
     Invoke-Ch023Kubectl -n ch023 wait --for=delete pod/finite-toleration --timeout=120s
     $end = [DateTime]::UtcNow
-    $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+    $events = Invoke-Ch023Kubectl -n ch023 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
     $events.items | Format-Table reason,message -Wrap
-    Write-Output "UID=$uid elapsed seconds=$(($end - $start).TotalSeconds)"
+    Write-Output &quot;UID=$uid elapsed seconds=$(($end - $start).TotalSeconds)&quot;
     if (!($events.items | Where-Object reason -eq TaintManagerEviction)) {
         Write-Warning 'Deletion observed. Verify eviction cause before passing Lab D.'
     }
@@ -576,7 +574,7 @@ try {
 <p>Keep the Lab A taint on the first worker. The next Deployment explicitly honors hard taints when counting domains. With three matching Pods, two usable hostnames and no explicit minimum, predict a 2/1 split. The helper reports Ready counts in worker order, including zeros.</p>
 <pre><code class="language-powershell">function Get-Ch023Counts {
     param([string]$App)
-    $list = Invoke-Ch023Kubectl -n ch023 get pods -l "app=$App" -o json | ConvertFrom-Json
+    $list = Invoke-Ch023Kubectl -n ch023 get pods -l &quot;app=$App&quot; -o json | ConvertFrom-Json
     $ready = @($list.items | Where-Object {
         !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
             $_.type -eq 'Ready' -and $_.status -eq 'True'
@@ -898,11 +896,11 @@ foreach ($worker in $workers) {
     $original = $workerNodes | Where-Object { $_.metadata.name -eq $worker }
     if ($currentNode.metadata.uid -ne $original.metadata.uid) { throw 'Node identity changed' }
     foreach ($taint in $currentNode.spec.taints) {
-        $entry = "$($taint.key)=$($taint.value):$($taint.effect)"
+        $entry = &quot;$($taint.key)=$($taint.value):$($taint.effect)&quot;
         if ($entry -in @('workload.example.com/dedicated=training:NoSchedule',
             'workload.example.com/prefer-avoid=true:PreferNoSchedule',
             'workload.example.com/maintenance=planned:NoExecute')) {
-            Invoke-Ch023Kubectl taint node $worker "$entry-"
+            Invoke-Ch023Kubectl taint node $worker &quot;$entry-&quot;
         }
     }
     if ($currentNode.metadata.labels.'workload.example.com/pool' -eq 'training') {
@@ -918,17 +916,17 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="21-acceptance-checklist">21. Acceptance checklist</h2>
 <ul>
-<li>☐ Four-node kind cluster created and exact context verified.</li>
-<li>☐ Three worker nodes labeled for training.</li>
-<li>☐ <code>NoSchedule</code> taint blocked a Pod without toleration.</li>
-<li>☐ Narrow toleration restored scheduling eligibility.</li>
-<li>☐ <code>PreferNoSchedule</code> did not hard-block placement.</li>
-<li>☐ <code>NoExecute</code> finite toleration and eventual eviction observed.</li>
-<li>☐ Hard topology spread evaluated across eligible hostnames.</li>
-<li>☐ <code>minDomains</code> rejection and recovery verified for the same Pod UID. Leave open if blocked.</li>
-<li>☐ Soft topology spread tested without assuming guaranteed distribution.</li>
-<li>☐ Captured node taints, events, placement and readiness evidence.</li>
-<li>☐ Restored node labels/taints and removed disposable resources.</li>
+<li>[ ] Four-node kind cluster created and exact context verified.</li>
+<li>[ ] Three worker nodes labeled for training.</li>
+<li>[ ] <code>NoSchedule</code> taint blocked a Pod without toleration.</li>
+<li>[ ] Narrow toleration restored scheduling eligibility.</li>
+<li>[ ] <code>PreferNoSchedule</code> did not hard-block placement.</li>
+<li>[ ] <code>NoExecute</code> finite toleration and eventual eviction observed.</li>
+<li>[ ] Hard topology spread evaluated across eligible hostnames.</li>
+<li>[ ] <code>minDomains</code> rejection and recovery verified for the same Pod UID. Leave open if blocked.</li>
+<li>[ ] Soft topology spread tested without assuming guaranteed distribution.</li>
+<li>[ ] Captured node taints, events, placement and readiness evidence.</li>
+<li>[ ] Restored node labels/taints and removed disposable resources.</li>
 </ul>
 <h3 id="lab-evidence-record">Lab evidence record</h3>
 <p>Capture UTC times, cluster version and sanitized output. Use Pass, Fail, Blocked or Not Run. Record a timeout separately from a confirmed scheduling rejection.</p>
@@ -1023,7 +1021,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <h3 id="validation-status">Validation status</h3>
 <p><strong>Draft.</strong> All seven labs and cleanup require observed runtime evidence. Local kind workers share a host and cannot demonstrate real zone fault tolerance.</p>
-<hr/>
+<hr />
 <p><a href="022-node-selectors-and-affinity-rules.html">← Previous · 022</a> · <a href="../index.html">Chapter index</a> · <a href="024-resource-requests-limits-qos-and-quotas.html">Next · Chapter 024 — Resource Requests, Limits, QoS and Quotas →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/023-taints-tolerations-and-topology-spread.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/023-taints-tolerations-and-topology-spread.md">Markdown source</a></footer></main></div></body></html>

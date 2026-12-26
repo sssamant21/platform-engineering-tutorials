@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 097 — GPU Scheduling and AI Workloads · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 097 — GPU Scheduling and AI Workloads</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-gpu-workload-architecture">1. GPU workload architecture</a><a href="#2-lab-01--preflight-inventory-and-safety">2. Lab 01 — Preflight inventory and safety</a><a href="#3-lab-02--gpu-node-hardware-and-drivers">3. Lab 02 — GPU node hardware and drivers</a><a href="#4-lab-03--nvidia-runtime-and-device-plugin">4. Lab 03 — NVIDIA runtime and device plugin</a><a href="#5-lab-04--gpu-requests-limits-and-scheduling">5. Lab 04 — GPU requests, limits and scheduling</a><a href="#6-lab-05--gpu-affinity-taints-and-tolerations">6. Lab 05 — GPU affinity, taints and tolerations</a><a href="#7-lab-06--diagnose-pending-gpu-pods">7. Lab 06 — Diagnose Pending GPU Pods</a><a href="#8-lab-07--cuda-runtime-verification">8. Lab 07 — CUDA runtime verification</a><a href="#9-lab-08--gpu-isolation-and-sharing-modes">9. Lab 08 — GPU isolation and sharing modes</a><a href="#10-lab-09--deploy-a-model-serving-workload">10. Lab 09 — Deploy a model-serving workload</a><a href="#11-lab-10--model-serving-health-and-performance">11. Lab 10 — Model-serving health and performance</a><a href="#12-lab-11--gpu-observability">12. Lab 11 — GPU observability</a><a href="#13-lab-12--scaling-and-cost-controls">13. Lab 12 — Scaling and cost controls</a><a href="#14-lab-13--gpu-workload-security">14. Lab 13 — GPU workload security</a><a href="#15-lab-14--failure-simulation-and-recovery">15. Lab 14 — Failure simulation and recovery</a><a href="#16-production-troubleshooting-runbook">16. Production troubleshooting runbook</a><a href="#17-lab-15--operational-acceptance">17. Lab 15 — Operational acceptance</a><a href="#18-cleanup-and-cost-hygiene">18. Cleanup and cost hygiene</a><a href="#references">References</a></aside><main><div class="kicker">Part 20 — Advanced Platform Engineering</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-097--gpu-scheduling-and-ai-workloads">Chapter 097 — GPU Scheduling and AI Workloads</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 20 — Advanced Platform Engineering and Production Operations</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SREs, AI platform engineers, ML engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-gpu-workload-architecture">1. GPU workload architecture</a><a href="#2-lab-01--preflight-inventory-and-safety">2. Lab 01 — Preflight inventory and safety</a><a href="#3-lab-02--gpu-node-hardware-and-drivers">3. Lab 02 — GPU node hardware and drivers</a><a href="#4-lab-03--nvidia-runtime-and-device-plugin">4. Lab 03 — NVIDIA runtime and device plugin</a><a href="#5-lab-04--gpu-requests-limits-and-scheduling">5. Lab 04 — GPU requests, limits and scheduling</a><a href="#6-lab-05--gpu-affinity-taints-and-tolerations">6. Lab 05 — GPU affinity, taints and tolerations</a><a href="#7-lab-06--diagnose-pending-gpu-pods">7. Lab 06 — Diagnose Pending GPU Pods</a><a href="#8-lab-07--cuda-runtime-verification">8. Lab 07 — CUDA runtime verification</a><a href="#9-lab-08--gpu-isolation-and-sharing-modes">9. Lab 08 — GPU isolation and sharing modes</a><a href="#10-lab-09--deploy-a-model-serving-workload">10. Lab 09 — Deploy a model-serving workload</a><a href="#11-lab-10--model-serving-health-and-performance">11. Lab 10 — Model-serving health and performance</a><a href="#12-lab-11--gpu-observability">12. Lab 11 — GPU observability</a><a href="#13-lab-12--scaling-and-cost-controls">13. Lab 12 — Scaling and cost controls</a><a href="#14-lab-13--gpu-workload-security">14. Lab 13 — GPU workload security</a><a href="#15-lab-14--failure-simulation-and-recovery">15. Lab 14 — Failure simulation and recovery</a><a href="#16-production-troubleshooting-runbook">16. Production troubleshooting runbook</a><a href="#17-lab-15--operational-acceptance">17. Lab 15 — Operational acceptance</a><a href="#18-cleanup-and-cost-hygiene">18. Cleanup and cost hygiene</a><a href="#references">References</a></aside><main><div class="kicker">Part 20 — Advanced Platform Engineering and Production Operations</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-097--gpu-scheduling-and-ai-workloads">Chapter 097 — GPU Scheduling and AI Workloads</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 20 — Advanced Platform Engineering and Production Operations</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SREs, AI platform engineers, ML engineers<br />
 <strong>Prerequisites:</strong> Chapters 021–025, 046–050, 076–090 and 096. Use PowerShell 7.4 or newer and kubectl. Hardware exercises require an approved disposable Linux cluster, an existing NVIDIA GPU pool, compatible images and a spending limit.</p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Trace a GPU request from admission to a verified computation. Distinguish placement, device visibility, CUDA execution and inference quality. Compare sharing modes and calculate cost per successful request.</p>
@@ -64,7 +62,10 @@ function Invoke-Ch097Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch097Target {
-    $url = Invoke-Ch097Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch097Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Wrong cluster' }
     $who = Invoke-Ch097Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($who -cne $subject) { throw 'Wrong identity' }
@@ -121,7 +122,7 @@ metadata:
   namespace: ch097
 spec:
   hard:
-    requests.nvidia.com/gpu: "1"
+    requests.nvidia.com/gpu: &quot;1&quot;
 </code></pre>
 <p><strong>Approved staging change.</strong> Wait for the quota controller to populate status.hard and verify zero usage. Stop if accounting is unavailable.</p>
 <pre><code class="language-powershell">Confirm-Ch097Lab
@@ -153,28 +154,28 @@ spec:
   containers:
     - name: check
       image: registry.example.com/ai/torch@sha256:0000000000000000000000000000000000000000000000000000000000000000
-      command: ["python", "-c"]
+      command: [&quot;python&quot;, &quot;-c&quot;]
       args:
         - |
           import subprocess
-          subprocess.run(["nvidia-smi", "-L"], check=True)
+          subprocess.run([&quot;nvidia-smi&quot;, &quot;-L&quot;], check=True)
           import torch
-          print("Framework:", torch.__version__, "CUDA build:", torch.version.cuda)
+          print(&quot;Framework:&quot;, torch.__version__, &quot;CUDA build:&quot;, torch.version.cuda)
           if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
-              raise RuntimeError("Expected exactly one visible CUDA device")
-          x = torch.tensor([2.0, 3.0], device="cuda:0")
+              raise RuntimeError(&quot;Expected exactly one visible CUDA device&quot;)
+          x = torch.tensor([2.0, 3.0], device=&quot;cuda:0&quot;)
           result = (x * x).sum()
           torch.cuda.synchronize(0)
           if not result.is_cuda or result.item() != 13.0:
-              raise RuntimeError("GPU computation failed")
-          print("CUDA_CHECK_OK", torch.cuda.get_device_name(0))
+              raise RuntimeError(&quot;GPU computation failed&quot;)
+          print(&quot;CUDA_CHECK_OK&quot;, torch.cuda.get_device_name(0))
       securityContext:
         allowPrivilegeEscalation: false
-        capabilities: {drop: ["ALL"]}
+        capabilities: {drop: [&quot;ALL&quot;]}
       resources:
         requests: {cpu: 250m, memory: 1Gi}
         limits:
-          cpu: "1"
+          cpu: &quot;1&quot;
           memory: 2Gi
           nvidia.com/gpu: 1
 </code></pre>
@@ -183,7 +184,11 @@ spec:
 $reviewedHash = (Get-FileHash './gpu-smoke-test.yaml' -Algorithm SHA256).Hash
 $preview = Invoke-Ch097Kube -n $ns create '--dry-run=server' -f './gpu-smoke-test.yaml' -o json | ConvertFrom-Json
 $check = @($preview.spec.containers | Where-Object { $_.name -eq 'check' })
-if ($check.Count -ne 1 -or $check[0].resources.requests.'nvidia.com/gpu' -ne '1') { throw 'Check admitted GPU request' }
+if ($preview.kind -cne 'Pod' -or $preview.metadata.name -cne 'gpu-smoke-test' -or
+    $preview.metadata.namespace -cne $ns -or $preview.spec.containers.Count -ne 1 -or
+    $preview.spec.initContainers -or $preview.spec.activeDeadlineSeconds -ne 300 -or
+    $preview.spec.restartPolicy -cne 'Never' -or $check.Count -ne 1 -or
+    $check[0].resources.limits.'nvidia.com/gpu' -ne '1' -or $check[0].resources.requests.'nvidia.com/gpu' -ne '1') { throw 'Check admitted GPU request' }
 </code></pre>
 <h2 id="6-lab-05--gpu-affinity-taints-and-tolerations">6. Lab 05 — GPU affinity, taints and tolerations</h2>
 <p>For both manifests verify the example node-pool label and dedicated=gpu:NoSchedule taint. Adapt both files consistently. Check the provider's runtime requirements, including runtimeClassName if needed. Do not assume the example keys exist.</p>
@@ -249,10 +254,20 @@ function Get-Ch097Smoke {
     return $item
 }
 $smoke = Get-Ch097Smoke
+if ($smoke.spec.containers.Count -ne 1 -or $smoke.spec.initContainers -or
+    $smoke.spec.containers[0].name -cne 'check' -or $smoke.spec.containers[0].image -cne $image -or
+    $smoke.spec.containers[0].resources.requests.'nvidia.com/gpu' -ne '1' -or
+    $smoke.spec.containers[0].resources.limits.'nvidia.com/gpu' -ne '1' -or
+    $smoke.spec.activeDeadlineSeconds -ne 300 -or $smoke.spec.restartPolicy -cne 'Never') {
+    throw 'Live Pod differs from the reviewed exercise. Follow section 18.'
+}
 Invoke-Ch097Kube -n $ns wait '--for=jsonpath={.status.phase}=Succeeded' pod/gpu-smoke-test '--timeout=360s'
 $smoke = Get-Ch097Smoke
 $lines = Invoke-Ch097Kube -n $ns logs gpu-smoke-test -c check
-if (!($lines -match '^CUDA_CHECK_OK ')) { throw 'Missing GPU result' }
+$verified = Get-Ch097Smoke
+if ($verified.metadata.deletionTimestamp -or $verified.status.phase -cne 'Succeeded' -or
+    $verified.spec.containers.Count -ne 1 -or $verified.spec.containers[0].image -cne $image -or
+    @($lines | Where-Object { $_ -cmatch '^CUDA_CHECK_OK .+' }).Count -ne 1) { throw 'Unverified GPU result' }
 $smoke.spec.nodeName
 $lines
 </code></pre>
@@ -321,13 +336,13 @@ spec:
       containers:
         - name: server
           image: registry.example.com/ai/triton-demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          command: ["tritonserver"]
-          args: ["--model-repository=/models", "--strict-readiness=true"]
+          command: [&quot;tritonserver&quot;]
+          args: [&quot;--model-repository=/models&quot;, &quot;--strict-readiness=true&quot;]
           securityContext:
             allowPrivilegeEscalation: false
-            capabilities: {drop: ["ALL"]}
+            capabilities: {drop: [&quot;ALL&quot;]}
           resources:
-            requests: {cpu: "2", memory: 8Gi}
+            requests: {cpu: &quot;2&quot;, memory: 8Gi}
             limits:
               memory: 16Gi
               nvidia.com/gpu: 1
@@ -422,7 +437,8 @@ Invoke-Ch097Kube get nodes -L 'node-pool,topology.kubernetes.io/zone'
 <p>A warm pool trades idle cost for predictable latency. For asynchronous jobs compare checkpointed interruptible capacity with the cost of retries. For inference evaluate batching, model consolidation or quantization against a quality baseline. Verify that the scaling mechanism can wake from zero and serve the first request within the SLO before adopting scale-to-zero.</p>
 <p><strong>Offline example.</strong> Two nodes run for three hours at a hypothetical USD 2.50 per node-hour. Additional metered services cost USD 3. There are 12,000 successful requests. The effective node rate already includes accelerators.</p>
 <pre><code class="language-powershell">function Get-Ch097Cost {
-    param([decimal]$NodeHours,[decimal]$NodeRate,[decimal]$OtherCost,[long]$Successes)
+    param([Parameter(Mandatory)][decimal]$NodeHours,[Parameter(Mandatory)][decimal]$NodeRate,
+          [Parameter(Mandatory)][decimal]$OtherCost,[Parameter(Mandatory)][long]$Successes)
     if ($NodeHours -lt 0 -or $NodeRate -lt 0 -or $OtherCost -lt 0 -or $Successes -lt 0) { throw 'Check inputs' }
     $total = $NodeHours * $NodeRate + $OtherCost
     $unit = $null
@@ -567,18 +583,18 @@ Get-Ch097Cost -NodeHours 6 -NodeRate 2.50d -OtherCost 3 -Successes 12000
 <h2 id="17-lab-15--operational-acceptance">17. Lab 15 — Operational acceptance</h2>
 <p>Record Pass, Fail or Not run with UTC time, platform and image versions, operator, expected outcome and sanitized evidence. A synthetic node can verify scheduler logic only.</p>
 <ul>
-<li>☐ GPU hardware, driver, runtime, plugin and Kubernetes versions inventoried.</li>
-<li>☐ <code>nvidia.com/gpu</code> allocatable confirmed on intended nodes.</li>
-<li>☐ GPU smoke-test Pod schedules and executes <code>nvidia-smi</code>.</li>
-<li>☐ CUDA operation returns the verified value on the intended GPU.</li>
-<li>☐ Taints, selectors, affinity and quotas tested with negative controls.</li>
-<li>☐ Model server starts, becomes ready and serves a representative request.</li>
-<li>☐ p95 latency, throughput, queue depth and GPU memory baselined.</li>
-<li>☐ Metrics, alerts and GPU-to-workload attribution verified.</li>
-<li>☐ Sharing/isolation mode documented and reviewed.</li>
-<li>☐ Cost per unit of work and scale-up behavior measured.</li>
-<li>☐ Incident recovery demonstrated in staging.</li>
-<li>☐ Independent technical review and runtime evidence recorded.</li>
+<li>[ ] GPU hardware, driver, runtime, plugin and Kubernetes versions inventoried.</li>
+<li>[ ] <code>nvidia.com/gpu</code> allocatable confirmed on intended nodes.</li>
+<li>[ ] GPU smoke-test Pod schedules and executes <code>nvidia-smi</code>.</li>
+<li>[ ] CUDA operation returns the verified value on the intended GPU.</li>
+<li>[ ] Taints, selectors, affinity and quotas tested with negative controls.</li>
+<li>[ ] Model server starts, becomes ready and serves a representative request.</li>
+<li>[ ] p95 latency, throughput, queue depth and GPU memory baselined.</li>
+<li>[ ] Metrics, alerts and GPU-to-workload attribution verified.</li>
+<li>[ ] Sharing/isolation mode documented and reviewed.</li>
+<li>[ ] Cost per unit of work and scale-up behavior measured.</li>
+<li>[ ] Incident recovery demonstrated in staging.</li>
+<li>[ ] Independent technical review and runtime evidence recorded.</li>
 </ul>
 <h2 id="18-cleanup-and-cost-hygiene">18. Cleanup and cost hygiene</h2>
 <p><strong>First teardown step, before serving.</strong> Use only for the directly created smoke Pod. Verify the UID in the original exclusive session and preserve logs first. For a timed-out Pod use the same identity checks. Do not wait indefinitely for it to start.</p>
@@ -605,7 +621,7 @@ Invoke-Ch097Kube -n $ns get 'deployments,replicasets,pods,services,pvc,resourceq
 <li><a href="https://github.com/NVIDIA/k8s-device-plugin">NVIDIA Kubernetes device plugin</a></li>
 <li><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html">NVIDIA GPU sharing</a></li>
 <li><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html">NVIDIA MIG configuration</a></li>
-<li><a href="https://docs.nvidia.com/datacenter/dcgm/latest/gpu-telemetry/dcgm-exporter.html">DCGM Exporter</a></li>
+<li><a href="https://docs.nvidia.com/datacenter/dcgm/latest/installation/install-dcgm-exporter.html">DCGM Exporter</a></li>
 <li><a href="https://docs.nvidia.com/deploy/nvidia-smi/index.html">NVIDIA System Management Interface</a></li>
 <li><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_available.html">PyTorch CUDA availability</a></li>
 <li><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.synchronize.html">PyTorch CUDA synchronization</a></li>
@@ -613,7 +629,6 @@ Invoke-Ch097Kube -n $ns get 'deployments,replicasets,pods,services,pvc,resourceq
 <li><a href="https://github.com/kserve/open-inference-protocol/blob/main/specification/protocol/inference_rest.md">Inference protocol and health endpoints</a></li>
 </ul>
 <p><strong>Status — Draft.</strong> GPU hardware, CUDA execution, live inference, provider cost reconciliation and independent technical review remain pending.</p>
-<hr/>
+<hr />
 <p><a href="096-crds-operators-and-custom-controllers.html">← Previous · 096</a> · <a href="../index.html">Chapter index</a> · <a href="098-multi-cluster-administration-and-fleet-management.html">Next · Chapter 098 — Multi-Cluster Administration and Fleet Management →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/097-gpu-scheduling-and-ai-workloads.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/097-gpu-scheduling-and-ai-workloads.md">Markdown source</a></footer></main></div></body></html>

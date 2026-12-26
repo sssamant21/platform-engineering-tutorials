@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 073 — Velero and Persistent Volume Backups · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 073 — Velero and Persistent Volume Backups</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-velero-architecture-and-data-protection-paths">2. Velero architecture and data protection paths</a><a href="#3-lab-1--inventory-workloads-and-persistent-state">3. Lab 1 — Inventory workloads and persistent state</a><a href="#4-lab-2--verify-velero-installation-and-health">4. Lab 2 — Verify Velero installation and health</a><a href="#5-lab-3--validate-backup-storage-and-csi-snapshot-support">5. Lab 3 — Validate backup storage and CSI snapshot support</a><a href="#6-lab-4--create-a-disposable-staging-application">6. Lab 4 — Create a disposable staging application</a><a href="#7-lab-5--create-a-scoped-velero-backup">7. Lab 5 — Create a scoped Velero backup</a><a href="#8-lab-6--verify-the-volume-operation">8. Lab 6 — Verify the volume operation</a><a href="#9-lab-7--plan-namespace-remapping-and-restore-isolation">9. Lab 7 — Plan namespace remapping and restore isolation</a><a href="#10-lab-8--restore-into-a-separate-namespace">10. Lab 8 — Restore into a separate namespace</a><a href="#11-lab-9--inspect-csi-snapshot-and-restore-portability">11. Lab 9 — Inspect CSI snapshot and restore portability</a><a href="#12-lab-10--database-consistent-backups-and-recovery">12. Lab 10 — Database-consistent backups and recovery</a><a href="#13-lab-11--eks-and-aks-storage-integration-review">13. Lab 11 — EKS and AKS storage integration review</a><a href="#14-lab-12--recovery-incident-tabletop">14. Lab 12 — Recovery incident tabletop</a><a href="#15-backup-schedule-retention-and-recovery-cost">15. Backup schedule, retention and recovery cost</a><a href="#16-production-troubleshooting-matrix">16. Production troubleshooting matrix</a><a href="#17-production-runbook">17. Production runbook</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-final-acceptance-checklist">19. Final acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 15 — Backup and Disaster Recovery</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-073--velero-and-persistent-volume-backups">Chapter 073 — Velero and Persistent Volume Backups</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, storage and cloud platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-velero-architecture-and-data-protection-paths">2. Velero architecture and data protection paths</a><a href="#3-lab-1--inventory-workloads-and-persistent-state">3. Lab 1 — Inventory workloads and persistent state</a><a href="#4-lab-2--verify-velero-installation-and-health">4. Lab 2 — Verify Velero installation and health</a><a href="#5-lab-3--validate-backup-storage-and-csi-snapshot-support">5. Lab 3 — Validate backup storage and CSI snapshot support</a><a href="#6-lab-4--create-a-disposable-staging-application">6. Lab 4 — Create a disposable staging application</a><a href="#7-lab-5--create-a-scoped-velero-backup">7. Lab 5 — Create a scoped Velero backup</a><a href="#8-lab-6--verify-the-volume-operation">8. Lab 6 — Verify the volume operation</a><a href="#9-lab-7--plan-namespace-remapping-and-restore-isolation">9. Lab 7 — Plan namespace remapping and restore isolation</a><a href="#10-lab-8--restore-into-a-separate-namespace">10. Lab 8 — Restore into a separate namespace</a><a href="#11-lab-9--inspect-csi-snapshot-and-restore-portability">11. Lab 9 — Inspect CSI snapshot and restore portability</a><a href="#12-lab-10--database-consistent-backups-and-recovery">12. Lab 10 — Database-consistent backups and recovery</a><a href="#13-lab-11--eks-and-aks-storage-integration-review">13. Lab 11 — EKS and AKS storage integration review</a><a href="#14-lab-12--recovery-incident-tabletop">14. Lab 12 — Recovery incident tabletop</a><a href="#15-backup-schedule-retention-and-recovery-cost">15. Backup schedule, retention and recovery cost</a><a href="#16-production-troubleshooting-matrix">16. Production troubleshooting matrix</a><a href="#17-production-runbook">17. Production runbook</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-final-acceptance-checklist">19. Final acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 15 — Backup, Disaster Recovery and Business Continuity</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-073--velero-and-persistent-volume-backups">Chapter 073 — Velero and Persistent Volume Backups</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, storage and cloud platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 036–040, 071–072; kubectl; Windows PowerShell; an approved isolated staging cluster; Velero 1.18 with file-system backup, Linux node agent and an approved writable backup location for the hands-on lab. CSI snapshot support is optional</p>
 <h2 id="1-production-incident-scenario">1. Production incident scenario</h2>
 <p>A production namespace is accidentally deleted. Its Deployments and Services can be recreated from GitOps, but a StatefulSet's PVC held operational data not stored elsewhere. A Velero backup job shows <code>Completed</code>; the incident commander needs to know whether it included actual volume bytes, whether the restored volume can attach in another zone, and whether the database state is consistent.</p>
@@ -145,7 +143,7 @@ metadata:
 spec:
   storageClassName: example-csi
   volumeMode: Filesystem
-  accessModes: ["ReadWriteOnce"]
+  accessModes: [&quot;ReadWriteOnce&quot;]
   resources:
     requests:
       storage: 1Gi
@@ -168,13 +166,13 @@ spec:
   containers:
     - name: demo
       image: busybox:1.36
-      command: ["sleep", "86400"]
+      command: [&quot;sleep&quot;, &quot;86400&quot;]
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         allowPrivilegeEscalation: false
         capabilities:
-          drop: ["ALL"]
+          drop: [&quot;ALL&quot;]
       resources:
         requests:
           cpu: 10m
@@ -194,10 +192,14 @@ spec:
 <pre><code class="language-powershell">$src = 'ch073-source'
 $dst = 'ch073-restore'
 $runId = [guid]::NewGuid().ToString('N')
-$backup = "ch073-b-$runId"
-$restore = "ch073-r-$runId"
+$backup = &quot;ch073-b-$runId&quot;
+$restore = &quot;ch073-r-$runId&quot;
 $sourceUid = kubectl --context $lab create namespace $src -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0 -or !$sourceUid) { throw 'Fresh source namespace required' }
+function Confirm-Ch073Source {
+    $uid = kubectl --context $lab get namespace $src -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$sourceUid -or $uid -cne $sourceUid) { throw 'Source namespace changed' }
+}
 kubectl --context $lab -n $src create -f .\ch073-app.yaml
 if ($LASTEXITCODE -ne 0) { throw 'Inspect partial creation' }
 kubectl --context $lab -n $src wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
@@ -205,38 +207,43 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect scheduling, claim binding and mounts' 
 kubectl --context $lab -n $src get 'pod/file-demo' 'pvc/app-data' -o wide
 </code></pre>
 <p>Confirm the claim is Bound. Create a random marker <strong>once on the source</strong>. Keep the run ID and digest outside the cluster. The shell uses noclobber to reject a pre-existing file.</p>
-<pre><code class="language-powershell">kubectl --context $lab -n $src exec file-demo -c demo '--' sh -c "set -C &amp;&amp; echo $runId &gt; /data/marker.txt &amp;&amp; sync"
+<pre><code class="language-powershell">Confirm-Ch073Source
+kubectl --context $lab -n $src exec file-demo -c demo '--' sh -c &quot;set -C &amp;&amp; echo $runId &gt; /data/marker.txt &amp;&amp; sync&quot;
 if ($LASTEXITCODE -ne 0) { throw 'Marker creation failed' }
 function Get-Ch073Digest([string]$Namespace) {
     $line = kubectl --context $lab -n $Namespace exec file-demo -c demo '--' sha256sum '/data/marker.txt'
     if ($LASTEXITCODE -ne 0) { throw 'Missing or unreadable marker' }
-    if ($line -match '^([0-9a-f]{64})\s') { return $Matches[1] }
+    if (@($line).Count -eq 1 -and [string]$line -match '^([0-9a-f]{64})\s') { return $Matches[1] }
     throw 'Malformed checksum'
 }
 $expected = Get-Ch073Digest $src
 [pscustomobject]@{Run=$runId; SourceUid=$sourceUid; Sha256=$expected; Backup=$backup; Restore=$restore}
 </code></pre>
 <h2 id="7-lab-5--create-a-scoped-velero-backup">7. Lab 5 — Create a scoped Velero backup</h2>
-<p>The following function polls Velero objects for up to approximately 15 minutes. A timeout stops local polling only. Inspect the existing job before retrying. Do not launch another operation while its state is uncertain.</p>
-<pre><code class="language-powershell">function Wait-Ch073Job([string]$Resource, [string]$Name) {
+<p>Intermediate phases such as WaitingForPluginOperationsPartiallyFailed can still have active work. Keep monitoring through a terminal phase. The following function polls Velero objects for up to approximately 15 minutes. A timeout stops local polling only. Inspect the existing job before retrying. Do not launch another operation while its state is uncertain.</p>
+<pre><code class="language-powershell">function Wait-Ch073Job([string]$Resource, [string]$Name, [string]$ExpectedUid) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
         $raw = kubectl --context $lab -n $vns '--request-timeout=15s' get $Resource $Name -o json
         if ($LASTEXITCODE -ne 0) { throw 'Cannot read job status' }
         $job = $raw | ConvertFrom-Json
+        if (!$ExpectedUid -or $job.metadata.uid -cne $ExpectedUid -or $job.metadata.deletionTimestamp) {
+            throw 'Velero job replaced or deleting'
+        }
         $phase = $job.status.phase
         if ($phase -eq 'Completed') {
             if ($job.status.errors -gt 0 -or $job.status.warnings -gt 0) { throw 'Review warnings or errors before proceeding' }
             return $job
         }
-        if ($phase -match 'Failed|Cancelled|Deleting') { throw "Inspect $Name in phase $phase" }
+        if ($phase -match '^(FailedValidation|Failed|PartiallyFailed|Deleting|Canceled|Cancelled)$') { throw &quot;Inspect $Name in phase $phase&quot; }
         Start-Sleep -Seconds 10
     } while ($timer.Elapsed.TotalMinutes -lt 15)
-    throw "Polling timeout for $Name"
+    throw &quot;Polling timeout for $Name&quot;
 }
 </code></pre>
 <p>Submit a namespace-scoped Backup in the Velero installation namespace. The source namespace is dedicated to this fixture. Check for injected resources before proceeding. The 24-hour TTL is a lab example. Complete verification before expiry. Disable snapshots and let the annotation select the single volume.</p>
-<pre><code class="language-powershell">$backupRequest = @{
+<pre><code class="language-powershell">Confirm-Ch073Source
+$backupRequest = @{
     apiVersion = 'velero.io/v1'
     kind = 'Backup'
     metadata = @{name=$backup; namespace=$vns}
@@ -248,27 +255,32 @@ $expected = Get-Ch073Digest $src
         defaultVolumesToFsBackup = $false
     }
 }
-$backupRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-'
+$backupUid = $backupRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Backup submission failed' }
-$backupResult = Wait-Ch073Job 'backups.velero.io' $backup
+$backupResult = Wait-Ch073Job 'backups.velero.io' $backup $backupUid
 $backupResult.status
 </code></pre>
 <h2 id="8-lab-6--verify-the-volume-operation">8. Lab 6 — Verify the volume operation</h2>
 <p>A completed Backup establishes the job phase. Require a matching PodVolumeBackup for this source Pod and volume. Check backup details for the Pod, PVC and associated PV metadata. A namespace filter can still include related cluster-scoped resources.</p>
-<pre><code class="language-powershell">function Confirm-Ch073Volume([string]$Resource, [string]$Selector, [string]$Namespace) {
+<pre><code class="language-powershell">function Confirm-Ch073Volume([string]$Resource, [string]$Selector, [string]$Namespace, [string]$JobUid) {
     $raw = kubectl --context $lab -n $vns get $Resource -l $Selector -o json
     if ($LASTEXITCODE -ne 0) { throw 'Volume evidence unavailable' }
     $items = @(($raw | ConvertFrom-Json).items | Where-Object {
         $_.spec.pod.namespace -eq $Namespace -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
     })
     if ($items.Count -ne 1 -or $items[0].status.phase -ne 'Completed') { throw 'Missing, ambiguous or incomplete volume operation' }
+    $owners = @($items[0].metadata.ownerReferences | Where-Object { $_.controller })
+    $podUid = kubectl --context $lab -n $Namespace get pod file-demo -o 'jsonpath={.metadata.uid}'
+    if ($LASTEXITCODE -ne 0 -or !$podUid -or $items[0].spec.pod.uid -cne $podUid -or
+        !$JobUid -or $owners.Count -ne 1 -or $owners[0].uid -cne $JobUid) { throw 'Volume evidence belongs to another Pod or job' }
     $items[0].metadata.name
 }
-Confirm-Ch073Volume 'podvolumebackups.velero.io' "velero.io/backup-name=$backup" $src
+Confirm-Ch073Volume 'podvolumebackups.velero.io' &quot;velero.io/backup-name=$backup&quot; $src $backupUid
 kubectl --context $lab -n $vns get backuprepositories.velero.io
 </code></pre>
 <p>Review repository readiness. Only after completion add a <strong>second file</strong> to the source. This file must remain absent from the restored volume. Keep the original source intact throughout the drill.</p>
-<pre><code class="language-powershell">kubectl --context $lab -n $src exec file-demo -c demo '--' touch '/data/after-backup'
+<pre><code class="language-powershell">Confirm-Ch073Source
+kubectl --context $lab -n $src exec file-demo -c demo '--' touch '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot create negative control' }
 </code></pre>
 <h2 id="9-lab-7--plan-namespace-remapping-and-restore-isolation">9. Lab 7 — Plan namespace remapping and restore isolation</h2>
@@ -276,7 +288,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot create negative control' }
 <p>Namespace mapping cannot rewrite arbitrary URLs, secret references or cloud identities. Keep external writes blocked. Cross-cluster recovery also requires compatible APIs, recovery credentials, accessible repositories and appropriate storage mappings.</p>
 <h2 id="10-lab-8--restore-into-a-separate-namespace">10. Lab 8 — Restore into a separate namespace</h2>
 <p>Use the original session and approved backup. Check for a target immediately before submission. Velero maps the source namespace during restore. FSB uses dynamic provisioning to obtain new storage and restores the file data during Pod initialization.</p>
-<pre><code class="language-powershell">$existing = kubectl --context $lab get namespace $dst --ignore-not-found -o name
+<pre><code class="language-powershell">$verifiedBackup = Wait-Ch073Job 'backups.velero.io' $backup $backupUid
+if (!$verifiedBackup.status.expiration -or [DateTimeOffset]$verifiedBackup.status.expiration -le [DateTimeOffset]::UtcNow) {
+    throw 'Missing expiry or expired backup'
+}
+$existing = kubectl --context $lab get namespace $dst --ignore-not-found -o name
 if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Target must be absent' }
 $restoreRequest = @{
     apiVersion = 'velero.io/v1'
@@ -288,11 +304,11 @@ $restoreRequest = @{
         namespaceMapping = @{'ch073-source'='ch073-restore'}
     }
 }
-$restoreRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-'
+$restoreUid = $restoreRequest | ConvertTo-Json -Depth 8 | kubectl --context $lab -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Restore submission failed' }
-$restoreResult = Wait-Ch073Job 'restores.velero.io' $restore
+$restoreResult = Wait-Ch073Job 'restores.velero.io' $restore $restoreUid
 $restoreResult.status
-Confirm-Ch073Volume 'podvolumerestores.velero.io' "velero.io/restore-name=$restore" $dst
+Confirm-Ch073Volume 'podvolumerestores.velero.io' &quot;velero.io/restore-name=$restore&quot; $dst $restoreUid
 kubectl --context $lab -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect init container and volume restore events' }
 </code></pre>
@@ -313,6 +329,7 @@ $original = Get-Ch073Volume $src
 $recovered = Get-Ch073Volume $dst
 if ($original.metadata.uid -eq $recovered.metadata.uid -or $original.spec.csi.volumeHandle -eq $recovered.spec.csi.volumeHandle) { throw 'Volume isolation failed' }
 if ((Get-Ch073Digest $dst) -ne $expected) { throw 'Recovered marker mismatch' }
+Confirm-Ch073Source
 kubectl --context $lab -n $src exec file-demo -c demo '--' test -f '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Source control missing' }
 kubectl --context $lab -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
@@ -569,22 +586,22 @@ kubectl --context $lab get pv -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec
 <p>After approval, the staging owner can remove the two demo Pods, then the recovered claim and finally the source claim if no longer needed. Verify each binding before removal. A Delete reclaim policy may remove the backing disk. With Retain, track any residual storage and charges. Remove namespaces only after reviewing all remaining objects. Preserve backup and repository evidence under the approved policy. Do not manually delete shared repository objects.</p>
 <h2 id="19-final-acceptance-checklist">19. Final acceptance checklist</h2>
 <ul>
-<li>☐ Source cluster and isolated staging context verified.</li>
-<li>☐ Velero version, plugins, credentials and BSL inspected.</li>
-<li>☐ CSI snapshot and file-system backup mechanisms identified.</li>
-<li>☐ PVC inventory and data consistency requirements recorded.</li>
-<li>☐ Disposable application deployed and checksum captured.</li>
-<li>☐ Scoped backup created and resource coverage inspected.</li>
-<li>☐ Actual volume byte protection positively confirmed.</li>
-<li>☐ Namespace-remapped restore executed or marked not run.</li>
-<li>☐ Restored PVC Bound and checksum verified.</li>
-<li>☐ Cloud region, topology, identity and encryption portability reviewed.</li>
-<li>☐ Database-native recovery and PITR requirements assessed.</li>
-<li>☐ Incident tabletop and RPO/RTO evidence completed.</li>
-<li>☐ Cleanup reviewed for PV reclaim and snapshot retention.</li>
-<li>☐ Independent technical review and runtime validation completed before marking Lab Validated.</li>
+<li>[ ] Source cluster and isolated staging context verified.</li>
+<li>[ ] Velero version, plugins, credentials and BSL inspected.</li>
+<li>[ ] CSI snapshot and file-system backup mechanisms identified.</li>
+<li>[ ] PVC inventory and data consistency requirements recorded.</li>
+<li>[ ] Disposable application deployed and checksum captured.</li>
+<li>[ ] Scoped backup created and resource coverage inspected.</li>
+<li>[ ] Actual volume byte protection positively confirmed.</li>
+<li>[ ] Namespace-remapped restore executed or marked not run.</li>
+<li>[ ] Restored PVC Bound and checksum verified.</li>
+<li>[ ] Cloud region, topology, identity and encryption portability reviewed.</li>
+<li>[ ] Database-native recovery and PITR requirements assessed.</li>
+<li>[ ] Incident tabletop and RPO/RTO evidence completed.</li>
+<li>[ ] Cleanup reviewed for PV reclaim and snapshot retention.</li>
+<li>[ ] Independent technical review and runtime validation completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<p><strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending.</p>
 <h2 id="20-references">20. References</h2>
 <ul>
 <li><a href="https://velero.io/docs/v1.18/api-types/backup/">Velero 1.18 Backup API</a></li>
@@ -600,7 +617,6 @@ kubectl --context $lab get pv -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec
 <li><a href="https://docs.aws.amazon.com/eks/latest/userguide/storage.html">Amazon EKS Storage</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">Azure AKS Storage</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="072-etcd-backup-and-restore.html">← Previous · 072</a> · <a href="../index.html">Chapter index</a> · <a href="074-cross-cluster-restore-and-disaster-recovery.html">Next · Chapter 074 — Cross-Cluster Restore and Disaster Recovery →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/073-velero-and-persistent-volume-backups.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/073-velero-and-persistent-volume-backups.md">Markdown source</a></footer></main></div></body></html>

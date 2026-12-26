@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 008 — kubeadm Cluster Installation · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 008 — kubeadm Cluster Installation</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-installation-flow">2. Architecture and installation flow</a><a href="#3-lab-design-and-prerequisites">3. Lab design and prerequisites</a><a href="#4-preflight-checks-on-both-linux-vms">4. Preflight checks on both Linux VMs</a><a href="#5-lab-a--configure-linux-networking-and-containerd">5. Lab A — Configure Linux networking and containerd</a><a href="#6-lab-b--install-kubeadm-kubelet-and-kubectl">6. Lab B — Install kubeadm, kubelet, and kubectl</a><a href="#7-lab-c--initialize-the-control-plane">7. Lab C — Initialize the control plane</a><a href="#8-lab-d--install-a-compatible-cni">8. Lab D — Install a compatible CNI</a><a href="#9-lab-e--join-the-worker">9. Lab E — Join the worker</a><a href="#10-lab-f--validate-application-scheduling-and-networking">10. Lab F — Validate application scheduling and networking</a><a href="#11-troubleshooting-runbook">11. Troubleshooting runbook</a><a href="#12-common-installation-mistakes">12. Common installation mistakes</a><a href="#13-production-design-considerations">13. Production design considerations</a><a href="#14-rollback-and-cleanup--disposable-vms-only">14. Rollback and cleanup — disposable VMs only</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#17-chapter-status-and-next-chapter">17. Chapter status and next chapter</a></aside><main><div class="kicker">Part 02 — Cluster Installation and Setup</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-008--kubeadm-cluster-installation">Chapter 008 — kubeadm Cluster Installation</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-installation-flow">2. Architecture and installation flow</a><a href="#3-lab-design-and-prerequisites">3. Lab design and prerequisites</a><a href="#4-preflight-checks-on-both-linux-vms">4. Preflight checks on both Linux VMs</a><a href="#5-lab-a--configure-linux-networking-and-containerd">5. Lab A — Configure Linux networking and containerd</a><a href="#6-lab-b--install-kubeadm-kubelet-and-kubectl">6. Lab B — Install kubeadm, kubelet, and kubectl</a><a href="#7-lab-c--initialize-the-control-plane">7. Lab C — Initialize the control plane</a><a href="#8-lab-d--install-a-compatible-cni">8. Lab D — Install a compatible CNI</a><a href="#9-lab-e--join-the-worker">9. Lab E — Join the worker</a><a href="#10-lab-f--validate-application-scheduling-and-networking">10. Lab F — Validate application scheduling and networking</a><a href="#11-troubleshooting-runbook">11. Troubleshooting runbook</a><a href="#12-common-installation-mistakes">12. Common installation mistakes</a><a href="#13-production-design-considerations">13. Production design considerations</a><a href="#14-rollback-and-cleanup--disposable-vms-only">14. Rollback and cleanup — disposable VMs only</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#17-chapter-status-and-next-chapter">17. Chapter status and next chapter</a></aside><main><div class="kicker">Part 02 — Cluster Installation and Setup</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-008--kubeadm-cluster-installation">Chapter 008 — kubeadm Cluster Installation</h1>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 02 — Cluster Installation and Setup · <strong>Level:</strong> Intermediate–Advanced · <strong>Status:</strong> Draft — lab execution pending</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>By the end of this chapter, you should be able to:</p>
@@ -88,7 +86,7 @@
 <p>On <strong>both VMs</strong>, open an interactive Bash session as your regular user. Use the same session on each machine throughout. Run one block at a time and stop on unexpected errors. Select a supported minor from the release page and verify compatibility with containerd, cri-tools and a specific Flannel release before starting.</p>
 <pre><code class="language-bash">set -o pipefail
 read -r -p 'Approved Kubernetes minor (format v1.NN): ' K8S_MINOR
-[[ "$K8S_MINOR" =~ ^v1\.[0-9]+$ ]] || { echo 'Invalid minor format' &gt;&amp;2; unset K8S_MINOR; }
+[[ &quot;$K8S_MINOR&quot; =~ ^v1\.[0-9]+$ ]] || { echo 'Invalid minor format' &gt;&amp;2; unset K8S_MINOR; }
 CP_IP=192.168.56.10
 WORKER_IP=192.168.56.11
 POD_CIDR=10.244.0.0/16
@@ -115,11 +113,11 @@ sudo cat /sys/class/dmi/id/product_uuid
 stat -fc %T /sys/fs/cgroup
 </code></pre>
 <p><strong>Expected:</strong> distinct hostnames, correct IP routing, sufficient CPU/RAM/disk, synchronized clocks, and resolvable peer hostnames. If internal DNS is unavailable, use approved host records on both VMs.</p>
-<p>Check that MAC addresses and product UUIDs differ between clones. Keep identifiers private. Expect <code>cgroup2fs</code>. Verify that the route to the peer selects the intended source IP, especially with separate NAT and host-only adapters. If the wrong interface is selected, correct routing or use a single suitable lab interface before proceeding.</p>
-<pre><code class="language-bash">ip route get "$CP_IP"
-ip route get "$WORKER_IP"
-ping -c 2 "$CP_IP"
-ping -c 2 "$WORKER_IP"
+<p>Check that MAC addresses and product UUIDs differ between clones. Keep identifiers private. Expect <code>cgroup2fs</code>. Check the default route as well as the route to the peer. The API advertise address does not set the kubelet node IP or the Flannel interface. Verify that the route to the peer selects the intended source IP, especially with separate NAT and host-only adapters. If the wrong interface is selected, correct routing or use a single suitable lab interface before proceeding.</p>
+<pre><code class="language-bash">ip route get &quot;$CP_IP&quot;
+ip route get &quot;$WORKER_IP&quot;
+ping -c 2 &quot;$CP_IP&quot;
+ping -c 2 &quot;$WORKER_IP&quot;
 </code></pre>
 <p>ICMP may be blocked; use approved TCP checks if needed. Ensure each VM can access approved package repositories and image registries, or use an approved offline mirror.</p>
 <h2 id="5-lab-a--configure-linux-networking-and-containerd">5. Lab A — Configure Linux networking and containerd</h2>
@@ -180,11 +178,11 @@ sudoedit /etc/containerd/config.toml
 <tbody>
 <tr>
 <td>containerd 1.x, config v2</td>
-<td><code>[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]</code></td>
+<td><code>[plugins.&quot;io.containerd.grpc.v1.cri&quot;.containerd.runtimes.runc.options]</code></td>
 </tr>
 <tr>
 <td>containerd 2.x, config v3</td>
-<td><code>[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc.options]</code></td>
+<td><code>[plugins.&quot;io.containerd.cri.v1.runtime&quot;.containerd.runtimes.runc.options]</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -196,29 +194,29 @@ sudo systemctl is-active containerd
 sudo test -S /run/containerd/containerd.sock
 </code></pre>
 <h3 id="step-a4--distinguish-a-running-daemon-from-a-working-cri">Step A4 — Distinguish a running daemon from a working CRI</h3>
-<p>A socket only indicates a potential connection. A successful CRI request demonstrates that the kubelet’s runtime interface works. Run the check in Lab B after installing cri-tools. Before CNI installation, <code>NetworkReady</code> can be false even when <code>RuntimeReady</code> is true.</p>
+<p>A socket only indicates a potential connection. A successful crictl request verifies that this client can reach the specified CRI endpoint. Inspect RuntimeReady separately and verify the kubelet uses that socket once the node starts. Run the check in Lab B after installing cri-tools. Before CNI installation, <code>NetworkReady</code> can be false even when <code>RuntimeReady</code> is true.</p>
 <h2 id="6-lab-b--install-kubeadm-kubelet-and-kubectl">6. Lab B — Install kubeadm, kubelet, and kubectl</h2>
 <p>On <strong>both VMs</strong>, use the minor selected in section 3. Stop if an existing Kubernetes repository or package installation needs preserving. Inspect the downloaded signing key and verify its fingerprint against an independently trusted distribution record before installing it.</p>
-<pre><code class="language-bash">repo="https://pkgs.k8s.io/core:/stable:/${K8S_MINOR:?Set K8S_MINOR in section 3}/deb/"
+<pre><code class="language-bash">repo=&quot;https://pkgs.k8s.io/core:/stable:/${K8S_MINOR:?Set K8S_MINOR in section 3}/deb/&quot;
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl gpg openssl
 keydir=$(mktemp -d)
-curl -fsSL "${repo}Release.key" -o "$keydir/Release.key"
-gpg --show-keys --fingerprint "$keydir/Release.key"
+curl -fsSL &quot;${repo}Release.key&quot; -o &quot;$keydir/Release.key&quot;
+gpg --show-keys --fingerprint &quot;$keydir/Release.key&quot;
 </code></pre>
 <p>After verification, scope the key to this repository. Review available package versions and choose a full Debian version present for all three Kubernetes tools on both hosts.</p>
 <pre><code class="language-bash">sudo install -d -m 0755 /etc/apt/keyrings
-gpg --dearmor -o "$keydir/kubernetes.gpg" "$keydir/Release.key" &amp;&amp;
-  sudo install -m 0644 "$keydir/kubernetes.gpg" /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-printf 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] %s /\n' "$repo" |
+gpg --dearmor -o &quot;$keydir/kubernetes.gpg&quot; &quot;$keydir/Release.key&quot; &amp;&amp;
+  sudo install -m 0644 &quot;$keydir/kubernetes.gpg&quot; /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+printf 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] %s /\n' &quot;$repo&quot; |
   sudo tee /etc/apt/sources.list.d/kubernetes.list
 sudo apt-get update
 apt-cache madison kubelet kubeadm kubectl
 apt-cache policy cri-tools kubernetes-cni
 </code></pre>
 <pre><code class="language-bash">read -r -p 'Exact shared Debian package version including suffix: ' pkg
-if [[ "$pkg" == "${K8S_MINOR#v}."* ]]; then
-  sudo apt-get install -y "kubelet=$pkg" "kubeadm=$pkg" "kubectl=$pkg" cri-tools kubernetes-cni &amp;&amp;
+if [[ &quot;$pkg&quot; == &quot;${K8S_MINOR#v}.&quot;* ]]; then
+  sudo apt-get install -y &quot;kubelet=$pkg&quot; &quot;kubeadm=$pkg&quot; &quot;kubectl=$pkg&quot; cri-tools kubernetes-cni &amp;&amp;
     sudo apt-mark hold kubelet kubeadm kubectl
 else
   echo 'Version does not match the selected minor. Stop here.' &gt;&amp;2
@@ -227,12 +225,12 @@ fi
 <p>Check the installed versions and CRI response before bootstrap. Holding packages prevents incidental upgrades. Plan explicit patch maintenance.</p>
 <pre><code class="language-bash">sudo systemctl enable --now kubelet
 K8S_VERSION=$(kubeadm version -o short)
-printf 'Control-plane target: %s\n' "$K8S_VERSION"
+printf 'Control-plane target: %s\n' &quot;$K8S_VERSION&quot;
 kubelet --version
 kubectl version --client
 sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock info
 for plugin in bridge host-local loopback portmap; do
-  test -x "/opt/cni/bin/$plugin" || echo "Missing CNI executable: $plugin"
+  test -x &quot;/opt/cni/bin/$plugin&quot; || echo &quot;Missing CNI executable: $plugin&quot;
 done
 </code></pre>
 <p>Stop for a version mismatch, missing plugin or failed runtime check. The kubelet can restart before init or join because its node configuration does not exist yet. An unavailable containerd endpoint is a separate issue.</p>
@@ -240,26 +238,26 @@ done
 <p><strong>Run only on <code>k8s-cp01</code>.</strong></p>
 <h3 id="step-c1--choose-pod-cidr-and-advertise-address">Step C1 — Choose Pod CIDR and advertise address</h3>
 <p>Use a Pod network CIDR that does not overlap with host, VPN, VPC, or Service CIDRs. This lab uses <code>10.244.0.0/16</code> as an example. The CNI you install <strong>must</strong> support the selected CIDR and configuration.</p>
-<pre><code class="language-bash">sudo kubeadm config images list --kubernetes-version="${K8S_VERSION:?Check Lab B}" &amp;&amp;
-  test "$(hostname -s)" = k8s-cp01 &amp;&amp;
+<pre><code class="language-bash">sudo kubeadm config images list --kubernetes-version=&quot;${K8S_VERSION:?Check Lab B}&quot; &amp;&amp;
+  test &quot;$(hostname -s)&quot; = k8s-cp01 &amp;&amp;
   sudo kubeadm init \
-  --kubernetes-version="${K8S_VERSION:?Check Lab B}" \
-  --apiserver-advertise-address="${CP_IP:?Check section 3}" \
-  --service-cidr="${SERVICE_CIDR:?Check section 3}" \
-  --pod-network-cidr="${POD_CIDR:?Check section 3}" \
+  --kubernetes-version=&quot;${K8S_VERSION:?Check Lab B}&quot; \
+  --apiserver-advertise-address=&quot;${CP_IP:?Check section 3}&quot; \
+  --service-cidr=&quot;${SERVICE_CIDR:?Check section 3}&quot; \
+  --pod-network-cidr=&quot;${POD_CIDR:?Check section 3}&quot; \
   --token-ttl=30m \
   --cri-socket=unix:///run/containerd/containerd.sock
 </code></pre>
 <p>Expect a successful initialization and a worker join command. Keep the output private. Use the token and CA hash in Lab E within 30 minutes. Avoid session recording, shared scrollback, Git and tickets. If init fails, inspect the first failure before attempting any retry.</p>
 <h3 id="step-c2--configure-kubectl-for-the-linux-admin-account">Step C2 — Configure kubectl for the Linux admin account</h3>
 <p>Keep <code>admin.conf</code> separate from any existing kubeconfig. This wrapper exists only in the current control-plane Bash session. It always supplies the dedicated file. Keep both this copy and the original private.</p>
-<pre><code class="language-bash">lab_dir=$(mktemp -d "$HOME/ch008.XXXXXXXX") &amp;&amp;
-  sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" /etc/kubernetes/admin.conf "$lab_dir/admin.conf"
+<pre><code class="language-bash">lab_dir=$(mktemp -d &quot;$HOME/ch008.XXXXXXXX&quot;) &amp;&amp;
+  sudo install -m 0600 -o &quot;$(id -u)&quot; -g &quot;$(id -g)&quot; /etc/kubernetes/admin.conf &quot;$lab_dir/admin.conf&quot;
 k8lab() {
-  kubectl --kubeconfig="${lab_dir:?Missing lab directory}/admin.conf" "$@"
+  kubectl --kubeconfig=&quot;${lab_dir:?Missing lab directory}/admin.conf&quot; &quot;$@&quot;
 }
 k8lab config current-context
-k8lab config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+k8lab config view --minify -o jsonpath='{.clusters[0].cluster.server}{&quot;\n&quot;}'
 k8lab get --raw=/readyz
 k8lab get nodes -o wide
 k8lab -n kube-system get pods -o wide
@@ -290,7 +288,7 @@ k8lab -n kube-system get pods -o wide
 <h2 id="9-lab-e--join-the-worker">9. Lab E — Join the worker</h2>
 <h3 id="step-e1--verify-discovery-information-on-the-control-plane">Step E1 — Verify discovery information on the control plane</h3>
 <p>Check the SHA-256 digest of the cluster CA public key against the <code>sha256:</code> value printed by init. Use a trusted channel to convey the verified digest and endpoint to the worker. The hash pins the expected CA. The temporary bootstrap token allows the worker to request credentials. Keep the token private.</p>
-<pre><code class="language-bash">openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
+<pre><code class="language-bash">sudo openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
   openssl pkey -pubin -outform DER |
   openssl dgst -sha256
 </code></pre>
@@ -300,7 +298,7 @@ k8lab -n kube-system get pods -o wide
 <h3 id="step-e2--join-on-k8s-worker01-only">Step E2 — Join on k8s-worker01 only</h3>
 <p>Check that the API port accepts a TCP connection from the worker. This check alone does not authenticate the endpoint.</p>
 <pre><code class="language-bash">hostname -s
-timeout 5 bash -c 'exec 3&lt;&gt;"/dev/tcp/$1/6443"' _ "${CP_IP:?Check section 3}"
+timeout 5 bash -c 'exec 3&lt;&gt;&quot;/dev/tcp/$1/6443&quot;' _ &quot;${CP_IP:?Check section 3}&quot;
 </code></pre>
 <p>Confirm the hostname is <code>k8s-worker01</code> and the TCP command exits with status zero. Use a private terminal on this disposable VM. Reading the token silently keeps its value out of command history, but the expanded command arguments may still be visible to local administrators. Do not enable shell tracing.</p>
 <pre><code class="language-bash">(
@@ -308,22 +306,23 @@ timeout 5 bash -c 'exec 3&lt;&gt;"/dev/tcp/$1/6443"' _ "${CP_IP:?Check section 3
   read -r -p 'Verified CA hash including sha256: ' ca_hash
   read -rs -p 'Short-lived join token: ' token
   printf '\n'
-  [[ "$(hostname -s)" == k8s-worker01 &amp;&amp; "$ca_hash" =~ ^sha256:[0-9a-f]{64}$ &amp;&amp; -n "$token" ]] || exit 1
-  sudo kubeadm join "${CP_IP:?Check section 3}:6443" \
-    --token "$token" \
-    --discovery-token-ca-cert-hash "$ca_hash" \
+  [[ &quot;$(hostname -s)&quot; == k8s-worker01 &amp;&amp; &quot;$ca_hash&quot; =~ ^sha256:[0-9a-f]{64}$ &amp;&amp; -n &quot;$token&quot; ]] || exit 1
+  sudo kubeadm join &quot;${CP_IP:?Check section 3}:6443&quot; \
+    --token &quot;$token&quot; \
+    --discovery-token-ca-cert-hash &quot;$ca_hash&quot; \
     --cri-socket=unix:///run/containerd/containerd.sock
 )
 </code></pre>
 <h3 id="step-e3--verify-from-k8s-cp01">Step E3 — Verify from k8s-cp01</h3>
-<pre><code class="language-bash">k8lab wait --for=condition=Ready node/k8s-worker01 --timeout=240s
+<pre><code class="language-bash">k8lab wait --for=create node/k8s-worker01 --timeout=120s
+k8lab wait --for=condition=Ready node/k8s-worker01 --timeout=240s
 k8lab -n kube-flannel rollout status daemonset/kube-flannel-ds --timeout=240s
 k8lab -n kube-flannel get daemonset kube-flannel-ds
 k8lab -n kube-system rollout status deployment/coredns --timeout=240s
 k8lab get nodes -o wide
 k8lab -n kube-system get pods -o wide
 </code></pre>
-<p>Expect both nodes Ready, one ready Flannel agent per node and a completed CoreDNS rollout. Check node addresses against the VM network. If the worker has not registered, inspect its kubelet logs. If it registered but remains NotReady, inspect its CNI agent and CRI conditions.</p>
+<p>Expect both nodes Ready, one ready Flannel agent per node and a completed CoreDNS rollout. Check node addresses against the VM network. The first wait checks registration. Stop if it times out. If the worker has not registered, inspect its kubelet logs. If it registered but remains NotReady, inspect its CNI agent and CRI conditions.</p>
 <h2 id="10-lab-f--validate-application-scheduling-and-networking">10. Lab F — Validate application scheduling and networking</h2>
 <p>On the control-plane VM:</p>
 <pre><code class="language-bash">k8lab create namespace ch008
@@ -344,7 +343,7 @@ k8lab -n ch008 exec client -- wget -T 10 -S -O - http://web/
 </code></pre>
 <p>Compare the resolved address with the Service ClusterIP. Expect HTTP 200 and the NGINX welcome page. If DNS fails, try the numeric Service IP to separate name resolution from transport. If the name resolves but HTTP fails, compare the Service selector, EndpointSlice addresses, container port and application logs.</p>
 <pre><code class="language-bash">web_ip=$(k8lab -n ch008 get service web -o jsonpath='{.spec.clusterIP}') &amp;&amp;
-  k8lab -n ch008 exec client -- wget -T 10 -S -O - "http://${web_ip:?Missing ClusterIP}/"
+  k8lab -n ch008 exec client -- wget -T 10 -S -O - &quot;http://${web_ip:?Missing ClusterIP}/&quot;
 </code></pre>
 <p>This tests an internal request. Both web replicas and the client may share the worker. A passing request does not prove cross-node overlay connectivity or that both backends received traffic.</p>
 <h2 id="11-troubleshooting-runbook">11. Troubleshooting runbook</h2>
@@ -443,7 +442,7 @@ k8lab -n kube-system get pods
 <p>Do not convert this single-control-plane exercise into production simply by adding workers. Chapter 051 and Chapter 052 cover HA and etcd recovery in detail.</p>
 <h2 id="14-rollback-and-cleanup--disposable-vms-only">14. Rollback and cleanup — disposable VMs only</h2>
 <p>Collect redacted evidence while the API is available. From the control-plane session verify the server, both node names and the contents of the lab namespace.</p>
-<pre><code class="language-bash">k8lab config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+<pre><code class="language-bash">k8lab config view --minify -o jsonpath='{.clusters[0].cluster.server}{&quot;\n&quot;}'
 k8lab get nodes -o wide
 k8lab -n ch008 get deployment,replicaset,pods,service
 </code></pre>
@@ -456,18 +455,18 @@ k8lab get namespace ch008 --ignore-not-found -o name
 <p><strong>Why not use reset as rollback?</strong> <code>kubeadm reset</code> makes a best-effort cleanup of local kubeadm state. It can remove a local stacked etcd member but leaves CNI configuration, network rules and user kubeconfigs. It cannot reconstruct the previous operating system or recover application data.</p>
 <h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
 <ul>
-<li>☐ Verified VM OS, hostnames, IPs, clocks, and required network ports.</li>
-<li>☐ Selected compatible Kubernetes, containerd, and CNI versions.</li>
-<li>☐ Configured swap, kernel modules, IP forwarding, and containerd.</li>
-<li>☐ Installed kubeadm, kubelet, and kubectl on both nodes.</li>
-<li>☐ Initialized control plane on <code>k8s-cp01</code>.</li>
-<li>☐ Inspected API server, scheduler, controller manager, and etcd static Pods.</li>
-<li>☐ Installed reviewed version-pinned CNI and verified readiness.</li>
-<li>☐ Joined worker using a valid token and CA hash.</li>
-<li>☐ Verified both nodes <code>Ready</code>.</li>
-<li>☐ Deployed application with two Ready replicas.</li>
-<li>☐ Validated Service access and DNS inside the cluster.</li>
-<li>☐ Captured logs/evidence and reverted disposable VM state.</li>
+<li>[ ] Verified VM OS, hostnames, IPs, clocks, and required network ports.</li>
+<li>[ ] Selected compatible Kubernetes, containerd, and CNI versions.</li>
+<li>[ ] Configured swap, kernel modules, IP forwarding, and containerd.</li>
+<li>[ ] Installed kubeadm, kubelet, and kubectl on both nodes.</li>
+<li>[ ] Initialized control plane on <code>k8s-cp01</code>.</li>
+<li>[ ] Inspected API server, scheduler, controller manager, and etcd static Pods.</li>
+<li>[ ] Installed reviewed version-pinned CNI and verified readiness.</li>
+<li>[ ] Joined worker using a valid token and CA hash.</li>
+<li>[ ] Verified both nodes <code>Ready</code>.</li>
+<li>[ ] Deployed application with two Ready replicas.</li>
+<li>[ ] Validated Service access and DNS inside the cluster.</li>
+<li>[ ] Captured logs/evidence and reverted disposable VM state.</li>
 </ul>
 <h2 id="16-knowledge-check">16. Knowledge check</h2>
 <ol>
@@ -514,7 +513,6 @@ k8lab get namespace ch008 --ignore-not-found -o name
 </ul>
 <h2 id="17-chapter-status-and-next-chapter">17. Chapter status and next chapter</h2>
 <p><strong>Draft written; lab execution has not been independently verified.</strong> Promote to <strong>Lab Validated</strong> after running the acceptance checklist and to <strong>Complete</strong> after technical review.</p>
-<hr/>
+<hr />
 <p><a href="007-kubernetes-local-lab-with-kind-and-minikube.html">← Previous · 007</a> · <a href="../index.html">Chapter index</a> · <a href="009-containerd-cni-and-coredns-configuration.html">Next · Chapter 009 — Containerd, CNI and CoreDNS Configuration →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/008-kubeadm-cluster-installation.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/008-kubeadm-cluster-installation.md">Markdown source</a></footer></main></div></body></html>

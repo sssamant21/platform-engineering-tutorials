@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-lifecycle-architecture">2. Lifecycle architecture</a><a href="#3-core-concepts">3. Core concepts</a><a href="#4-prerequisites-and-safe-boundaries">4. Prerequisites and safe boundaries</a><a href="#5-lab-1--establish-volume-identity-and-a-capacity-baseline">5. Lab 1 — Establish volume identity and a capacity baseline</a><a href="#6-lab-2--expand-the-mounted-filesystem">6. Lab 2 — Expand the mounted filesystem</a><a href="#7-lab-3--diagnose-incomplete-expansion">7. Lab 3 — Diagnose incomplete expansion</a><a href="#8-lab-4--verify-snapshot-support-and-capture-a-recovery-point">8. Lab 4 — Verify snapshot support and capture a recovery point</a><a href="#9-lab-5--restore-and-verify-the-point-in-time">9. Lab 5 — Restore and verify the point in time</a><a href="#10-lab-6--diagnose-snapshot-problems-and-inspect-deletion-policy">10. Lab 6 — Diagnose snapshot problems and inspect deletion policy</a><a href="#11-lab-7--storage-incident-acceptance-exercise">11. Lab 7 — Storage incident acceptance exercise</a><a href="#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a><a href="#13-production-best-practices">13. Production best practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 07 — Storage Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-034--volume-expansion-snapshots-and-storage-lifecycle">Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 07 — Kubernetes Storage</strong><br/>
-<strong>Status:</strong> Draft — first content review complete, live validation pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-lifecycle-architecture">2. Lifecycle architecture</a><a href="#3-core-concepts">3. Core concepts</a><a href="#4-prerequisites-and-safe-boundaries">4. Prerequisites and safe boundaries</a><a href="#5-lab-1--establish-volume-identity-and-a-capacity-baseline">5. Lab 1 — Establish volume identity and a capacity baseline</a><a href="#6-lab-2--expand-the-mounted-filesystem">6. Lab 2 — Expand the mounted filesystem</a><a href="#7-lab-3--diagnose-incomplete-expansion">7. Lab 3 — Diagnose incomplete expansion</a><a href="#8-lab-4--verify-snapshot-support-and-capture-a-recovery-point">8. Lab 4 — Verify snapshot support and capture a recovery point</a><a href="#9-lab-5--restore-and-verify-the-point-in-time">9. Lab 5 — Restore and verify the point in time</a><a href="#10-lab-6--diagnose-snapshot-problems-and-inspect-deletion-policy">10. Lab 6 — Diagnose snapshot problems and inspect deletion policy</a><a href="#11-lab-7--storage-incident-acceptance-exercise">11. Lab 7 — Storage incident acceptance exercise</a><a href="#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a><a href="#13-production-best-practices">13. Production best practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 07 — Kubernetes Storage</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-034--volume-expansion-snapshots-and-storage-lifecycle">Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 07 — Kubernetes Storage</strong><br />
+<strong>Status:</strong> Draft — documentation and offline checks complete, live validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 031–033; kubectl, PowerShell 7.3+ on Windows, disposable cluster, compatible CSI driver and StorageClass; snapshot controller/CRDs and CSI snapshotter for snapshot labs</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A PostgreSQL data volume is at 90% capacity. An operator expands its PVC, but filesystem free space does not change immediately. Another team needs a point-in-time copy before a migration, but the cluster has no snapshot CRDs. Later, a cleanup removes a claim whose PV has a Delete reclaim policy.</p>
@@ -22,7 +20,7 @@
 </ol>
 <h2 id="2-lifecycle-architecture">2. Lifecycle architecture</h2>
 <p>Three operations can start with the same bound claim. Each has a different success criterion.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow10.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow10.svg"><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Source PVC] --&gt; B[Increase requested capacity]
   B --&gt; C[CSI expansion and filesystem growth]
   A --&gt; D[VolumeSnapshot]
@@ -32,8 +30,7 @@
   G --&gt; H[Separate volume and reader]
   A --&gt; I[Delete source claim]
   I --&gt; J[PV reclaim policy]
-</code></pre></details>
-<p>Expansion changes the existing volume. Snapshot creation records a recovery point. Restoring provisions a separate volume from that point. Deleting the source is never a restore step.</p>
+</code></pre></details><p>Expansion changes the existing volume. Snapshot creation records a recovery point. Restoring provisions a separate volume from that point. Deleting the source is never a restore step.</p>
 <p>CSI volume snapshots require the snapshot CRDs and controller, the driver's snapshot capability and appropriate VolumeSnapshotClass. Merely seeing a CSI driver installed is insufficient. Volume expansion requires <code>allowVolumeExpansion: true</code>, driver support and a suitable filesystem; allocated capacity cannot be shrunk through the PVC API.</p>
 <h2 id="3-core-concepts">3. Core concepts</h2>
 <div class="scroll"><table>
@@ -113,7 +110,7 @@ Invoke-Ch034Kubectl version
 Invoke-Ch034Kubectl get nodes -o wide
 $clusterUid = Invoke-Ch034Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
 if (!$clusterUid) { throw 'Missing cluster identity' }
-Write-Host "Cluster UID $clusterUid"
+Write-Host &quot;Cluster UID $clusterUid&quot;
 Invoke-Ch034Kubectl get storageclasses
 Invoke-Ch034Kubectl get csidrivers
 Invoke-Ch034Kubectl get csinodes
@@ -156,7 +153,7 @@ $apiList
 <p>Discovery lists API resources. If incomplete, check the context, permissions, served versions and CRDs before concluding that snapshots are unavailable. Even successful discovery cannot prove that a controller is reconciling requests.</p>
 <h2 id="5-lab-1--establish-volume-identity-and-a-capacity-baseline">5. Lab 1 — Establish volume identity and a capacity baseline</h2>
 <p>Set the class explicitly. The double-quoted here-string inserts the verified class name. Quoting the value in YAML also preserves class names that resemble booleans or numbers.</p>
-<pre><code class="language-powershell">@"
+<pre><code class="language-powershell">@&quot;
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -165,11 +162,11 @@ metadata:
 spec:
   accessModes: [ReadWriteOnce]
   volumeMode: Filesystem
-  storageClassName: "$sc"
+  storageClassName: &quot;$sc&quot;
   resources:
     requests:
       storage: 1Gi
-"@ | Set-Content -Encoding ascii .\ch034-pvc.yaml
+&quot;@ | Set-Content -Encoding ascii .\ch034-pvc.yaml
 Assert-Ch034Lab
 Invoke-Ch034Kubectl create --dry-run=server -f .\ch034-pvc.yaml
 $claim = Invoke-Ch034Kubectl create -f .\ch034-pvc.yaml -o json | ConvertFrom-Json
@@ -193,7 +190,7 @@ spec:
   containers:
     - name: writer
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 36000"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 36000&quot;]
       volumeMounts:
         - name: data
           mountPath: /data
@@ -218,7 +215,9 @@ function Assert-Ch034Volume {
     $v = Invoke-Ch034Kubectl get pv $pvName -o json | ConvertFrom-Json
     if (!$pvUid -or !$handle -or $priorIds -contains $pvUid -or
         $c.metadata.uid -ne $claimUid -or $c.spec.volumeName -ne $pvName -or
-        $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
+        $c.metadata.deletionTimestamp -or $v.metadata.deletionTimestamp -or
+        $c.spec.storageClassName -cne $sc -or $c.spec.volumeMode -ne 'Filesystem' -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $c.status.phase -ne 'Bound' -or $v.status.phase -ne 'Bound' -or
         $v.metadata.uid -ne $pvUid -or $v.spec.claimRef.uid -ne $claimUid -or
         $v.spec.claimRef.namespace -ne 'ch034' -or $v.spec.claimRef.name -ne 'source-data' -or
         $v.spec.storageClassName -ne $sc -or $v.spec.csi.driver -ne $driver -or
@@ -243,7 +242,7 @@ Assert-Ch034Writer
 <p>Correlate the new PV UID and CSI handle with a successful provisioning event or provider creation record for this claim. A CSI source alone can also describe a static PV. Stop if origin or ownership is uncertain. Redact backend identifiers before sharing evidence.</p>
 <pre><code class="language-powershell">Assert-Ch034Writer
 $token = [guid]::NewGuid().ToString()
-Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'set -C; echo "$1" &gt; /data/probe.txt; sync' writer $token
+Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'set -C; echo &quot;$1&quot; &gt; /data/probe.txt; sync' writer $token
 function Test-Ch034Marker {
     $value = Invoke-Ch034Kubectl -n ch034 exec writer '--' cat /data/probe.txt
     if (!$token -or $value -cne $token) { throw 'Marker mismatch' }
@@ -262,7 +261,7 @@ Test-Ch034Marker
     return [int64]$columns[1]
 }
 $beforeBlocks = Get-Ch034Blocks
-Write-Host "Baseline 1024-byte blocks $beforeBlocks"
+Write-Host &quot;Baseline 1024-byte blocks $beforeBlocks&quot;
 </code></pre>
 <h2 id="6-lab-2--expand-the-mounted-filesystem">6. Lab 2 — Expand the mounted filesystem</h2>
 <p>Run this exercise only for a driver and filesystem documented to support <strong>online</strong> expansion from 1Gi to 2Gi, with approved cost and quota. If offline expansion is required, record Skipped and follow the provider's maintenance procedure separately. Do not run this patch on an offline-only driver. A class flag alone does not guarantee success.</p>
@@ -289,7 +288,7 @@ Invoke-Ch034Kubectl get pv $pvName -o wide
 Test-Ch034Marker
 $afterBlocks = Get-Ch034Blocks
 if ($afterBlocks -le $beforeBlocks) { throw 'Filesystem growth not observed' }
-Write-Host "Total blocks grew from $beforeBlocks to $afterBlocks"
+Write-Host &quot;Total blocks grew from $beforeBlocks to $afterBlocks&quot;
 </code></pre>
 <p>Compare the requested size, PV capacity, PVC status, conditions and the total block count from both filesystem readings. Require growth and an unchanged marker. Filesystem overhead means usable space can be below nominal capacity. If the provider rounds capacity, inspect the actual quantities before classifying a timeout. The fixed wait checks exactly 2Gi.</p>
 <p>A timeout does not cancel a resize. Inspect events, resizer logs, quota and node-side filesystem progress. Never edit PV capacity to simulate completion. Kubernetes does not support shrinking an allocated volume. Where supported, a failed expansion request can be retried with a smaller target that still exceeds the current capacity. This is distinct from undoing a successful expansion.</p>
@@ -324,21 +323,21 @@ $vsClass = Invoke-Ch034Kubectl get volumesnapshotclass $snapClass -o json | Conv
 if ($vsClass.driver -cne $driver -or $vsClass.deletionPolicy -notin 'Retain','Delete') {
     throw 'Review driver and deletion policy'
 }
-Write-Host "Driver=$driver snapshot policy=$($vsClass.deletionPolicy)"
+Write-Host &quot;Driver=$driver snapshot policy=$($vsClass.deletionPolicy)&quot;
 Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'test ! -e /data/later.txt; sync'
 </code></pre>
 <p>The lab writer sleeps between commands. Flush the marker and keep writes stopped through snapshot readiness. For a real database, use an engine-supported backup or quiesce procedure with a defined recovery point. A filesystem sync cannot coordinate transactions across data files, logs and multiple volumes.</p>
-<pre><code class="language-powershell">@"
+<pre><code class="language-powershell">@&quot;
 apiVersion: snapshot.storage.k8s.io/v1
 kind: VolumeSnapshot
 metadata:
   name: source-snapshot
   namespace: ch034
 spec:
-  volumeSnapshotClassName: "$snapClass"
+  volumeSnapshotClassName: &quot;$snapClass&quot;
   source:
     persistentVolumeClaimName: source-data
-"@ | Set-Content -Encoding ascii .\snapshot.yaml -ErrorAction Stop
+&quot;@ | Set-Content -Encoding ascii .\snapshot.yaml -ErrorAction Stop
 Assert-Ch034Writer
 $created = Invoke-Ch034Kubectl create -f .\snapshot.yaml -o json | ConvertFrom-Json
 $snapUid = $created.metadata.uid
@@ -372,7 +371,7 @@ Invoke-Ch034Kubectl -n ch034 describe volumesnapshot source-snapshot
 <pre><code class="language-powershell">Assert-Ch034Writer
 Assert-Ch034Snapshot
 $later = [guid]::NewGuid().ToString()
-Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'set -C; echo "$1" &gt; /data/later.txt; sync' writer $later
+Invoke-Ch034Kubectl -n ch034 exec writer '--' sh -ec 'set -C; echo &quot;$1&quot; &gt; /data/later.txt; sync' writer $later
 $observed = Invoke-Ch034Kubectl -n ch034 exec writer '--' cat /data/later.txt
 if ($observed -cne $later) { throw 'Later source write failed' }
 </code></pre>
@@ -383,28 +382,28 @@ $restoreSize = $snapshot.status.restoreSize
 if (!$restoreSize -or $restoreSize -cnotmatch '^[1-9][0-9]*(Ki|Mi|Gi|Ti|Pi|Ei)?$') {
     throw 'Review the reported restore quantity with the provider'
 }
-Write-Host "Review restore size $restoreSize for class $sc"
+Write-Host &quot;Review restore size $restoreSize for class $sc&quot;
 Invoke-Ch034Kubectl get pv -o wide
 </code></pre>
 <p>Require an isolated class with no other candidate PVs. Use a new claim in the snapshot's namespace and the same CSI driver and filesystem mode. Create its reader before waiting for Bound so delayed binding can proceed.</p>
-<pre><code class="language-powershell">@"
+<pre><code class="language-powershell">@&quot;
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: restored-data
   namespace: ch034
 spec:
-  storageClassName: "$sc"
+  storageClassName: &quot;$sc&quot;
   volumeMode: Filesystem
   accessModes: [ReadWriteOnce]
   resources:
     requests:
-      storage: "$restoreSize"
+      storage: &quot;$restoreSize&quot;
   dataSource:
     name: source-snapshot
     kind: VolumeSnapshot
     apiGroup: snapshot.storage.k8s.io
-"@ | Set-Content -Encoding ascii .\restore.yaml -ErrorAction Stop
+&quot;@ | Set-Content -Encoding ascii .\restore.yaml -ErrorAction Stop
 @'
 apiVersion: v1
 kind: Pod
@@ -415,7 +414,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 36000"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 36000&quot;]
       volumeMounts:
         - name: data
           mountPath: /data
@@ -426,6 +425,11 @@ spec:
         claimName: restored-data
 '@ | Set-Content -Encoding ascii .\reader.yaml -ErrorAction Stop
 Assert-Ch034Snapshot
+$beforeRestore = (Invoke-Ch034Kubectl get pv -o json | ConvertFrom-Json).items
+if ($beforeRestore | Where-Object { $_.spec.storageClassName -eq $sc -and $_.status.phase -ne 'Bound' }) {
+    throw 'Inspect existing PVs before requesting a fresh restore'
+}
+$beforeRestoreIds = @($beforeRestore | ForEach-Object { $_.metadata.uid })
 $restored = Invoke-Ch034Kubectl create -f .\restore.yaml -o json | ConvertFrom-Json
 $restoreUid = $restored.metadata.uid
 $reader = Invoke-Ch034Kubectl create -f .\reader.yaml -o json | ConvertFrom-Json
@@ -439,7 +443,11 @@ function Assert-Ch034Restore {
     Assert-Ch034Snapshot
     $c = Invoke-Ch034Kubectl -n ch034 get pvc restored-data -o json | ConvertFrom-Json
     $v = Invoke-Ch034Kubectl get pv $restorePv -o json | ConvertFrom-Json
-    if (!$restoreUid -or $restoreUid -eq $claimUid -or $c.metadata.uid -ne $restoreUid -or
+    if ($c.metadata.deletionTimestamp -or $v.metadata.deletionTimestamp -or
+        !$v.metadata.uid -or $beforeRestoreIds -contains $v.metadata.uid -or
+        $v.spec.claimRef.namespace -ne 'ch034' -or $v.spec.claimRef.name -ne 'restored-data' -or
+        $v.spec.volumeMode -ne 'Filesystem' -or $v.spec.storageClassName -ne $sc -or
+        !$restoreUid -or $restoreUid -eq $claimUid -or $c.metadata.uid -ne $restoreUid -or
         $c.spec.volumeMode -ne 'Filesystem' -or $c.spec.dataSource.name -ne 'source-snapshot' -or $c.spec.dataSource.kind -ne 'VolumeSnapshot' -or
         $c.spec.dataSource.apiGroup -ne 'snapshot.storage.k8s.io' -or $c.spec.storageClassName -ne $sc -or
         $c.status.phase -ne 'Bound' -or $c.spec.volumeName -ne $restorePv -or
@@ -455,7 +463,7 @@ Invoke-Ch034Kubectl -n ch034 wait --for=condition=Ready pod/restore-reader --tim
 $rp = Invoke-Ch034Kubectl -n ch034 get pod restore-reader -o json | ConvertFrom-Json
 $readerMount = @($rp.spec.containers[0].volumeMounts | Where-Object mountPath -eq /data)
 $readerVolume = @($rp.spec.volumes | Where-Object name -eq data)
-if (!$readerUid -or $rp.metadata.uid -ne $readerUid -or $readerMount.Count -ne 1 -or
+if ($rp.metadata.deletionTimestamp -or !$readerUid -or $rp.metadata.uid -ne $readerUid -or $readerMount.Count -ne 1 -or
     $readerMount[0].name -ne 'data' -or $readerMount[0].readOnly -ne $true -or
     $readerVolume.Count -ne 1 -or $readerVolume[0].persistentVolumeClaim.claimName -ne 'restored-data') { throw 'Unexpected reader' }
 $copy = Invoke-Ch034Kubectl -n ch034 exec restore-reader '--' cat /data/probe.txt
@@ -500,7 +508,7 @@ if ($contentName) {
 <h2 id="11-lab-7--storage-incident-acceptance-exercise">11. Lab 7 — Storage incident acceptance exercise</h2>
 <p>A database is nearly full, a resize is pending and a migration is planned. An operator proposes deleting the PVC to release space. Prepare a decision using this evidence.</p>
 <pre><code class="language-powershell">Assert-Ch034Writer
-Invoke-Ch034Kubectl -n ch034 get pod,pvc -o wide
+Invoke-Ch034Kubectl -n ch034 get 'pod,pvc' -o wide
 Invoke-Ch034Kubectl -n ch034 describe pvc source-data
 Invoke-Ch034Kubectl get pv $pvName -o wide
 Invoke-Ch034Kubectl -n ch034 exec writer '--' df -Pk /data
@@ -536,22 +544,22 @@ if ($snapUid) { Invoke-Ch034Kubectl -n ch034 get volumesnapshot source-snapshot 
 <h2 id="14-cleanup">14. Cleanup</h2>
 <p>Use only the original lab session after saving evidence. Confirm all data is disposable and no resize, snapshot or restore operation is still running. This sequence assumes the provider permits removing the restored volume, then the snapshot, then the source. If a provider requires a different order, or an exercise stopped partway through, inspect dependencies with the storage owner. Do not bypass a failed identity check.</p>
 <pre><code class="language-powershell">Assert-Ch034Writer
-Invoke-Ch034Kubectl -n ch034 get pods,pvc -o wide
-Write-Host "Source PV $pvName policy=$policy"
+Invoke-Ch034Kubectl -n ch034 get 'pods,pvc' -o wide
+Write-Host &quot;Source PV $pvName policy=$policy&quot;
 if ($snapUid) {
     Assert-Ch034Snapshot
-    Write-Host "Content $contentName policy=$snapPolicy"
+    Write-Host &quot;Content $contentName policy=$snapPolicy&quot;
 }
 if ($restoreUid) {
     Assert-Ch034Restore
-    Write-Host "Restored PV $restorePv policy=$restorePolicy"
+    Write-Host &quot;Restored PV $restorePv policy=$restorePolicy&quot;
 }
 function Confirm-Ch034Disposition {
     param([string]$Name, [string]$Reclaim)
     if ($Reclaim -eq 'Delete') {
-        Invoke-Ch034Kubectl wait --for=delete "pv/$Name" --timeout=300s
+        Invoke-Ch034Kubectl wait --for=delete &quot;pv/$Name&quot; --timeout=300s
     } elseif ($Reclaim -eq 'Retain') {
-        Invoke-Ch034Kubectl wait '--for=jsonpath={.status.phase}=Released' "pv/$Name" --timeout=180s
+        Invoke-Ch034Kubectl wait '--for=jsonpath={.status.phase}=Released' &quot;pv/$Name&quot; --timeout=180s
     } else { throw 'Unrecognized PV policy' }
 }
 </code></pre>
@@ -562,6 +570,12 @@ function Confirm-Ch034Disposition {
     if (!$readerUid -or $id -ne $readerUid) { throw 'Reader identity changed' }
     Invoke-Ch034Kubectl -n ch034 delete pod restore-reader --timeout=180s
     Assert-Ch034Restore
+    $pods = (Invoke-Ch034Kubectl -n ch034 get pods -o json | ConvertFrom-Json).items
+    foreach ($pod in $pods) {
+        if ($pod.spec.volumes.persistentVolumeClaim.claimName -contains 'restored-data') {
+            throw 'Restored claim still referenced'
+        }
+    }
     Invoke-Ch034Kubectl -n ch034 delete pvc restored-data --timeout=180s
     Confirm-Ch034Disposition $restorePv $restorePolicy
 }
@@ -571,7 +585,7 @@ function Confirm-Ch034Disposition {
     Assert-Ch034Snapshot
     Invoke-Ch034Kubectl -n ch034 delete volumesnapshot source-snapshot --timeout=300s
     if ($snapPolicy -eq 'Delete') {
-        Invoke-Ch034Kubectl wait --for=delete "volumesnapshotcontent/$contentName" --timeout=300s
+        Invoke-Ch034Kubectl wait --for=delete &quot;volumesnapshotcontent/$contentName&quot; --timeout=300s
     } else {
         Invoke-Ch034Kubectl get volumesnapshotcontent $contentName -o wide
     }
@@ -587,7 +601,7 @@ Confirm-Ch034Disposition $pvName $policy
 </code></pre>
 <p>Confirm provider-side deletion for Delete assets. Assign an owner, deadline and cost review for retained assets. Do not report full cleanup with unwanted storage outstanding. Check for other resource types in the namespace before removing it. Leave shared classes, controllers and drivers intact.</p>
 <pre><code class="language-powershell">Assert-Ch034Lab
-if (Invoke-Ch034Kubectl -n ch034 get pods,pvc -o name) { throw 'Unexpected storage or consumers' }
+if (Invoke-Ch034Kubectl -n ch034 get 'pods,pvc' -o name) { throw 'Unexpected storage or consumers' }
 if ($snapUid -and (Invoke-Ch034Kubectl -n ch034 get volumesnapshot -o name)) { throw 'Snapshots remain' }
 Invoke-Ch034Kubectl delete namespace ch034 --timeout=180s
 </code></pre>
@@ -643,7 +657,7 @@ Invoke-Ch034Kubectl delete namespace ch034 --timeout=180s
 <li><strong>Does PV Retain preserve the snapshot?</strong> Snapshot deletion follows the bound content's own policy.</li>
 <li><strong>What demonstrates database recoverability?</strong> A tested restore with database recovery and application checks meeting the agreed objectives.</li>
 </ol>
-<p><strong>Status:</strong> Draft. First content review complete. Live expansion, CSI snapshot and restore, provider disposition and cleanup remain unverified.</p>
+<p><strong>Status:</strong> Draft. Documentation and offline checks complete. Live expansion, CSI snapshot and restore, provider disposition and cleanup remain unverified.</p>
 <h2 id="16-references">16. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Persistent volumes and expansion</a></li>
@@ -653,7 +667,6 @@ Invoke-Ch034Kubectl delete namespace ch034 --timeout=180s
 <li><a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">Snapshot API types and restore size</a></li>
 <li><a href="https://github.com/container-storage-interface/spec">CSI specification</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="033-dynamic-provisioning-and-volume-access-modes.html">← Previous · 033</a> · <a href="../index.html">Chapter index</a> · <a href="035-storage-failure-and-recovery-lab.html">Next · Chapter 035 — Storage Failure and Recovery Lab →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md">Markdown source</a></footer></main></div></body></html>

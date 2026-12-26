@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 072 — etcd Backup and Restore · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 072 — etcd Backup and Restore</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-what-the-snapshot-contains">2. What the snapshot contains</a><a href="#3-etcd-topology-quorum-and-recovery-decisions">3. etcd topology, quorum and recovery decisions</a><a href="#4-lab-1--establish-authority-and-topology-read-only">4. Lab 1 — Establish authority and topology (read-only)</a><a href="#5-lab-2--verify-etcd-health-and-membership">5. Lab 2 — Verify etcd health and membership</a><a href="#6-lab-3--prepare-backup-safety-controls">6. Lab 3 — Prepare backup safety controls</a><a href="#7-lab-4--capture-a-consistent-etcd-snapshot">7. Lab 4 — Capture a consistent etcd snapshot</a><a href="#8-lab-5--verify-snapshot-metadata-and-recoverability">8. Lab 5 — Verify snapshot metadata and recoverability</a><a href="#9-lab-6--transfer-and-protect-the-backup">9. Lab 6 — Transfer and protect the backup</a><a href="#10-lab-7--design-an-isolated-restore-plan">10. Lab 7 — Design an isolated restore plan</a><a href="#11-lab-8--restore-member-files-on-a-disposable-vm">11. Lab 8 — Restore member files on a disposable VM</a><a href="#12-lab-9--kubernetes-revision-and-watch-safety">12. Lab 9 — Kubernetes revision and watch safety</a><a href="#13-lab-10--validate-control-plane-and-workload-recovery">13. Lab 10 — Validate control-plane and workload recovery</a><a href="#14-lab-11--rporto-measurement">14. Lab 11 — RPO/RTO measurement</a><a href="#15-lab-12--incident-tabletop-quorum-lost-and-stale-snapshot">15. Lab 12 — Incident tabletop: quorum lost and stale snapshot</a><a href="#16-troubleshooting-matrix">16. Troubleshooting matrix</a><a href="#17-production-runbook">17. Production runbook</a><a href="#18-security-and-operational-safeguards">18. Security and operational safeguards</a><a href="#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a><a href="#20-cleanup">20. Cleanup</a><a href="#21-references">21. References</a></aside><main><div class="kicker">Part 15 — Backup and Disaster Recovery</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-072--etcd-backup-and-restore">Chapter 072 — etcd Backup and Restore</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SRE, DBRE, platform and security engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-what-the-snapshot-contains">2. What the snapshot contains</a><a href="#3-etcd-topology-quorum-and-recovery-decisions">3. etcd topology, quorum and recovery decisions</a><a href="#4-lab-1--establish-authority-and-topology-read-only">4. Lab 1 — Establish authority and topology (read-only)</a><a href="#5-lab-2--verify-etcd-health-and-membership">5. Lab 2 — Verify etcd health and membership</a><a href="#6-lab-3--prepare-backup-safety-controls">6. Lab 3 — Prepare backup safety controls</a><a href="#7-lab-4--capture-a-consistent-etcd-snapshot">7. Lab 4 — Capture a consistent etcd snapshot</a><a href="#8-lab-5--verify-snapshot-metadata-and-recoverability">8. Lab 5 — Verify snapshot metadata and recoverability</a><a href="#9-lab-6--transfer-and-protect-the-backup">9. Lab 6 — Transfer and protect the backup</a><a href="#10-lab-7--design-an-isolated-restore-plan">10. Lab 7 — Design an isolated restore plan</a><a href="#11-lab-8--restore-member-files-on-a-disposable-vm">11. Lab 8 — Restore member files on a disposable VM</a><a href="#12-lab-9--kubernetes-revision-and-watch-safety">12. Lab 9 — Kubernetes revision and watch safety</a><a href="#13-lab-10--validate-control-plane-and-workload-recovery">13. Lab 10 — Validate control-plane and workload recovery</a><a href="#14-lab-11--rporto-measurement">14. Lab 11 — RPO/RTO measurement</a><a href="#15-lab-12--incident-tabletop-quorum-lost-and-stale-snapshot">15. Lab 12 — Incident tabletop: quorum lost and stale snapshot</a><a href="#16-troubleshooting-matrix">16. Troubleshooting matrix</a><a href="#17-production-runbook">17. Production runbook</a><a href="#18-security-and-operational-safeguards">18. Security and operational safeguards</a><a href="#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a><a href="#20-cleanup">20. Cleanup</a><a href="#21-references">21. References</a></aside><main><div class="kicker">Part 15 — Backup, Disaster Recovery and Business Continuity</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-072--etcd-backup-and-restore">Chapter 072 — etcd Backup and Restore</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SRE, DBRE, platform and security engineers<br />
 <strong>Prerequisites:</strong> Chapter 071; understanding of control-plane architecture, kubeadm, TLS and storage; Windows PowerShell for kubectl, Linux Bash and GNU coreutils for etcd, approved isolated self-managed Kubernetes recovery lab</p>
 <h2 id="1-production-incident-scenario">1. Production incident scenario</h2>
 <p>A self-managed Kubernetes cluster loses etcd quorum after a storage failure. The API server cannot reliably process writes, controllers stop reconciling, and operators must determine whether the original majority can be recovered. If quorum is permanently lost, restore verified Kubernetes state into a <strong>new logical etcd cluster</strong>. A restore replaces etcd member and cluster IDs. The snapshot still carries Kubernetes object identities and references to external resources, so an isolated clone could affect live systems if given production access.</p>
@@ -135,12 +133,13 @@ all_endpoints=https://lab-a.example.test:2379,https://lab-b.example.test:2379,ht
 tls=(--cacert=/etc/kubernetes/pki/etcd/ca.crt
      --cert=/etc/kubernetes/pki/etcd/healthcheck-client.crt
      --key=/etc/kubernetes/pki/etcd/healthcheck-client.key)
-etcdctl "${tls[@]}" --endpoints="$source_endpoint" member list -w table
-etcdctl "${tls[@]}" --endpoints="$all_endpoints" endpoint status -w table
-etcdctl "${tls[@]}" --endpoints="$all_endpoints" endpoint health
-etcdctl "${tls[@]}" --endpoints="$source_endpoint" alarm list
+etcdctl &quot;${tls[@]}&quot; --endpoints=&quot;$source_endpoint&quot; member list -w table
+etcdctl &quot;${tls[@]}&quot; --endpoints=&quot;$all_endpoints&quot; endpoint status -w table
+etcdctl &quot;${tls[@]}&quot; --endpoints=&quot;$all_endpoints&quot; endpoint status -w json
+etcdctl &quot;${tls[@]}&quot; --endpoints=&quot;$all_endpoints&quot; endpoint health
+etcdctl &quot;${tls[@]}&quot; --endpoints=&quot;$source_endpoint&quot; alarm list
 </code></pre>
-<p>Compare advertised URLs and member IDs with the approved inventory. Record the leader, voting status, version, term, applied index, database size and any alarms. Investigate lag and unexpected members. A client unable to reach an endpoint may have a routing or TLS issue even when peers can communicate. Stop the routine backup walkthrough on a failed check or unresolved alarm. Membership changes require quorum. Do not try to remove failed voters to repair a lost majority.</p>
+<p>Record each header cluster ID from JSON with a parser preserving unsigned 64-bit integers. Compare advertised URLs and member IDs with the approved inventory. Record the leader, voting status, version, term, applied index, database size and any alarms. Investigate lag and unexpected members. A client unable to reach an endpoint may have a routing or TLS issue even when peers can communicate. Stop the routine backup walkthrough on a failed check or unresolved alarm. Membership changes require quorum. Do not try to remove failed voters to repair a lost majority.</p>
 <h2 id="6-lab-3--prepare-backup-safety-controls">6. Lab 3 — Prepare backup safety controls</h2>
 <p>Before snapshotting:</p>
 <ol>
@@ -153,35 +152,36 @@ etcdctl "${tls[@]}" --endpoints="$source_endpoint" alarm list
 <li>Record UTC timestamp, cluster identity, member endpoint and backup owner.</li>
 </ol>
 <p>The example assumes an operator-owned private directory on an encrypted filesystem at <code>$HOME/etcd-lab-backups</code>, already provisioned with mode 0700. Confirm that it is outside every member data directory. Use the same authorized account throughout. Adapt the data path below to the actual host mount.</p>
-<pre><code class="language-bash">backup_root="$HOME/etcd-lab-backups"
-[[ -d "$backup_root" &amp;&amp; ! -L "$backup_root" &amp;&amp; -O "$backup_root" &amp;&amp; -w "$backup_root" &amp;&amp;
-   "$(stat -c %a "$backup_root")" == 700 ]] || { echo 'Check private backup directory' &gt;&amp;2; exit 1; }
+<pre><code class="language-bash">backup_root=&quot;$HOME/etcd-lab-backups&quot;
+[[ -d &quot;$backup_root&quot; &amp;&amp; ! -L &quot;$backup_root&quot; &amp;&amp; -O &quot;$backup_root&quot; &amp;&amp; -w &quot;$backup_root&quot; &amp;&amp;
+   &quot;$(stat -c %a &quot;$backup_root&quot;)&quot; == 700 ]] || { echo 'Check private backup directory' &gt;&amp;2; exit 1; }
 etcdctl version
 etcdutl version
-df -h /var/lib/etcd "$backup_root"
+df -h /var/lib/etcd &quot;$backup_root&quot;
 date -u +%Y-%m-%dT%H:%M:%SZ
 </code></pre>
 <p>Review versions, space and the backup destination before continuing. Prefer matching patch versions for this exercise. Use <code>etcdctl</code> for the live snapshot API and <code>etcdutl</code> for offline inspection and restoration.</p>
 <h2 id="7-lab-4--capture-a-consistent-etcd-snapshot">7. Lab 4 — Capture a consistent etcd snapshot</h2>
 <p>Choose <strong>one</strong> healthy, up-to-date member from the verified cluster. This call reads the keyspace and consumes server, network and disk resources. Schedule it accordingly. Avoid copying a running member's backend file because entries may still reside only in its WAL.</p>
-<pre><code class="language-bash">capture_dir=$(mktemp -d "$backup_root/capture.XXXXXXXX")
-snapshot="$capture_dir/snapshot.db"
+<pre><code class="language-bash">capture_dir=$(mktemp -d &quot;$backup_root/capture.XXXXXXXX&quot;)
+snapshot=&quot;$capture_dir/snapshot.db&quot;
 date -u +%Y-%m-%dT%H:%M:%SZ
-etcdctl "${tls[@]}" --endpoints="$source_endpoint" snapshot save "$snapshot"
-test -s "$snapshot"
-chmod 0600 "$snapshot"
+etcdctl &quot;${tls[@]}&quot; --endpoints=&quot;$source_endpoint&quot; snapshot save &quot;$snapshot&quot;
+test -s &quot;$snapshot&quot;
+chmod 0600 &quot;$snapshot&quot;
 date -u +%Y-%m-%dT%H:%M:%SZ
-printf 'Capture directory: %s\n' "$capture_dir"
+printf 'Capture directory: %s\n' &quot;$capture_dir&quot;
 </code></pre>
 <p>A new directory avoids overwriting an earlier backup. Record both timestamps and the member ID. Completion time alone cannot prove which API writes are included. On failure quarantine partial files and start again in a new directory.</p>
 <h2 id="8-lab-5--verify-snapshot-metadata-and-recoverability">8. Lab 5 — Verify snapshot metadata and recoverability</h2>
-<pre><code class="language-bash">etcdutl snapshot status "$snapshot" -w table
-sha256sum "$snapshot"
-stat -c '%s bytes' "$snapshot"
+<pre><code class="language-bash">etcdutl snapshot status &quot;$snapshot&quot; -w table
+sha256sum &quot;$snapshot&quot;
+stat -c '%s bytes' &quot;$snapshot&quot;
 </code></pre>
 <p>Record the status hash, key-value revision, key count and size. Store the file SHA-256 digest in a separately protected evidence record linked to the immutable backup version. Compare it with the downloaded file in section 11. The status hash and file digest serve different purposes. During restoration, <code>etcdutl</code> also checks the embedded integrity hash from <code>snapshot save</code>. Keep that check enabled. None of these checks demonstrates API or application recovery.</p>
 <h3 id="evidence-worksheet">Evidence worksheet</h3>
-<pre><code class="language-text">Snapshot ID/path:
+<pre><code class="language-text">Source cluster ID and member ID:
+Snapshot ID/path:
 Cluster/environment:
 Captured UTC:
 etcd server version:
@@ -232,30 +232,33 @@ Approver:
 <p><strong>Offline exercise only.</strong> Use a dedicated Linux VM with no running etcd, kubelet or API server. Bring in only a synthetic lab snapshot using the approved transfer process. Place it at <code>$HOME/etcd-lab-input/snapshot.db</code> inside a private encrypted workspace. Retrieve the expected lowercase SHA-256 from the independent record in section 8. Read section 12 before accepting the example bump.</p>
 <pre><code class="language-bash">set -euo pipefail
 umask 077
-input="$HOME/etcd-lab-input/snapshot.db"
-[[ -f "$input" &amp;&amp; -s "$input" &amp;&amp; ! -L "$input" ]] || { echo 'Check lab input' &gt;&amp;2; exit 1; }
+input=&quot;$HOME/etcd-lab-input/snapshot.db&quot;
+[[ -f &quot;$input&quot; &amp;&amp; -s &quot;$input&quot; &amp;&amp; ! -L &quot;$input&quot; ]] || { echo 'Check lab input' &gt;&amp;2; exit 1; }
 read -r -p 'Expected SHA-256 from trusted inventory: ' expected
-[[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid digest format' &gt;&amp;2; exit 1; }
-actual=$(sha256sum "$input")
-[[ "${actual%% *}" == "$expected" ]] || { echo 'Digest mismatch' &gt;&amp;2; exit 1; }
+[[ &quot;$expected&quot; =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid digest format' &gt;&amp;2; exit 1; }
+actual=$(sha256sum &quot;$input&quot;)
+[[ &quot;${actual%% *}&quot; == &quot;$expected&quot; ]] || { echo 'Digest mismatch' &gt;&amp;2; exit 1; }
 etcdutl version
-etcdutl snapshot status "$input" -w table
+etcdutl snapshot status &quot;$input&quot; -w table
 etcdutl snapshot restore --help
 </code></pre>
 <p>Stop if version, snapshot ID, revision or expected markers differ from the drill plan, or if the tool lacks either revision flag. Continue in the same VM shell. The HTTPS peer URL is metadata for this offline example. No listener starts. A subsequent TLS-enabled lab would require matching peer certificates and configuration.</p>
-<pre><code class="language-bash">work=$(mktemp -d "$HOME/ch072-restore.XXXXXXXX")
+<pre><code class="language-bash">work=$(mktemp -d &quot;$HOME/ch072-restore.XXXXXXXX&quot;)
 peer=https://127.0.0.1:32380
 bump=3600000
-etcdutl snapshot restore "$input" \
+verified=$(sha256sum &quot;$input&quot;)
+[[ -n ${expected:-} &amp;&amp; &quot;${verified%% *}&quot; == &quot;$expected&quot; ]] || { echo 'Input changed' &gt;&amp;2; exit 1; }
+etcdutl snapshot restore &quot;$input&quot; \
   --name recovery-1 \
-  --data-dir "$work/member-1" \
-  --initial-cluster "recovery-1=$peer" \
-  --initial-advertise-peer-urls "$peer" \
-  --initial-cluster-token "ch072-${work##*/}" \
-  --bump-revision "$bump" \
+  --data-dir &quot;$work/member-1&quot; \
+  --initial-cluster &quot;recovery-1=$peer&quot; \
+  --initial-advertise-peer-urls &quot;$peer&quot; \
+  --initial-cluster-token &quot;ch072-${work##*/}&quot; \
+  --bump-revision &quot;$bump&quot; \
   --mark-compacted
-test -s "$work/member-1/member/snap/db"
-printf 'Offline member directory: %s\n' "$work/member-1"
+test -s &quot;$work/member-1/member/snap/db&quot;
+etcdutl snapshot status &quot;$work/member-1/member/snap/db&quot; -w json
+printf 'Offline member directory: %s\n' &quot;$work/member-1&quot;
 </code></pre>
 <p>Record the exit status and location. If the restore fails, preserve diagnostic output and retry only after investigating, with a fresh workspace. This step demonstrates reconstruction of a single member's files. It cannot establish quorum health, high availability, decryption or Kubernetes readiness.</p>
 <h2 id="12-lab-9--kubernetes-revision-and-watch-safety">12. Lab 9 — Kubernetes revision and watch safety</h2>
@@ -288,7 +291,7 @@ printf 'Offline member directory: %s\n' "$work/member-1"
 </tr>
 </tbody>
 </table></div>
-<p>The flag takes an increment, not the final revision. Compare the proposed result with the highest previously observed revision and any uncertainty in the estimate. If the assumptions fail, stop and recompute. Do not substitute Raft indexes for revisions. The bump cannot restore any lost objects. Compare independent audit and deployment records with the restored state before resuming automation.</p>
+<p>Compare the offline database revision reported in section 11 with the source snapshot revision plus the selected bump. File inspection alone cannot establish watch recovery. The flag takes an increment, not the final revision. Compare the proposed result with the highest previously observed revision and any uncertainty in the estimate. If the assumptions fail, stop and recompute. Do not substitute Raft indexes for revisions. The bump cannot restore any lost objects. Compare independent audit and deployment records with the restored state before resuming automation.</p>
 <h2 id="13-lab-10--validate-control-plane-and-workload-recovery">13. Lab 10 — Validate control-plane and workload recovery</h2>
 <p>Complete this only under an approved, distribution-specific startup plan. Section 11 alone leaves no running endpoint. Use the recovery topology's new paths, peer and client URLs, TLS trust, file ownership and service configuration. In a stacked kubeadm topology verify the host volume mapping as well as the container data path.</p>
 <ol>
@@ -483,23 +486,23 @@ Exceptions and data divergence:
 </ul>
 <h2 id="19-chapter-acceptance-checklist">19. Chapter acceptance checklist</h2>
 <ul>
-<li>☐ Managed versus self-managed etcd boundary established.</li>
-<li>☐ Cluster topology and quorum model documented.</li>
-<li>☐ Member health, endpoint and TLS inventory completed.</li>
-<li>☐ Snapshot procedure and off-host protection reviewed.</li>
-<li>☐ Snapshot metadata and hash verification documented.</li>
-<li>☐ Isolated restore design approved.</li>
-<li>☐ Version-specific revision bump/compaction behavior assessed.</li>
-<li>☐ Control-plane and application recovery gates defined.</li>
-<li>☐ Encryption keys and sensitive snapshot handling reviewed.</li>
-<li>☐ RPO/RTO measured or explicitly marked not tested.</li>
-<li>☐ Quorum-loss tabletop completed.</li>
-<li>☐ Restore drill evidence and independent review recorded.</li>
-<li>☐ Runtime validation completed before marking Lab Validated.</li>
+<li>[ ] Managed versus self-managed etcd boundary established.</li>
+<li>[ ] Cluster topology and quorum model documented.</li>
+<li>[ ] Member health, endpoint and TLS inventory completed.</li>
+<li>[ ] Snapshot procedure and off-host protection reviewed.</li>
+<li>[ ] Snapshot metadata and hash verification documented.</li>
+<li>[ ] Isolated restore design approved.</li>
+<li>[ ] Version-specific revision bump/compaction behavior assessed.</li>
+<li>[ ] Control-plane and application recovery gates defined.</li>
+<li>[ ] Encryption keys and sensitive snapshot handling reviewed.</li>
+<li>[ ] RPO/RTO measured or explicitly marked not tested.</li>
+<li>[ ] Quorum-loss tabletop completed.</li>
+<li>[ ] Restore drill evidence and independent review recorded.</li>
+<li>[ ] Runtime validation completed before marking Lab Validated.</li>
 </ul>
 <h2 id="20-cleanup">20. Cleanup</h2>
 <p>The read-only diagnostics require no cleanup. The offline restore starts no process. In a separate startup drill, stop only lab-owned services, preserve evidence as required, and remove temporary restored data directories <strong>only after verifying their location and owner approval</strong>. Never delete a production etcd data directory or snapshot as tutorial cleanup.</p>
-<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<p><strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending.</p>
 <h2 id="21-references">21. References</h2>
 <ul>
 <li><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">etcd Disaster Recovery</a></li>
@@ -513,7 +516,6 @@ Exceptions and data divergence:
 <li><a href="https://docs.aws.amazon.com/eks/">Amazon EKS Documentation</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/">Azure AKS Documentation</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="071-kubernetes-backup-strategy-and-rpo-rto.html">← Previous · 071</a> · <a href="../index.html">Chapter index</a> · <a href="073-velero-and-persistent-volume-backups.html">Next · Chapter 073 — Velero and Persistent Volume Backups →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/072-etcd-backup-and-restore.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/072-etcd-backup-and-restore.md">Markdown source</a></footer></main></div></body></html>

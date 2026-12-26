@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 028 — CoreDNS and Service Discovery · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 028 — CoreDNS and Service Discovery</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-dns-architecture">2. DNS architecture</a><a href="#3-kubernetes-dns-naming">3. Kubernetes DNS naming</a><a href="#4-resolver-search-domains-and-ndots">4. Resolver search domains and ndots</a><a href="#5-pod-dns-policies">5. Pod DNS policies</a><a href="#6-coredns-corefile-and-plugins">6. CoreDNS Corefile and plugins</a><a href="#7-dns-failure-taxonomy">7. DNS failure taxonomy</a><a href="#8-production-architecture-patterns">8. Production architecture patterns</a><a href="#9-lab-environment--isolated-kind-cluster">9. Lab environment — isolated kind cluster</a><a href="#10-lab-a--inspect-cluster-dns-architecture">10. Lab A — Inspect cluster DNS architecture</a><a href="#11-lab-b--service-dns-and-search-domains">11. Lab B — Service DNS and search domains</a><a href="#12-lab-c--headless-service-and-endpoint-dns">12. Lab C — Headless Service and endpoint DNS</a><a href="#13-lab-d--reproduce-nxdomain-and-distinguish-missing-names">13. Lab D — Reproduce NXDOMAIN and distinguish missing names</a><a href="#14-lab-e--dns-policy-contrast">14. Lab E — DNS policy contrast</a><a href="#15-lab-f--coredns-readiness-and-safe-observability">15. Lab F — CoreDNS readiness and safe observability</a><a href="#16-lab-g--separate-a-selector-failure-from-a-dns-failure">16. Lab G — Separate a selector failure from a DNS failure</a><a href="#17-optional-statefulset-dns-design-example">17. Optional StatefulSet DNS design example</a><a href="#18-production-dns-troubleshooting-decision-tree">18. Production DNS troubleshooting decision tree</a><a href="#19-incident-response-and-sre-runbook">19. Incident response and SRE runbook</a><a href="#20-observability-and-alert-design">20. Observability and alert design</a><a href="#21-evidence-and-acceptance">21. Evidence and acceptance</a><a href="#22-cleanup-and-rollback">22. Cleanup and rollback</a><a href="#23-knowledge-check">23. Knowledge check</a><a href="#24-status-and-next-chapter">24. Status and next chapter</a></aside><main><div class="kicker">Part 06 — Kubernetes Networking</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-028--coredns-and-service-discovery">Chapter 028 — CoreDNS and Service Discovery</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking</strong><br/>
-<strong>Status:</strong> Draft — first content review complete, live validation pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-dns-architecture">2. DNS architecture</a><a href="#3-kubernetes-dns-naming">3. Kubernetes DNS naming</a><a href="#4-resolver-search-domains-and-ndots">4. Resolver search domains and ndots</a><a href="#5-pod-dns-policies">5. Pod DNS policies</a><a href="#6-coredns-corefile-and-plugins">6. CoreDNS Corefile and plugins</a><a href="#7-dns-failure-taxonomy">7. DNS failure taxonomy</a><a href="#8-production-architecture-patterns">8. Production architecture patterns</a><a href="#9-lab-environment--isolated-kind-cluster">9. Lab environment — isolated kind cluster</a><a href="#10-lab-a--inspect-cluster-dns-architecture">10. Lab A — Inspect cluster DNS architecture</a><a href="#11-lab-b--service-dns-and-search-domains">11. Lab B — Service DNS and search domains</a><a href="#12-lab-c--headless-service-and-endpoint-dns">12. Lab C — Headless Service and endpoint DNS</a><a href="#13-lab-d--reproduce-nxdomain-and-distinguish-missing-names">13. Lab D — Reproduce NXDOMAIN and distinguish missing names</a><a href="#14-lab-e--dns-policy-contrast">14. Lab E — DNS policy contrast</a><a href="#15-lab-f--coredns-readiness-and-safe-observability">15. Lab F — CoreDNS readiness and safe observability</a><a href="#16-lab-g--separate-a-selector-failure-from-a-dns-failure">16. Lab G — Separate a selector failure from a DNS failure</a><a href="#17-optional-statefulset-dns-design-example">17. Optional StatefulSet DNS design example</a><a href="#18-production-dns-troubleshooting-decision-tree">18. Production DNS troubleshooting decision tree</a><a href="#19-incident-response-and-sre-runbook">19. Incident response and SRE runbook</a><a href="#20-observability-and-alert-design">20. Observability and alert design</a><a href="#21-evidence-and-acceptance">21. Evidence and acceptance</a><a href="#22-cleanup-and-rollback">22. Cleanup and rollback</a><a href="#23-knowledge-check">23. Knowledge check</a><a href="#24-status-and-next-chapter">24. Status and next chapter</a></aside><main><div class="kicker">Part 06 — Kubernetes Networking</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-028--coredns-and-service-discovery">Chapter 028 — CoreDNS and Service Discovery</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking</strong><br />
+<strong>Status:</strong> Draft — first content review complete, live validation pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 026–027; Docker Desktop, kind, kubectl and PowerShell 7.3+ on Windows</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>An application reports intermittent <code>UnknownHostException</code> and database connection timeouts following a Kubernetes rollout. Direct connections to the database Pod IP work, but resolving <code>db.production.svc.cluster.local</code> sometimes fails. Other Pods resolve the same name successfully.</p>
@@ -23,7 +21,7 @@
 </ol>
 <h2 id="2-dns-architecture">2. DNS architecture</h2>
 <p>A typical Linux Pod uses its resolver settings to choose a DNS server. This diagram shows a query after a local cache miss. The dashed arrow represents a background watch.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow4.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow4.svg"><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Application resolver] --&gt; B[Configured nameserver]
   B --&gt;|Direct or via node cache| C[CoreDNS]
   C --&gt;|Cached response| D[Return answer]
@@ -32,8 +30,7 @@
   C --&gt;|Forwarded zone| F[Upstream resolver]
   E --&gt; D
   F --&gt; D
-</code></pre></details>
-<p>A cache hit at the application or node can avoid a CoreDNS query entirely. A successful lookup only gives the client a destination. The client still needs a working network path, listener and application handshake.</p>
+</code></pre></details><p>A cache hit at the application or node can avoid a CoreDNS query entirely. A successful lookup only gives the client a destination. The client still needs a working network path, listener and application handshake.</p>
 <p>The Service often named <code>kube-dns</code> is a stable ClusterIP fronting CoreDNS Pods. The Service name does not imply the old kube-dns implementation is running.</p>
 <p>The <strong>CoreDNS control plane</strong> watches Kubernetes resources through the API. Its <strong>DNS data plane</strong> receives queries and responds using configured plugins. DNS itself does not forward HTTP or database packets.</p>
 <h2 id="3-kubernetes-dns-naming">3. Kubernetes DNS naming</h2>
@@ -137,11 +134,11 @@ spec:
       - ch028.svc.cluster.local
     options:
       - name: ndots
-        value: "2"
+        value: &quot;2&quot;
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
 </code></pre>
 <p>This illustration assumes an approved cluster resolver at <code>10.96.0.10</code>. Verify the address and search list before use. With <code>None</code>, supply at least one nameserver. Sending internal lookups to a public resolver can expose private names.</p>
 <h2 id="6-coredns-corefile-and-plugins">6. CoreDNS Corefile and plugins</h2>
@@ -373,7 +370,7 @@ spec:
   containers:
     - name: tools
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
@@ -408,9 +405,9 @@ function Read-Ch028A {
 }
 function Test-Ch028Web {
     param([string]$Destination)
-    Invoke-Ch028Kubectl -n ch028 exec client '--' wget -T 4 -O- "http://$Destination/"
+    Invoke-Ch028Kubectl -n ch028 exec client '--' wget -T 4 -O- &quot;http://$Destination/&quot;
 }
-Write-Host "web=$webIP kube-dns=$dnsIP"
+Write-Host &quot;web=$webIP kube-dns=$dnsIP&quot;
 foreach ($answer in @((Read-Ch028A $webName), (Read-Ch028A $webName $dnsIP))) {
     if (($answer -join ',') -ne $webIP) { throw 'Unexpected web A record' }
 }
@@ -447,14 +444,14 @@ function Wait-Ch028Web {
         $pods = (Invoke-Ch028Kubectl -n ch028 get pods -l app=web -o json | ConvertFrom-Json).items
         $wanted = @($pods | Where-Object { !$_.metadata.deletionTimestamp } |
             ForEach-Object { $_.status.podIP } | Sort-Object -Unique)
-        $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l "kubernetes.io/service-name=$Service" -o json | ConvertFrom-Json).items
+        $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l &quot;kubernetes.io/service-name=$Service&quot; -o json | ConvertFrom-Json).items
         $ready = @($slices | ForEach-Object { $_.endpoints } |
-            Where-Object { $_.conditions.ready -eq $true } |
+            Where-Object { $_.conditions.ready -eq $true -and !$_.conditions.terminating } |
             ForEach-Object { $_.addresses } | Sort-Object -Unique)
         if ($ready.Count -eq 2 -and ($wanted -join ',') -eq ($ready -join ',')) { return $ready }
         Start-Sleep 2
     }
-    throw "Inspect $Service Pod and EndpointSlice convergence"
+    throw &quot;Inspect $Service Pod and EndpointSlice convergence&quot;
 }
 $ips = @(Wait-Ch028Web web-headless)
 $answers = @(Read-Ch028A web-headless.ch028.svc.cluster.local.)
@@ -488,7 +485,7 @@ spec:
   containers:
     - name: tools
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
@@ -533,11 +530,11 @@ spec:
 Invoke-Ch028Kubectl apply -f .\alias.yaml
 $aliasName = 'web-alias.ch028.svc.cluster.local.'
 $aliasIP = Invoke-Ch028Kubectl -n ch028 get service web-alias -o jsonpath='{.spec.clusterIP}'
-'{"spec":{"selector":{"app":"web"}}}' | Set-Content -Encoding ascii .\repair.json
+'{&quot;spec&quot;:{&quot;selector&quot;:{&quot;app&quot;:&quot;web&quot;}}}' | Set-Content -Encoding ascii .\repair.json
 try {
     if (!$aliasIP -or ((Read-Ch028A $aliasName) -join ',') -ne $aliasIP) { throw 'Check DNS publication' }
     $slices = (Invoke-Ch028Kubectl -n ch028 get endpointslices -l kubernetes.io/service-name=web-alias -o json | ConvertFrom-Json).items
-    if ($slices.endpoints) { throw 'Unexpected backend' }
+    if (@($slices | ForEach-Object { $_.endpoints } | Where-Object { $_ }).Count -gt 0) { throw 'Unexpected backend' }
     Invoke-Ch028Kubectl -n ch028 get pods -l app=nonexistent -o wide
     Invoke-Ch028Kubectl -n ch028 get service web-alias -o yaml
     Test-Ch028Web $webIP
@@ -617,7 +614,7 @@ spec:
 </ul>
 <h3 id="b-read-only-triage">B. Read-only triage</h3>
 <pre><code class="language-powershell">Invoke-Ch028Kubectl -n ch028 get pods -o wide
-Invoke-Ch028Kubectl -n ch028 get services,endpointslices
+Invoke-Ch028Kubectl -n ch028 get 'services,endpointslices'
 Invoke-Ch028Kubectl -n kube-system get deployment coredns
 Invoke-Ch028Kubectl -n kube-system get service kube-dns
 Invoke-Ch028Kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
@@ -700,10 +697,10 @@ Invoke-Ch028Kubectl -n ch028 get events --sort-by=.metadata.creationTimestamp
 <p>These are examples, <strong>not measured or guaranteed cluster values</strong>.</p>
 <h2 id="21-evidence-and-acceptance">21. Evidence and acceptance</h2>
 <pre><code class="language-powershell">New-Item -ItemType Directory -Force .\evidence | Out-Null
-(Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
+(Get-Date).ToUniversalTime().ToString(&quot;o&quot;) | Set-Content .\evidence\capture-time-utc.txt
 Invoke-Ch028Kubectl get nodes -o wide &gt; .\evidence\nodes.txt
 Invoke-Ch028Kubectl -n ch028 get pods -o wide &gt; .\evidence\pods.txt
-Invoke-Ch028Kubectl -n ch028 get services,endpointslices &gt; .\evidence\services-endpoints.txt
+Invoke-Ch028Kubectl -n ch028 get 'services,endpointslices' &gt; .\evidence\services-endpoints.txt
 Invoke-Ch028Kubectl -n ch028 get events --sort-by=.metadata.creationTimestamp &gt; .\evidence\events.txt
 Invoke-Ch028Kubectl -n kube-system get deployment coredns &gt; .\evidence\coredns-deployment.txt
 </code></pre>
@@ -880,7 +877,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <li><a href="https://coredns.io/plugins/loop/">Loop detection</a></li>
 </ul>
 <p><strong>Draft.</strong> First content review complete. PowerShell, live DNS responses, Service routing and cleanup still require cluster validation.</p>
-<hr/>
+<hr />
 <p><a href="027-services-and-load-balancing.html">← Previous · 027</a> · <a href="../index.html">Chapter index</a> · <a href="029-ingress-controllers-and-gateway-api.html">Next · Chapter 029 — Ingress Controllers and Gateway API →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/028-coredns-and-service-discovery.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/028-coredns-and-service-discovery.md">Markdown source</a></footer></main></div></body></html>

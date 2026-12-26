@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 062 — Container Startup and Image Pull Failures · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 062 — Container Startup and Image Pull Failures</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-container-startup-lifecycle">2. Container startup lifecycle</a><a href="#3-production-safety-and-evidence-preservation">3. Production safety and evidence preservation</a><a href="#4-lab-1--identify-the-failing-startup-stage">4. Lab 1 — Identify the failing startup stage</a><a href="#5-lab-2--diagnose-image-reference-and-pull-policy">5. Lab 2 — Diagnose image reference and pull policy</a><a href="#6-lab-3--inspect-imagepullsecrets-and-serviceaccounts-safely">6. Lab 3 — Inspect imagePullSecrets and ServiceAccounts safely</a><a href="#7-lab-4--reproduce-a-missing-image-in-staging">7. Lab 4 — Reproduce a missing image in staging</a><a href="#8-lab-5--reproduce-a-missing-configmap-key">8. Lab 5 — Reproduce a missing ConfigMap key</a><a href="#9-lab-6--reproduce-an-invalid-startup-command">9. Lab 6 — Reproduce an invalid startup command</a><a href="#10-lab-7--differentiate-startup-probes-and-crash-loops">10. Lab 7 — Differentiate startup probes and crash loops</a><a href="#11-lab-8--inspect-rollout-health-and-select-safe-remediation">11. Lab 8 — Inspect rollout health and select safe remediation</a><a href="#12-lab-9--image-registry-and-runtime-incident-tabletop">12. Lab 9 — Image registry and runtime incident tabletop</a><a href="#13-node-and-runtime-troubleshooting-escalation">13. Node and runtime troubleshooting escalation</a><a href="#14-production-runbook--container-will-not-start">14. Production runbook — Container will not start</a><a href="#15-prevention-and-operational-controls">15. Prevention and operational controls</a><a href="#16-evidence-template">16. Evidence template</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 13 — Troubleshooting and Incident Response</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-062--container-startup-and-image-pull-failures">Chapter 062 — Container Startup and Image Pull Failures</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 13 — Troubleshooting and Incident Response</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, application and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-container-startup-lifecycle">2. Container startup lifecycle</a><a href="#3-production-safety-and-evidence-preservation">3. Production safety and evidence preservation</a><a href="#4-lab-1--identify-the-failing-startup-stage">4. Lab 1 — Identify the failing startup stage</a><a href="#5-lab-2--diagnose-image-reference-and-pull-policy">5. Lab 2 — Diagnose image reference and pull policy</a><a href="#6-lab-3--inspect-imagepullsecrets-and-serviceaccounts-safely">6. Lab 3 — Inspect imagePullSecrets and ServiceAccounts safely</a><a href="#7-lab-4--reproduce-a-missing-image-in-staging">7. Lab 4 — Reproduce a missing image in staging</a><a href="#8-lab-5--reproduce-a-missing-configmap-key">8. Lab 5 — Reproduce a missing ConfigMap key</a><a href="#9-lab-6--reproduce-an-invalid-startup-command">9. Lab 6 — Reproduce an invalid startup command</a><a href="#10-lab-7--differentiate-startup-probes-and-crash-loops">10. Lab 7 — Differentiate startup probes and crash loops</a><a href="#11-lab-8--inspect-rollout-health-and-select-safe-remediation">11. Lab 8 — Inspect rollout health and select safe remediation</a><a href="#12-lab-9--image-registry-and-runtime-incident-tabletop">12. Lab 9 — Image registry and runtime incident tabletop</a><a href="#13-node-and-runtime-troubleshooting-escalation">13. Node and runtime troubleshooting escalation</a><a href="#14-production-runbook--container-will-not-start">14. Production runbook — Container will not start</a><a href="#15-prevention-and-operational-controls">15. Prevention and operational controls</a><a href="#16-evidence-template">16. Evidence template</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 13 — Troubleshooting and Incident Response</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-062--container-startup-and-image-pull-failures">Chapter 062 — Container Startup and Image Pull Failures</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 13 — Troubleshooting and Incident Response</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, application and platform engineers<br />
 <strong>Prerequisites:</strong> Chapter 061, kubectl, Windows PowerShell, an approved staging cluster, permissions to inspect Pods and Events</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A production Deployment rollout stalls. Some replacement Pods report <code>ImagePullBackOff</code>, others <code>CreateContainerConfigError</code>, and a third set briefly starts before restarting. The application has fewer Ready replicas and HTTP errors rise. The team needs to identify distinct failure modes before changing image tags, Secrets, ServiceAccounts or application configuration.</p>
@@ -135,7 +133,7 @@
 <p>Do <strong>not</strong> print Secret values into tickets, shell transcripts or shared logs. Do not change production image tags to <code>latest</code> as a shortcut. Use reviewed immutable digests where possible. Avoid force deleting stateful workloads.</p>
 <p>Use a single PowerShell session for Labs 1–3, 7 and 8. Replace the placeholders and verify the context before querying the workload. Use a separate disposable context for Labs 4–6.</p>
 <pre><code class="language-powershell">$ctx = kubectl config current-context
-if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw &quot;Missing context&quot; }
 $ctx
 $ns = 'REPLACE_WITH_NAMESPACE'
 $pod = 'REPLACE_WITH_POD'
@@ -150,12 +148,12 @@ kubectl --context $ctx auth can-i list events -n $ns
 <h2 id="4-lab-1--identify-the-failing-startup-stage">4. Lab 1 — Identify the failing startup stage</h2>
 <pre><code class="language-powershell">function Get-Ch062Pod {
     $raw = kubectl --context $ctx -n $ns get pod $pod -o json
-    if ($LASTEXITCODE -ne 0) { throw "Pod unavailable" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Pod unavailable&quot; }
     $raw | ConvertFrom-Json
 }
 $p = Get-Ch062Pod
 $podUid = $p.metadata.uid
-if (!$podUid) { throw "Missing Pod identity" }
+if (!$podUid) { throw &quot;Missing Pod identity&quot; }
 $p.metadata.ownerReferences | Select-Object -Property @('kind','name','uid')
 $p.spec.nodeName
 $p.status.phase
@@ -174,7 +172,7 @@ foreach ($item in $statuses) {
         Ready = $item.ready
     }
 }
-kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+kubectl --context $ctx -n $ns get events --field-selector &quot;involvedObject.uid=$podUid&quot;
 </code></pre>
 <p>A missing container status can mean setup is still in progress. Check retained Events and controller state. Use the UTC timestamp guidance in Chapter 056. Do not join records by Pod name alone.</p>
 <h3 id="decision-tree">Decision tree</h3>
@@ -298,14 +296,14 @@ if ($saName) {
 <p>Create a fresh namespace once for Labs 4–6. Stop if creation fails. Keep the UID for cleanup. The helper polls for up to about 90 seconds and queries Events for the original Pod UID. A timeout is inconclusive. Inspect the evidence before proceeding.</p>
 <pre><code class="language-powershell">$lab = 'REPLACE_WITH_VERIFIED_DISPOSABLE_CONTEXT'
 $created = kubectl --context $lab create namespace ch062 -o json
-if ($LASTEXITCODE -ne 0) { throw "Namespace creation failed" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Namespace creation failed&quot; }
 $labUid = ($created | ConvertFrom-Json).metadata.uid
-if (!$labUid) { throw "Missing namespace UID" }
+if (!$labUid) { throw &quot;Missing namespace UID&quot; }
 
 function Confirm-Ch062Namespace {
     $currentUid = kubectl --context $lab get namespace ch062 -o 'jsonpath={.metadata.uid}'
     if ($LASTEXITCODE -ne 0 -or !$labUid -or $currentUid -ne $labUid) {
-        throw "Check namespace identity"
+        throw &quot;Check namespace identity&quot;
     }
 }
 
@@ -314,11 +312,11 @@ function Wait-Ch062Evidence {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
         $raw = kubectl --context $lab -n ch062 '--request-timeout=10s' get pod $Name -o json
-        if ($LASTEXITCODE -ne 0) { throw "Check staging Pod" }
+        if ($LASTEXITCODE -ne 0) { throw &quot;Check staging Pod&quot; }
         $obj = $raw | ConvertFrom-Json
-        if (!$obj.metadata.uid) { throw "Missing Pod UID" }
-        if (!$ExpectedUid) { $ExpectedUid = $obj.metadata.uid }
-        if ($obj.metadata.uid -ne $ExpectedUid) { throw "Pod replaced" }
+        if (!$obj.metadata.uid) { throw &quot;Missing Pod UID&quot; }
+        if (!$ExpectedUid) { throw &quot;Missing creation UID&quot; }
+        if ($obj.metadata.uid -ne $ExpectedUid) { throw &quot;Pod replaced&quot; }
         $state = $obj.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $reason = $state.state.waiting.reason
         $phase = $obj.status.phase
@@ -326,7 +324,7 @@ function Wait-Ch062Evidence {
         if ($reason -in $Reasons -or $phase -in $Reasons -or $phase -in @('Failed','Succeeded')) { break }
         Start-Sleep -Seconds 3
     } while ($timer.Elapsed.TotalSeconds -lt 90)
-    kubectl --context $lab -n ch062 get events --field-selector "involvedObject.uid=$ExpectedUid" | Out-Host
+    kubectl --context $lab -n ch062 get events --field-selector &quot;involvedObject.uid=$ExpectedUid&quot; | Out-Host
     return $obj
 }
 </code></pre>
@@ -342,6 +340,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 600
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: registry.k8s.io/pause:ch062-nonexistent-tag
@@ -355,9 +355,9 @@ spec:
           memory: 64Mi
 </code></pre>
 <pre><code class="language-powershell">Confirm-Ch062Namespace
-kubectl --context $lab -n ch062 create -f .\ch062-image-failure.yaml
-if ($LASTEXITCODE -ne 0) { throw "Check admission and context" }
-$imagePod = Wait-Ch062Evidence -Name bad-image -Reasons @('ErrImagePull','ImagePullBackOff')
+$newUid = kubectl --context $lab -n ch062 create -f .\ch062-image-failure.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0) { throw &quot;Check admission and context&quot; }
+$imagePod = Wait-Ch062Evidence -ExpectedUid $newUid -Name bad-image -Reasons @('ErrImagePull','ImagePullBackOff')
 </code></pre>
 <p><strong>Pass criterion.</strong> A pull failure plus a registry message identifying the missing manifest or tag supports the intended diagnosis. DNS, TLS, rate limiting or access denial indicate a different failure. Preserve the exact distinction. The delay between pull attempts increases up to five minutes. A 90-second observation cannot establish the maximum delay. The Never restart policy applies to an exited container and does not prevent retrying a failed pull before startup.</p>
 <h2 id="8-lab-5--reproduce-a-missing-configmap-key">8. Lab 5 — Reproduce a missing ConfigMap key</h2>
@@ -368,7 +368,7 @@ metadata:
   name: demo-config
   namespace: ch062
 data:
-  EXISTING_KEY: "present"
+  EXISTING_KEY: &quot;present&quot;
 ---
 apiVersion: v1
 kind: Pod
@@ -379,15 +379,17 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 600
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
       imagePullPolicy: IfNotPresent
-      command: ["/bin/sh", "-ec"]
+      command: [&quot;/bin/sh&quot;, &quot;-ec&quot;]
       args:
         - |
-          test "$REQUIRED_SETTING" = repaired
-          echo "configuration verified"
+          test &quot;$REQUIRED_SETTING&quot; = repaired
+          echo &quot;configuration verified&quot;
       env:
         - name: REQUIRED_SETTING
           valueFrom:
@@ -400,27 +402,40 @@ spec:
           memory: 16Mi
 </code></pre>
 <pre><code class="language-powershell">Confirm-Ch062Namespace
-kubectl --context $lab -n ch062 create -f .\ch062-config-failure.yaml
-if ($LASTEXITCODE -ne 0) { throw "Inspect partial creation" }
-$configPod = Wait-Ch062Evidence -Name bad-config -Reasons @('CreateContainerConfigError')
+$createdIds = kubectl --context $lab -n ch062 create -f .\ch062-config-failure.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+if ($LASTEXITCODE -ne 0) { throw &quot;Inspect partial creation&quot; }
+$ids = @{}
+foreach ($entry in (($createdIds -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    if (!$value -or $ids.ContainsKey($key)) { throw &quot;Invalid creation record&quot; }
+    $ids[$key] = $value
+}
+if (!$ids['Pod/bad-config'] -or !$ids['ConfigMap/demo-config']) { throw &quot;Missing creation identity&quot; }
+$configPod = Wait-Ch062Evidence -Name bad-config -Reasons @('CreateContainerConfigError') -ExpectedUid $ids['Pod/bad-config']
 $before = $configPod.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
-if ($before.state.waiting.reason -ne 'CreateContainerConfigError') { throw "Unexpected failure stage" }
+if ($before.state.waiting.reason -ne 'CreateContainerConfigError') { throw &quot;Unexpected failure stage&quot; }
 </code></pre>
 <p>Read the Event or waiting message locally. Confirm that the error identifies the required key MISSING_KEY in demo-config. If the image cannot be pulled, resolve the prerequisite before scoring this test.</p>
 <h3 id="controlled-repair">Controlled repair</h3>
-<p>Save <code>ch062-repair.yaml</code> as a merge patch. A file avoids native-command JSON quoting differences between PowerShell versions.</p>
+<p>Use a single writer for this lab. The identity read and patch are separate operations. Stop on concurrent changes. Save <code>ch062-repair.yaml</code> as a merge patch. A file avoids native-command JSON quoting differences between PowerShell versions.</p>
 <pre><code class="language-yaml">data:
-  MISSING_KEY: "repaired"
+  MISSING_KEY: &quot;repaired&quot;
 </code></pre>
 <pre><code class="language-powershell">Confirm-Ch062Namespace
+$mapUid = kubectl --context $lab -n ch062 get configmap demo-config -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $mapUid -ne $ids['ConfigMap/demo-config']) { throw &quot;ConfigMap changed&quot; }
 kubectl --context $lab -n ch062 patch configmap demo-config --type merge --patch-file .\ch062-repair.yaml
-if ($LASTEXITCODE -ne 0) { throw "Patch failed" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Patch failed&quot; }
 $fixed = Wait-Ch062Evidence -Name bad-config -Reasons @('Succeeded') -ExpectedUid $configPod.metadata.uid
 $done = $fixed.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
 if ($fixed.status.phase -ne 'Succeeded' -or $done.state.terminated.exitCode -ne 0) {
-    throw "Recovery unverified. Inspect Events and the active deadline."
+    throw &quot;Recovery unverified. Inspect Events and the active deadline.&quot;
 }
 kubectl --context $lab -n ch062 logs bad-config -c demo '--tail=10'
+if ($LASTEXITCODE -ne 0) { throw &quot;Recovery log unavailable&quot; }
+$loggedUid = kubectl --context $lab -n ch062 get pod bad-config -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $loggedUid -ne $fixed.metadata.uid) { throw &quot;Recheck log attribution&quot; }
 </code></pre>
 <p>Expect the same UID, exit code zero and <code>configuration verified</code>. This container had never started. On a successful creation retry it reads the corrected key, checks the value and exits. A running process does not automatically refresh ConfigMap-backed environment variables. Use a reviewed replacement rollout for that case.</p>
 <h2 id="9-lab-6--reproduce-an-invalid-startup-command">9. Lab 6 — Reproduce an invalid startup command</h2>
@@ -434,20 +449,22 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 600
   restartPolicy: Always
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
       imagePullPolicy: IfNotPresent
-      command: ["/definitely-not-an-executable"]
+      command: [&quot;/definitely-not-an-executable&quot;]
       resources:
         requests:
           cpu: 10m
           memory: 16Mi
 </code></pre>
 <pre><code class="language-powershell">Confirm-Ch062Namespace
-kubectl --context $lab -n ch062 create -f .\ch062-command-failure.yaml
-if ($LASTEXITCODE -ne 0) { throw "Inspect admission response" }
-$cmdPod = Wait-Ch062Evidence -Name bad-command -Reasons @('RunContainerError','CreateContainerError','CrashLoopBackOff')
+$newUid = kubectl --context $lab -n ch062 create -f .\ch062-command-failure.yaml -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0) { throw &quot;Inspect admission response&quot; }
+$cmdPod = Wait-Ch062Evidence -ExpectedUid $newUid -Name bad-command -Reasons @('RunContainerError','CreateContainerError','CrashLoopBackOff')
 $cmdPod.status.containerStatuses | Select-Object -Property @('state','lastState','restartCount') | ConvertTo-Json -Depth 6
 </code></pre>
 <p>Look for a runtime error naming the missing executable. The exact reason varies by runtime and release. A process that never started cannot emit application logs. Compare with a shell that starts successfully and then exits nonzero. In that case the runtime can record an application exit and retain output. Kubernetes passes command arguments directly unless you explicitly invoke a shell.</p>
@@ -464,17 +481,21 @@ $cmdPod.status.containerStatuses | Select-Object -Property @('state','lastState'
 <p>Return to the original read-only session. Choose the affected regular container.</p>
 <pre><code class="language-powershell">$container = 'REPLACE_WITH_CONTAINER'
 $current = Get-Ch062Pod
-if ($current.metadata.uid -ne $podUid) { throw "Pod replaced" }
+if ($current.metadata.uid -ne $podUid) { throw &quot;Pod replaced&quot; }
 $c = $current.status.containerStatuses | Where-Object { $_.name -eq $container }
-if (!$c) { throw "Check startup and init container status" }
+if (!$c) { throw &quot;Check startup and init container status&quot; }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning &quot;Log unavailable. Record the gap.&quot; }
 }
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
+if ($LASTEXITCODE -ne 0) { Write-Warning &quot;Log unavailable. Record the gap.&quot; }
 $after = Get-Ch062Pod
 $last = $after.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($after.metadata.uid -ne $podUid -or !$last -or $last.restartCount -ne $c.restartCount) {
-    throw "Recheck log attribution"
+if ($after.metadata.uid -ne $podUid -or !$last -or $last.restartCount -ne $c.restartCount -or
+    $last.containerID -ne $c.containerID -or
+    $last.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
+    throw &quot;Recheck log attribution&quot;
 }
 </code></pre>
 <h3 id="probe-responsibilities">Probe responsibilities</h3>
@@ -528,9 +549,9 @@ livenessProbe:
 <pre><code class="language-powershell">$deployment = 'REPLACE_WITH_DEPLOYMENT'
 $service = 'REPLACE_WITH_SERVICE'
 kubectl --context $ctx -n $ns get deployment $deployment -o wide
-kubectl --context $ctx -n $ns rollout history "deployment/$deployment"
+kubectl --context $ctx -n $ns rollout history &quot;deployment/$deployment&quot;
 kubectl --context $ctx -n $ns get replicasets -o wide
-kubectl --context $ctx -n $ns get endpointslices -l "kubernetes.io/service-name=$service" -o wide
+kubectl --context $ctx -n $ns get endpointslices -l &quot;kubernetes.io/service-name=$service&quot; -o wide
 </code></pre>
 <p>Follow the owner UIDs as in Chapter 061. Compare desired, updated, Ready and available counts. Verify a new Pod actually serves a successful request. A Deployment's rolling update is controlled by its rollout strategy. A PodDisruptionBudget (PDB) influences voluntary evictions and cannot prevent the Deployment controller from replacing replicas.</p>
 <h3 id="remediation-matrix">Remediation matrix</h3>
@@ -679,18 +700,18 @@ Follow-up actions:
 </code></pre>
 <h2 id="17-acceptance-checklist">17. Acceptance checklist</h2>
 <ul>
-<li>☐ Container startup stages and failure reasons distinguished.</li>
-<li>☐ Read-only Pod, Event and log evidence captured.</li>
-<li>☐ Image tag, digest and pull policy inspected.</li>
-<li>☐ Registry auth, TLS, DNS and architecture failure paths reviewed.</li>
-<li>☐ imagePullSecrets and ServiceAccount relationships validated safely.</li>
-<li>☐ Missing image staging exercise completed or marked not run.</li>
-<li>☐ Missing ConfigMap key exercise completed or marked not run.</li>
-<li>☐ Invalid startup command exercise completed or marked not run.</li>
-<li>☐ Probe behavior distinguished from process exit and runtime errors.</li>
-<li>☐ Rollout recovery and rollback gates documented.</li>
-<li>☐ Incident tabletop and runbook acceptance completed.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Container startup stages and failure reasons distinguished.</li>
+<li>[ ] Read-only Pod, Event and log evidence captured.</li>
+<li>[ ] Image tag, digest and pull policy inspected.</li>
+<li>[ ] Registry auth, TLS, DNS and architecture failure paths reviewed.</li>
+<li>[ ] imagePullSecrets and ServiceAccount relationships validated safely.</li>
+<li>[ ] Missing image staging exercise completed or marked not run.</li>
+<li>[ ] Missing ConfigMap key exercise completed or marked not run.</li>
+<li>[ ] Invalid startup command exercise completed or marked not run.</li>
+<li>[ ] Probe behavior distinguished from process exit and runtime errors.</li>
+<li>[ ] Rollout recovery and rollback gates documented.</li>
+<li>[ ] Incident tabletop and runbook acceptance completed.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="18-cleanup">18. Cleanup</h2>
 <p>Use the original staging session after success or failure. Confirm the namespace has only disposable resources. The 600-second active deadline limits runtime after Pod start. It cannot guarantee scheduling or delete objects. Namespace removal deletes every object in it.</p>
@@ -702,7 +723,7 @@ kubectl --context $lab -n ch062 get 'pods,configmaps'
 kubectl --context $lab delete namespace ch062 '--timeout=120s'
 </code></pre>
 <p>Delete local lab YAML files only if no longer needed. This chapter does not mutate production Deployments, registries or nodes.</p>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent review pending.</p>
 <h2 id="19-references">19. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes Images</a></li>
@@ -722,7 +743,6 @@ kubectl --context $lab delete namespace ch062 '--timeout=120s'
 <li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment strategy</a></li>
 <li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">Authorization checks</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="061-kubernetes-troubleshooting-methodology.html">← Previous · 061</a> · <a href="../index.html">Chapter index</a> · <a href="063-pending-evicted-oomkilled-and-crashloopbackoff-pods.html">Next · Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/062-container-startup-and-image-pull-failures.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/062-container-startup-and-image-pull-failures.md">Markdown source</a></footer></main></div></body></html>

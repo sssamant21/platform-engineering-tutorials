@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 092 — Policy as Code with Kyverno and Gatekeeper · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 092 — Policy as Code with Kyverno and Gatekeeper</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-and-operational-boundaries">1. Architecture and operational boundaries</a><a href="#2-prepare-a-staging-environment-lab-01">2. Prepare a staging environment (Lab 01)</a><a href="#3-install-kyverno-lab-02">3. Install Kyverno (Lab 02)</a><a href="#4-audit-required-labels-with-kyverno-lab-03">4. Audit required labels with Kyverno (Lab 03)</a><a href="#5-enforce-after-verifying-scope-lab-04">5. Enforce after verifying scope (Lab 04)</a><a href="#6-gatekeeper-installation-lab-05">6. Gatekeeper installation (Lab 05)</a><a href="#7-write-a-constrainttemplate-lab-06">7. Write a ConstraintTemplate (Lab 06)</a><a href="#8-audit-and-enforce-gatekeeper-constraints-lab-07">8. Audit and enforce Gatekeeper constraints (Lab 07)</a><a href="#9-image-registry-controls-lab-08">9. Image registry controls (Lab 08)</a><a href="#10-security-context-and-resource-governance-lab-09">10. Security context and resource governance (Lab 09)</a><a href="#11-gitops-promotion-and-change-control-lab-10">11. GitOps promotion and change control (Lab 10)</a><a href="#12-exceptions-and-emergency-recovery-lab-11">12. Exceptions and emergency recovery (Lab 11)</a><a href="#13-troubleshooting-commands-lab-12">13. Troubleshooting commands (Lab 12)</a><a href="#14-incident-simulation-lab-13">14. Incident simulation (Lab 13)</a><a href="#15-operational-acceptance-lab-14">15. Operational acceptance (Lab 14)</a><a href="#cleanup-and-safeguards">Cleanup and safeguards</a><a href="#references">References</a></aside><main><div class="kicker">Part 19 — GitOps, Governance and FinOps</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-092--policy-as-code-with-kyverno-and-gatekeeper">Chapter 092 — Policy as Code with Kyverno and Gatekeeper</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SREs, platform and security engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-and-operational-boundaries">1. Architecture and operational boundaries</a><a href="#2-prepare-a-staging-environment-lab-01">2. Prepare a staging environment (Lab 01)</a><a href="#3-install-kyverno-lab-02">3. Install Kyverno (Lab 02)</a><a href="#4-audit-required-labels-with-kyverno-lab-03">4. Audit required labels with Kyverno (Lab 03)</a><a href="#5-enforce-after-verifying-scope-lab-04">5. Enforce after verifying scope (Lab 04)</a><a href="#6-gatekeeper-installation-lab-05">6. Gatekeeper installation (Lab 05)</a><a href="#7-write-a-constrainttemplate-lab-06">7. Write a ConstraintTemplate (Lab 06)</a><a href="#8-audit-and-enforce-gatekeeper-constraints-lab-07">8. Audit and enforce Gatekeeper constraints (Lab 07)</a><a href="#9-image-registry-controls-lab-08">9. Image registry controls (Lab 08)</a><a href="#10-security-context-and-resource-governance-lab-09">10. Security context and resource governance (Lab 09)</a><a href="#11-gitops-promotion-and-change-control-lab-10">11. GitOps promotion and change control (Lab 10)</a><a href="#12-exceptions-and-emergency-recovery-lab-11">12. Exceptions and emergency recovery (Lab 11)</a><a href="#13-troubleshooting-commands-lab-12">13. Troubleshooting commands (Lab 12)</a><a href="#14-incident-simulation-lab-13">14. Incident simulation (Lab 13)</a><a href="#15-operational-acceptance-lab-14">15. Operational acceptance (Lab 14)</a><a href="#cleanup-and-safeguards">Cleanup and safeguards</a><a href="#references">References</a></aside><main><div class="kicker">Part 19 — GitOps and Platform Automation</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-092--policy-as-code-with-kyverno-and-gatekeeper">Chapter 092 — Policy as Code with Kyverno and Gatekeeper</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SREs, platform and security engineers<br />
 <strong>Prerequisites:</strong> Chapters 041–045 and 091; PowerShell, Git, kubectl, Kyverno CLI and Gator. Live exercises require an approved disposable cluster.</p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Explain admission control; compare Kyverno and OPA Gatekeeper; create, audit, enforce, test and troubleshoot policies; integrate policy changes with GitOps; manage exceptions and recovery safely.</p>
@@ -48,6 +46,7 @@
 <h2 id="2-prepare-a-staging-environment-lab-01">2. Prepare a staging environment (Lab 01)</h2>
 <p>Use the local files and CLIs in sections 4, 7 and 8 for offline work. Skip all cluster commands in that mode. For a live run use a fresh PowerShell session, a trusted dedicated kubeconfig with TLS verification and an independent record of the approved endpoint and identity. Reserve a new namespace. Never relabel an existing one.</p>
 <pre><code class="language-powershell">$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 $kube = Read-Host 'Absolute path to approved kubeconfig'
 $ctx = Read-Host 'Approved disposable context'
 $server = Read-Host 'Expected staging API URL'
@@ -58,7 +57,10 @@ function Invoke-Ch092Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch092Target {
-    $url = Invoke-Ch092Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch092Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Wrong endpoint' }
     $identity = Invoke-Ch092Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($identity -cne $subject) { throw 'Wrong identity' }
@@ -108,16 +110,16 @@ spec:
   validationActions: [Audit]
   matchConstraints:
     resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: ["CREATE", "UPDATE"]
-        resources: ["pods"]
+      - apiGroups: [&quot;&quot;]
+        apiVersions: [&quot;v1&quot;]
+        operations: [&quot;CREATE&quot;, &quot;UPDATE&quot;]
+        resources: [&quot;pods&quot;]
   matchConditions:
     - name: lab-only
-      expression: "object.metadata.namespace == 'policy-lab'"
+      expression: &quot;object.metadata.namespace == 'policy-lab'&quot;
   validations:
-    - expression: "has(object.metadata.labels) &amp;&amp; 'team' in object.metadata.labels &amp;&amp; object.metadata.labels.team != ''"
-      message: "ch092 requires a nonempty team label"
+    - expression: &quot;has(object.metadata.labels) &amp;&amp; 'team' in object.metadata.labels &amp;&amp; object.metadata.labels.team != ''&quot;
+      message: &quot;ch092 requires a nonempty team label&quot;
 </code></pre>
 <p>Save <code>missing.yaml</code>. The scheduling gate keeps the persisted audit fixture unscheduled on a supported cluster. Use Kubernetes 1.30 or newer with scheduling gates supported, no controller that removes this gate and an approved image digest substituted for the illustrative tag before live use for all fixtures. Never remove the gate during this exercise.</p>
 <pre><code class="language-yaml">apiVersion: v1
@@ -137,10 +139,10 @@ spec:
   containers:
     - name: check
       image: busybox:1.36
-      command: ["sh", "-c", "exit 0"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;exit 0&quot;]
       securityContext:
         allowPrivilegeEscalation: false
-        capabilities: {drop: ["ALL"]}
+        capabilities: {drop: [&quot;ALL&quot;]}
       resources:
         requests: {cpu: 10m, memory: 16Mi}
         limits: {cpu: 50m, memory: 32Mi}
@@ -174,7 +176,7 @@ spec:
 <tr>
 <td>empty.yaml</td>
 <td>ch092-empty</td>
-<td>{team: ""}</td>
+<td>{team: &quot;&quot;}</td>
 <td>policy-lab</td>
 <td>Violation</td>
 </tr>
@@ -219,7 +221,9 @@ Invoke-Ch092Kube -n policy-lab delete pod ch092-missing '--timeout=90s'
 <p>For Kyverno only, copy the reviewed audit file to <code>kyverno-deny.yaml</code> and change only <code>validationActions: [Audit]</code> to <code>validationActions: [Deny]</code>. Retain the original file for rollback.</p>
 <pre><code class="language-powershell">Confirm-Ch092Object $ky
 Invoke-Ch092Kube apply '--dry-run=server' -f '.\kyverno-deny.yaml'
+Confirm-Ch092Object $ky
 Invoke-Ch092Kube apply -f '.\kyverno-deny.yaml'
+Confirm-Ch092Object $ky
 Invoke-Ch092Kube get $ky -o yaml
 </code></pre>
 <p>Wait for the current configuration to propagate. For either engine first test the positive control and then run the negative cases individually. Use the explicit context for the expected failures so a nonzero exit remains available for inspection.</p>
@@ -227,10 +231,13 @@ Invoke-Ch092Kube get $ky -o yaml
 Invoke-Ch092Kube -n policy-lab create '--dry-run=server' -f '.\valid.yaml'
 foreach ($file in @('missing.yaml','unrelated.yaml','empty.yaml')) {
     Confirm-Ch092Lab
-    kubectl --kubeconfig $kube --context $ctx -n policy-lab create '--dry-run=server' -f $file
+    $response = kubectl --kubeconfig $kube --context $ctx -n policy-lab create '--dry-run=server' -f $file 2&gt;&amp;1
     $code = $LASTEXITCODE
-    if ($code -eq 0) { throw "Unexpected admission of $file" }
-    "$file returned $code. Verify the policy and message."
+    if ($code -eq 0) { throw &quot;Unexpected admission of $file&quot; }
+    $message = $response | Out-String
+    $message
+    if (!$message.Contains('ch092 requires a nonempty team label')) { throw 'Inconclusive denial' }
+    &quot;$file returned $code. Confirm the intended policy identity in the response or audit event.&quot;
 }
 </code></pre>
 <p>Require the intended policy or constraint identity and <code>ch092 requires a nonempty team label</code> for each denial. A timeout, RBAC failure, unsupported dry run or different webhook denial is inconclusive. Save the actual response. Denied creates do not persist a Pod. Repeat separately for updates and controller-created Pods before claiming coverage. Enforcement does not evict existing violations.</p>
@@ -262,15 +269,15 @@ spec:
       code:
         - engine: Rego
           source:
-            version: "v1"
+            version: &quot;v1&quot;
             rego: |
               package ch092requiredteam
 
-              violation contains {"msg": "ch092 requires a nonempty team label"} if {
-                input.review.kind.kind == "Pod"
+              violation contains {&quot;msg&quot;: &quot;ch092 requires a nonempty team label&quot;} if {
+                input.review.kind.kind == &quot;Pod&quot;
                 obj := input.review.object
-                labels := object.get(obj.metadata, "labels", {})
-                object.get(labels, "team", "") == ""
+                labels := object.get(obj.metadata, &quot;labels&quot;, {})
+                object.get(labels, &quot;team&quot;, &quot;&quot;) == &quot;&quot;
               }
 </code></pre>
 <p>Run section 8's offline tests before installation. <strong>Approved staging change.</strong> Check that the kind and template name are unused. Creation registers a cluster-wide API. Inspect template status for compilation errors and wait for the generated CRD to appear before waiting on its Established condition.</p>
@@ -284,7 +291,7 @@ $found = @($allCrds.items | Where-Object {
 })
 if ($found.Count -ne 1) { throw 'Check template status and CRD registration' }
 $resource = $found[0].metadata.name
-Invoke-Ch092Kube wait '--for=condition=Established' "crd/$resource" '--timeout=120s'
+Invoke-Ch092Kube wait '--for=condition=Established' &quot;crd/$resource&quot; '--timeout=120s'
 Invoke-Ch092Kube api-resources '--api-group=constraints.gatekeeper.sh'
 </code></pre>
 <p>Confirm the actual plural, served v1beta1 version and matching kind before continuing. If the generated name differs use the discovered name consistently.</p>
@@ -299,23 +306,25 @@ spec:
   match:
     scope: Namespaced
     kinds:
-      - apiGroups: [""]
-        kinds: ["Pod"]
-    namespaces: ["policy-lab"]
+      - apiGroups: [&quot;&quot;]
+        kinds: [&quot;Pod&quot;]
+    namespaces: [&quot;policy-lab&quot;]
 </code></pre>
 <p>Run Gator once per section 4 fixture and inspect the message even when the exit code is zero. For both engines, retest each matrix row with the blocking variant. For Kyverno use the Deny copy described in section 5. For Gatekeeper repeat with a copy named <code>constraint-deny.yaml</code> changing only <code>enforcementAction: dryrun</code> to <code>enforcementAction: deny</code>. In Gator v3.24.0 a dryrun violation prints a finding with exit 0. A deny violation returns nonzero. An empty result alone cannot distinguish valid from out of scope.</p>
 <pre><code class="language-powershell">gator test -f template-required-team.yaml -f constraint-required-team.yaml -f missing.yaml
 $LASTEXITCODE
 </code></pre>
 <p><strong>Approved staging change after section 7.</strong> Create the dryrun constraint.</p>
-<pre><code class="language-powershell">$con = "$resource/ch092-team"
+<pre><code class="language-powershell">$con = &quot;$resource/ch092-team&quot;
 New-Ch092Object $con '.\constraint-required-team.yaml'
 Invoke-Ch092Kube get $con -o yaml
 </code></pre>
 <p>Check enforcement status and errors on the serving replicas. Execute the shared audit Pod creation in section 4. Recheck constraint status after a fresh audit cycle. Inspect auditTimestamp, totalViolations and the bounded violations sample. Match the namespace, name and message. A stale zero is inconclusive. Save evidence, then use the shared Pod removal in section 5.</p>
 <pre><code class="language-powershell">Confirm-Ch092Object $con
 Invoke-Ch092Kube apply '--dry-run=server' -f '.\constraint-deny.yaml'
+Confirm-Ch092Object $con
 Invoke-Ch092Kube apply -f '.\constraint-deny.yaml'
+Confirm-Ch092Object $con
 Invoke-Ch092Kube get $con -o yaml
 </code></pre>
 <p>Wait for the updated constraint to propagate and repeat the positive and negative server dry runs in section 5. Review webhook operations separately. Audit coverage and update admission coverage can differ.</p>
@@ -422,15 +431,15 @@ if ($engine -eq 'kyverno') {
 <h2 id="15-operational-acceptance-lab-14">15. Operational acceptance (Lab 14)</h2>
 <p>Record Pass, Fail or Not run for each check per engine with UTC time, version, revision, expected result, observed result and evidence location. Offline evaluation, API admission and asynchronous audit are separate results.</p>
 <ul>
-<li>☐ Controller readiness, supported APIs, versions and ownership recorded.</li>
-<li>☐ Missing, unrelated, empty, valid and outside-scope fixtures evaluated offline.</li>
-<li>☐ Baseline admission and persisted audit evidence verified.</li>
-<li>☐ Blocking mode rejects the intended requests and permits the positive control.</li>
-<li>☐ Operations, controller-created workloads and exception boundaries verified.</li>
-<li>☐ Webhook availability and recovery procedures separately exercised.</li>
-<li>☐ GitOps promotion, rollback and reconciliation tested.</li>
-<li>☐ Cleanup and residual risks reviewed.</li>
-<li>☐ Runtime validation and independent technical review completed before changing status.</li>
+<li>[ ] Controller readiness, supported APIs, versions and ownership recorded.</li>
+<li>[ ] Missing, unrelated, empty, valid and outside-scope fixtures evaluated offline.</li>
+<li>[ ] Baseline admission and persisted audit evidence verified.</li>
+<li>[ ] Blocking mode rejects the intended requests and permits the positive control.</li>
+<li>[ ] Operations, controller-created workloads and exception boundaries verified.</li>
+<li>[ ] Webhook availability and recovery procedures separately exercised.</li>
+<li>[ ] GitOps promotion, rollback and reconciliation tested.</li>
+<li>[ ] Cleanup and residual risks reviewed.</li>
+<li>[ ] Runtime validation and independent technical review completed before changing status.</li>
 </ul>
 <h2 id="cleanup-and-safeguards">Cleanup and safeguards</h2>
 <p>Use the original exclusive session and prior disposal approval. Reconcile partial runs with the owner. Remove any remaining audit fixture using the UID check in section 5. Confirm no parent controller will recreate objects, no policy has changed and no unreviewed dependent resources exist. UID checks cannot prevent concurrent replacement.</p>
@@ -462,7 +471,6 @@ if ($engine -eq 'kyverno') {
 <li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-scheduling-readiness/">Pod scheduling readiness</a></li>
 </ul>
 <p><strong>Status — Draft.</strong> Runtime validation and independent technical review remain pending.</p>
-<hr/>
+<hr />
 <p><a href="091-gitops-with-argo-cd-and-flux.html">← Previous · 091</a> · <a href="../index.html">Chapter index</a> · <a href="093-multi-tenancy-and-namespace-governance.html">Next · Chapter 093 — Multi-Tenancy and Namespace Governance →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md">Markdown source</a></footer></main></div></body></html>

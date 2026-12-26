@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-workload-controller-decision-guide">2. Workload controller decision guide</a><a href="#3-statefulset-architecture">3. StatefulSet architecture</a><a href="#4-statefulset-rollout-and-failure-recovery">4. StatefulSet rollout and failure recovery</a><a href="#5-daemonset-architecture-and-placement">5. DaemonSet architecture and placement</a><a href="#6-job-architecture-and-execution-guarantees">6. Job architecture and execution guarantees</a><a href="#7-cronjob-scheduling-and-policy">7. CronJob scheduling and policy</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--statefulset-identity-and-headless-service">9. Lab A — StatefulSet identity and headless Service</a><a href="#10-lab-b--statefulset-persistent-volume-claims">10. Lab B — StatefulSet persistent volume claims</a><a href="#11-lab-c--daemonset-coverage-and-node-eligibility">11. Lab C — DaemonSet coverage and node eligibility</a><a href="#12-lab-d--job-completions-parallelism-and-ttl">12. Lab D — Job completions, parallelism and TTL</a><a href="#13-lab-e--job-failure-and-controlled-retry">13. Lab E — Job failure and controlled retry</a><a href="#14-lab-f--cronjob-schedule-history-and-manual-trigger">14. Lab F — CronJob schedule, history and manual trigger</a><a href="#15-production-troubleshooting-matrix">15. Production troubleshooting matrix</a><a href="#16-sredbre-operational-runbooks">16. SRE/DBRE operational runbooks</a><a href="#17-production-best-practices">17. Production best practices</a><a href="#18-cleanup-and-rollback">18. Cleanup and rollback</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-knowledge-check">20. Knowledge check</a><a href="#21-status-and-next-chapter">21. Status and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-019--statefulsets-daemonsets-jobs-and-cronjobs">Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-workload-controller-decision-guide">2. Workload controller decision guide</a><a href="#3-statefulset-architecture">3. StatefulSet architecture</a><a href="#4-statefulset-rollout-and-failure-recovery">4. StatefulSet rollout and failure recovery</a><a href="#5-daemonset-architecture-and-placement">5. DaemonSet architecture and placement</a><a href="#6-job-architecture-and-execution-guarantees">6. Job architecture and execution guarantees</a><a href="#7-cronjob-scheduling-and-policy">7. CronJob scheduling and policy</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--statefulset-identity-and-headless-service">9. Lab A — StatefulSet identity and headless Service</a><a href="#10-lab-b--statefulset-persistent-volume-claims">10. Lab B — StatefulSet persistent volume claims</a><a href="#11-lab-c--daemonset-coverage-and-node-eligibility">11. Lab C — DaemonSet coverage and node eligibility</a><a href="#12-lab-d--job-completions-parallelism-and-ttl">12. Lab D — Job completions, parallelism and TTL</a><a href="#13-lab-e--job-failure-and-controlled-retry">13. Lab E — Job failure and controlled retry</a><a href="#14-lab-f--cronjob-schedule-history-and-manual-trigger">14. Lab F — CronJob schedule, history and manual trigger</a><a href="#15-production-troubleshooting-matrix">15. Production troubleshooting matrix</a><a href="#16-sredbre-operational-runbooks">16. SRE/DBRE operational runbooks</a><a href="#17-production-best-practices">17. Production best practices</a><a href="#18-cleanup-and-rollback">18. Cleanup and rollback</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-knowledge-check">20. Knowledge check</a><a href="#21-status-and-next-chapter">21. Status and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-019--statefulsets-daemonsets-jobs-and-cronjobs">Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs</h1>
 <p><strong>Track:</strong> Kubernetes Administration | <strong>Part 04:</strong> Pods and Workload Controllers | <strong>Level:</strong> Intermediate–Advanced | <strong>Status:</strong> Draft — first content review complete, hands-on validation pending</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>By completing this chapter, you will be able to:</p>
@@ -147,7 +145,7 @@ spec:
       containers:
         - name: worker
           image: busybox:1.36.1
-          command: ["sh", "-c", "echo batch-task"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo batch-task&quot;]
 </code></pre>
 <ul>
 <li><code>completions</code>: successful Pod completions required for a non-indexed Job.</li>
@@ -165,8 +163,8 @@ kind: CronJob
 metadata:
   name: daily-report
 spec:
-  schedule: "0 2 * * *"
-  timeZone: "Etc/UTC"
+  schedule: &quot;0 2 * * *&quot;
+  timeZone: &quot;Etc/UTC&quot;
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 2
@@ -179,7 +177,7 @@ spec:
           containers:
             - name: report
               image: busybox:1.36.1
-              command: ["sh", "-c", "date; echo report"]
+              command: [&quot;sh&quot;, &quot;-c&quot;, &quot;date; echo report&quot;]
 </code></pre>
 <p>The example targets 02:00 UTC daily. A controller recovering at 02:07 could still start the missed run under its 600-second deadline. At 02:12 that run is too late. The deadline controls when work can start. Use a Job-level <code>activeDeadlineSeconds</code> to bound running time.</p>
 <h3 id="concurrency-policies">Concurrency policies</h3>
@@ -221,7 +219,7 @@ spec:
 <li>Backups and migrations must not rely solely on CronJob scheduling as a correctness guarantee.</li>
 </ul>
 <h2 id="8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</h2>
-<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal <code>'--'</code> before a container command so PowerShell forwards the separator to kubectl.</p>
 <pre><code class="language-powershell">docker context show
 docker version
 kind version
@@ -264,7 +262,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch019
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch019Kubectl create -f .\namespace.yaml
 Invoke-Ch019Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch019 --timeout=60s
 $nsUid = Invoke-Ch019Kubectl get namespace ch019 -o jsonpath='{.metadata.uid}'
@@ -279,7 +277,7 @@ spec:
   containers:
     - name: client
       image: busybox:1.36.1
-      command: ["sleep", "3600"]
+      command: [&quot;sleep&quot;, &quot;3600&quot;]
       resources:
         requests: {cpu: 10m, memory: 16Mi}
         limits: {cpu: 100m, memory: 64Mi}
@@ -332,7 +330,7 @@ spec:
       volumes:
         - name: scratch
           emptyDir: {}
-'@ | Set-Content -Encoding ascii .\stateful-identity.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful-identity.yaml
 
 Invoke-Ch019Kubectl apply --dry-run=server -f .\stateful-identity.yaml
 Invoke-Ch019Kubectl apply -f .\stateful-identity.yaml
@@ -349,8 +347,8 @@ foreach ($name in 'identity-0','identity-1') {
     $owner = $pod.metadata.ownerReferences | Where-Object controller
     if (!$setUid -or $owner.kind -ne 'StatefulSet' -or $owner.uid -ne $setUid) { throw 'Check controlling UID' }
     $pod.status.podIPs | Format-Table ip
-    Invoke-Ch019Kubectl -n ch019 exec client -- nslookup "$name.identity.ch019.svc.cluster.local"
-    Invoke-Ch019Kubectl -n ch019 exec client -- wget -T 5 -t 1 -qO- "http://$name.identity.ch019.svc.cluster.local/"
+    Invoke-Ch019Kubectl -n ch019 exec client '--' nslookup &quot;$name.identity.ch019.svc.cluster.local&quot;
+    Invoke-Ch019Kubectl -n ch019 exec client '--' wget -T 5 -t 1 -qO- &quot;http://$name.identity.ch019.svc.cluster.local/&quot;
 }
 Invoke-Ch019Kubectl -n ch019 get endpointslices -l kubernetes.io/service-name=identity -o yaml
 </code></pre>
@@ -360,26 +358,31 @@ Invoke-Ch019Kubectl -n ch019 get endpointslices -l kubernetes.io/service-name=id
     param([ValidateSet('identity-1','persistent-0')][string]$Name)
     $old = Invoke-Ch019Kubectl -n ch019 get pod $Name -o json | ConvertFrom-Json
     $controller = $old.metadata.ownerReferences | Where-Object controller
-    if ($controller.kind -ne 'StatefulSet' -or !$old.metadata.uid) { throw 'Unexpected lab Pod' }
+    $expectedSet = $Name -replace '-[0-9]+$', ''
+    $expectedUid = Invoke-Ch019Kubectl -n ch019 get statefulset $expectedSet -o jsonpath='{.metadata.uid}'
+    if (!$expectedUid -or $controller.kind -ne 'StatefulSet' -or $controller.name -ne $expectedSet -or
+        $controller.uid -ne $expectedUid -or !$old.metadata.uid -or $old.metadata.deletionTimestamp) {
+        throw 'Verify the original Pod and current StatefulSet before deletion'
+    }
     Invoke-Ch019Kubectl -n ch019 delete pod $Name --timeout=120s
     $deadline = (Get-Date).AddSeconds(180)
     do {
         $new = Invoke-Ch019Kubectl -n ch019 get pod $Name --ignore-not-found -o json | ConvertFrom-Json
-        if ($new.metadata.uid -and $new.metadata.uid -ne $old.metadata.uid -and
+        if ($new.metadata.uid -and !$new.metadata.deletionTimestamp -and $new.metadata.uid -ne $old.metadata.uid -and
             ($new.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })) {
             $owner = $new.metadata.ownerReferences | Where-Object controller
-            if ($owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
-            Write-Output "$Name old=$($old.metadata.uid) new=$($new.metadata.uid)"
+            if ($owner.kind -ne 'StatefulSet' -or $owner.uid -ne $controller.uid) { throw 'StatefulSet identity changed' }
+            Write-Output &quot;$Name old=$($old.metadata.uid) new=$($new.metadata.uid)&quot;
             return
         }
         Start-Sleep 2
     } while ((Get-Date) -lt $deadline)
     throw 'Check Pod events, readiness and volume attachment'
 }
-Invoke-Ch019Kubectl -n ch019 exec identity-1 -- touch /scratch/before
-Invoke-Ch019Kubectl -n ch019 exec identity-1 -- test -f /scratch/before
+Invoke-Ch019Kubectl -n ch019 exec identity-1 '--' touch /scratch/before
+Invoke-Ch019Kubectl -n ch019 exec identity-1 '--' test -f /scratch/before
 Replace-Ch019Pod -Name identity-1
-Invoke-Ch019Kubectl -n ch019 exec identity-1 -- sh -c 'test -d /scratch &amp;&amp; test ! -e /scratch/before'
+Invoke-Ch019Kubectl -n ch019 exec identity-1 '--' sh -c 'test -d /scratch &amp;&amp; test ! -e /scratch/before'
 </code></pre>
 <p><strong>Expected:</strong> name remains <code>identity-1</code>, UID changes. The scratch directory exists but its marker is gone.</p>
 <h2 id="10-lab-b--statefulset-persistent-volume-claims">10. Lab B — StatefulSet persistent volume claims</h2>
@@ -422,7 +425,7 @@ spec:
       containers:
         - name: app
           image: busybox:1.36.1
-          command: ["sh", "-c", "sleep 3600"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
           volumeMounts:
             - name: data
               mountPath: /data
@@ -434,11 +437,11 @@ spec:
     - metadata:
         name: data
       spec:
-        accessModes: ["ReadWriteOnce"]
+        accessModes: [&quot;ReadWriteOnce&quot;]
         resources:
           requests:
             storage: 100Mi
-'@ | Set-Content -Encoding ascii .\stateful-pvc.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\stateful-pvc.yaml
 
 Invoke-Ch019Kubectl apply -f .\stateful-pvc.yaml
 Invoke-Ch019Kubectl -n ch019 rollout status statefulset/persistent --timeout=180s
@@ -452,13 +455,13 @@ Invoke-Ch019Kubectl get pv $pvName -o wide
 <p><strong>Expected:</strong> PVC <code>data-persistent-0</code> is Bound and Pod <code>persistent-0</code> Ready.</p>
 <h3 id="step-b2--write-data-replace-pod-verify-persistence">Step B2 — Write data, replace Pod, verify persistence</h3>
 <pre><code class="language-powershell">$marker = [guid]::NewGuid().ToString()
-Invoke-Ch019Kubectl -n ch019 exec persistent-0 -- sh -c "echo $marker &gt; /data/check.txt"
+Invoke-Ch019Kubectl -n ch019 exec persistent-0 '--' sh -c &quot;echo $marker &gt; /data/check.txt&quot;
 Replace-Ch019Pod -Name persistent-0
 $after = Invoke-Ch019Kubectl -n ch019 get pvc data-persistent-0 -o json | ConvertFrom-Json
-$readBack = Invoke-Ch019Kubectl -n ch019 exec persistent-0 -- cat /data/check.txt
+$readBack = Invoke-Ch019Kubectl -n ch019 exec persistent-0 '--' cat /data/check.txt
 if ($after.metadata.uid -ne $claimUid -or $after.spec.volumeName -ne $pvName -or
     $readBack -ne $marker) { throw 'Check claim identity, binding and file contents' }
-Write-Output "Verified claim $claimUid on $pvName"
+Write-Output &quot;Verified claim $claimUid on $pvName&quot;
 </code></pre>
 <p><strong>Expected:</strong> The unique marker survives Pod replacement because the PVC is reused. This does not prove storage availability after node loss or provide a backup.</p>
 <h3 id="step-b3--inspect-retention-and-cleanup-deliberately">Step B3 — Inspect retention and cleanup deliberately</h3>
@@ -486,12 +489,12 @@ spec:
       containers:
         - name: agent
           image: busybox:1.36.1
-          command: ["sh", "-c", "while true; do echo agent-alive; sleep 30; done"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;while true; do echo agent-alive; sleep 30; done&quot;]
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\daemonset.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\daemonset.yaml
 
 Invoke-Ch019Kubectl apply -f .\daemonset.yaml
 Invoke-Ch019Kubectl -n ch019 rollout status daemonset/node-agent --timeout=180s
@@ -529,12 +532,12 @@ spec:
       containers:
         - name: task
           image: busybox:1.36.1
-          command: ["sh", "-c", "echo started; sleep 3; echo completed"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo started; sleep 3; echo completed&quot;]
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\job.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\job.yaml
 
 Invoke-Ch019Kubectl apply -f .\job.yaml
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=complete job/batch-demo --timeout=240s
@@ -543,7 +546,7 @@ Invoke-Ch019Kubectl -n ch019 get pods -l batch.kubernetes.io/job-name=batch-demo
 function Get-Ch019Attempts {
     param([string]$JobName)
     $job = Invoke-Ch019Kubectl -n ch019 get job $JobName -o json | ConvertFrom-Json
-    $pods = Invoke-Ch019Kubectl -n ch019 get pods -l "batch.kubernetes.io/job-name=$JobName" -o json | ConvertFrom-Json
+    $pods = Invoke-Ch019Kubectl -n ch019 get pods -l &quot;batch.kubernetes.io/job-name=$JobName&quot; -o json | ConvertFrom-Json
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object controller
         if (!$job.metadata.uid -or $owner.uid -ne $job.metadata.uid) { throw 'Check Job UID' }
@@ -580,12 +583,12 @@ spec:
       containers:
         - name: task
           image: busybox:1.36.1
-          command: ["sh", "-c", "echo intentional-failure; exit 2"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo intentional-failure; exit 2&quot;]
           resources:
             requests:
               cpu: 10m
               memory: 16Mi
-'@ | Set-Content -Encoding ascii .\job-failure.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\job-failure.yaml
 
 Invoke-Ch019Kubectl apply -f .\job-failure.yaml
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=Failed job/failed-batch --timeout=150s
@@ -611,8 +614,8 @@ metadata:
   name: periodic-report
   namespace: ch019
 spec:
-  schedule: "*/5 * * * *"
-  timeZone: "Etc/UTC"
+  schedule: &quot;*/5 * * * *&quot;
+  timeZone: &quot;Etc/UTC&quot;
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 120
   successfulJobsHistoryLimit: 2
@@ -627,12 +630,12 @@ spec:
           containers:
             - name: report
               image: busybox:1.36.1
-              command: ["sh", "-c", "date -u; echo periodic-report"]
+              command: [&quot;sh&quot;, &quot;-c&quot;, &quot;date -u; echo periodic-report&quot;]
               resources:
                 requests:
                   cpu: 10m
                   memory: 16Mi
-'@ | Set-Content -Encoding ascii .\cronjob.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\cronjob.yaml
 
 Invoke-Ch019Kubectl apply -f .\cronjob.yaml
 Invoke-Ch019Kubectl -n ch019 get cronjob periodic-report
@@ -655,8 +658,8 @@ do {
 } while ($true)
 $run = $scheduled[0].metadata.name
 $scheduled[0].metadata.annotations.$stampKey
-Invoke-Ch019Kubectl -n ch019 wait --for=condition=Complete "job/$run" --timeout=180s
-Invoke-Ch019Kubectl -n ch019 logs "job/$run"
+Invoke-Ch019Kubectl -n ch019 wait --for=condition=Complete &quot;job/$run&quot; --timeout=180s
+Invoke-Ch019Kubectl -n ch019 logs &quot;job/$run&quot;
 </code></pre>
 <p>Compare the scheduled UTC time with the five-minute cadence and inspect the report output. One trigger demonstrates scheduling only for that occurrence. It does not test overlap prevention or history pruning.</p>
 <h3 id="step-f2--trigger-a-job-manually">Step F2 — Trigger a Job manually</h3>
@@ -667,7 +670,7 @@ Invoke-Ch019Kubectl -n ch019 get jobs
 </code></pre>
 <p><strong>Expected:</strong> manually created Job completes and prints UTC time and <code>periodic-report</code>. A manual Job does <strong>not</strong> validate the CronJob controller's scheduled trigger or concurrency policy.</p>
 <h3 id="step-f3--suspend-future-schedules">Step F3 — Suspend future schedules</h3>
-<pre><code class="language-powershell">'{"spec":{"suspend":true}}' | Set-Content -Encoding ascii .\suspend.json
+<pre><code class="language-powershell">'{&quot;spec&quot;:{&quot;suspend&quot;:true}}' | Set-Content -ErrorAction Stop -Encoding ascii .\suspend.json
 Invoke-Ch019Kubectl -n ch019 patch cronjob periodic-report --type=merge --patch-file .\suspend.json
 Invoke-Ch019Kubectl -n ch019 wait --for=jsonpath='{.spec.suspend}'=true cronjob/periodic-report --timeout=30s
 Invoke-Ch019Kubectl -n ch019 get cronjob periodic-report
@@ -825,19 +828,19 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="19-acceptance-checklist">19. Acceptance checklist</h2>
 <ul>
-<li>☐ Created kind cluster and verified context.</li>
-<li>☐ Created StatefulSet with stable ordinal names and headless Service.</li>
-<li>☐ Deleted and recreated a StatefulSet Pod, confirming same name and new UID.</li>
-<li>☐ Verified persistent data survives replacement on a working PVC-backed StatefulSet. Leave open if blocked.</li>
-<li>☐ Deployed DaemonSet and inspected eligible-node coverage.</li>
-<li>☐ Completed Job with 3 successful completions and parallelism 2.</li>
-<li>☐ Reproduced a failed Job and inspected retry/failure evidence.</li>
-<li>☐ Created UTC CronJob with Forbid concurrency and history limits.</li>
-<li>☐ Verified a scheduled Job UID relationship, UTC timestamp and output.</li>
-<li>☐ Manually triggered a Job from CronJob and confirmed output.</li>
-<li>☐ Suspended future CronJob schedules.</li>
-<li>☐ Captured sanitized evidence and failure/recovery notes.</li>
-<li>☐ Cleaned up disposable namespace, PVC and cluster.</li>
+<li>[ ] Created kind cluster and verified context.</li>
+<li>[ ] Created StatefulSet with stable ordinal names and headless Service.</li>
+<li>[ ] Deleted and recreated a StatefulSet Pod, confirming same name and new UID.</li>
+<li>[ ] Verified persistent data survives replacement on a working PVC-backed StatefulSet. Leave open if blocked.</li>
+<li>[ ] Deployed DaemonSet and inspected eligible-node coverage.</li>
+<li>[ ] Completed Job with 3 successful completions and parallelism 2.</li>
+<li>[ ] Reproduced a failed Job and inspected retry/failure evidence.</li>
+<li>[ ] Created UTC CronJob with Forbid concurrency and history limits.</li>
+<li>[ ] Verified a scheduled Job UID relationship, UTC timestamp and output.</li>
+<li>[ ] Manually triggered a Job from CronJob and confirmed output.</li>
+<li>[ ] Suspended future CronJob schedules.</li>
+<li>[ ] Captured sanitized evidence and failure/recovery notes.</li>
+<li>[ ] Cleaned up disposable namespace, PVC and cluster.</li>
 </ul>
 <h2 id="20-knowledge-check">20. Knowledge check</h2>
 <ol>
@@ -881,7 +884,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <h3 id="validation-status">Validation status</h3>
 <p><strong>Draft.</strong> Keep sanitized evidence for each exercise, including the Pod and claim UIDs, binding, node coverage, Job attempts, schedule timestamps and cleanup. Runtime acceptance remains open.</p>
-<hr/>
+<hr />
 <p><a href="018-deployments-replicasets-and-rollouts.html">← Previous · 018</a> · <a href="../index.html">Chapter index</a> · <a href="020-workload-administration-and-recovery-lab.html">Next · Chapter 020 — Workload Administration and Recovery Lab →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/019-statefulsets-daemonsets-jobs-and-cronjobs.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/019-statefulsets-daemonsets-jobs-and-cronjobs.md">Markdown source</a></footer></main></div></body></html>

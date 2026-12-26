@@ -1,0 +1,4075 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes reference audit · 25 December 2026</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#results">Results</a><a href="#technical-evidence">Technical evidence</a><a href="#destination-inventory">Destination inventory</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-reference-audit--25-december-2026">Kubernetes reference audit · 25 December 2026</h1>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes">Reviewed revision</a></p>
+<h2 id="results">Results</h2>
+<p>The 105 chapters cite 585 distinct HTTPS destinations on 62 hosts in 1,347 places. The audit covers Markdown links, excluding bare URLs in executable examples. Five links include fragments. All five targets exist in the retrieved HTML.</p>
+<ul>
+<li>The first GET pass returned 468 HTTP 200 responses after redirects. A browser rendered the Terraform AWS provider guide (6.75.0) after the static reader showed a JavaScript prompt. Three HTML redirects led to NVIDIA and PyTorch documentation. The large CSI specification was read from the upstream raw file.</li>
+<li>Of 117 HTTP 403 responses, a second reader returned documentation for 115 URLs, including AWS and Google Cloud. A reader may use a cached copy. This leaves 583 URLs with successful retrieval by at least one method.</li>
+<li>Chapter 043 has two unresolved direct links. The Linux manual pages returned 403. Debian's copies document <a href="https://manpages.debian.org/unstable/manpages/proc_pid_mountinfo.5.en.html">mount point and per-mount options</a> and <a href="https://manpages.debian.org/unstable/manpages/proc_pid_status.5.en.html">process status fields</a>. Consider adding these mirrors alongside the originals. Access denial alone does not establish removal.</li>
+<li>Chapter 097 can link directly to <a href="https://docs.nvidia.com/datacenter/dcgm/latest/installation/install-dcgm-exporter.html">Install DCGM Exporter</a>. The existing address still forwards. Keep PyTorch stable links so examples follow stable documentation.</li>
+</ul>
+<h2 id="technical-evidence">Technical evidence</h2>
+<p>One selected point per chapter was compared with a cited source using text matching and targeted review. No contradiction was identified within those narrow checks. The search terms locate evidence in the sources. Source line links point to the reviewed revision. The inventory below tracks retrieval separately. Full review of remaining statements, version requirements, commands and operational procedures is open. No labs were executed.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter and line</th>
+<th>Point checked</th>
+<th>Source and search term</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/001-what-is-kubernetes.md#L117">001 L117</a></td>
+<td>The Deployment replica target is spec.replicas.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> · <code>spec.replicas</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/002-containers-images-and-container-runtimes.md#L65">002 L65</a></td>
+<td>CRI defines a gRPC interface between kubelet and runtime.</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/cri/">R256</a> · <code>gRPC</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/003-kubernetes-architecture-and-components.md#L73">003 L73</a></td>
+<td>containerd and CRI-O are runtime options.</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> · <code>containerd</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/004-control-plane-worker-nodes-and-etcd.md#L73">004 L73</a></td>
+<td>etcd consensus requires a voting majority.</td>
+<td><a href="https://etcd.io/docs/v3.6/faq/">R167</a> · <code>majority</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/005-kubernetes-objects-yaml-and-declarative-management.md#L52">005 L52</a></td>
+<td>Annotations hold non-identifying metadata.</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/">R269</a> · <code>non-identifying</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/006-kubectl-installation-and-kubeconfig.md#L119">006 L119</a></td>
+<td>The default kubeconfig lives under the user's home directory.</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> · <code>.kube/config</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/007-kubernetes-local-lab-with-kind-and-minikube.md#L140">007 L140</a></td>
+<td>kind uses the v1alpha4 Cluster configuration API.</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> · <code>v1alpha4</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/008-kubeadm-cluster-installation.md#L131">008 L131</a></td>
+<td>Flannel requires the bridge netfilter module.</td>
+<td><a href="https://github.com/flannel-io/flannel">R193</a> · <code>br_netfilter</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/009-containerd-cni-and-coredns-configuration.md#L375">009 L375</a></td>
+<td>ClusterFirst is a valid Pod DNS policy.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> · <code>ClusterFirst</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/010-cluster-installation-and-verification-project.md#L295">010 L295</a></td>
+<td>Pod DNS troubleshooting can use the resolver configuration.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> · <code>resolv.conf</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/011-kubernetes-api-and-api-resources.md#L198">011 L198</a></td>
+<td>OpenAPI discovery supplies server-relative schema paths.</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">R264</a> · <code>serverRelativeURL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/012-namespaces-labels-and-annotations.md#L11">012 L11</a></td>
+<td>Label selectors support equality and set membership.</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/">R269</a> · <code>set-based</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/013-kubectl-advanced-administration.md#L234">013 L234</a></td>
+<td>kubectl diff returns 1 for differences.</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> · <code>differences were found</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/014-resource-lifecycle-finalizers-and-garbage-collection.md#L53">014 L53</a></td>
+<td>Cluster-scoped dependents require cluster-scoped owners.</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">R272</a> · <code>cluster-scoped dependents</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/015-resource-management-and-administration-lab.md#L53">015 L53</a></td>
+<td>Outstanding finalizers delay deletion.</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a> · <code>deletionTimestamp</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/016-pod-architecture-and-lifecycle.md#L107">016 L107</a></td>
+<td>Terminated container status includes an exit code.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> · <code>exit code</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/017-init-containers-sidecars-and-probes.md#L32">017 L32</a></td>
+<td>A native sidecar uses Always on an init container.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> · <code>Pod-level restartPolicy</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/018-deployments-replicasets-and-rollouts.md#L30">018 L30</a></td>
+<td>Deployments manage ReplicaSets.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> · <code>ReplicaSet</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/019-statefulsets-daemonsets-jobs-and-cronjobs.md#L72">019 L72</a></td>
+<td>StatefulSets default to ordered Pod creation.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a> · <code>OrderedReady</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/020-workload-administration-and-recovery-lab.md#L1116">020 L1116</a></td>
+<td>CronJobs support suspension.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/">R317</a> · <code>suspend</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/021-kubernetes-scheduler-internals.md#L68">021 L68</a></td>
+<td>PreferNoSchedule is a soft constraint.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a> · <code>soft</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/022-node-selectors-and-affinity-rules.md#L49">022 L49</a></td>
+<td>NodeRestriction protects designated label prefixes.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a> · <code>NodeRestriction</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/023-taints-tolerations-and-topology-spread.md#L11">023 L11</a></td>
+<td>NoExecute is a taint effect alongside NoSchedule and PreferNoSchedule.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a> · <code>NoExecute</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/024-resource-requests-limits-qos-and-quotas.md#L796">024 L796</a></td>
+<td>Pod QoS classes include Guaranteed, Burstable and BestEffort.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/">R329</a> · <code>BestEffort</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/025-scheduling-and-resource-pressure-troubleshooting-lab.md#L996">025 L996</a></td>
+<td>Too few eligible domains give a zero global minimum with minDomains.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> · <code>global minimum</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/026-kubernetes-networking-architecture-and-cni.md#L156">026 L156</a></td>
+<td>Normal Service DNS resolves to its cluster IP.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> · <code>cluster IP</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/027-services-and-load-balancing.md#L205">027 L205</a></td>
+<td>A Service can request dual-stack addressing.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dual-stack/">R297</a> · <code>ipFamilyPolicy</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/028-coredns-and-service-discovery.md#L160">028 L160</a></td>
+<td>CoreDNS loop detects simple forwarding loops.</td>
+<td><a href="https://coredns.io/plugins/loop/">R059</a> · <code>forwarding loops</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/029-ingress-controllers-and-gateway-api.md#L243">029 L243</a></td>
+<td>Traefik supports GatewayClass binding.</td>
+<td><a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-gateway/">R066</a> · <code>GatewayClass</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/030-kubernetes-networkpolicies-and-network-security.md#L113">030 L113</a></td>
+<td>Cilium documents the OCI install and chart version used here.</td>
+<td><a href="https://docs.cilium.io/en/stable/installation/kind/">R116</a> · <code>1.20.6</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/031-kubernetes-volumes-pvs-and-pvcs.md#L68">031 L68</a></td>
+<td>RWO limits writes to one node and can allow multiple Pods.</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> · <code>single node</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/032-storageclasses-and-csi-drivers.md#L47">032 L47</a></td>
+<td>The CSI external provisioner calls CreateVolume.</td>
+<td><a href="https://github.com/kubernetes-csi/external-provisioner">R196</a> · <code>CreateVolume</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/033-dynamic-provisioning-and-volume-access-modes.md#L50">033 L50</a></td>
+<td>ReadWriteOncePod requires CSI.</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode">R306</a> · <code>ReadWriteOncePod</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md#L19">034 L19</a></td>
+<td>Snapshot APIs separate class, snapshot and content.</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> · <code>VolumeSnapshotContent</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/035-storage-failure-and-recovery-lab.md#L519">035 L519</a></td>
+<td>A failed expansion can be retried with a smaller target above current capacity.</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> · <code>retry</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/036-configmaps-and-secrets.md#L53">036 L53</a></td>
+<td>ConfigMap data contains UTF-8 strings.</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> · <code>UTF-8</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/037-secret-management-and-rotation.md#L446">037 L446</a></td>
+<td>Vault dynamic secrets have leases.</td>
+<td><a href="https://developer.hashicorp.com/vault/docs/concepts/lease">R065</a> · <code>lease</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/038-helm-installation-charts-and-releases.md#L44">038 L44</a></td>
+<td>Helm documents the Windows package identifier.</td>
+<td><a href="https://helm.sh/docs/intro/install/">R223</a> · <code>Helm.Helm</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/039-kustomize-and-environment-overlays.md#L536">039 L536</a></td>
+<td>Selector inclusion changes how labels are applied.</td>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/labels/">R235</a> · <code>includeSelectors</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/040-configuration-management-and-rollback-lab.md#L552">040 L552</a></td>
+<td>Helm rollback restores an earlier release revision.</td>
+<td><a href="https://helm.sh/docs/helm/helm_rollback/">R220</a> · <code>previous revision</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/041-kubernetes-authentication-and-rbac.md#L44">041 L44</a></td>
+<td>A ClusterRoleBinding applies across the cluster.</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> · <code>ClusterRoleBinding</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/042-serviceaccounts-and-workload-identity.md#L15">042 L15</a></td>
+<td>TokenRequest issues bound ServiceAccount tokens.</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> · <code>TokenRequest</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/043-pod-security-standards-and-security-contexts.md#L363">043 L363</a></td>
+<td>Pod Security Standards restrict host namespace access.</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a> · <code>hostPID</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/044-admission-policies-and-image-security.md#L121">044 L121</a></td>
+<td>Docker Buildx supports registry image inspection.</td>
+<td><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">R151</a> · <code>imagetools inspect</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/045-kubernetes-security-hardening-project.md#L106">045 L106</a></td>
+<td>The image inspection command is documented by Docker.</td>
+<td><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">R151</a> · <code>imagetools inspect</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/046-node-architecture-kubelet-and-node-conditions.md#L49">046 L49</a></td>
+<td>Low filesystem capacity or inodes can trigger DiskPressure.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a> · <code>DiskPressure</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/047-cordon-drain-and-node-maintenance.md#L443">047 L443</a></td>
+<td>Drain requires the DaemonSet exception and leaves those Pods.</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> · <code>--ignore-daemonsets</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/048-kubernetes-version-upgrades.md#L34">048 L34</a></td>
+<td>HA API servers may differ by at most one minor release.</td>
+<td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a> · <code>one minor</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/049-certificate-management-and-rotation.md#L311">049 L311</a></td>
+<td>cert-manager uses CertificateRequest during certificate issuance.</td>
+<td><a href="https://cert-manager.io/docs/usage/certificate/">R014</a> · <code>CertificateRequest</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/050-cluster-upgrade-and-maintenance-project.md#L75">050 L75</a></td>
+<td>Node heartbeat Leases use kube-node-lease.</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> · <code>kube-node-lease</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/051-high-availability-control-plane-design.md#L65">051 L65</a></td>
+<td>Quorum depends on configured voting membership.</td>
+<td><a href="https://etcd.io/docs/v3.6/faq/">R167</a> · <code>majority</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/052-etcd-operations-quorum-and-recovery.md#L34">052 L34</a></td>
+<td>A minority partition cannot commit writes.</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> · <code>majority</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/053-poddisruptionbudgets-and-graceful-shutdown.md#L479">053 L479</a></td>
+<td>Graceful termination normally involves TERM before forced termination.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">R330</a> · <code>SIGTERM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/054-multi-zone-availability-and-failure-domains.md#L51">054 L51</a></td>
+<td>minDomains applies to DoNotSchedule constraints.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> · <code>minDomains</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/055-high-availability-failure-simulation-project.md#L414">055 L414</a></td>
+<td>Loss of etcd leadership is relevant to control-plane availability.</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> · <code>no leader</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/056-kubernetes-metrics-logs-and-events.md#L117">056 L117</a></td>
+<td>Filesystem inode pressure contributes to DiskPressure.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a> · <code>inodes</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/057-metrics-server-and-prometheus.md#L30">057 L30</a></td>
+<td>Metrics Server obtains resource metrics from kubelets.</td>
+<td><a href="https://github.com/kubernetes-sigs/metrics-server">R198</a> · <code>kubelets</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/058-grafana-dashboards-and-alertmanager.md#L376">058 L376</a></td>
+<td>PromQL rate can be applied to a request counter over a range.</td>
+<td><a href="https://grafana.com/docs/grafana/latest/datasources/prometheus/template-variables/">R215</a> · <code>http_requests_total</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/059-opentelemetry-and-distributed-tracing.md#L59">059 L59</a></td>
+<td>Default OTLP ports are 4317 for gRPC and 4318 for HTTP.</td>
+<td><a href="https://opentelemetry.io/docs/specs/otlp/">R531</a> · <code>4317</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/060-production-observability-and-alerting-project.md#L84">060 L84</a></td>
+<td>Container runtimes capture stdout and stderr.</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> · <code>stdout</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/061-kubernetes-troubleshooting-methodology.md#L90">061 L90</a></td>
+<td>kubectl logs supports the previous container instance.</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">R358</a> · <code>previous</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/062-container-startup-and-image-pull-failures.md#L592">062 L592</a></td>
+<td>A ServiceAccount can supply imagePullSecrets.</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> · <code>imagePullSecrets</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md#L240">063 L240</a></td>
+<td>Memory eviction ranking considers requests, priority and relative usage.</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a> · <code>eviction order</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/064-node-network-dns-and-control-plane-failures.md#L381">064 L381</a></td>
+<td>The API request counter exposes status code and resource labels.</td>
+<td><a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">R345</a> · <code>apiserver_request_total</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/065-production-incident-investigation-project.md#L333">065 L333</a></td>
+<td>The incident query uses a documented API request counter.</td>
+<td><a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">R345</a> · <code>apiserver_request_total</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/066-horizontal-pod-autoscaler.md#L66">066 L66</a></td>
+<td>Missing metrics can dampen HPA scaling.</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">R436</a> · <code>missing metrics</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/067-vertical-pod-autoscaler.md#L20">067 L20</a></td>
+<td>VPA documents InPlaceOrRecreate as an update mode.</td>
+<td><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/api.md">R201</a> · <code>InPlaceOrRecreate</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/068-cluster-autoscaler-and-karpenter.md#L467">068 L467</a></td>
+<td>Karpenter uses NodeClaims with NodePools and NodeClasses.</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a> · <code>NodeClaims</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/069-cpu-memory-network-and-storage-capacity-planning.md#L88">069 L88</a></td>
+<td>Resource requests are computed per resource for the Pod.</td>
+<td><a href="https://kubernetes.io/docs/concepts/resource-management/effective-pod-requests-limits/">R275</a> · <code>effective</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/070-kubernetes-performance-and-scaling-project.md#L135">070 L135</a></td>
+<td>k6 tracks dropped iterations separately.</td>
+<td><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/">R216</a> · <code>dropped_iterations</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/071-kubernetes-backup-strategy-and-rpo-rto.md#L350">071 L350</a></td>
+<td>EKS backup can create a composite recovery point.</td>
+<td><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/eks-backups.html">R067</a> · <code>composite</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/072-etcd-backup-and-restore.md#L89">072 L89</a></td>
+<td>etcd supports client certificate authentication flags.</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/security/">R173</a> · <code>client-cert-auth</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/073-velero-and-persistent-volume-backups.md#L40">073 L40</a></td>
+<td>VolumeSnapshot requests a storage volume snapshot.</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> · <code>VolumeSnapshot</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/074-cross-cluster-restore-and-disaster-recovery.md#L469">074 L469</a></td>
+<td>EBS snapshot copy has Region and account considerations.</td>
+<td><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-copy-snapshot.html">R070</a> · <code>destination Region</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/075-disaster-recovery-simulation-project.md#L62">075 L62</a></td>
+<td>RPO expresses the acceptable data loss interval.</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> · <code>acceptable loss of data</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/076-amazon-eks-architecture-and-provisioning.md#L249">076 L249</a></td>
+<td>eksctl examples use the v1alpha5 API.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-configuration.html">R081</a> · <code>eksctl.io/v1alpha5</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/077-eks-node-groups-and-karpenter.md#L34">077 L34</a></td>
+<td>Karpenter creates NodeClaims to provision capacity.</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a> · <code>NodePools</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/078-eks-networking-load-balancers-and-storage.md#L318">078 L318</a></td>
+<td>AWS documents querying target group health with the CLI.</td>
+<td><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/check-target-health.html">R113</a> · <code>describe-target-health</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/079-eks-security-identity-monitoring-and-upgrades.md#L424">079 L424</a></td>
+<td>Eligible EKS rollbacks must begin within seven days of upgrade completion.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a> · <code>7 days</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/080-eks-production-operations-project.md#L119">080 L119</a></td>
+<td>Node provisioning uses NodePool and NodeClass requirements.</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a> · <code>NodeClasses</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/081-azure-aks-architecture-and-provisioning.md#L242">081 L242</a></td>
+<td>AKS system pools require a SKU with at least four vCPUs and 4 GB.</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">R488</a> · <code>4 vCPUs</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/082-aks-node-pools-and-autoscaling.md#L35">082 L35</a></td>
+<td>Unschedulable Pods can trigger node scale-up.</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a> · <code>pending pods</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/083-aks-networking-load-balancing-and-storage.md#L320">083 L320</a></td>
+<td>Microsoft's stated critical patch window for add-on NGINX ran through November 2026.</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/app-routing">R448</a> · <code>November 2026</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/084-aks-identity-security-monitoring-and-upgrades.md#L560">084 L560</a></td>
+<td>A RoleBinding can grant a namespaced pod-reader Role.</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> · <code>pod-reader</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/085-aks-production-operations-project.md#L805">085 L805</a></td>
+<td>AKS can integrate with Microsoft Entra ID.</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a> · <code>Entra</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md#L169">086 L169</a></td>
+<td>IPv4 VPC-native GKE uses alias IP ranges for Pods.</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> · <code>secondary IP address range</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md#L73">087 L73</a></td>
+<td>Autopilot resource requests affect workload provisioning.</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview">R019</a> · <code>resource requests</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md#L392">088 L392</a></td>
+<td>GKE documents the standard-rwo persistent disk class.</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a> · <code>standard-rwo</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md#L276">089 L276</a></td>
+<td>The Secret Manager audit method name matches the filter.</td>
+<td><a href="https://docs.cloud.google.com/secret-manager/docs/audit-logging">R147</a> · <code>AccessSecretVersion</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md#L387">090 L387</a></td>
+<td>GKE documents standard-rwo for persistent storage.</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a> · <code>standard-rwo</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/091-gitops-with-argo-cd-and-flux.md#L379">091 L379</a></td>
+<td>Flux documents the v1 Kustomization API.</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> · <code>kustomize.toolkit.fluxcd.io/v1</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md#L93">092 L93</a></td>
+<td>Kyverno ValidatingPolicy uses CEL.</td>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a> · <code>CEL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/093-multi-tenancy-and-namespace-governance.md#L22">093 L22</a></td>
+<td>Stronger tenant isolation carries operational costs.</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">R289</a> · <code>isolation</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/094-kubernetes-cost-management-and-finops.md#L26">094 L26</a></td>
+<td>Billed and effective costs have different treatment of commitments.</td>
+<td><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/">R184</a> · <code>Effective Cost</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/095-gitops-and-governance-project.md#L282">095 L282</a></td>
+<td>A NetworkPolicy can specify both traffic directions.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> · <code>policyTypes</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/096-crds-operators-and-custom-controllers.md#L30">096 L30</a></td>
+<td>CRDs support structural OpenAPI v3 validation.</td>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a> · <code>OpenAPI v3</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/097-gpu-scheduling-and-ai-workloads.md#L373">097 L373</a></td>
+<td>DCGM Exporter provides GPU metrics for Prometheus.</td>
+<td><a href="https://docs.nvidia.com/datacenter/dcgm/latest/gpu-telemetry/dcgm-exporter.html">R156</a> · <code>Prometheus</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/098-multi-cluster-administration-and-fleet-management.md#L323">098 L323</a></td>
+<td>A Kustomize base contains a kustomization file.</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> · <code>kustomization.yaml</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/099-production-change-management-and-sre-runbooks.md#L248">099 L248</a></td>
+<td>Rollout undo can target an earlier revision.</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">R362</a> · <code>--to-revision</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/100-advanced-production-recovery-project.md#L199">100 L199</a></td>
+<td>Python provides a context manager for closing resources.</td>
+<td><a href="https://docs.python.org/3/library/sqlite3.html">R160</a> · <code>contextlib.closing</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/101-build-a-production-ready-kubernetes-cluster.md#L115">101 L115</a></td>
+<td>Terraform plan supports an explicit state lock timeout.</td>
+<td><a href="https://developer.hashicorp.com/terraform/cli/commands/init">R063</a> · <code>-lock-timeout</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/102-deploy-a-highly-available-stateful-application.md#L104">102 L104</a></td>
+<td>CloudNativePG uses the v1 Cluster API.</td>
+<td><a href="https://cloudnative-pg.io/docs/1.28/recovery/">R052</a> · <code>postgresql.cnpg.io/v1</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/103-simulate-complex-kubernetes-failures.md#L351">103 L351</a></td>
+<td>Suspended Flux reconciliation pauses application of new revisions.</td>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a> · <code>suspended</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/104-upgrade-recover-and-validate-a-production-cluster.md#L229">104 L229</a></td>
+<td>kubeadm documents planning before upgrade.</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a> · <code>kubeadm upgrade plan</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/af84a0287dcbff4bca81536068d4d75459979f8e/kubernetes/chapters/105-kubernetes-administrator-and-sre-final-assessment.md#L110">105 L110</a></td>
+<td>PDBs limit voluntary disruptions through eviction.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> · <code>voluntary</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="destination-inventory">Destination inventory</h2>
+<p>The first column links to the exact cited URL. Locations give chapter and line in the reviewed revision. Reader indicates a second retrieval path. HTTP codes refer to the first pass.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Reference</th>
+<th>First citation label</th>
+<th>Retrieval</th>
+<th>Locations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/">R001</a></td>
+<td>Argo CD Documentation</td>
+<td>200</td>
+<td>091 L631</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">R002</a></td>
+<td>Argo CD cluster generator</td>
+<td>200</td>
+<td>098 L465</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">R003</a></td>
+<td>Argo CD project specification</td>
+<td>200</td>
+<td>091 L643</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">R004</a></td>
+<td>Argo CD deletion and finalizers</td>
+<td>200</td>
+<td>091 L642, 095 L684</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/">R005</a></td>
+<td>Argo CD Applications</td>
+<td>200</td>
+<td>091 L632</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">R006</a></td>
+<td>Argo CD automated sync and self-healing</td>
+<td>200</td>
+<td>091 L641, 095 L683</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">R007</a></td>
+<td>Argo CD AppProjects</td>
+<td>200</td>
+<td>091 L633</td>
+</tr>
+<tr>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">R008</a></td>
+<td>Argo CD Sync Options</td>
+<td>200</td>
+<td>091 L634</td>
+</tr>
+<tr>
+<td><a href="https://aws.github.io/aws-eks-best-practices/">R009</a></td>
+<td>Amazon EKS Best Practices</td>
+<td>200</td>
+<td>074 L549, 075 L533</td>
+</tr>
+<tr>
+<td><a href="https://azure.github.io/kubelogin/">R010</a></td>
+<td>kubelogin</td>
+<td>200</td>
+<td>081 L656</td>
+</tr>
+<tr>
+<td><a href="https://azure.github.io/kubelogin/cli/convert-kubeconfig.html">R011</a></td>
+<td>kubelogin conversion options</td>
+<td>200</td>
+<td>081 L663</td>
+</tr>
+<tr>
+<td><a href="https://book.kubebuilder.io/reference/envtest">R012</a></td>
+<td>Kubebuilder envtest</td>
+<td>200</td>
+<td>096 L533</td>
+</tr>
+<tr>
+<td><a href="https://book.kubebuilder.io/reference/metrics-reference">R013</a></td>
+<td>Controller metrics</td>
+<td>200</td>
+<td>096 L534</td>
+</tr>
+<tr>
+<td><a href="https://cert-manager.io/docs/usage/certificate/">R014</a></td>
+<td>cert-manager Certificate lifecycle</td>
+<td>200</td>
+<td>049 L362</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/best-practices">R015</a></td>
+<td>GKE Best Practices</td>
+<td>403 · reader OK</td>
+<td>090 L855</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs">R016</a></td>
+<td>GKE Logging and Monitoring</td>
+<td>403 · reader OK</td>
+<td>086 L656, 089 L584</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard">R017</a></td>
+<td>GKE Security Posture</td>
+<td>403 · reader OK</td>
+<td>089 L581</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
+<td>GKE VPC-native addressing</td>
+<td>403 · reader OK</td>
+<td>026 L850, 086 L650, 088 L740, 090 L858</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview">R019</a></td>
+<td>GKE Autopilot Overview</td>
+<td>403 · reader OK</td>
+<td>087 L609</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">R020</a></td>
+<td>GKE Standard and Autopilot</td>
+<td>403 · reader OK</td>
+<td>086 L648, 087 L606, 090 L856</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">R021</a></td>
+<td>GKE Cluster Autoscaler</td>
+<td>403 · reader OK</td>
+<td>087 L608, 090 L857</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a></td>
+<td>GKE upgrades</td>
+<td>403 · reader OK</td>
+<td>004 L466, 048 L308, 048 L393, 050 L742, 089 L588, 090 L864</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2">R023</a></td>
+<td>GKE Dataplane V2</td>
+<td>403 · reader OK</td>
+<td>026 L851, 088 L745</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">R024</a></td>
+<td>GKE Gateway API</td>
+<td>403 · reader OK</td>
+<td>088 L744</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/ingress">R025</a></td>
+<td>GKE Ingress</td>
+<td>403 · reader OK</td>
+<td>088 L743</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">R026</a></td>
+<td>GKE Overview</td>
+<td>403 · reader OK</td>
+<td>086 L647, 090 L854</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-auto-upgrades">R027</a></td>
+<td>GKE Node Auto-upgrades</td>
+<td>403 · reader OK</td>
+<td>087 L612</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools">R028</a></td>
+<td>GKE Standard Node Pools</td>
+<td>403 · reader OK</td>
+<td>087 L607</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">R029</a></td>
+<td>GKE Persistent Storage</td>
+<td>403 · reader OK</td>
+<td>086 L655, 088 L746, 090 L860</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/private-cluster-concept">R030</a></td>
+<td>GKE Private Clusters</td>
+<td>403 · reader OK</td>
+<td>086 L651</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">R031</a></td>
+<td>GKE Regional Clusters</td>
+<td>403 · reader OK</td>
+<td>086 L649</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">R032</a></td>
+<td>GKE Release Channels</td>
+<td>403 · reader OK</td>
+<td>086 L654, 087 L611, 089 L587, 090 L863</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">R033</a></td>
+<td>GKE Security Overview</td>
+<td>403 · reader OK</td>
+<td>089 L580</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer">R034</a></td>
+<td>GKE LoadBalancer Services</td>
+<td>403 · reader OK</td>
+<td>088 L742, 090 L859</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility">R035</a></td>
+<td>GKE shared responsibility</td>
+<td>403 · reader OK</td>
+<td>003 L425</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a></td>
+<td>Workload Identity Federation for GKE</td>
+<td>403 · reader OK</td>
+<td>042 L528, 086 L652, 089 L579, 090 L861</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a></td>
+<td>GKE authentication plugin</td>
+<td>403 · reader OK</td>
+<td>006 L508, 086 L653, 089 L578</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation">R038</a></td>
+<td>GKE credential rotation workflow</td>
+<td>403 · reader OK</td>
+<td>049 L295</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver">R039</a></td>
+<td>GKE Filestore CSI</td>
+<td>403 · reader OK</td>
+<td>088 L747</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms">R040</a></td>
+<td>GKE Spot VMs</td>
+<td>403 · reader OK</td>
+<td>087 L610</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">R041</a></td>
+<td>GKE upgrades</td>
+<td>403 · reader OK</td>
+<td>104 L520</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/logging/docs/audit">R042</a></td>
+<td>Cloud Audit Logs</td>
+<td>403 · reader OK</td>
+<td>089 L583</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/sdk/gcloud/reference/container/clusters">R043</a></td>
+<td>gcloud container clusters</td>
+<td>403 · reader OK</td>
+<td>086 L657</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials">R044</a></td>
+<td>Google Cloud get-credentials</td>
+<td>403 · reader OK</td>
+<td>006 L507</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/sdk/gcloud/reference/container/node-pools">R045</a></td>
+<td>gcloud container node-pools</td>
+<td>403 · reader OK</td>
+<td>087 L615</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/secret-manager/docs/overview">R046</a></td>
+<td>Secret Manager</td>
+<td>403 · reader OK</td>
+<td>089 L582</td>
+</tr>
+<tr>
+<td><a href="https://cloud.google.com/stackdriver/docs/managed-prometheus">R047</a></td>
+<td>Managed Service for Prometheus</td>
+<td>403 · reader OK</td>
+<td>089 L586</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/architecture/">R048</a></td>
+<td>Architecture</td>
+<td>200</td>
+<td>102 L398</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/backup/">R049</a></td>
+<td>Backup</td>
+<td>200</td>
+<td>102 L402</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/kubectl-plugin/">R050</a></td>
+<td>CloudNativePG kubectl plugin</td>
+<td>200</td>
+<td>102 L404</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/quickstart/">R051</a></td>
+<td>CloudNativePG quickstart</td>
+<td>200</td>
+<td>102 L397</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/recovery/">R052</a></td>
+<td>Recovery</td>
+<td>200</td>
+<td>102 L403</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/replication/">R053</a></td>
+<td>Replication</td>
+<td>200</td>
+<td>102 L400, 103 L479, 104 L528</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/scheduling/">R054</a></td>
+<td>Scheduling</td>
+<td>200</td>
+<td>102 L401</td>
+</tr>
+<tr>
+<td><a href="https://cloudnative-pg.io/docs/1.28/service_management/">R055</a></td>
+<td>Service management</td>
+<td>200</td>
+<td>102 L399</td>
+</tr>
+<tr>
+<td><a href="https://coredns.io/plugins/cache/">R056</a></td>
+<td>Cache behavior</td>
+<td>200</td>
+<td>028 L830</td>
+</tr>
+<tr>
+<td><a href="https://coredns.io/plugins/forward/">R057</a></td>
+<td>CoreDNS forwarding</td>
+<td>200</td>
+<td>009 L527, 028 L829</td>
+</tr>
+<tr>
+<td><a href="https://coredns.io/plugins/kubernetes/">R058</a></td>
+<td>CoreDNS Kubernetes plugin</td>
+<td>200</td>
+<td>009 L526, 028 L828</td>
+</tr>
+<tr>
+<td><a href="https://coredns.io/plugins/loop/">R059</a></td>
+<td>Loop detection</td>
+<td>200</td>
+<td>028 L832</td>
+</tr>
+<tr>
+<td><a href="https://coredns.io/plugins/metrics/">R060</a></td>
+<td>Prometheus metrics</td>
+<td>200</td>
+<td>028 L831</td>
+</tr>
+<tr>
+<td><a href="https://csrc.nist.gov/glossary/term/recovery_point_objective">R061</a></td>
+<td>NIST recovery point objective</td>
+<td>200</td>
+<td>040 L657</td>
+</tr>
+<tr>
+<td><a href="https://csrc.nist.gov/glossary/term/recovery_time_objective">R062</a></td>
+<td>NIST recovery time objective</td>
+<td>200</td>
+<td>040 L656</td>
+</tr>
+<tr>
+<td><a href="https://developer.hashicorp.com/terraform/cli/commands/init">R063</a></td>
+<td>Terraform initialization</td>
+<td>200</td>
+<td>101 L538</td>
+</tr>
+<tr>
+<td><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">R064</a></td>
+<td>Terraform plan handling</td>
+<td>200</td>
+<td>081 L665, 086 L667, 101 L539</td>
+</tr>
+<tr>
+<td><a href="https://developer.hashicorp.com/vault/docs/concepts/lease">R065</a></td>
+<td>Vault leases and revocation</td>
+<td>200</td>
+<td>037 L559</td>
+</tr>
+<tr>
+<td><a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-gateway/">R066</a></td>
+<td>Traefik Gateway provider</td>
+<td>200</td>
+<td>029 L605</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/eks-backups.html">R067</a></td>
+<td>AWS Backup for EKS</td>
+<td>403 · reader OK</td>
+<td>071 L543</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html">R068</a></td>
+<td>AWS CLI update-kubeconfig</td>
+<td>403 · reader OK</td>
+<td>006 L505, 076 L704</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html">R069</a></td>
+<td>EBS attachment constraints</td>
+<td>403 · reader OK</td>
+<td>078 L641</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-copy-snapshot.html">R070</a></td>
+<td>Amazon EBS snapshot copies</td>
+<td>403 · reader OK</td>
+<td>074 L543</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/efs/latest/ug/network-access.html">R071</a></td>
+<td>EFS network access</td>
+<td>403 · reader OK</td>
+<td>078 L642</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/">R072</a></td>
+<td>Amazon EKS Documentation</td>
+<td>403 · reader OK</td>
+<td>072 L465</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html">R073</a></td>
+<td>EKS Best Practices Guide</td>
+<td>403 · reader OK</td>
+<td>078 L636, 080 L731</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">R074</a></td>
+<td>EKS Best Practices — Autoscaling</td>
+<td>403 · reader OK</td>
+<td>077 L641</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">R075</a></td>
+<td>AWS VPC CNI prefix mode</td>
+<td>403 · reader OK</td>
+<td>069 L579, 076 L699, 078 L639, 080 L747</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/rollback-cluster-upgrades.html">R076</a></td>
+<td>EKS rollback responsibilities</td>
+<td>403 · reader OK</td>
+<td>048 L389</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/security.html">R077</a></td>
+<td>EKS Best Practices — Security</td>
+<td>403 · reader OK</td>
+<td>079 L578</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/access-entries.html">R078</a></td>
+<td>eksctl access entries</td>
+<td>403 · reader OK</td>
+<td>076 L707</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/dry-run.html">R079</a></td>
+<td>eksctl dry-run and profile selection</td>
+<td>403 · reader OK</td>
+<td>076 L713</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-cluster-access.html">R080</a></td>
+<td>eksctl endpoint access</td>
+<td>403 · reader OK</td>
+<td>076 L706</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-configuration.html">R081</a></td>
+<td>eksctl VPC configuration</td>
+<td>403 · reader OK</td>
+<td>076 L705</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a></td>
+<td>EKS Access Entries</td>
+<td>403 · reader OK</td>
+<td>076 L709, 079 L572, 080 L737</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html">R083</a></td>
+<td>EKS access policy evaluation</td>
+<td>403 · reader OK</td>
+<td>079 L584</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html">R084</a></td>
+<td>ALB subnet and target requirements</td>
+<td>403 · reader OK</td>
+<td>078 L637, 080 L745</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html">R085</a></td>
+<td>EKS Cluster Endpoint Access</td>
+<td>403 · reader OK</td>
+<td>076 L708</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/cluster-insights.html">R086</a></td>
+<td>EKS cluster insights</td>
+<td>403 · reader OK</td>
+<td>079 L583</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">R087</a></td>
+<td>EKS control-plane logs</td>
+<td>403 · reader OK</td>
+<td>064 L577, 079 L575, 080 L739</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/create-node-class.html">R088</a></td>
+<td>EKS Auto Mode NodeClass</td>
+<td>403 · reader OK</td>
+<td>068 L506, 077 L635</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a></td>
+<td>EBS CSI and Auto Mode</td>
+<td>403 · reader OK</td>
+<td>076 L703, 078 L630, 080 L736</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html">R090</a></td>
+<td>Amazon EKS EFS CSI</td>
+<td>403 · reader OK</td>
+<td>078 L631</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html">R091</a></td>
+<td>EKS Add-ons</td>
+<td>403 · reader OK</td>
+<td>076 L712</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-architecture.html">R092</a></td>
+<td>EKS architecture</td>
+<td>403 · reader OK</td>
+<td>076 L696</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">R093</a></td>
+<td>Amazon EKS Networking</td>
+<td>403 · reader OK</td>
+<td>078 L627</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html">R094</a></td>
+<td>Default envelope encryption</td>
+<td>403 · reader OK</td>
+<td>079 L587</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/fargate.html">R095</a></td>
+<td>Fargate constraints</td>
+<td>403 · reader OK</td>
+<td>076 L702</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html">R096</a></td>
+<td>IAM authentication modes</td>
+<td>403 · reader OK</td>
+<td>076 L700</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a></td>
+<td>IAM Roles for Service Accounts</td>
+<td>403 · reader OK</td>
+<td>042 L526, 079 L574</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">R098</a></td>
+<td>EKS Kubernetes Versions</td>
+<td>403 · reader OK</td>
+<td>079 L577</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a></td>
+<td>EKS Managed Node Groups</td>
+<td>403 · reader OK</td>
+<td>076 L710, 077 L633, 080 L732</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html">R100</a></td>
+<td>Managed node update behavior</td>
+<td>403 · reader OK</td>
+<td>077 L634</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a></td>
+<td>Amazon VPC CNI</td>
+<td>403 · reader OK</td>
+<td>026 L848, 064 L579, 076 L711, 078 L628, 080 L734</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/migrating-access-entries.html">R102</a></td>
+<td>Migrating legacy mappings</td>
+<td>403 · reader OK</td>
+<td>079 L585</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/network-load-balancing.html">R103</a></td>
+<td>NLB provisioning</td>
+<td>403 · reader OK</td>
+<td>078 L638</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html">R104</a></td>
+<td>EKS network requirements</td>
+<td>403 · reader OK</td>
+<td>076 L697</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a></td>
+<td>Amazon EKS Pod Identities</td>
+<td>403 · reader OK</td>
+<td>042 L525, 076 L701, 079 L573, 080 L738</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html">R106</a></td>
+<td>Private cluster dependencies</td>
+<td>403 · reader OK</td>
+<td>076 L698</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a></td>
+<td>conditional rollback</td>
+<td>403 · reader OK</td>
+<td>048 L306, 079 L582, 080 L742</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/security.html">R108</a></td>
+<td>Amazon EKS security responsibilities</td>
+<td>403 · reader OK</td>
+<td>003 L423, 079 L571</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/setting-up-access-entries.html">R109</a></td>
+<td>Authentication mode transitions</td>
+<td>403 · reader OK</td>
+<td>079 L586</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/storage.html">R110</a></td>
+<td>Amazon EKS Storage</td>
+<td>403 · reader OK</td>
+<td>073 L591</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a></td>
+<td>EKS upgrades</td>
+<td>403 · reader OK</td>
+<td>004 L464, 048 L306, 048 L391, 050 L740, 079 L576, 080 L740, 104 L518</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a></td>
+<td>managed control-plane boundary</td>
+<td>403 · reader OK</td>
+<td>049 L293, 076 L695, 080 L730</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/check-target-health.html">R113</a></td>
+<td>Target health reasons</td>
+<td>403 · reader OK</td>
+<td>078 L640</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+<td>AWS Well-Architected recovery objectives</td>
+<td>403 · reader OK</td>
+<td>071 L538, 075 L529</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a></td>
+<td>Defining recovery objectives</td>
+<td>403 · reader OK</td>
+<td>035 L659, 100 L402</td>
+</tr>
+<tr>
+<td><a href="https://docs.cilium.io/en/stable/installation/kind/">R116</a></td>
+<td>Cilium installation on kind</td>
+<td>200</td>
+<td>030 L689</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">R117</a></td>
+<td>Backup for GKE scope</td>
+<td>403 · reader OK</td>
+<td>090 L868</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">R118</a></td>
+<td>GKE service discovery</td>
+<td>403 · reader OK</td>
+<td>086 L666, 088 L753</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control">R119</a></td>
+<td>IAM and Kubernetes RBAC</td>
+<td>403 · reader OK</td>
+<td>086 L660</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">R120</a></td>
+<td>Autopilot resource admission</td>
+<td>403 · reader OK</td>
+<td>087 L617</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">R121</a></td>
+<td>Node upgrade strategies</td>
+<td>403 · reader OK</td>
+<td>087 L620, 089 L598, 090 L867</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer-parameters">R122</a></td>
+<td>LoadBalancer Service parameters</td>
+<td>403 · reader OK</td>
+<td>088 L754</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/verticalpodautoscaler">R123</a></td>
+<td>Vertical Pod autoscaling</td>
+<td>403 · reader OK</td>
+<td>087 L618</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/audit-logging">R124</a></td>
+<td>GKE audit logging</td>
+<td>403 · reader OK</td>
+<td>089 L596</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/autopilot-spot-pods">R125</a></td>
+<td>Autopilot Spot Pods</td>
+<td>403 · reader OK</td>
+<td>087 L619</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler">R126</a></td>
+<td>Per-zone and total scaling limits</td>
+<td>403 · reader OK</td>
+<td>087 L621</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics">R127</a></td>
+<td>GKE Monitoring</td>
+<td>403 · reader OK</td>
+<td>089 L585, 090 L862</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/deploying-gateways">R128</a></td>
+<td>Deploying GKE Gateways</td>
+<td>403 · reader OK</td>
+<td>088 L755</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/flexible-pod-cidr">R129</a></td>
+<td>Pod range allocation</td>
+<td>403 · reader OK</td>
+<td>086 L662, 088 L741</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/iam">R130</a></td>
+<td>GKE IAM policies</td>
+<td>403 · reader OK</td>
+<td>089 L594</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/internal-load-balancing">R131</a></td>
+<td>Internal passthrough load balancing</td>
+<td>403 · reader OK</td>
+<td>088 L751</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/kube-state-metrics">R132</a></td>
+<td>GKE kube-state metrics inventory</td>
+<td>403 · reader OK</td>
+<td>089 L592</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">R133</a></td>
+<td>Network isolation settings</td>
+<td>403 · reader OK</td>
+<td>086 L661</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">R134</a></td>
+<td>Persistent Disk CSI driver</td>
+<td>403 · reader OK</td>
+<td>088 L752</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/regional-pd">R135</a></td>
+<td>Regional Persistent Disk</td>
+<td>403 · reader OK</td>
+<td>088 L757</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts">R136</a></td>
+<td>Node service accounts</td>
+<td>403 · reader OK</td>
+<td>086 L663</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">R137</a></td>
+<td>GKE upgrade and recovery options</td>
+<td>403 · reader OK</td>
+<td>087 L622, 089 L595</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity">R138</a></td>
+<td>Configure workload identity</td>
+<td>403 · reader OK</td>
+<td>089 L590</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters">R139</a></td>
+<td>Cluster API fields</td>
+<td>403 · reader OK</td>
+<td>086 L665</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/pricing">R140</a></td>
+<td>GKE billing models</td>
+<td>403 · reader OK</td>
+<td>087 L623</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/billing/projects/describe">R141</a></td>
+<td>Project billing status</td>
+<td>403 · reader OK</td>
+<td>086 L664</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/create">R142</a></td>
+<td>Cluster creation flags</td>
+<td>403 · reader OK</td>
+<td>086 L658</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials">R143</a></td>
+<td>Credential retrieval and endpoints</td>
+<td>403 · reader OK</td>
+<td>086 L659</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-upgrade-info">R144</a></td>
+<td>Cluster upgrade information</td>
+<td>403 · reader OK</td>
+<td>089 L593</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools/update">R145</a></td>
+<td>Node pool update CLI</td>
+<td>403 · reader OK</td>
+<td>087 L616</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/sdk/gcloud/reference/filestore/instances/list">R146</a></td>
+<td>Filestore instance inventory</td>
+<td>403 · reader OK</td>
+<td>088 L756</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/secret-manager/docs/audit-logging">R147</a></td>
+<td>Secret Manager audit methods</td>
+<td>403 · reader OK</td>
+<td>089 L597</td>
+</tr>
+<tr>
+<td><a href="https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component">R148</a></td>
+<td>Secret Manager managed CSI component</td>
+<td>403 · reader OK</td>
+<td>089 L591</td>
+</tr>
+<tr>
+<td><a href="https://docs.docker.com/engine/network/port-publishing/">R149</a></td>
+<td>Docker port publishing</td>
+<td>200</td>
+<td>002 L161, 002 L477</td>
+</tr>
+<tr>
+<td><a href="https://docs.docker.com/engine/storage/drivers/">R150</a></td>
+<td>Docker writable layers</td>
+<td>200</td>
+<td>002 L473</td>
+</tr>
+<tr>
+<td><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">R151</a></td>
+<td>Docker Buildx image inspection</td>
+<td>200</td>
+<td>044 L513, 045 L728</td>
+</tr>
+<tr>
+<td><a href="https://docs.docker.com/reference/cli/docker/container/stop/">R152</a></td>
+<td>Docker stop behavior</td>
+<td>200</td>
+<td>004 L463</td>
+</tr>
+<tr>
+<td><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">R153</a></td>
+<td>Linux cgroup v2 CPU controls</td>
+<td>200</td>
+<td>024 L913</td>
+</tr>
+<tr>
+<td><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html">R154</a></td>
+<td>NVIDIA MIG configuration</td>
+<td>200</td>
+<td>097 L516</td>
+</tr>
+<tr>
+<td><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html">R155</a></td>
+<td>NVIDIA GPU sharing</td>
+<td>200</td>
+<td>097 L515</td>
+</tr>
+<tr>
+<td><a href="https://docs.nvidia.com/datacenter/dcgm/latest/gpu-telemetry/dcgm-exporter.html">R156</a></td>
+<td>DCGM Exporter</td>
+<td>200 · <a href="https://docs.nvidia.com/datacenter/dcgm/latest/installation/install-dcgm-exporter.html">HTML target</a> OK</td>
+<td>097 L517</td>
+</tr>
+<tr>
+<td><a href="https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_repository.html">R157</a></td>
+<td>Triton model repository</td>
+<td>200</td>
+<td>097 L521</td>
+</tr>
+<tr>
+<td><a href="https://docs.nvidia.com/deploy/nvidia-smi/index.html">R158</a></td>
+<td>NVIDIA System Management Interface</td>
+<td>200</td>
+<td>097 L518</td>
+</tr>
+<tr>
+<td><a href="https://docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore/">R159</a></td>
+<td>OpenSearch snapshots</td>
+<td>200</td>
+<td>071 L547</td>
+</tr>
+<tr>
+<td><a href="https://docs.python.org/3/library/sqlite3.html">R160</a></td>
+<td>Python sqlite3 backup</td>
+<td>200</td>
+<td>100 L397</td>
+</tr>
+<tr>
+<td><a href="https://docs.python.org/3/library/ssl.html">R161</a></td>
+<td>Python TLS verification</td>
+<td>200</td>
+<td>049 L361</td>
+</tr>
+<tr>
+<td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_available.html">R162</a></td>
+<td>PyTorch CUDA availability</td>
+<td>200 · <a href="https://docs.pytorch.org/docs/2.16/generated/torch.cuda.is_available.html">HTML target</a> OK</td>
+<td>097 L519</td>
+</tr>
+<tr>
+<td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.synchronize.html">R163</a></td>
+<td>PyTorch CUDA synchronization</td>
+<td>200 · <a href="https://docs.pytorch.org/docs/2.16/generated/torch.cuda.synchronize.html">HTML target</a> OK</td>
+<td>097 L520</td>
+</tr>
+<tr>
+<td><a href="https://docs.sigstore.dev/">R164</a></td>
+<td>Sigstore</td>
+<td>200</td>
+<td>044 L514, 045 L730</td>
+</tr>
+<tr>
+<td><a href="https://docs.tigera.io/calico/latest/">R165</a></td>
+<td>Calico documentation</td>
+<td><a href="https://docs.tigera.io/calico/latest/about">Redirect</a> → 200</td>
+<td>030 L691</td>
+</tr>
+<tr>
+<td><a href="https://eksctl.io/">R166</a></td>
+<td>eksctl Documentation</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/what-is-eksctl.html">Redirect</a> → 403 · reader OK</td>
+<td>076 L714</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/faq/">R167</a></td>
+<td>etcd quorum and membership</td>
+<td>200</td>
+<td>004 L459, 051 L379</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/metrics/">R168</a></td>
+<td>etcd 3.6 — Metrics</td>
+<td>200</td>
+<td>052 L352</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a></td>
+<td>etcd failure modes</td>
+<td>200</td>
+<td>051 L380, 052 L351, 055 L582</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/maintenance/">R170</a></td>
+<td>etcd 3.6 — Maintenance and quotas</td>
+<td>200</td>
+<td>052 L349</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+<td>etcd disaster recovery</td>
+<td>200</td>
+<td>004 L461, 051 L381, 052 L348, 055 L581, 072 L457, 075 L532</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/runtime-configuration/">R172</a></td>
+<td>etcd 3.6 — Runtime reconfiguration</td>
+<td>200</td>
+<td>052 L350, 072 L461</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/security/">R173</a></td>
+<td>etcd transport security</td>
+<td>200</td>
+<td>072 L460</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">R174</a></td>
+<td>etcd endpoint status</td>
+<td>200</td>
+<td>004 L460, 072 L459</td>
+</tr>
+<tr>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-save-database/">R175</a></td>
+<td>etcd Backup and Restore</td>
+<td>200</td>
+<td>072 L458</td>
+</tr>
+<tr>
+<td><a href="https://external-secrets.io/latest/">R176</a></td>
+<td>External Secrets Operator</td>
+<td>200</td>
+<td>037 L554</td>
+</tr>
+<tr>
+<td><a href="https://external-secrets.io/latest/api/externalsecret/">R177</a></td>
+<td>ExternalSecret refresh policies</td>
+<td>200</td>
+<td>037 L558</td>
+</tr>
+<tr>
+<td><a href="https://fluxcd.io/flux/">R178</a></td>
+<td>Flux Documentation</td>
+<td>200</td>
+<td>091 L635</td>
+</tr>
+<tr>
+<td><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">R179</a></td>
+<td>Flux Kustomization</td>
+<td>200</td>
+<td>091 L637, 095 L685, 098 L466, 100 L396, 103 L475</td>
+</tr>
+<tr>
+<td><a href="https://fluxcd.io/flux/components/source/gitrepositories/">R180</a></td>
+<td>Flux GitRepository</td>
+<td>200</td>
+<td>091 L636</td>
+</tr>
+<tr>
+<td><a href="https://fluxcd.io/flux/security/">R181</a></td>
+<td>Flux Security</td>
+<td>200</td>
+<td>091 L638</td>
+</tr>
+<tr>
+<td><a href="https://fluxcd.io/flux/security/best-practices/">R182</a></td>
+<td>Flux security best practices</td>
+<td>200</td>
+<td>091 L644</td>
+</tr>
+<tr>
+<td><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/billed-cost/">R183</a></td>
+<td>FOCUS billed cost</td>
+<td>200</td>
+<td>094 L442</td>
+</tr>
+<tr>
+<td><a href="https://focus.finops.org/docs/specification/v1-5/columns/cost-and-usage/effective-cost/">R184</a></td>
+<td>FOCUS effective cost</td>
+<td>200</td>
+<td>094 L443</td>
+</tr>
+<tr>
+<td><a href="https://gateway-api.sigs.k8s.io/docs/">R185</a></td>
+<td>Gateway API documentation</td>
+<td><a href="https://gateway-api.sigs.k8s.io/docs/introduction/">Redirect</a> → 200</td>
+<td>029 L600</td>
+</tr>
+<tr>
+<td><a href="https://gateway-api.sigs.k8s.io/geps/gep-1364/">R186</a></td>
+<td>Gateway API status and conditions</td>
+<td>200</td>
+<td>029 L606</td>
+</tr>
+<tr>
+<td><a href="https://gateway-api.sigs.k8s.io/guides/http-routing/">R187</a></td>
+<td>Gateway API HTTP routing</td>
+<td><a href="https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/">Redirect</a> → 200</td>
+<td>029 L601</td>
+</tr>
+<tr>
+<td><a href="https://gateway-api.sigs.k8s.io/reference/api-spec/">R188</a></td>
+<td>Gateway API specification</td>
+<td><a href="https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/">Redirect</a> → 200</td>
+<td>029 L607</td>
+</tr>
+<tr>
+<td><a href="https://github.com/NVIDIA/k8s-device-plugin">R189</a></td>
+<td>NVIDIA Kubernetes device plugin</td>
+<td>200</td>
+<td>097 L514</td>
+</tr>
+<tr>
+<td><a href="https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.28.1/config/crd/bases/postgresql.cnpg.io_clusters.yaml">R190</a></td>
+<td>CloudNativePG 1.28.1 Cluster CRD</td>
+<td>200</td>
+<td>102 L413</td>
+</tr>
+<tr>
+<td><a href="https://github.com/container-storage-interface/spec">R191</a></td>
+<td>CSI specification</td>
+<td>200</td>
+<td>034 L658</td>
+</tr>
+<tr>
+<td><a href="https://github.com/container-storage-interface/spec/blob/master/spec.md">R192</a></td>
+<td>CSI specification</td>
+<td>200 · <a href="https://raw.githubusercontent.com/container-storage-interface/spec/master/spec.md">raw source</a> OK</td>
+<td>032 L508</td>
+</tr>
+<tr>
+<td><a href="https://github.com/flannel-io/flannel">R193</a></td>
+<td>Flannel installation and prerequisites</td>
+<td>200</td>
+<td>008 L547</td>
+</tr>
+<tr>
+<td><a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">R194</a></td>
+<td>cAdvisor metric definitions</td>
+<td>200</td>
+<td>057 L512</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kserve/open-inference-protocol/blob/main/specification/protocol/inference_rest.md">R195</a></td>
+<td>Inference protocol and health endpoints</td>
+<td>200</td>
+<td>097 L522</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes-csi/external-provisioner">R196</a></td>
+<td>CSI external provisioner</td>
+<td>200</td>
+<td>032 L507</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">R197</a></td>
+<td>Snapshot API types and restore size</td>
+<td>200</td>
+<td>034 L657</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes-sigs/metrics-server">R198</a></td>
+<td>Metrics Server</td>
+<td>200</td>
+<td>057 L499</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/FAQ.md">R199</a></td>
+<td>Cluster Autoscaler FAQ</td>
+<td>200</td>
+<td>068 L505</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/README.md">R200</a></td>
+<td>VPA README and deployment guidance</td>
+<td>200</td>
+<td>067 L480</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/api.md">R201</a></td>
+<td>VPA API fields</td>
+<td>200</td>
+<td>067 L476</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/quickstart.md">R202</a></td>
+<td>Upstream update modes</td>
+<td>200</td>
+<td>067 L477</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler">R203</a></td>
+<td>Cluster Autoscaler (Kubernetes Autoscaler repository)</td>
+<td>200</td>
+<td>068 L496, 069 L574, 070 L796</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler">R204</a></td>
+<td>Vertical Pod Autoscaler (Autoscaler repository)</td>
+<td>200</td>
+<td>067 L479, 070 L795</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/kube-state-metrics">R205</a></td>
+<td>kube-state-metrics</td>
+<td>200</td>
+<td>057 L504</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md">R206</a></td>
+<td>kube-state-metrics node conditions</td>
+<td>200</td>
+<td>057 L513, 063 L580, 068 L510</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md">R207</a></td>
+<td>kube-state-metrics Pod metrics</td>
+<td>200</td>
+<td>063 L579, 068 L509, 094 L453</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/kubernetes/blob/master/pkg/controller/podautoscaler/metrics/utilization.go">R208</a></td>
+<td>Controller utilization calculation</td>
+<td>200</td>
+<td>066 L599</td>
+</tr>
+<tr>
+<td><a href="https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/images/image_manager.go">R209</a></td>
+<td>Kubelet image policy implementation</td>
+<td>200</td>
+<td>002 L479</td>
+</tr>
+<tr>
+<td><a href="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0">R210</a></td>
+<td>Collector release v0.167.0</td>
+<td>200</td>
+<td>059 L534</td>
+</tr>
+<tr>
+<td><a href="https://github.com/prometheus/alertmanager/blob/main/api/v2/openapi.yaml">R211</a></td>
+<td>Alertmanager v2 schema</td>
+<td>200</td>
+<td>058 L484</td>
+</tr>
+<tr>
+<td><a href="https://github.com/traefik/traefik-helm-chart/blob/v43.3.1/traefik/values.yaml">R212</a></td>
+<td>Traefik chart 43.3.1 defaults</td>
+<td>200</td>
+<td>029 L604</td>
+</tr>
+<tr>
+<td><a href="https://grafana.com/docs/grafana/latest/">R213</a></td>
+<td>Grafana Documentation</td>
+<td>200 · reader OK</td>
+<td>058 L476, 060 L615</td>
+</tr>
+<tr>
+<td><a href="https://grafana.com/docs/grafana/latest/dashboards/variables/">R214</a></td>
+<td>Grafana Dashboard Variables</td>
+<td><a href="https://grafana.com/docs/grafana/latest/visualizations/dashboards/variables/">Redirect</a> → 200 · reader OK</td>
+<td>058 L477</td>
+</tr>
+<tr>
+<td><a href="https://grafana.com/docs/grafana/latest/datasources/prometheus/template-variables/">R215</a></td>
+<td>Grafana Prometheus variables</td>
+<td>200 · reader OK</td>
+<td>058 L487</td>
+</tr>
+<tr>
+<td><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/">R216</a></td>
+<td>k6 dropped iterations</td>
+<td>200 · reader OK</td>
+<td>070 L805</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/chart_best_practices/custom_resource_definitions/">R217</a></td>
+<td>Helm CRD lifecycle</td>
+<td>200</td>
+<td>096 L532</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/chart_template_guide/">R218</a></td>
+<td>Helm Template Guide</td>
+<td>200</td>
+<td>038 L490</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/helm/helm_install/">R219</a></td>
+<td>Helm install</td>
+<td>200</td>
+<td>038 L485</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/helm/helm_rollback/">R220</a></td>
+<td>Helm Rollback</td>
+<td>200</td>
+<td>038 L492, 040 L658</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/helm/helm_uninstall/">R221</a></td>
+<td>Helm uninstall</td>
+<td>200</td>
+<td>038 L486</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a></td>
+<td>Helm Upgrade</td>
+<td>200</td>
+<td>038 L491, 040 L655</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/intro/install/">R223</a></td>
+<td>Installing Helm</td>
+<td>200</td>
+<td>038 L483</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/topics/charts/">R224</a></td>
+<td>Helm Charts</td>
+<td>200</td>
+<td>038 L489</td>
+</tr>
+<tr>
+<td><a href="https://helm.sh/docs/topics/version_skew/">R225</a></td>
+<td>Helm version support</td>
+<td>200</td>
+<td>038 L484</td>
+</tr>
+<tr>
+<td><a href="https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/">R226</a></td>
+<td>Kafka cross-cluster replication</td>
+<td>200</td>
+<td>071 L549</td>
+</tr>
+<tr>
+<td><a href="https://karpenter.sh/docs/">R227</a></td>
+<td>Karpenter Documentation</td>
+<td>200</td>
+<td>068 L497, 069 L575, 070 L797, 076 L715, 077 L636, 080 L733</td>
+</tr>
+<tr>
+<td><a href="https://karpenter.sh/docs/concepts/disruption/">R228</a></td>
+<td>Karpenter Disruption</td>
+<td>200</td>
+<td>068 L500, 077 L640</td>
+</tr>
+<tr>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a></td>
+<td>Karpenter NodeClaims</td>
+<td>200</td>
+<td>068 L499, 077 L638, 080 L744</td>
+</tr>
+<tr>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclasses/">R230</a></td>
+<td>Karpenter EC2NodeClasses</td>
+<td>200</td>
+<td>077 L639</td>
+</tr>
+<tr>
+<td><a href="https://karpenter.sh/docs/concepts/nodepools/">R231</a></td>
+<td>Karpenter NodePools</td>
+<td>200</td>
+<td>068 L498, 077 L637</td>
+</tr>
+<tr>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a></td>
+<td>kind node configuration</td>
+<td>200</td>
+<td>004 L467, 007 L488, 009 L525, 010 L592, 026 L852, 027 L866, 030 L690, 047 L556, 050 L729</td>
+</tr>
+<tr>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>kind quick start</td>
+<td>200</td>
+<td>001 L248, 002 L471, 003 L422, 004 L462, 005 L606, 006 L504, 007 L487, 009 L524, 010 L593, 011 L583, 012 L636, 013 L593, 014 L550, 015 L756, 016 L684</td>
+</tr>
+<tr>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/">R234</a></td>
+<td>Kustomize Documentation</td>
+<td>200</td>
+<td>039 L596</td>
+</tr>
+<tr>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/labels/">R235</a></td>
+<td>Label transformer options</td>
+<td>200</td>
+<td>039 L594</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">R236</a></td>
+<td>AWS Load Balancer Controller</td>
+<td>200</td>
+<td>078 L629, 080 L735</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/">R237</a></td>
+<td>Kubernetes statement on Ingress NGINX retirement</td>
+<td>200</td>
+<td>029 L603</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a></td>
+<td>Cluster components</td>
+<td>200</td>
+<td>001 L245, 003 L414, 004 L468</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/control-plane-node-communication/">R239</a></td>
+<td>Control plane and node communication</td>
+<td>200</td>
+<td>003 L415</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/controller/">R240</a></td>
+<td>Controller pattern</td>
+<td>200</td>
+<td>096 L525</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/garbage-collection/">R241</a></td>
+<td>Garbage collection and blocking references</td>
+<td>200</td>
+<td>014 L542</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a></td>
+<td>Lease API</td>
+<td>200</td>
+<td>046 L372, 051 L377, 055 L586, 064 L576, 096 L531</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+<td>Node conditions and heartbeats</td>
+<td>200</td>
+<td>004 L453, 046 L362, 047 L557, 050 L733</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/">R244</a></td>
+<td>Kubernetes Disaster Recovery Considerations</td>
+<td>200</td>
+<td>074 L548</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/">R245</a></td>
+<td>Kubernetes Cluster Autoscaling</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">Redirect</a> → 200</td>
+<td>082 L610</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/kube-state-metrics/">R246</a></td>
+<td>Kubernetes object state metrics</td>
+<td>200</td>
+<td>056 L470</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">R247</a></td>
+<td>Container log retention</td>
+<td>200</td>
+<td>056 L464</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">R248</a></td>
+<td>Kubernetes Cluster Autoscaling</td>
+<td>200</td>
+<td>054 L514, 066 L595, 068 L504, 094 L448</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a></td>
+<td>Kubernetes Observability</td>
+<td>200</td>
+<td>056 L456, 059 L527, 060 L610, 061 L511, 065 L740, 070 L801</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+<td>ConfigMap consumption</td>
+<td>200</td>
+<td>005 L601, 036 L599, 037 L555, 039 L597, 040 L650, 062 L628</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/">R251</a></td>
+<td>Kubernetes probes</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Redirect</a> → 200</td>
+<td>105 L367</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a></td>
+<td>Resource requests and limits</td>
+<td>200</td>
+<td>002 L474, 016 L679, 021 L736, 024 L903, 025 L1020, 046 L367, 056 L467, 061 L521, 063 L571, 066 L592, 067 L481, 068 L502, 069 L568, 070 L798, 094 L446, 097 L512, 103 L466</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a></td>
+<td>Kubeconfig merging and trust</td>
+<td>200</td>
+<td>006 L497, 098 L455</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a></td>
+<td>Kubernetes Secrets</td>
+<td>200</td>
+<td>036 L600, 037 L550, 040 L651, 062 L629</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/">R255</a></td>
+<td>Container Lifecycle Hooks</td>
+<td>200</td>
+<td>053 L499</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/containers/cri/">R256</a></td>
+<td>Container Runtime Interface</td>
+<td>200</td>
+<td>002 L472</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>Image identity and pull policy</td>
+<td>200</td>
+<td>002 L470, 038 L487, 040 L654, 044 L511, 045 L727, 062 L623, 065 L748</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/apiserver-aggregation/">R258</a></td>
+<td>Aggregation layer</td>
+<td>200</td>
+<td>011 L578</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/">R259</a></td>
+<td>Custom resources</td>
+<td>200</td>
+<td>011 L577, 096 L522</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">R260</a></td>
+<td>Device plugins</td>
+<td>200</td>
+<td>097 L508</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/">R261</a></td>
+<td>Network plugin integration</td>
+<td>200</td>
+<td>026 L846</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">R262</a></td>
+<td>Operator pattern</td>
+<td>200</td>
+<td>096 L526</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/components/">R263</a></td>
+<td>Kubernetes Components</td>
+<td>200</td>
+<td>051 L376</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/kubernetes-api/">R264</a></td>
+<td>Discovery and OpenAPI</td>
+<td>200</td>
+<td>011 L571</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/">R265</a></td>
+<td>Annotations</td>
+<td>200</td>
+<td>012 L624</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/common-labels/">R266</a></td>
+<td>Recommended labels</td>
+<td>200</td>
+<td>012 L625</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/">R267</a></td>
+<td>Field selectors</td>
+<td>200</td>
+<td>013 L590, 046 L370, 056 L463, 060 L622, 061 L515, 062 L632, 063 L575, 065 L742</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a></td>
+<td>Finalizers</td>
+<td>200</td>
+<td>005 L602, 014 L541, 015 L749, 096 L528</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/">R269</a></td>
+<td>Labels and selectors</td>
+<td>200</td>
+<td>005 L604, 012 L623, 022 L777</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">R270</a></td>
+<td>Object names and UIDs</td>
+<td>200</td>
+<td>005 L595</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">R271</a></td>
+<td>Namespaces</td>
+<td>200</td>
+<td>006 L503, 012 L622, 044 L512</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">R272</a></td>
+<td>Owner references</td>
+<td>200</td>
+<td>003 L421, 014 L543, 015 L755, 096 L527</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/policy/limit-range/">R273</a></td>
+<td>Limit ranges</td>
+<td>200</td>
+<td>012 L627, 015 L746, 024 L906, 025 L1021, 093 L678</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+<td>Resource quotas</td>
+<td>200</td>
+<td>012 L626, 015 L745, 021 L738, 024 L907, 025 L1022, 056 L469, 061 L518, 063 L577, 066 L598, 093 L677, 094 L450, 095 L690, 097 L511</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/resource-management/effective-pod-requests-limits/">R275</a></td>
+<td>Effective Pod requests and limits</td>
+<td>200</td>
+<td>069 L576</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/">R276</a></td>
+<td>Scheduling, Preemption and Eviction</td>
+<td>200</td>
+<td>069 L572</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a></td>
+<td>API-initiated eviction</td>
+<td>200</td>
+<td>047 L554, 050 L731, 053 L493, 055 L583, 104 L523</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+<td>Node selection</td>
+<td>200</td>
+<td>003 L420, 010 L585, 021 L732, 022 L776, 023 L874, 025 L1017, 033 L607, 054 L509, 063 L572, 077 L643, 103 L467, 104 L524</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/">R279</a></td>
+<td>Dynamic Resource Allocation</td>
+<td><a href="https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/">Redirect</a> → 200</td>
+<td>097 L509</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/">R280</a></td>
+<td>Kubernetes scheduler</td>
+<td>200</td>
+<td>021 L731, 068 L501</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a></td>
+<td>Node-pressure eviction</td>
+<td>200</td>
+<td>024 L905, 025 L1024, 046 L365, 056 L465, 061 L514, 063 L569, 065 L738, 069 L570, 070 L799</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/">R282</a></td>
+<td>Priority and preemption</td>
+<td>200</td>
+<td>021 L735</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-scheduling-readiness/">R283</a></td>
+<td>Pod scheduling readiness</td>
+<td>200</td>
+<td>021 L734, 092 L457</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/scheduler-perf-tuning/">R284</a></td>
+<td>Scheduler performance tuning</td>
+<td>200</td>
+<td>021 L741</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/">R285</a></td>
+<td>Scheduling framework</td>
+<td>200</td>
+<td>021 L730</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a></td>
+<td>Taints and tolerations</td>
+<td>200</td>
+<td>004 L454, 021 L733, 022 L781, 023 L871, 025 L1018, 046 L366, 047 L558, 097 L510</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+<td>Pod topology spread constraints</td>
+<td>200</td>
+<td>022 L779, 023 L872, 025 L1019, 054 L508, 055 L578, 082 L619, 101 L547</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/controlling-access/">R288</a></td>
+<td>API access controls</td>
+<td>200</td>
+<td>006 L502</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">R289</a></td>
+<td>Multi-tenancy</td>
+<td>200</td>
+<td>093 L674</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a></td>
+<td>Pod Security Admission</td>
+<td>200</td>
+<td>043 L445, 044 L510, 045 L725, 093 L679, 095 L691, 101 L542, 105 L370</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Pod Security Standards</td>
+<td>200</td>
+<td>043 L444, 045 L724, 079 L580, 084 L602, 093 L680, 101 L543</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+<td>RBAC good practices</td>
+<td>200</td>
+<td>041 L513, 049 L360, 093 L676, 095 L689</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+<td>Good Practices for Kubernetes Secrets</td>
+<td>200</td>
+<td>036 L602, 037 L551</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a></td>
+<td>Kubernetes ServiceAccounts</td>
+<td>200</td>
+<td>041 L517, 042 L519, 045 L723</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/">R295</a></td>
+<td>Kubernetes network model</td>
+<td>200</td>
+<td>009 L516, 026 L841</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a></td>
+<td>DNS for Services and Pods</td>
+<td>200</td>
+<td>007 L492, 009 L517, 010 L589, 019 L876, 026 L844, 027 L862, 028 L824, 030 L687, 055 L587, 064 L566, 093 L682, 103 L469, 105 L373</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dual-stack/">R297</a></td>
+<td>IPv4 and IPv6 dual-stack</td>
+<td>200</td>
+<td>027 L863</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+<td>EndpointSlice conditions</td>
+<td>200</td>
+<td>001 L249, 009 L519, 010 L588, 012 L628, 015 L747, 016 L678, 017 L749, 018 L714, 020 L1142, 025 L1025, 026 L843, 027 L860, 053 L501, 055 L584, 061 L517, 062 L634, 064 L571, 065 L744, 083 L737, 098 L461, 099 L440, 100 L391, 103 L470</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/gateway/">R299</a></td>
+<td>Gateway API</td>
+<td>200</td>
+<td>101 L552</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/">R300</a></td>
+<td>Kubernetes Ingress Controllers</td>
+<td>200</td>
+<td>029 L599</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">R301</a></td>
+<td>Kubernetes Ingress</td>
+<td>200</td>
+<td>029 L598, 078 L633</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a></td>
+<td>NetworkPolicy enforcement</td>
+<td>200</td>
+<td>009 L522, 012 L630, 026 L845, 030 L686, 061 L523, 064 L568, 083 L738, 093 L681, 095 L688, 098 L460, 101 L544, 103 L471, 105 L369</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+<td>Services</td>
+<td>200</td>
+<td>001 L244, 007 L490, 009 L520, 012 L629, 015 L748, 026 L842, 027 L859, 029 L602, 030 L688, 064 L567, 070 L803, 078 L632, 083 L732, 088 L748, 098 L459</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+<td>Persistent volumes and reclaim policies</td>
+<td>200</td>
+<td>019 L875, 020 L1150, 031 L547, 032 L504, 034 L653, 035 L654, 047 L560, 054 L511, 055 L580, 069 L573, 071 L539, 073 L589, 074 L547, 075 L524, 078 L634, 080 L741, 083 L733, 088 L749, 094 L451, 103 L472</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a></td>
+<td>Kubernetes Persistent Volumes and access modes</td>
+<td>200 · fragment OK</td>
+<td>033 L604</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode">R306</a></td>
+<td>Volume modes</td>
+<td>200 · fragment OK</td>
+<td>033 L608</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/projected-volumes/">R307</a></td>
+<td>Projected volumes</td>
+<td>200</td>
+<td>036 L604, 042 L521</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+<td>Storage Classes</td>
+<td>200</td>
+<td>031 L548, 032 L503, 033 L605, 034 L655, 035 L655, 054 L510, 061 L520, 063 L578, 069 L581, 071 L540, 073 L590, 074 L542, 078 L635, 080 L743, 083 L734, 085 L838, 088 L750, 090 L869, 101 L545, 102 L412, 103 L473</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-pvc-datasource/">R309</a></td>
+<td>CSI volume cloning</td>
+<td>200</td>
+<td>034 L656</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+<td>Kubernetes volume snapshots</td>
+<td>200</td>
+<td>034 L654, 035 L656, 071 L539, 073 L588, 074 L546, 075 L523, 100 L401, 101 L546, 105 L374</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a></td>
+<td>Pod volumes and emptyDir</td>
+<td>200</td>
+<td>019 L879, 031 L546, 035 L657</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/#csi">R312</a></td>
+<td>CSI Volumes</td>
+<td>200 · fragment OK</td>
+<td>031 L551</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/#read-only-mounts">R313</a></td>
+<td>Read-only mounts</td>
+<td>200 · fragment OK</td>
+<td>033 L606</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/">R314</a></td>
+<td>Kubernetes Autoscaling</td>
+<td>200</td>
+<td>067 L478</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">R315</a></td>
+<td>Horizontal Pod Autoscaling</td>
+<td>200</td>
+<td>090 L865, 094 L447</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/vertical-pod-autoscale/">R316</a></td>
+<td>Kubernetes vertical autoscaling</td>
+<td>200</td>
+<td>067 L475</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/">R317</a></td>
+<td>CronJobs and missed schedules</td>
+<td>200</td>
+<td>019 L874, 020 L1149</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/">R318</a></td>
+<td>DaemonSet scheduling</td>
+<td>200</td>
+<td>019 L872, 020 L1147, 023 L876</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+<td>Deployments</td>
+<td>200</td>
+<td>001 L241, 003 L418, 005 L600, 010 L582, 011 L579, 012 L632, 013 L589, 015 L754, 017 L748, 018 L712, 020 L1141, 022 L780, 023 L877, 037 L556, 038 L488, 039 L595, 040 L659, 061 L519, 062 L637, 065 L747, 066 L597, 070 L802, 095 L694, 099 L435, 100 L392, 103 L465</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/">R320</a></td>
+<td>Jobs and retry behavior</td>
+<td>200</td>
+<td>019 L873, 020 L1148</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a></td>
+<td>ReplicaSets</td>
+<td>200</td>
+<td>001 L247, 007 L491, 014 L547, 016 L681, 018 L713</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a></td>
+<td>StatefulSet identity and rollback</td>
+<td>200</td>
+<td>019 L871, 020 L1146, 028 L827, 047 L559, 053 L502, 054 L513</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/ttlafterfinished/">R323</a></td>
+<td>Finished Job cleanup</td>
+<td>200</td>
+<td>019 L877</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/">R324</a></td>
+<td>Pods and shared resources</td>
+<td>200</td>
+<td>016 L675, 021 L740</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+<td>Pod disruptions</td>
+<td>200</td>
+<td>004 L455, 010 L586, 016 L682, 018 L718, 036 L606, 046 L368, 047 L552, 050 L735, 053 L497, 054 L512, 055 L577, 062 L635, 065 L749, 066 L594, 067 L483, 068 L503, 070 L800, 077 L642, 082 L612, 085 L839, 087 L614, 094 L454, 098 L463, 101 L548, 102 L411, 103 L468, 105 L368</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/downward-api/">R326</a></td>
+<td>Downward API and Pod identity</td>
+<td>200</td>
+<td>031 L549</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/init-containers/">R327</a></td>
+<td>Init containers</td>
+<td>200</td>
+<td>017 L744, 020 L1144</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+<td>Pod lifecycles and identity</td>
+<td>200</td>
+<td>001 L242, 003 L419, 004 L458, 009 L523, 016 L676, 017 L751, 035 L658, 053 L498, 055 L579, 056 L466, 060 L625, 061 L513, 062 L626, 063 L568, 065 L739, 066 L593, 080 L746</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/">R329</a></td>
+<td>Pod QoS</td>
+<td>200</td>
+<td>024 L904, 063 L570</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">R330</a></td>
+<td>Termination of Pods</td>
+<td>200</td>
+<td>053 L491</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">R331</a></td>
+<td>Startup, readiness and liveness probes</td>
+<td>200</td>
+<td>016 L677, 017 L746, 020 L1145, 097 L513</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/">R332</a></td>
+<td>Native sidecar lifecycle and resources</td>
+<td>200</td>
+<td>017 L745</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">R333</a></td>
+<td>Namespace lifecycle admission</td>
+<td>200</td>
+<td>005 L607, 011 L574, 022 L778, 023 L878, 041 L512, 044 L509, 064 L572, 065 L745</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a></td>
+<td>Kubernetes Authentication</td>
+<td>200</td>
+<td>041 L514, 042 L523</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authorization/">R335</a></td>
+<td>Authorization verbs</td>
+<td>200</td>
+<td>011 L573, 041 L515, 101 L541, 105 L371</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/">R336</a></td>
+<td>Certificate Signing Requests</td>
+<td>200</td>
+<td>049 L355</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+<td>Admission webhook behavior</td>
+<td>200</td>
+<td>048 L388, 049 L357, 050 L732, 064 L573, 092 L454, 104 L517</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Role bindings and additive permissions</td>
+<td>200</td>
+<td>012 L631, 036 L603, 037 L552, 041 L516, 042 L524, 045 L722, 079 L579, 084 L601, 089 L589, 093 L675, 096 L530</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/">R339</a></td>
+<td>ServiceAccount administration</td>
+<td>200</td>
+<td>042 L522, 062 L631</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>ValidatingAdmissionPolicy</td>
+<td>200</td>
+<td>044 L508, 045 L726, 100 L394</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kube-scheduler/">R341</a></td>
+<td>Scheduler leader election</td>
+<td>200</td>
+<td>021 L739</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/">R342</a></td>
+<td>Kubelet</td>
+<td>200</td>
+<td>046 L364</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/">R343</a></td>
+<td>Kubeconfig TLS options</td>
+<td>200</td>
+<td>049 L358</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/deprecation-policy/">R344</a></td>
+<td>Kubernetes deprecation signals</td>
+<td>200</td>
+<td>048 L386</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">R345</a></td>
+<td>Kubernetes metrics reference</td>
+<td>200</td>
+<td>064 L574, 065 L746, 069 L577, 094 L455</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_api-resources/">R346</a></td>
+<td>Resource discovery options</td>
+<td>200</td>
+<td>011 L581</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">R347</a></td>
+<td>kubectl apply options</td>
+<td>200</td>
+<td>005 L605, 011 L576, 099 L430</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+<td>Check authorization</td>
+<td>200</td>
+<td>006 L498, 011 L584, 013 L583, 041 L518, 053 L496, 056 L468, 057 L510, 061 L522, 062 L638, 079 L588, 084 L607, 089 L600, 093 L684, 096 L529, 098 L457, 099 L434</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a></td>
+<td>Inspect authenticated identity</td>
+<td>200</td>
+<td>006 L499, 098 L456</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_set-context/">R350</a></td>
+<td>Edit context entries</td>
+<td>200</td>
+<td>006 L500</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">R351</a></td>
+<td>Configuration output and redaction</td>
+<td>200</td>
+<td>006 L501</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_job/">R352</a></td>
+<td>Creating a Job from a CronJob</td>
+<td>200</td>
+<td>019 L878</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_debug/">R353</a></td>
+<td>Debug containers</td>
+<td>200</td>
+<td>013 L586</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_delete/">R354</a></td>
+<td>Delete options and waiting</td>
+<td>200</td>
+<td>014 L544</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a></td>
+<td>kubectl diff and exit codes</td>
+<td>200</td>
+<td>005 L598, 011 L575, 013 L579, 015 L750, 039 L598, 099 L429</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a></td>
+<td>kubectl drain flags</td>
+<td>200</td>
+<td>010 L584, 019 L880, 047 L553, 050 L730, 053 L495, 099 L433</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/">R357</a></td>
+<td>kubectl get output options</td>
+<td>200</td>
+<td>005 L603, 013 L577, 015 L751</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">R358</a></td>
+<td>Logs and prefixes</td>
+<td>200</td>
+<td>013 L578, 056 L459, 060 L623, 061 L516, 063 L576, 065 L743</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">R359</a></td>
+<td>Patch files</td>
+<td>200</td>
+<td>010 L590, 012 L634, 013 L580, 014 L545, 015 L752, 027 L865, 062 L633</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">R360</a></td>
+<td>Port forwarding</td>
+<td>200</td>
+<td>001 L243, 002 L475, 007 L489, 013 L581</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/">R361</a></td>
+<td>Rollout status</td>
+<td>200</td>
+<td>018 L716, 099 L431, 100 L400</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">R362</a></td>
+<td>Rollout undo</td>
+<td>200</td>
+<td>010 L591, 013 L587, 018 L715, 020 L1143, 099 L432</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_run/">R363</a></td>
+<td>kubectl run</td>
+<td>200</td>
+<td>007 L494</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_scale/">R364</a></td>
+<td>Scaling preconditions</td>
+<td>200</td>
+<td>011 L582, 013 L584</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_taint/">R365</a></td>
+<td>kubectl taint</td>
+<td>200</td>
+<td>023 L875</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">R366</a></td>
+<td>Resource metrics</td>
+<td>200</td>
+<td>013 L585, 056 L458, 094 L449, 098 L464, 101 L550, 104 L525</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">R367</a></td>
+<td>kubectl wait conditions</td>
+<td>200</td>
+<td>003 L426, 007 L495, 013 L582, 016 L683, 031 L550</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/jsonpath/">R368</a></td>
+<td>JSONPath on Windows</td>
+<td>200</td>
+<td>013 L592</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/">R369</a></td>
+<td>Kubernetes Events</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/event-v1/">Redirect</a> → 200</td>
+<td>056 L461</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/namespace-v1/">R370</a></td>
+<td>Namespace API</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/namespace-v1/">Redirect</a> → 200</td>
+<td>014 L548</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">R371</a></td>
+<td>PDB API fields</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/">Redirect</a> → 200</td>
+<td>053 L494</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">R372</a></td>
+<td>CSIDriver API</td>
+<td>200</td>
+<td>032 L505</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-node-v1/">R373</a></td>
+<td>CSINode API</td>
+<td>200</td>
+<td>032 L506</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/horizontal-pod-autoscaler-v2/">R374</a></td>
+<td>HPA v2 API fields</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/autoscaling/horizontal-pod-autoscaler-v2/">Redirect</a> → 200</td>
+<td>066 L596</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/">R375</a></td>
+<td>Pod API and namespace selection</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/">Redirect</a> → 200</td>
+<td>022 L782, 023 L873</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/networking/ports-and-protocols/">R376</a></td>
+<td>Required ports</td>
+<td>200</td>
+<td>008 L543</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/networking/virtual-ips/">R377</a></td>
+<td>Virtual IPs and Service proxies</td>
+<td>200</td>
+<td>027 L861</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Node Status</td>
+<td>200</td>
+<td>046 L363, 064 L569</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/scheduling/config/">R379</a></td>
+<td>Scheduler profiles</td>
+<td>200</td>
+<td>021 L737</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-config/">R380</a></td>
+<td>kubeadm image configuration</td>
+<td>200</td>
+<td>008 L549</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-init/">R381</a></td>
+<td>kubeadm init</td>
+<td>200</td>
+<td>008 L539</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-join/">R382</a></td>
+<td>Worker discovery and join</td>
+<td>200</td>
+<td>008 L540</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/">R383</a></td>
+<td>Reset limitations</td>
+<td>200</td>
+<td>008 L542</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-token/">R384</a></td>
+<td>Bootstrap token lifecycle</td>
+<td>200</td>
+<td>008 L541</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
+<td>API dry runs and authorization</td>
+<td>200</td>
+<td>005 L596, 010 L587, 011 L572, 012 L633, 013 L591, 014 L546, 015 L753, 016 L680, 017 L750, 018 L717, 020 L1151, 024 L911, 025 L1026, 099 L437</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">R386</a></td>
+<td>API deprecation guide</td>
+<td>200</td>
+<td>011 L580, 048 L133, 048 L384, 050 L737, 104 L515</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a></td>
+<td>API health endpoints</td>
+<td>200</td>
+<td>003 L416, 004 L456, 051 L378, 055 L585, 064 L570</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a></td>
+<td>Server-side apply and conflicts</td>
+<td>200</td>
+<td>005 L597, 013 L588, 018 L719</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+<td>Kubernetes certificate paths</td>
+<td>200</td>
+<td>004 L469, 049 L354, 050 L738</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a></td>
+<td>Running in multiple zones</td>
+<td>200</td>
+<td>054 L506</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/">R391</a></td>
+<td>Production environments</td>
+<td>200</td>
+<td>101 L540</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a></td>
+<td>Runtime configuration and dockershim removal</td>
+<td>200</td>
+<td>002 L478, 008 L538, 009 L514</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/">R393</a></td>
+<td>Creating a kubeadm cluster</td>
+<td>200</td>
+<td>008 L537</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a></td>
+<td>Kubernetes HA Topology Options</td>
+<td>200</td>
+<td>051 L373, 052 L347, 055 L575, 072 L464</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/">R395</a></td>
+<td>Creating Highly Available Clusters with kubeadm</td>
+<td>200</td>
+<td>051 L374</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">R396</a></td>
+<td>Installing kubeadm</td>
+<td>200</td>
+<td>008 L536</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">R397</a></td>
+<td>Version skew policy</td>
+<td><a href="https://kubernetes.io/releases/version-skew-policy/">Redirect</a> → 200</td>
+<td>006 L496, 008 L545, 098 L458, 101 L549, 104 L514, 105 L372</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+<td>Operating etcd for Kubernetes</td>
+<td>200</td>
+<td>004 L457, 051 L375, 052 L346, 055 L576, 071 L541, 072 L462, 104 L529</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">R399</a></td>
+<td>DNS troubleshooting</td>
+<td>200</td>
+<td>008 L546, 009 L518, 028 L825, 064 L565, 065 L741</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">R400</a></td>
+<td>Kubernetes Encryption at Rest</td>
+<td>200</td>
+<td>072 L463</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/">R401</a></td>
+<td>Kubeadm Certificate Management</td>
+<td>200</td>
+<td>049 L356, 050 L739</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a></td>
+<td>kubeadm</td>
+<td>200</td>
+<td>048 L309, 048 L385, 104 L521</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-constraint-namespace/">R403</a></td>
+<td>CPU constraints</td>
+<td>200</td>
+<td>101 L553</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/manage-resources/cpu-default-namespace/">R404</a></td>
+<td>CPU defaults at admission</td>
+<td>200</td>
+<td>012 L635</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/">R405</a></td>
+<td>NodeLocal DNSCache</td>
+<td>200</td>
+<td>009 L521, 028 L826, 064 L575, 093 L685</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/">R406</a></td>
+<td>Node allocatable</td>
+<td>200</td>
+<td>024 L908, 054 L507, 069 L569</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Safe node drains</td>
+<td>200</td>
+<td>010 L583, 047 L551, 048 L390, 050 L734, 053 L500, 099 L436, 100 L393, 103 L474, 104 L522</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/use-cascading-deletion/">R408</a></td>
+<td>Cascading deletion</td>
+<td>200</td>
+<td>014 L549</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/assign-cpu-resource/">R409</a></td>
+<td>CPU requests and limits</td>
+<td>200</td>
+<td>024 L912</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/">R410</a></td>
+<td>Memory limit exercises</td>
+<td>200</td>
+<td>024 L909, 025 L1023</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/">R411</a></td>
+<td>Configuring and timing probes</td>
+<td>200</td>
+<td>017 L747, 027 L864, 062 L627, 063 L574</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a></td>
+<td>ServiceAccount Token Projection</td>
+<td>200</td>
+<td>042 L520, 093 L683, 101 L551</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/">R413</a></td>
+<td>Pod Security Admission Namespace Labels</td>
+<td>200</td>
+<td>043 L447</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/">R414</a></td>
+<td>Pull an Image from a Private Registry</td>
+<td>200</td>
+<td>062 L624</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/">R415</a></td>
+<td>In-place container resize</td>
+<td>200</td>
+<td>024 L910, 067 L484</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Configure a Security Context</td>
+<td>200</td>
+<td>043 L446, 045 L729</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/">R417</a></td>
+<td>Static and mirror Pods</td>
+<td>200</td>
+<td>003 L417</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/">R418</a></td>
+<td>Kubernetes Troubleshooting</td>
+<td>200</td>
+<td>061 L507, 062 L630, 065 L734</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/">R419</a></td>
+<td>Debug Pods</td>
+<td>200</td>
+<td>061 L508, 063 L573, 065 L735</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/">R420</a></td>
+<td>Debug Running Pods</td>
+<td>200</td>
+<td>056 L460, 062 L625</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/">R421</a></td>
+<td>Debug Services</td>
+<td>200</td>
+<td>061 L509, 064 L564, 065 L736</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/">R422</a></td>
+<td>Debug Cluster</td>
+<td>200</td>
+<td>061 L510, 064 L563, 065 L737</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a></td>
+<td>Debugging with crictl</td>
+<td>200</td>
+<td>002 L476, 008 L544, 009 L515</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a></td>
+<td>Resource Metrics Pipeline</td>
+<td>200</td>
+<td>056 L457, 057 L498, 060 L611, 061 L512, 066 L591</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/">R425</a></td>
+<td>CRD versions and stored data</td>
+<td>200</td>
+<td>048 L387, 096 L524, 104 L516</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/">R426</a></td>
+<td>CRD schemas and subresources</td>
+<td>200</td>
+<td>096 L523</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/">R427</a></td>
+<td>Container command and arguments</td>
+<td>200</td>
+<td>062 L636</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/">R428</a></td>
+<td>Environment variable definitions</td>
+<td>200</td>
+<td>036 L605</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+<td>Distribute Credentials Securely Using Secrets</td>
+<td>200</td>
+<td>036 L601, 040 L653</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/">R430</a></td>
+<td>Kubernetes GPU scheduling</td>
+<td>200</td>
+<td>097 L507, 100 L395</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/">R431</a></td>
+<td>Declarative configuration</td>
+<td>200</td>
+<td>005 L599</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+<td>Kubernetes Declarative Management with Kustomize</td>
+<td>200</td>
+<td>039 L593, 040 L652, 091 L639, 095 L692, 098 L462</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Configuring a disruption budget</td>
+<td>200</td>
+<td>047 L555, 053 L492, 082 L618, 087 L624, 090 L866</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/">R434</a></td>
+<td>StatefulSet force deletion risks</td>
+<td>200</td>
+<td>046 L369</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/">R435</a></td>
+<td>HPA Walkthrough</td>
+<td>200</td>
+<td>066 L590</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">R436</a></td>
+<td>Horizontal Pod autoscaling</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Redirect</a> → 200</td>
+<td>018 L720, 066 L589, 067 L482, 069 L571, 070 L794, 082 L611, 087 L613</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/tls/certificate-rotation/">R437</a></td>
+<td>Kubelet client certificate rotation</td>
+<td>200</td>
+<td>049 L359</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/tools/">R438</a></td>
+<td>Kubernetes tools</td>
+<td>200</td>
+<td>007 L493</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/">R439</a></td>
+<td>Install kubectl on Windows</td>
+<td>200</td>
+<td>001 L246, 006 L495</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/releases/">R440</a></td>
+<td>Supported Kubernetes releases</td>
+<td>200</td>
+<td>008 L548</td>
+</tr>
+<tr>
+<td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Version skew policy</td>
+<td>200</td>
+<td>046 L371, 048 L30, 048 L383, 050 L736, 079 L581, 084 L603</td>
+</tr>
+<tr>
+<td><a href="https://kyverno.io/docs/">R442</a></td>
+<td>Kyverno</td>
+<td><a href="https://kyverno.io/docs/introduction/">Redirect</a> → 200</td>
+<td>044 L515</td>
+</tr>
+<tr>
+<td><a href="https://kyverno.io/docs/guides/reports/">R443</a></td>
+<td>Kyverno policy reports</td>
+<td>200</td>
+<td>092 L448</td>
+</tr>
+<tr>
+<td><a href="https://kyverno.io/docs/installation/installation/">R444</a></td>
+<td>official installation guide</td>
+<td>200</td>
+<td>092 L83, 092 L449</td>
+</tr>
+<tr>
+<td><a href="https://kyverno.io/docs/kyverno-cli/reference/kyverno_apply/">R445</a></td>
+<td>Kyverno CLI apply</td>
+<td>200</td>
+<td>092 L456</td>
+</tr>
+<tr>
+<td><a href="https://kyverno.io/docs/policy-types/validating-policy/">R446</a></td>
+<td>Kyverno ValidatingPolicy</td>
+<td>200</td>
+<td>092 L447, 095 L686</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/">R447</a></td>
+<td>Azure AKS Documentation</td>
+<td>200</td>
+<td>072 L466, 081 L645, 085 L819</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/app-routing">R448</a></td>
+<td>AKS application routing lifecycle</td>
+<td>200</td>
+<td>083 L736</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/auto-upgrade-cluster">R449</a></td>
+<td>AKS automatic upgrades</td>
+<td>200</td>
+<td>004 L465</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">R450</a></td>
+<td>Azure CNI Overlay</td>
+<td>200</td>
+<td>064 L580, 069 L580, 081 L648, 083 L725</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/azure-files-aks">R451</a></td>
+<td>AKS Azure Files CSI</td>
+<td>200</td>
+<td>083 L731</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/best-practices">R452</a></td>
+<td>AKS Best Practices</td>
+<td>200</td>
+<td>085 L820</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/certificate-rotation">R453</a></td>
+<td>AKS certificate rotation</td>
+<td>200</td>
+<td>049 L294</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler">R454</a></td>
+<td>AKS Cluster Autoscaler</td>
+<td>200</td>
+<td>082 L605, 085 L822</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview">R455</a></td>
+<td>AKS autoscaler behavior and zones</td>
+<td>200</td>
+<td>082 L615, 085 L836</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">R456</a></td>
+<td>AKS cluster authorization</td>
+<td>200</td>
+<td>084 L611, 085 L835</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-clusters-workloads">R457</a></td>
+<td>AKS Concepts</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts">Redirect</a> → 200</td>
+<td>081 L646</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a></td>
+<td>AKS networking</td>
+<td>200</td>
+<td>026 L849, 081 L647, 082 L609, 083 L724, 085 L823</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">R459</a></td>
+<td>AKS address planning</td>
+<td>200</td>
+<td>081 L657, 082 L616, 083 L735, 085 L831</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a></td>
+<td>Azure AKS Storage</td>
+<td>200</td>
+<td>073 L592, 081 L654, 083 L729, 085 L825</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access">R461</a></td>
+<td>Kubeconfig access</td>
+<td>200</td>
+<td>081 L661, 084 L606</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts">R462</a></td>
+<td>AKS core concepts</td>
+<td>200</td>
+<td>003 L424</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk">R463</a></td>
+<td>AKS Azure Disks CSI</td>
+<td>200</td>
+<td>083 L730, 085 L833</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-configuration-options">R464</a></td>
+<td>CSI rotation and application reload</td>
+<td>200</td>
+<td>084 L604, 085 L834</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver">R465</a></td>
+<td>AKS Key Vault Secrets Store CSI</td>
+<td>200</td>
+<td>084 L597, 085 L830</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">R466</a></td>
+<td>AKS Microsoft Entra Integration</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication">Redirect</a> → 200</td>
+<td>081 L651, 084 L593, 085 L826</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/internal-lb">R467</a></td>
+<td>AKS Internal Load Balancer</td>
+<td>200</td>
+<td>083 L727, 085 L824</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication">R468</a></td>
+<td>AKS kubelogin</td>
+<td>200</td>
+<td>006 L509</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/load-balancer-standard">R469</a></td>
+<td>AKS Configure Load Balancer</td>
+<td>200</td>
+<td>083 L726</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac">R470</a></td>
+<td>Azure RBAC for Kubernetes</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/entra-id-authorization">Redirect</a> → 200</td>
+<td>081 L662, 084 L594</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">R471</a></td>
+<td>AKS monitoring</td>
+<td>200</td>
+<td>064 L578, 081 L664, 084 L598, 085 L828</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/node-auto-provisioning">R472</a></td>
+<td>AKS node auto-provisioning</td>
+<td>200</td>
+<td>068 L507</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade">R473</a></td>
+<td>AKS Node Image Upgrades</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image">Redirect</a> → 200</td>
+<td>082 L607</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a></td>
+<td>Azure AKS Business Continuity and DR</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models">Redirect</a> → 200</td>
+<td>074 L550, 075 L534</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/private-clusters">R475</a></td>
+<td>AKS Private Clusters</td>
+<td>200</td>
+<td>081 L649</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version">R476</a></td>
+<td>AKS node pool rollback</td>
+<td>200</td>
+<td>084 L612, 085 L832</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/spot-node-pool">R477</a></td>
+<td>AKS Spot Node Pools</td>
+<td>200</td>
+<td>082 L606</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster">R478</a></td>
+<td>AKS Upgrade Cluster</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">Redirect</a> → 200</td>
+<td>082 L608, 104 L519</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">R479</a></td>
+<td>AKS Upgrade Cluster</td>
+<td>200</td>
+<td>084 L599, 085 L829</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster">R480</a></td>
+<td>Azure AKS</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">Redirect</a> → 200</td>
+<td>048 L307, 048 L392, 050 L741</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image">R481</a></td>
+<td>AKS Node Image Upgrade</td>
+<td>200</td>
+<td>084 L600</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">R482</a></td>
+<td>AKS upgrade options</td>
+<td>200</td>
+<td>082 L617</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-labels">R483</a></td>
+<td>AKS node labels</td>
+<td>200</td>
+<td>082 L620</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-managed-identity">R484</a></td>
+<td>AKS Managed Identities</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview">Redirect</a> → 200</td>
+<td>081 L650, 084 L596</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools">R485</a></td>
+<td>AKS Node Pools</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/create-node-pools">Redirect</a> → 200</td>
+<td>081 L653, 082 L604, 085 L821</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-network-policies">R486</a></td>
+<td>AKS Network Policy</td>
+<td>200</td>
+<td>083 L728</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-node-auto-provisioning">R487</a></td>
+<td>AKS NAP operations</td>
+<td>200</td>
+<td>068 L508</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/use-system-pools">R488</a></td>
+<td>System pool requirements</td>
+<td>200</td>
+<td>081 L659, 082 L614</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster">R489</a></td>
+<td>Workload federation configuration</td>
+<td>200</td>
+<td>084 L605</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td>Azure Workload Identity</td>
+<td>200</td>
+<td>042 L527, 081 L652, 084 L595, 085 L827</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/containers/prometheus-metrics-scrape-default">R491</a></td>
+<td>Managed Prometheus default metrics</td>
+<td>200</td>
+<td>084 L609</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/backup/azure-kubernetes-service-cluster-backup-support-matrix">R492</a></td>
+<td>Azure Backup for AKS support matrix</td>
+<td>200</td>
+<td>071 L544</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/storage/files/storage-files-networking-overview">R493</a></td>
+<td>Azure Files networking</td>
+<td>200</td>
+<td>083 L740</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy">R494</a></td>
+<td>Azure Disk redundancy</td>
+<td>200</td>
+<td>083 L739, 085 L837</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq">R495</a></td>
+<td>Azure subnet reservations</td>
+<td>200</td>
+<td>081 L658</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks">R496</a></td>
+<td>Azure CLI AKS Reference</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest">Redirect</a> → 200</td>
+<td>081 L655</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool">R497</a></td>
+<td>AKS node pool CLI</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest">Redirect</a> → 200</td>
+<td>081 L660, 082 L613</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest">R498</a></td>
+<td>Azure CLI AKS commands</td>
+<td>200</td>
+<td>006 L506</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential">R499</a></td>
+<td>Federated credential CLI</td>
+<td><a href="https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest">Redirect</a> → 200</td>
+<td>084 L610</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/convertto-json?view=powershell-5.1">R500</a></td>
+<td>Windows PowerShell JSON serialization</td>
+<td>200</td>
+<td>058 L488</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/en-us/troubleshoot/azure/azure-storage/files/security/files-troubleshoot-linux-nfs">R501</a></td>
+<td>NFS mount troubleshooting</td>
+<td>200</td>
+<td>083 L741</td>
+</tr>
+<tr>
+<td><a href="https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html">R502</a></td>
+<td>Linux mount information</td>
+<td>403 · unresolved</td>
+<td>043 L449</td>
+</tr>
+<tr>
+<td><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">R503</a></td>
+<td>Linux process status fields</td>
+<td>403 · unresolved</td>
+<td>043 L448</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/commands/addons/">R504</a></td>
+<td>Minikube add-ons</td>
+<td>200</td>
+<td>007 L485</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/commands/delete/">R505</a></td>
+<td>Delete a Minikube profile</td>
+<td>200</td>
+<td>007 L481</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/commands/profile/">R506</a></td>
+<td>Minikube profiles</td>
+<td>200</td>
+<td>007 L484</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/commands/start/">R507</a></td>
+<td>Minikube start options</td>
+<td>200</td>
+<td>007 L480</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/drivers/docker/">R508</a></td>
+<td>Docker driver on Windows</td>
+<td>200</td>
+<td>007 L482</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/handbook/accessing/">R509</a></td>
+<td>Accessing Minikube applications</td>
+<td>200</td>
+<td>007 L483</td>
+</tr>
+<tr>
+<td><a href="https://minikube.sigs.k8s.io/docs/start/">R510</a></td>
+<td>Minikube installation</td>
+<td>200</td>
+<td>007 L486</td>
+</tr>
+<tr>
+<td><a href="https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/">R511</a></td>
+<td>Multi-Cluster Services API</td>
+<td>200</td>
+<td>098 L467</td>
+</tr>
+<tr>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/">R512</a></td>
+<td>OPA Gatekeeper</td>
+<td>200</td>
+<td>044 L516</td>
+</tr>
+<tr>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/audit/">R513</a></td>
+<td>Gatekeeper audit</td>
+<td>200</td>
+<td>092 L452</td>
+</tr>
+<tr>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/constrainttemplates/">R514</a></td>
+<td>Gatekeeper ConstraintTemplates</td>
+<td>200</td>
+<td>092 L450</td>
+</tr>
+<tr>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/gator/">R515</a></td>
+<td>Gator CLI</td>
+<td>200</td>
+<td>092 L453</td>
+</tr>
+<tr>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/howto/">R516</a></td>
+<td>Gatekeeper constraints</td>
+<td>200</td>
+<td>092 L451, 095 L687</td>
+</tr>
+<tr>
+<td><a href="https://open-policy-agent.github.io/gatekeeper/website/docs/install/">R517</a></td>
+<td>Gatekeeper installation guide</td>
+<td>200</td>
+<td>092 L222, 092 L455</td>
+</tr>
+<tr>
+<td><a href="https://opencost.io/docs/integrations/api/">R518</a></td>
+<td>OpenCost allocation API</td>
+<td>200</td>
+<td>094 L445</td>
+</tr>
+<tr>
+<td><a href="https://opencost.io/docs/specification/">R519</a></td>
+<td>OpenCost specification</td>
+<td>200</td>
+<td>094 L444, 095 L693</td>
+</tr>
+<tr>
+<td><a href="https://opengitops.dev/">R520</a></td>
+<td>OpenGitOps Principles</td>
+<td>200</td>
+<td>091 L640</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/">R521</a></td>
+<td>OpenTelemetry Documentation</td>
+<td>200</td>
+<td>059 L521</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/collector/">R522</a></td>
+<td>OpenTelemetry Collector</td>
+<td>200</td>
+<td>059 L523, 060 L616</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/collector/configuration/">R523</a></td>
+<td>Collector configuration</td>
+<td>200</td>
+<td>059 L529</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/collector/resiliency/">R524</a></td>
+<td>Collector resiliency</td>
+<td>200</td>
+<td>059 L530</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/collector/scaling/">R525</a></td>
+<td>Scaling the Collector</td>
+<td>200</td>
+<td>059 L533</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/concepts/sampling/">R526</a></td>
+<td>OpenTelemetry Sampling</td>
+<td>200</td>
+<td>059 L524</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+<td>OpenTelemetry Traces</td>
+<td>200</td>
+<td>059 L522, 060 L617</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/languages/python/exporters/">R528</a></td>
+<td>Python exporters</td>
+<td>200</td>
+<td>059 L532</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/languages/python/propagation/">R529</a></td>
+<td>Python context propagation</td>
+<td>200</td>
+<td>059 L528</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">R530</a></td>
+<td>Handling sensitive data</td>
+<td>200</td>
+<td>059 L531</td>
+</tr>
+<tr>
+<td><a href="https://opentelemetry.io/docs/specs/otlp/">R531</a></td>
+<td>OTLP Specification</td>
+<td>200</td>
+<td>059 L525</td>
+</tr>
+<tr>
+<td><a href="https://prometheus-operator.dev/">R532</a></td>
+<td>Prometheus Operator</td>
+<td>200</td>
+<td>057 L505</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/alerting/latest/alertmanager/">R533</a></td>
+<td>Alertmanager concepts</td>
+<td>200</td>
+<td>058 L489</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/alerting/latest/alerts_api/">R534</a></td>
+<td>Alertmanager Alerts API</td>
+<td>200</td>
+<td>058 L483, 060 L618</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a></td>
+<td>Alertmanager Configuration</td>
+<td>200</td>
+<td>058 L480, 060 L614</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/alerting/latest/management_api/">R536</a></td>
+<td>Alertmanager management API</td>
+<td>200</td>
+<td>058 L481</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/concepts/jobs_instances/">R537</a></td>
+<td>Prometheus jobs and instances</td>
+<td>200</td>
+<td>057 L511</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+<td>Prometheus Documentation</td>
+<td>200</td>
+<td>056 L462, 057 L500, 060 L612</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/practices/alerting/">R539</a></td>
+<td>Prometheus Best Practices for Alerting</td>
+<td>200</td>
+<td>058 L482</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/practices/histograms/">R540</a></td>
+<td>Histogram thresholds and quantiles</td>
+<td>200</td>
+<td>060 L624</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">R541</a></td>
+<td>Prometheus Alerting Rules</td>
+<td>200</td>
+<td>057 L503, 058 L478, 060 L613</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/">R542</a></td>
+<td>Recording rules</td>
+<td>200</td>
+<td>057 L509, 058 L479</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">R543</a></td>
+<td>Rule unit tests</td>
+<td>200</td>
+<td>057 L508, 060 L621</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/api/">R544</a></td>
+<td>Prometheus HTTP API</td>
+<td>200</td>
+<td>057 L507</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">R545</a></td>
+<td>PromQL Basics</td>
+<td>200</td>
+<td>057 L501</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a></td>
+<td>Prometheus Functions</td>
+<td>200</td>
+<td>057 L502, 058 L485, 060 L619, 063 L581, 070 L804, 094 L452</td>
+</tr>
+<tr>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a></td>
+<td>PromQL comparison and matching operators</td>
+<td>200</td>
+<td>057 L506, 060 L620, 079 L589, 084 L608, 089 L599</td>
+</tr>
+<tr>
+<td><a href="https://raw.githubusercontent.com/google/cadvisor/master/docs/storage/prometheus.md">R548</a></td>
+<td>cAdvisor Prometheus metrics</td>
+<td>200</td>
+<td>069 L578</td>
+</tr>
+<tr>
+<td><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">R549</a></td>
+<td>Redis persistence</td>
+<td>200</td>
+<td>071 L548</td>
+</tr>
+<tr>
+<td><a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs">R550</a></td>
+<td>Terraform AWS Provider</td>
+<td>200 · browser OK</td>
+<td>076 L716</td>
+</tr>
+<tr>
+<td><a href="https://secrets-store-csi-driver.sigs.k8s.io/">R551</a></td>
+<td>Secrets Store CSI Driver</td>
+<td>200</td>
+<td>037 L553</td>
+</tr>
+<tr>
+<td><a href="https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation">R552</a></td>
+<td>CSI driver rotation</td>
+<td>200</td>
+<td>037 L557</td>
+</tr>
+<tr>
+<td><a href="https://sre.google/sre-book/managing-incidents/">R553</a></td>
+<td>Google SRE incident management</td>
+<td>200</td>
+<td>065 L750</td>
+</tr>
+<tr>
+<td><a href="https://sre.google/sre-book/postmortem-culture/">R554</a></td>
+<td>Google SRE postmortem culture</td>
+<td>200</td>
+<td>065 L751</td>
+</tr>
+<tr>
+<td><a href="https://sre.google/workbook/alerting-on-slos/">R555</a></td>
+<td>Google SRE Workbook on SLO alerts</td>
+<td>200</td>
+<td>058 L486</td>
+</tr>
+<tr>
+<td><a href="https://sre.google/workbook/canarying-releases/">R556</a></td>
+<td>Google SRE Workbook — Canarying Releases</td>
+<td>200</td>
+<td>099 L438</td>
+</tr>
+<tr>
+<td><a href="https://sre.google/workbook/implementing-slos/">R557</a></td>
+<td>Google SRE Workbook — Implementing SLOs</td>
+<td>200</td>
+<td>105 L378</td>
+</tr>
+<tr>
+<td><a href="https://sre.google/workbook/incident-response/">R558</a></td>
+<td>Google SRE Workbook — Incident Response</td>
+<td>200</td>
+<td>099 L439, 100 L399, 103 L480, 105 L377</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/main/csi-snapshot-data-movement/">R559</a></td>
+<td>snapshot data movement</td>
+<td>200</td>
+<td>071 L542</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/main/csi/">R560</a></td>
+<td>Velero CSI snapshot support</td>
+<td>200</td>
+<td>071 L542</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/api-types/backup/">R561</a></td>
+<td>Velero 1.18 Backup API</td>
+<td>200</td>
+<td>073 L581</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/api-types/restore/">R562</a></td>
+<td>Velero 1.18 Restore API</td>
+<td>200</td>
+<td>073 L582, 074 L539</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/backup-reference/">R563</a></td>
+<td>Velero Backup Reference</td>
+<td>200</td>
+<td>073 L585</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a></td>
+<td>Velero CSI Snapshot Data Movement</td>
+<td>200</td>
+<td>073 L587, 074 L545, 075 L531</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/csi/">R565</a></td>
+<td>CSI snapshot support and lifecycle</td>
+<td>200</td>
+<td>073 L584</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a></td>
+<td>Velero File System Backup</td>
+<td>200</td>
+<td>073 L586, 074 L540, 075 L526</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a></td>
+<td>Velero cluster migration</td>
+<td>200</td>
+<td>074 L538, 075 L525</td>
+</tr>
+<tr>
+<td><a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+<td>Restore behavior and conflict handling</td>
+<td>200</td>
+<td>073 L583, 074 L544, 075 L530</td>
+</tr>
+<tr>
+<td><a href="https://www.cni.dev/docs/spec/">R569</a></td>
+<td>CNI specification</td>
+<td>200</td>
+<td>026 L847</td>
+</tr>
+<tr>
+<td><a href="https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore">R570</a></td>
+<td>Elasticsearch snapshot consistency</td>
+<td>200</td>
+<td>071 L547</td>
+</tr>
+<tr>
+<td><a href="https://www.finops.org/framework/capabilities/allocation/">R571</a></td>
+<td>Cost allocation</td>
+<td>200</td>
+<td>094 L441</td>
+</tr>
+<tr>
+<td><a href="https://www.finops.org/framework/phases/">R572</a></td>
+<td>FinOps phases</td>
+<td>200</td>
+<td>094 L440</td>
+</tr>
+<tr>
+<td><a href="https://www.mongodb.com/docs/manual/core/backups/">R573</a></td>
+<td>MongoDB backup methods</td>
+<td>200</td>
+<td>071 L546</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/18/continuous-archiving.html">R574</a></td>
+<td>Continuous archiving and PITR</td>
+<td>200</td>
+<td>102 L408, 103 L478, 105 L376</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/18/functions-admin.html">R575</a></td>
+<td>WAL and recovery functions</td>
+<td>200</td>
+<td>102 L406, 103 L477, 104 L527</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/18/libpq-ssl.html">R576</a></td>
+<td>libpq TLS verification</td>
+<td>200</td>
+<td>102 L409</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/18/monitoring-stats.html">R577</a></td>
+<td>PostgreSQL statistics</td>
+<td>200</td>
+<td>102 L405, 103 L476, 104 L526, 105 L375</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/18/runtime-config-wal.html">R578</a></td>
+<td>WAL durability settings</td>
+<td>200</td>
+<td>102 L410</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/18/warm-standby.html">R579</a></td>
+<td>Standby servers</td>
+<td>200</td>
+<td>102 L407</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a></td>
+<td>PostgreSQL continuous archiving and PITR</td>
+<td>200</td>
+<td>071 L545, 075 L527</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/current/runtime-config-wal.html">R581</a></td>
+<td>WAL configuration</td>
+<td>200</td>
+<td>071 L545</td>
+</tr>
+<tr>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+<td>PostgreSQL failover and fencing</td>
+<td>200</td>
+<td>074 L541, 075 L528</td>
+</tr>
+<tr>
+<td><a href="https://www.rfc-editor.org/rfc/rfc6902">R583</a></td>
+<td>RFC 6902 JSON Patch tests</td>
+<td><a href="https://www.rfc-editor.org/info/rfc6902/">Redirect</a> → 200</td>
+<td>014 L551, 015 L757</td>
+</tr>
+<tr>
+<td><a href="https://www.sqlite.org/pragma.html#pragma_integrity_check">R584</a></td>
+<td>SQLite integrity checks</td>
+<td>200 · fragment OK</td>
+<td>100 L398</td>
+</tr>
+<tr>
+<td><a href="https://www.w3.org/TR/trace-context/">R585</a></td>
+<td>W3C Trace Context</td>
+<td>200</td>
+<td>059 L526</td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REFERENCE-AUDIT.md">Markdown source</a></footer></main></div></body></html>

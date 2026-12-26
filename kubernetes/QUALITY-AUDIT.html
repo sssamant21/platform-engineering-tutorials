@@ -1,73 +1,132 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes curriculum quality audit · Platform Engineering</title><link rel="stylesheet" href="style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes curriculum quality audit</title><link rel="stylesheet" href="style.css"></head>
 <body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#findings-and-repairs">Findings and repairs</a><a href="#regression-results">Regression results</a><a href="#repeat-the-offline-checks">Repeat the offline checks</a><a href="#release-conditions-and-open-work">Release conditions and open work</a></aside><main><div class="kicker">Kubernetes Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="kubernetes-curriculum-quality-audit">Kubernetes curriculum quality audit</h1>
-<p><strong>25 December 2026 · 105 chapters · 21 parts · Draft PR #3</strong></p>
-<p><strong>Recommendation — Suitable for educational release as a reviewed draft with the limitations below.</strong> Full operational qualification and independent acceptance remain open. No publication, production approval or candidate qualification follows from this audit.</p>
-<p>The audit started at <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/675fcfc06a54112fbd59537a8b2df282698cd98e">675fcfc</a>. Scope includes the repository entry point and the Kubernetes track. OpenShift content and deployment workflows are outside this review. The <a href="PROGRESS-TRACKER.html">validation tracker</a> records chapter-level evidence and outstanding work.</p>
-<h2 id="findings-and-repairs">Findings and repairs</h2>
-<ul>
-<li>Added consistent previous, index and next navigation with appropriate first and last chapter boundaries. Replaced plain-text transitions in Chapters 038–066. Linked all roadmap entries and aligned titles for Chapters 001, 030 and 031 with their lessons.</li>
-<li>Updated Gateway API, External Secrets, AWS Load Balancer Controller and EKS guide destinations in Chapters 029, 037, 078 and 080.</li>
-<li>Identified four Helm templates in Chapters 038 and 040 as Go templates. The two Chapter 039 strategic merge patches need their base Deployment. Checking those patches as complete objects would report missing selectors incorrectly.</li>
-<li>Checked the final capstone dependencies across Chapters 101–105. The static web probe and PostgreSQL transaction probe are separate. The database reference design needs three eligible zones. A canary placement check cannot qualify a control-plane upgrade. The assessment preserves these distinctions.</li>
-</ul>
-<h2 id="regression-results">Regression results</h2>
+<div class="layout"><aside><b>On this page</b><a href="#section-reports">Section reports</a><a href="#regression-results">Regression results</a><a href="#local-website-rehearsal">Local website rehearsal</a><a href="#reference-follow-up">Reference follow-up</a><a href="#repeat-the-offline-checks">Repeat the offline checks</a><a href="#release-checklist">Release checklist</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-curriculum-quality-audit">Kubernetes curriculum quality audit</h1>
+<p><strong>25 December 2026 · 105 chapters · 21 parts · Educational draft</strong></p>
+<p><strong>Recommendation — Ready for release review.</strong> All chapters completed documentation review. None has final lab acceptance. Use disposable environments and obtain authorization before provisioning infrastructure, incurring cloud charges or testing failures. The <a href="PROGRESS-TRACKER.html">progress tracker</a> keeps lab acceptance separate from editorial progress.</p>
+<h2 id="section-reports">Section reports</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/9c6a8d12f17ef96349747b55f09b8eab702cdce2/kubernetes">reviewed chapter snapshot</a> contains the following reports. Each lists corrections, checks, limitations and links to the chapter sections. Local denotes exercise design, assessment rules or other course material. Start with the <a href="index.html">chapter index</a> or <a href="MASTER-PLAN.html">master plan</a>.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Check</th>
-<th>Result</th>
-<th>Boundary</th>
+<th>Chapters</th>
+<th>Topics</th>
+<th style="text-align:right">Section links</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Curriculum and navigation</td>
-<td>105 numbered headings in sequence, 21 parts, three matching chapter lists, 715 internal links resolved</td>
-<td>Local Markdown paths and linked heading fragments, before site generation</td>
+<td><a href="REVIEW-001-010.html">001–010</a></td>
+<td>Fundamentals and installation</td>
+<td style="text-align:right">154</td>
 </tr>
 <tr>
-<td>External references</td>
-<td>585 distinct chapter HTTPS destinations screened</td>
-<td>Page retrieval or upstream project files, including redirect checks. No claim of permanent availability or fresh verification of every technical assertion</td>
+<td><a href="REVIEW-011-020.html">011–020</a></td>
+<td>API resources and workloads</td>
+<td style="text-align:right">198</td>
 </tr>
 <tr>
-<td>YAML</td>
-<td>202 standalone blocks parsed</td>
-<td>219 strict Kubernetes 1.34 schema checks including two base-plus-patch checks. 29 objects outside the schema set and 35 other YAML documents received parsing only</td>
+<td><a href="REVIEW-021-030.html">021–030</a></td>
+<td>Scheduling and networking</td>
+<td style="text-align:right">215</td>
 </tr>
 <tr>
-<td>Shell and Python</td>
-<td>40 Bash syntax checks and 13 Python syntax checks passed</td>
-<td>Syntax checks do not execute lab commands</td>
+<td><a href="REVIEW-031-040.html">031–040</a></td>
+<td>Storage and configuration</td>
+<td style="text-align:right">161</td>
 </tr>
 <tr>
-<td>Final assessment</td>
-<td>16 exercises, nine domains, 100 points, 2,424 synthetic decision cases passed</td>
-<td>No candidate was assessed</td>
+<td><a href="REVIEW-041-050.html">041–050</a></td>
+<td>Security and node operations</td>
+<td style="text-align:right">167</td>
 </tr>
 <tr>
-<td>Code preservation</td>
-<td>All 105 chapters retained their fenced example bodies</td>
-<td>Only template language labels changed within fences</td>
+<td><a href="REVIEW-051-060.html">051–060</a></td>
+<td>Availability and monitoring</td>
+<td style="text-align:right">168</td>
+</tr>
+<tr>
+<td><a href="REVIEW-061-070.html">061–070</a></td>
+<td>Troubleshooting and autoscaling</td>
+<td style="text-align:right">194</td>
+</tr>
+<tr>
+<td><a href="REVIEW-071-080.html">071–080</a></td>
+<td>Recovery and Amazon EKS</td>
+<td style="text-align:right">201</td>
+</tr>
+<tr>
+<td><a href="REVIEW-081-090.html">081–090</a></td>
+<td>Azure AKS and Google GKE</td>
+<td style="text-align:right">205</td>
+</tr>
+<tr>
+<td><a href="REVIEW-091-100.html">091–100</a></td>
+<td>GitOps and platform operations</td>
+<td style="text-align:right">210</td>
+</tr>
+<tr>
+<td><a href="REVIEW-101-105.html">101–105</a></td>
+<td>Capstones and assessment</td>
+<td style="text-align:right">126</td>
 </tr>
 </tbody>
 </table></div>
-<p>The external screen covered chapter links, excluding URLs embedded in executable examples. For GitHub pages unavailable to the web reader, project files were retrieved directly from the Traefik chart, Kubernetes autoscaler and CloudNativePG repositories. The two stable PyTorch links were followed to versioned help pages. This is a destination screen, not a browser test of every anchor or a source-by-source technical certification.</p>
+<span id="findings-and-repairs"></span><h2 id="regression-results">Regression results</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Evidence and limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Navigation</td>
+<td>Three ordered chapter lists and 21 parts. The roadmap and chapter headers now use consistent part names. Part 16 covers EKS. AKS begins in Part 17. All 1,999 second-level chapter headings are indexed once in order, excluding examples inside code fences.</td>
+</tr>
+<tr>
+<td>Sources</td>
+<td>All 585 distinct destinations across 1,347 chapter citations appear in the report series. This verifies the mapping. See below for retrieval dates and changes.</td>
+</tr>
+<tr>
+<td>YAML</td>
+<td>202 standalone blocks. 219 objects passed strict checks against both 1.34 and 1.37 schemas, including two Chapter 039 patches merged with their base. Another 29 objects outside the schema sets and 35 other documents received parsing only in this regression. See the reports for separate vendor checks.</td>
+</tr>
+<tr>
+<td>Commands</td>
+<td>PowerShell 7.4.19 parsed 1,558 blocks on Linux. Bash syntax checks passed for 40 blocks and Python parsing passed for 13. These checks do not execute commands.</td>
+</tr>
+<tr>
+<td>Monitoring and diagrams</td>
+<td>Prometheus 3.5.0 promtool accepted 64 expressions wrapped as recording rules. Mermaid 11 rendered 14 diagrams to SVG in headless Chromium. Production metric availability and values depend on the installation.</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>The final batch exercised 19 SQL blocks on PostgreSQL 18.7 with two streaming standbys and a separate point-in-time restore. CloudNativePG orchestration remains untested.</td>
+</tr>
+<tr>
+<td>Assessment</td>
+<td>16 exercises across nine domains total 100 points. The scorer was checked across every total with both readiness states and with missing or invalid evidence. No candidate was assessed.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="local-website-rehearsal">Local website rehearsal</h2>
+<p>A local preview used the existing Pages stylesheet and navigation shell with a Markdown renderer and newly rendered SVGs. It contained 105 chapters, four navigation and audit pages, 11 review reports and the original reference inventory. All 121 pages loaded in Chromium at 390 and 1,440 pixels with one main title, no page-level horizontal overflow and no missing images. All 5,662 local link and asset references checked from the Kubernetes pages and the root landing page resolved. The OpenShift files matched the existing Pages snapshot byte for byte. These results apply to the preview. Public deployment and live verification remain pending.</p>
+<p>The expanded source checker resolved 2,741 internal links including the report series. Four deliberate errors in a temporary copy triggered the expected failures for a broken section link, a duplicate heading, a mismatched part title and a conflicting reference ID. The review also disambiguated repeated headings in Chapters 035 and 088.</p>
+<h2 id="reference-follow-up">Reference follow-up</h2>
+<p>The <a href="REFERENCE-AUDIT.html">original destination inventory</a> preserves the earlier URLs, line numbers and HTTP results. On 25 December 2026 a web reader retrieved the two previously unresolved Chapter 043 manual pages for <a href="https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html">mount information</a> and <a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">process status</a>. Direct access may vary by network.</p>
+<p>Ten destinations changed since that inventory. R156 now links directly to the NVIDIA installation guide. R048–R055 and R190 now use CloudNativePG 1.31 documentation and its v1.31.0 schema. Use the section reports for the current links. The retrieval evidence spans the review series. A simultaneous fresh HTTP check of every destination was outside this final regression.</p>
 <h2 id="repeat-the-offline-checks">Repeat the offline checks</h2>
-<p>Run from the repository root with Python 3.12 and Bash in a disposable environment. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/check_curriculum.py">checker</a> parses Markdown, checks the curriculum and internal links, checks assessment allocations, parses YAML and Python, validates recognized Kubernetes objects and invokes Bash in syntax-only mode. The schema target is a regression baseline, not a deployment recommendation.</p>
+<p>Run from the repository root with Python 3.12 and Bash in a disposable environment.</p>
 <pre><code class="language-bash">python -m pip install markdown-it-py==4.4.0 PyYAML==6.0.3 kubernetes-validate==1.37.0
 python kubernetes/check_curriculum.py
 </code></pre>
-<p>The external screen, fenced-body comparison and exhaustive scoring run were separate audit steps. The checker reports documents outside its schema set and performs a limited named-container merge only for the two Chapter 039 examples. It does not render Helm or Kustomize, contact cloud accounts or execute chapter code.</p>
-<h2 id="release-conditions-and-open-work">Release conditions and open work</h2>
-<ol>
-<li>Keep the draft status, lab safety boundaries, cloud cost warnings and evidence limitations visible. All 105 first content reviews are recorded. Zero chapters have final lab acceptance.</li>
-<li>Before claiming runtime qualification, execute outstanding Windows and PowerShell workflows, render charts and overlays, validate vendor CRDs and test the documented cluster, network, storage, security, recovery and upgrade paths. The 1,555 PowerShell fences were inventoried. This audit did not rerun them all. SQL, PromQL and Mermaid execution or rendering were not requalified across the series.</li>
-<li>Obtain independent review and record exceptions against exact revisions. A prior isolated test applies only to its recorded environment.</li>
-<li>Before a public release, review the generated website, navigation, links and preservation of existing site routes. Obtain release approval separately. Verify live URLs after deployment.</li>
-</ol>
-
-<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/QUALITY-AUDIT.md">Markdown source</a></footer></main></div></body></html>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/check_curriculum.py">checker</a> checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The PowerShell, Prometheus, diagram, database, assessment behavior and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.</p>
+<span id="release-conditions-and-open-work"></span><h2 id="release-checklist">Release checklist</h2>
+<ul>
+<li>Keep draft notices, evidence limits and cost warnings visible. Obtain release approval before publishing.</li>
+<li>Include all review pages, preserve the existing OpenShift routes and check the generated site again at the exact deployment revision. Verify public routes after deployment.</li>
+<li>For operational acceptance, run the remaining Windows, Kubernetes, network, storage, provider, controller, recovery and upgrade workflows in authorized disposable environments. Record versions and cleanup evidence. Resolve outstanding batch limitations, including the partial Chapter 058 notification exercise.</li>
+<li>Obtain independent technical review before marking chapters complete.</li>
+</ul>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/QUALITY-AUDIT.md">Markdown source</a></footer></main></div></body></html>

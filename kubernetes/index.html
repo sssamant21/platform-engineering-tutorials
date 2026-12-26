@@ -1,10 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Administration · Platform Engineering</title><link rel="stylesheet" href="style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Administration</title><link rel="stylesheet" href="style.css"></head>
 <body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#part-01--kubernetes-fundamentals">Part 01 — Kubernetes Fundamentals</a><a href="#part-02--cluster-installation-and-setup">Part 02 — Cluster Installation and Setup</a><a href="#part-03--kubernetes-api-and-resource-administration">Part 03 — Kubernetes API and Resource Administration</a><a href="#part-04--pods-and-workload-controllers">Part 04 — Pods and Workload Controllers</a><a href="#part-05--scheduling-and-resource-management">Part 05 — Scheduling and Resource Management</a><a href="#part-06--kubernetes-networking">Part 06 — Kubernetes Networking</a><a href="#part-07--storage-administration">Part 07 — Storage Administration</a><a href="#part-08--configuration-and-application-packaging">Part 08 — Configuration and Application Packaging</a><a href="#part-09--security-administration">Part 09 — Security Administration</a><a href="#part-10--node-and-cluster-lifecycle">Part 10 — Node and Cluster Lifecycle</a><a href="#part-11--high-availability-and-resilience">Part 11 — High Availability and Resilience</a><a href="#part-12--monitoring-and-observability">Part 12 — Monitoring and Observability</a><a href="#part-13--troubleshooting-and-incident-response">Part 13 — Troubleshooting and Incident Response</a><a href="#part-14--performance-and-autoscaling">Part 14 — Performance and Autoscaling</a><a href="#part-15--backup-and-disaster-recovery">Part 15 — Backup and Disaster Recovery</a><a href="#part-16--amazon-eks-administration">Part 16 — Amazon EKS Administration</a><a href="#part-17--azure-aks-administration">Part 17 — Azure AKS Administration</a><a href="#part-18--google-gke-administration">Part 18 — Google GKE Administration</a><a href="#part-19--gitops-governance-and-finops">Part 19 — GitOps, Governance and FinOps</a><a href="#part-20--advanced-platform-engineering">Part 20 — Advanced Platform Engineering</a><a href="#part-21--final-production-capstone-projects">Part 21 — Final Production Capstone Projects</a></aside><main><div class="kicker">Kubernetes Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="kubernetes-administration">Kubernetes Administration</h1>
+<div class="layout"><aside><b>On this page</b><a href="#part-01--kubernetes-fundamentals">Part 01 — Kubernetes Fundamentals</a><a href="#part-02--cluster-installation-and-setup">Part 02 — Cluster Installation and Setup</a><a href="#part-03--kubernetes-api-and-resource-administration">Part 03 — Kubernetes API and Resource Administration</a><a href="#part-04--pods-and-workload-controllers">Part 04 — Pods and Workload Controllers</a><a href="#part-05--scheduling-and-resource-management">Part 05 — Scheduling and Resource Management</a><a href="#part-06--kubernetes-networking">Part 06 — Kubernetes Networking</a><a href="#part-07--kubernetes-storage">Part 07 — Kubernetes Storage</a><a href="#part-08--configuration-management">Part 08 — Configuration Management</a><a href="#part-09--kubernetes-security">Part 09 — Kubernetes Security</a><a href="#part-10--node-operations-and-troubleshooting">Part 10 — Node Operations and Troubleshooting</a><a href="#part-11--high-availability-and-disaster-recovery">Part 11 — High Availability and Disaster Recovery</a><a href="#part-12--observability-and-monitoring">Part 12 — Observability and Monitoring</a><a href="#part-13--troubleshooting-and-incident-response">Part 13 — Troubleshooting and Incident Response</a><a href="#part-14--autoscaling-and-capacity-management">Part 14 — Autoscaling and Capacity Management</a><a href="#part-15--backup-disaster-recovery-and-business-continuity">Part 15 — Backup, Disaster Recovery and Business Continuity</a><a href="#part-16--amazon-eks-administration">Part 16 — Amazon EKS Administration</a><a href="#part-17--azure-kubernetes-service">Part 17 — Azure Kubernetes Service</a><a href="#part-18--google-kubernetes-engine">Part 18 — Google Kubernetes Engine</a><a href="#part-19--gitops-and-platform-automation">Part 19 — GitOps and Platform Automation</a><a href="#part-20--advanced-platform-engineering-and-production-operations">Part 20 — Advanced Platform Engineering and Production Operations</a><a href="#part-21--final-enterprise-kubernetes-capstone">Part 21 — Final Enterprise Kubernetes Capstone</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-administration">Kubernetes Administration</h1>
 <p><strong>105 chapters / 21 parts</strong> — from Kubernetes fundamentals to production SRE capstones, with dedicated Amazon EKS, Azure AKS and Google GKE modules.</p>
-<p><strong>Review status</strong> — All 105 chapters have had a first content review. Labs have varying levels of test coverage. Full operational qualification and independent acceptance remain open. Use disposable environments and review the <a href="QUALITY-AUDIT.html">quality audit</a> before starting.</p>
+<p><strong>Review status</strong> — All 105 chapters have completed documentation review. The <a href="QUALITY-AUDIT.html#section-reports">section reports</a> link each topic to its supporting sources or identify it as a course decision. Lab coverage varies. Full operational qualification and independent acceptance remain open. Use disposable environments and review the <a href="QUALITY-AUDIT.html">quality audit</a> before starting.</p>
 <ul>
 <li><a href="MASTER-PLAN.html">Complete chapter roadmap</a></li>
 <li><a href="PROGRESS-TRACKER.html">Chapter progress tracker</a></li>
@@ -58,7 +56,7 @@
 <li><a href="chapters/029-ingress-controllers-and-gateway-api.html">Chapter 029 — Ingress Controllers and Gateway API</a></li>
 <li><a href="chapters/030-kubernetes-networkpolicies-and-network-security.html">Chapter 030 — Kubernetes NetworkPolicies and Network Security</a></li>
 </ul>
-<h3 id="part-07--storage-administration">Part 07 — Storage Administration</h3>
+<span id="part-07--storage-administration"></span><h3 id="part-07--kubernetes-storage">Part 07 — Kubernetes Storage</h3>
 <ul>
 <li><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html">Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims</a></li>
 <li><a href="chapters/032-storageclasses-and-csi-drivers.html">Chapter 032 — StorageClasses and CSI Drivers</a></li>
@@ -66,7 +64,7 @@
 <li><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html">Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle</a></li>
 <li><a href="chapters/035-storage-failure-and-recovery-lab.html">Chapter 035 — Storage Failure and Recovery Lab</a></li>
 </ul>
-<h3 id="part-08--configuration-and-application-packaging">Part 08 — Configuration and Application Packaging</h3>
+<span id="part-08--configuration-and-application-packaging"></span><h3 id="part-08--configuration-management">Part 08 — Configuration Management</h3>
 <ul>
 <li><a href="chapters/036-configmaps-and-secrets.html">Chapter 036 — ConfigMaps and Secrets</a></li>
 <li><a href="chapters/037-secret-management-and-rotation.html">Chapter 037 — Secret Management and Rotation</a></li>
@@ -74,7 +72,7 @@
 <li><a href="chapters/039-kustomize-and-environment-overlays.html">Chapter 039 — Kustomize and Environment Overlays</a></li>
 <li><a href="chapters/040-configuration-management-and-rollback-lab.html">Chapter 040 — Configuration Management and Rollback Lab</a></li>
 </ul>
-<h3 id="part-09--security-administration">Part 09 — Security Administration</h3>
+<span id="part-09--security-administration"></span><h3 id="part-09--kubernetes-security">Part 09 — Kubernetes Security</h3>
 <ul>
 <li><a href="chapters/041-kubernetes-authentication-and-rbac.html">Chapter 041 — Kubernetes Authentication and RBAC</a></li>
 <li><a href="chapters/042-serviceaccounts-and-workload-identity.html">Chapter 042 — ServiceAccounts and Workload Identity</a></li>
@@ -82,7 +80,7 @@
 <li><a href="chapters/044-admission-policies-and-image-security.html">Chapter 044 — Admission Policies and Image Security</a></li>
 <li><a href="chapters/045-kubernetes-security-hardening-project.html">Chapter 045 — Kubernetes Security Hardening Project</a></li>
 </ul>
-<h3 id="part-10--node-and-cluster-lifecycle">Part 10 — Node and Cluster Lifecycle</h3>
+<span id="part-10--node-and-cluster-lifecycle"></span><h3 id="part-10--node-operations-and-troubleshooting">Part 10 — Node Operations and Troubleshooting</h3>
 <ul>
 <li><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html">Chapter 046 — Node Architecture, Kubelet and Node Conditions</a></li>
 <li><a href="chapters/047-cordon-drain-and-node-maintenance.html">Chapter 047 — Cordon, Drain and Node Maintenance</a></li>
@@ -90,7 +88,7 @@
 <li><a href="chapters/049-certificate-management-and-rotation.html">Chapter 049 — Certificate Management and Rotation</a></li>
 <li><a href="chapters/050-cluster-upgrade-and-maintenance-project.html">Chapter 050 — Cluster Upgrade and Maintenance Project</a></li>
 </ul>
-<h3 id="part-11--high-availability-and-resilience">Part 11 — High Availability and Resilience</h3>
+<span id="part-11--high-availability-and-resilience"></span><h3 id="part-11--high-availability-and-disaster-recovery">Part 11 — High Availability and Disaster Recovery</h3>
 <ul>
 <li><a href="chapters/051-high-availability-control-plane-design.html">Chapter 051 — High Availability Control Plane Design</a></li>
 <li><a href="chapters/052-etcd-operations-quorum-and-recovery.html">Chapter 052 — etcd Operations, Quorum and Recovery</a></li>
@@ -98,7 +96,7 @@
 <li><a href="chapters/054-multi-zone-availability-and-failure-domains.html">Chapter 054 — Multi-Zone Availability and Failure Domains</a></li>
 <li><a href="chapters/055-high-availability-failure-simulation-project.html">Chapter 055 — High Availability Failure Simulation Project</a></li>
 </ul>
-<h3 id="part-12--monitoring-and-observability">Part 12 — Monitoring and Observability</h3>
+<span id="part-12--monitoring-and-observability"></span><h3 id="part-12--observability-and-monitoring">Part 12 — Observability and Monitoring</h3>
 <ul>
 <li><a href="chapters/056-kubernetes-metrics-logs-and-events.html">Chapter 056 — Kubernetes Metrics, Logs and Events</a></li>
 <li><a href="chapters/057-metrics-server-and-prometheus.html">Chapter 057 — Metrics Server and Prometheus</a></li>
@@ -114,7 +112,7 @@
 <li><a href="chapters/064-node-network-dns-and-control-plane-failures.html">Chapter 064 — Node, Network, DNS and Control Plane Failures</a></li>
 <li><a href="chapters/065-production-incident-investigation-project.html">Chapter 065 — Production Incident Investigation Project</a></li>
 </ul>
-<h3 id="part-14--performance-and-autoscaling">Part 14 — Performance and Autoscaling</h3>
+<span id="part-14--performance-and-autoscaling"></span><h3 id="part-14--autoscaling-and-capacity-management">Part 14 — Autoscaling and Capacity Management</h3>
 <ul>
 <li><a href="chapters/066-horizontal-pod-autoscaler.html">Chapter 066 — Horizontal Pod Autoscaler</a></li>
 <li><a href="chapters/067-vertical-pod-autoscaler.html">Chapter 067 — Vertical Pod Autoscaler</a></li>
@@ -122,7 +120,7 @@
 <li><a href="chapters/069-cpu-memory-network-and-storage-capacity-planning.html">Chapter 069 — CPU, Memory, Network and Storage Capacity Planning</a></li>
 <li><a href="chapters/070-kubernetes-performance-and-scaling-project.html">Chapter 070 — Kubernetes Performance and Scaling Project</a></li>
 </ul>
-<h3 id="part-15--backup-and-disaster-recovery">Part 15 — Backup and Disaster Recovery</h3>
+<span id="part-15--backup-and-disaster-recovery"></span><h3 id="part-15--backup-disaster-recovery-and-business-continuity">Part 15 — Backup, Disaster Recovery and Business Continuity</h3>
 <ul>
 <li><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html">Chapter 071 — Kubernetes Backup Strategy and RPO/RTO</a></li>
 <li><a href="chapters/072-etcd-backup-and-restore.html">Chapter 072 — etcd Backup and Restore</a></li>
@@ -138,7 +136,7 @@
 <li><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html">Chapter 079 — EKS Security, Identity, Monitoring and Upgrades</a></li>
 <li><a href="chapters/080-eks-production-operations-project.html">Chapter 080 — EKS Production Operations Project</a></li>
 </ul>
-<h3 id="part-17--azure-aks-administration">Part 17 — Azure AKS Administration</h3>
+<span id="part-17--azure-aks-administration"></span><h3 id="part-17--azure-kubernetes-service">Part 17 — Azure Kubernetes Service</h3>
 <ul>
 <li><a href="chapters/081-azure-aks-architecture-and-provisioning.html">Chapter 081 — Azure AKS Architecture and Provisioning</a></li>
 <li><a href="chapters/082-aks-node-pools-and-autoscaling.html">Chapter 082 — AKS Node Pools and Autoscaling</a></li>
@@ -146,7 +144,7 @@
 <li><a href="chapters/084-aks-identity-security-monitoring-and-upgrades.html">Chapter 084 — AKS Identity, Security, Monitoring and Upgrades</a></li>
 <li><a href="chapters/085-aks-production-operations-project.html">Chapter 085 — AKS Production Operations Project</a></li>
 </ul>
-<h3 id="part-18--google-gke-administration">Part 18 — Google GKE Administration</h3>
+<span id="part-18--google-gke-administration"></span><h3 id="part-18--google-kubernetes-engine">Part 18 — Google Kubernetes Engine</h3>
 <ul>
 <li><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html">Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning</a></li>
 <li><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html">Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling</a></li>
@@ -154,7 +152,7 @@
 <li><a href="chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html">Chapter 089 — GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades</a></li>
 <li><a href="chapters/090-gke-production-administration-troubleshooting-and-recovery-project.html">Chapter 090 — GKE Production Administration, Troubleshooting and Recovery Project</a></li>
 </ul>
-<h3 id="part-19--gitops-governance-and-finops">Part 19 — GitOps, Governance and FinOps</h3>
+<span id="part-19--gitops-governance-and-finops"></span><h3 id="part-19--gitops-and-platform-automation">Part 19 — GitOps and Platform Automation</h3>
 <ul>
 <li><a href="chapters/091-gitops-with-argo-cd-and-flux.html">Chapter 091 — GitOps with Argo CD and Flux</a></li>
 <li><a href="chapters/092-policy-as-code-with-kyverno-and-gatekeeper.html">Chapter 092 — Policy as Code with Kyverno and Gatekeeper</a></li>
@@ -162,7 +160,7 @@
 <li><a href="chapters/094-kubernetes-cost-management-and-finops.html">Chapter 094 — Kubernetes Cost Management and FinOps</a></li>
 <li><a href="chapters/095-gitops-and-governance-project.html">Chapter 095 — GitOps and Governance Project</a></li>
 </ul>
-<h3 id="part-20--advanced-platform-engineering">Part 20 — Advanced Platform Engineering</h3>
+<span id="part-20--advanced-platform-engineering"></span><h3 id="part-20--advanced-platform-engineering-and-production-operations">Part 20 — Advanced Platform Engineering and Production Operations</h3>
 <ul>
 <li><a href="chapters/096-crds-operators-and-custom-controllers.html">Chapter 096 — CRDs, Operators and Custom Controllers</a></li>
 <li><a href="chapters/097-gpu-scheduling-and-ai-workloads.html">Chapter 097 — GPU Scheduling and AI Workloads</a></li>
@@ -170,7 +168,7 @@
 <li><a href="chapters/099-production-change-management-and-sre-runbooks.html">Chapter 099 — Production Change Management and SRE Runbooks</a></li>
 <li><a href="chapters/100-advanced-production-recovery-project.html">Chapter 100 — Advanced Production Recovery Project</a></li>
 </ul>
-<h3 id="part-21--final-production-capstone-projects">Part 21 — Final Production Capstone Projects</h3>
+<span id="part-21--final-production-capstone-projects"></span><h3 id="part-21--final-enterprise-kubernetes-capstone">Part 21 — Final Enterprise Kubernetes Capstone</h3>
 <ul>
 <li><a href="chapters/101-build-a-production-ready-kubernetes-cluster.html">Chapter 101 — Build a Production-Ready Kubernetes Cluster</a></li>
 <li><a href="chapters/102-deploy-a-highly-available-stateful-application.html">Chapter 102 — Deploy a Highly Available Stateful Application</a></li>
@@ -188,5 +186,4 @@
 <li><code>projects/</code>: multi-chapter capstones</li>
 </ul>
 <p>Do not mark a chapter complete until its lab is executed and verified. Lab examples are for disposable environments unless explicitly stated otherwise.</p>
-
-<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/README.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/README.md">Markdown source</a></footer></main></div></body></html>

@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 104 — Upgrade, Recover and Validate a Production Cluster · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 104 — Upgrade, Recover and Validate a Production Cluster</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#mission">Mission</a><a href="#1-upgrade-architecture-and-change-boundaries">1. Upgrade architecture and change boundaries</a><a href="#2-lab-01--define-upgrade-scope-and-acceptance">2. Lab 01 — Define upgrade scope and acceptance</a><a href="#3-lab-02--establish-baseline-and-inventory">3. Lab 02 — Establish baseline and inventory</a><a href="#4-lab-03--kubernetes-version-skew-and-api-compatibility">4. Lab 03 — Kubernetes version skew and API compatibility</a><a href="#5-lab-04--dependency-and-add-on-matrix">5. Lab 04 — Dependency and add-on matrix</a><a href="#6-lab-05--preflight-capacity-and-disruption-safety">6. Lab 05 — Preflight capacity and disruption safety</a><a href="#7-lab-06--backup-and-recovery-readiness">7. Lab 06 — Backup and recovery readiness</a><a href="#8-lab-07--gitops-freeze-and-change-control-readiness">8. Lab 07 — GitOps freeze and change-control readiness</a><a href="#9-lab-08--staging-upgrade-rehearsal">9. Lab 08 — Staging upgrade rehearsal</a><a href="#10-lab-09--control-plane-upgrade">10. Lab 09 — Control-plane upgrade</a><a href="#11-lab-10--core-add-on-validation">11. Lab 10 — Core add-on validation</a><a href="#12-lab-11--canary-node-pool-and-replacement">12. Lab 11 — Canary node pool and replacement</a><a href="#13-lab-12--controlled-node-drain-and-pdb-verification">13. Lab 12 — Controlled node drain and PDB verification</a><a href="#14-lab-13--stateful-postgresql-continuity">14. Lab 13 — Stateful PostgreSQL continuity</a><a href="#15-lab-14--failure-during-upgrade-node-pool-regression">15. Lab 14 — Failure during upgrade: node pool regression</a><a href="#16-lab-15--failure-during-upgrade-incompatible-webhook">16. Lab 15 — Failure during upgrade: incompatible webhook</a><a href="#17-lab-16--upgrade-rollback-forward-fix-and-rebuild-decision">17. Lab 16 — Upgrade rollback, forward-fix and rebuild decision</a><a href="#18-lab-17--post-upgrade-reliability-and-security-validation">18. Lab 17 — Post-upgrade reliability and security validation</a><a href="#19-lab-18--disaster-recovery-and-operational-handoff">19. Lab 18 — Disaster recovery and operational handoff</a><a href="#20-upgrade-acceptance-matrix">20. Upgrade acceptance matrix</a><a href="#21-troubleshooting-runbook">21. Troubleshooting runbook</a><a href="#22-cleanup-and-lessons-learned">22. Cleanup and lessons learned</a><a href="#23-production-takeaways">23. Production takeaways</a><a href="#references">References</a></aside><main><div class="kicker">Part 21 — Final Production Capstone Projects</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-104--upgrade-recover-and-validate-a-production-cluster">Chapter 104 — Upgrade, Recover and Validate a Production Cluster</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 21 — Final Enterprise Kubernetes Capstone</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, DBREs and change approvers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#mission">Mission</a><a href="#1-upgrade-architecture-and-change-boundaries">1. Upgrade architecture and change boundaries</a><a href="#2-lab-01--define-upgrade-scope-and-acceptance">2. Lab 01 — Define upgrade scope and acceptance</a><a href="#3-lab-02--establish-baseline-and-inventory">3. Lab 02 — Establish baseline and inventory</a><a href="#4-lab-03--kubernetes-version-skew-and-api-compatibility">4. Lab 03 — Kubernetes version skew and API compatibility</a><a href="#5-lab-04--dependency-and-add-on-matrix">5. Lab 04 — Dependency and add-on matrix</a><a href="#6-lab-05--preflight-capacity-and-disruption-safety">6. Lab 05 — Preflight capacity and disruption safety</a><a href="#7-lab-06--backup-and-recovery-readiness">7. Lab 06 — Backup and recovery readiness</a><a href="#8-lab-07--gitops-freeze-and-change-control-readiness">8. Lab 07 — GitOps freeze and change-control readiness</a><a href="#9-lab-08--staging-upgrade-rehearsal">9. Lab 08 — Staging upgrade rehearsal</a><a href="#10-lab-09--control-plane-upgrade">10. Lab 09 — Control-plane upgrade</a><a href="#11-lab-10--core-add-on-validation">11. Lab 10 — Core add-on validation</a><a href="#12-lab-11--canary-node-pool-and-replacement">12. Lab 11 — Canary node pool and replacement</a><a href="#13-lab-12--controlled-node-drain-and-pdb-verification">13. Lab 12 — Controlled node drain and PDB verification</a><a href="#14-lab-13--stateful-postgresql-continuity">14. Lab 13 — Stateful PostgreSQL continuity</a><a href="#15-lab-14--failure-during-upgrade-node-pool-regression">15. Lab 14 — Failure during upgrade: node pool regression</a><a href="#16-lab-15--failure-during-upgrade-incompatible-webhook">16. Lab 15 — Failure during upgrade: incompatible webhook</a><a href="#17-lab-16--upgrade-rollback-forward-fix-and-rebuild-decision">17. Lab 16 — Upgrade rollback, forward-fix and rebuild decision</a><a href="#18-lab-17--post-upgrade-reliability-and-security-validation">18. Lab 17 — Post-upgrade reliability and security validation</a><a href="#19-lab-18--disaster-recovery-and-operational-handoff">19. Lab 18 — Disaster recovery and operational handoff</a><a href="#20-upgrade-acceptance-matrix">20. Upgrade acceptance matrix</a><a href="#21-troubleshooting-runbook">21. Troubleshooting runbook</a><a href="#22-cleanup-and-lessons-learned">22. Cleanup and lessons learned</a><a href="#23-production-takeaways">23. Production takeaways</a><a href="#references">References</a></aside><main><div class="kicker">Part 21 — Final Enterprise Kubernetes Capstone</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-104--upgrade-recover-and-validate-a-production-cluster">Chapter 104 — Upgrade, Recover and Validate a Production Cluster</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 21 — Final Enterprise Kubernetes Capstone</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, DBREs and change approvers<br />
 <strong>Prerequisites:</strong> Chapters 071–075, 076–090, 096–103; the disposable cluster and HA PostgreSQL lab from Chapters 101–102; PowerShell 7.4 or newer, kubectl, GitOps, monitoring, approved backups, IaC and a provider-supported Kubernetes upgrade path.</p>
 <h2 id="mission">Mission</h2>
 <p>Plan, execute and validate a controlled Kubernetes cluster upgrade in a <strong>production-like, nonproduction environment</strong>. Demonstrate compatibility assessment, safe control-plane/node sequencing, add-on updates, workload and data protection, recovery from upgrade faults, measurable SLO validation and formal operational handoff.</p>
@@ -88,7 +86,7 @@ function Confirm-Ch104 {
     Confirm-Ch101
     foreach ($name in $uids104.Keys) {
         $observed = Invoke-Ch101 get namespace $name -o 'jsonpath={.metadata.uid}'
-        if (!$uids104[$name] -or $observed -cne $uids104[$name]) { throw "Check namespace $name" }
+        if (!$uids104[$name] -or $observed -cne $uids104[$name]) { throw &quot;Check namespace $name&quot; }
     }
 }
 function Show-Ch104 {
@@ -109,7 +107,7 @@ Show-Ch104
 <p>Inventory all API server minors that clients can reach. A load-balanced <code>kubectl version</code> samples one endpoint. Use provider operation status or individual control-plane inventory to confirm the full set. For modern upstream 1.x releases with kubelets at least 1.25, apply these rules before stricter distribution requirements.</p>
 <ul>
 <li>HA API servers may differ by at most one minor. Move through supported intermediate releases.</li>
-<li>A kubelet cannot be newer than any API server it uses or more than three minors behind one. Apply the same API bounds to modern kube-proxy and check its skew with its local kubelet too.</li>
+<li>A kubelet cannot be newer than any API server it uses or more than three minors behind one. Apply the same API bounds to modern kube-proxy. A kube-proxy at version 1.25 or newer must also be within three minors of its local kubelet in either direction.</li>
 <li>Keep kubectl within one minor of every reachable API server. Check scheduler, controller-manager and cloud-controller-manager separately. They must not lead the servers they use and generally may trail by one minor.</li>
 </ul>
 <p>This helper checks API server spread, kubelet bounds and kubectl bounds. Pass integer minors for a single major. It excludes historical kubelets and does not evaluate patch support or provider restrictions.</p>
@@ -257,8 +255,10 @@ $head104 = git rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0 -or $head104 -cne $expected104) { throw 'Revision mismatch' }
 $dirty104 = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $dirty104) { throw 'Require a clean checkout' }
-git diff --check HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Review Git changes' }
+$base104 = Read-Host 'Full previous release commit ID'
+if ($base104 -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') { throw 'Invalid baseline' }
+git diff --check $base104 $head104 --
+if ($LASTEXITCODE -ne 0) { throw 'Review baseline and whitespace errors' }
 Confirm-Ch104
 Invoke-Ch101 get deployments -A
 </code></pre>
@@ -333,7 +333,7 @@ spec:
       image: registry.k8s.io/pause@sha256:0000000000000000000000000000000000000000000000000000000000000000
       securityContext:
         allowPrivilegeEscalation: false
-        capabilities: {drop: ["ALL"]}
+        capabilities: {drop: [&quot;ALL&quot;]}
       resources:
         requests: {cpu: 10m, memory: 16Mi}
         limits: {cpu: 100m, memory: 64Mi}
@@ -355,18 +355,18 @@ function Confirm-Worker104 {
     Confirm-Ch104
     if ($node104 -notmatch '^[a-z0-9][a-z0-9.-]*$' -or !$nodeUid104) { throw 'Invalid worker record' }
     $node = Invoke-Ch101 get node $node104 -o json | ConvertFrom-Json
-    if ($node.metadata.uid -cne $nodeUid104) { throw 'Worker identity changed' }
+    if ($node.metadata.uid -cne $nodeUid104 -or $node.metadata.deletionTimestamp) { throw 'Worker identity changed' }
     $node
 }
 $worker104 = Confirm-Worker104
 if ($worker104.spec.unschedulable) { throw 'Worker already cordoned' }
-Invoke-Ch101 get pods -A "--field-selector=spec.nodeName=$node104" -o wide
+Invoke-Ch101 get pods -A &quot;--field-selector=spec.nodeName=$node104&quot; -o wide
 Invoke-Ch101 get pdb -A
 </code></pre>
 <ol>
 <li>Resolve Pod owners, local data, attached volumes, PDB selectors, healthy counts, allowed disruptions and quorum. Stop for uncertain ownership, critical singletons, node pressure or insufficient placement capacity. A budget is a current observation, not a reservation.</li>
 <li>Follow <a href="099-production-change-management-and-sre-runbooks.html">Chapter 099 section 11</a> with the Chapter 101 helpers. Recheck <code>Confirm-Worker104</code> immediately before <code>Invoke-Ch101 cordon $node104</code>. Record successful ownership of the cordon. Verify the node is unschedulable and still has the same UID.</li>
-<li>For this approved manual exercise run <code>kubectl @target101 drain $node104 --ignore-daemonsets --timeout=5m</code> and immediately check <code>$LASTEXITCODE</code>. A nonzero result stops the wave. Inspect remaining Pods, eviction responses and replacement readiness. A timeout can leave a partially drained worker cordoned. Do not force deletion, discard local data or bypass eviction protection.</li>
+<li>Immediately before drain run <code>$worker104 = Confirm-Worker104</code> and stop unless the same node is still cordoned by this exercise. For this approved manual exercise run <code>kubectl @target101 drain $node104 --ignore-daemonsets --timeout=5m</code> and immediately check <code>$LASTEXITCODE</code>. A nonzero result stops the wave. Inspect remaining Pods, eviction responses and replacement readiness. A timeout can leave a partially drained worker cordoned. Do not force deletion, discard local data or bypass eviction protection.</li>
 <li>If retaining the same worker, verify identity, Ready status, networking, storage and maintenance release before <code>Invoke-Ch101 uncordon $node104</code>. Only release a cordon owned by this exercise. For a retired worker leave replacement to its owner and validate the new node’s independent identity. A reused name is insufficient.</li>
 </ol>
 <p>A PDB limits voluntary disruption through the eviction API. It cannot guarantee placement or prevent involuntary failures. Verify service health, zone redundancy and database continuity after each batch.</p>
@@ -385,7 +385,7 @@ SELECT archived_count, last_archived_wal, last_archived_time,
 FROM pg_stat_archiver;
 </code></pre>
 <p>Expect two direct streaming standbys for this design. Investigate a missing sender. Lag can be NULL when idle. Check archive progress against actual WAL generation, repository objects and operator backup status. A cumulative failure count alone does not establish a current incident.</p>
-<p>Through ledger-rw as the approved lab writer, use a fresh marker per wave. Run the final position query on the same writer after the acknowledged commit.</p>
+<p>Through ledger-rw as the approved lab writer, use a fresh marker for every observation, including separate checks before, during and after each wave. Replace ch104-wave01 in both statements each time. Run the final position query on the same writer after the acknowledged commit.</p>
 <pre><code class="language-sql">BEGIN;
 SET LOCAL statement_timeout = '5s';
 INSERT INTO ha102.markers (request_id, detail)
@@ -398,11 +398,12 @@ SELECT pg_current_wal_insert_lsn() AS barrier;
 </code></pre>
 <p>After replay, run on the writer and independently on both standbys.</p>
 <pre><code class="language-sql">SELECT request_id, detail FROM ha102.markers WHERE request_id = 'ch104-wave01';
-SELECT count(*) AS rows_seen, sum(id) AS id_sum,
+SELECT count(*) AS rows_seen, min(id) AS first_id, max(id) AS last_id,
+       sum(id) AS id_sum,
        count(*) FILTER (WHERE payload &lt;&gt; 'record-' || id) AS mismatches
 FROM ha102.sample;
 </code></pre>
-<p>Expect exactly one matching marker, 1,000 sample rows, sum 500500 and zero mismatches. Keep the ID consistent across the insert and checks. On a connection loss during commit, reconcile the ID before retry. On a timeline change re-establish roles and evidence before comparing positions. Stop if fencing is uncertain. Check actual PVC attachments, client pool reconnection, operator health and the absence of lost acknowledged requests before continuing.</p>
+<p>Expect exactly one matching marker, 1,000 sample rows, minimum ID 1, maximum ID 1000, sum 500500 and zero mismatches. The primary key enforces uniqueness. Count and sum alone can miss offsetting changes to the ID set. Keep the ID consistent across the insert and checks. On a connection loss during commit, reconcile the ID before retry. On a timeline change re-establish roles and evidence before comparing positions. Stop if fencing is uncertain. Check actual PVC attachments, client pool reconnection, operator health and the absence of lost acknowledged requests before continuing.</p>
 <h2 id="15-lab-14--failure-during-upgrade-node-pool-regression">15. Lab 14 — Failure during upgrade: node pool regression</h2>
 <p>Simulate a pool-label mismatch without changing worker labels. Copy section 12’s Pod to <code>mismatch.yaml</code>. Change the name to <code>wave-mismatch</code> and the pool selector value to <code>ch104-absent</code>. Confirm the value matches neither existing workers nor autoscaler templates. Set an external removal deadline.</p>
 <pre><code class="language-powershell">Confirm-Ch104
@@ -427,7 +428,7 @@ Invoke-Ch101 get events -n ch104 --sort-by=.metadata.creationTimestamp
 <pre><code class="language-powershell">Confirm-Ch104
 kubectl @target101 '--request-timeout=15s' create configmap admission-probe -n ch104 --from-literal=probe=ok --dry-run=server
 $probeExit104 = $LASTEXITCODE
-"Admission preview exit=$probeExit104"
+&quot;Admission preview exit=$probeExit104&quot;
 </code></pre>
 <p>Require success before and after, and a diagnostic naming the intended failed webhook during the fault. Check a permitted control namespace separately. A timeout, RBAC denial or unrelated invalid manifest cannot establish this failure. Inspect the backend Service, EndpointSlices, port, DNS, trust bundle and certificate names. Revert only the lab registration or repair its backend. Repeat a required security denial to verify protection remains effective.</p>
 <p>An aggregated APIService’s Available condition does not test admission or CRD conversion. For conversion failures inspect the CRD webhook and compare reads through its supported served versions in a controlled clone. Preserve CRDs, finalizers and security controls.</p>
@@ -536,18 +537,18 @@ $probeExit104 = $LASTEXITCODE
 </table></div>
 <p><strong>Final acceptance checklist:</strong></p>
 <ul>
-<li>☐ Source and target versions confirmed provider-supported.</li>
-<li>☐ Deprecated API and CRD compatibility reviewed.</li>
-<li>☐ Add-on and operator matrix approved.</li>
-<li>☐ Preflight capacity, PDBs and backups validated.</li>
-<li>☐ Staging rehearsal completed with evidence.</li>
-<li>☐ Control-plane and node waves executed safely.</li>
-<li>☐ PostgreSQL single-writer safety and data integrity preserved.</li>
-<li>☐ Failure simulations detected and recovered.</li>
-<li>☐ Application SLOs and security controls revalidated.</li>
-<li>☐ Restore and recovery path independently tested.</li>
-<li>☐ Change record and runbooks updated.</li>
-<li>☐ Independent reviewer signed off on acceptance.</li>
+<li>[ ] Source and target versions confirmed provider-supported.</li>
+<li>[ ] Deprecated API and CRD compatibility reviewed.</li>
+<li>[ ] Add-on and operator matrix approved.</li>
+<li>[ ] Preflight capacity, PDBs and backups validated.</li>
+<li>[ ] Staging rehearsal completed with evidence.</li>
+<li>[ ] Control-plane and node waves executed safely.</li>
+<li>[ ] PostgreSQL single-writer safety and data integrity preserved.</li>
+<li>[ ] Failure simulations detected and recovered.</li>
+<li>[ ] Application SLOs and security controls revalidated.</li>
+<li>[ ] Restore and recovery path independently tested.</li>
+<li>[ ] Change record and runbooks updated.</li>
+<li>[ ] Independent reviewer signed off on acceptance.</li>
 </ul>
 <p>Record Pass, Fail, Blocked or Not executed for every gate. Separate simulated evidence from live results. A missing mandatory test keeps acceptance open.</p>
 <h2 id="21-troubleshooting-runbook">21. Troubleshooting runbook</h2>
@@ -628,11 +629,10 @@ $probeExit104 = $LASTEXITCODE
 <li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">kubectl top</a></li>
 <li><a href="https://www.postgresql.org/docs/18/monitoring-stats.html">PostgreSQL monitoring</a></li>
 <li><a href="https://www.postgresql.org/docs/18/functions-admin.html">PostgreSQL WAL functions</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/replication/">CloudNativePG replication</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/replication/">CloudNativePG replication</a></li>
 <li><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">etcd operations</a></li>
 </ul>
 <p><strong>Draft.</strong> Local API, scheduler and database checks cover selected exercises. Actual upgrade, recovery qualification and independent acceptance remain pending.</p>
-<hr/>
+<hr />
 <p><a href="103-simulate-complex-kubernetes-failures.html">← Previous · 103</a> · <a href="../index.html">Chapter index</a> · <a href="105-kubernetes-administrator-and-sre-final-assessment.html">Next · Chapter 105 — Kubernetes Administrator and SRE Final Assessment →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/104-upgrade-recover-and-validate-a-production-cluster.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/104-upgrade-recover-and-validate-a-production-cluster.md">Markdown source</a></footer></main></div></body></html>

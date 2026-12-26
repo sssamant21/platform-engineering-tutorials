@@ -1,0 +1,960 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 001–010 · Documentation and offline validation</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#scope-and-decision">Scope and decision</a><a href="#findings-by-chapter">Findings by chapter</a><a href="#evidence">Evidence</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-001010--documentation-and-offline-validation">Kubernetes Chapters 001–010 · Documentation and offline validation</h1>
+<p>25 December 2026 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/1d00e76940822d46c76db856319d2400d94c225f/kubernetes">Original review snapshot</a></p>
+<h2 id="scope-and-decision">Scope and decision</h2>
+<p>All 154 numbered sections were inventoried. The review covers concepts, lab instructions, examples, troubleshooting, production recommendations, knowledge checks and completion criteria. The section index links relevant upstream references for each topic. Lab sizing, exercise timeouts, fictional identifiers, evidence requirements and approval procedures are tutorial choices. They are not vendor guarantees.</p>
+<p><strong>Documentation and offline checks passed after corrections. Live acceptance remains open for all ten chapters.</strong> The review used Linux, PowerShell 7.4.19, kubectl and kubeadm 1.37.0, kind 0.33.0 and kubernetes-validate 1.37.0. The schema and CLI versions are test baselines. Select supported versions for an actual installation.</p>
+<h2 id="findings-by-chapter">Findings by chapter</h2>
+<ul>
+<li><strong>001</strong> Corrected the version-check expectation and quoted the multi-resource query. Cleanup checks the original Docker context and the single expected kind member. A forwarded HTTP response exercises one backend. EndpointSlice readiness and in-cluster routing need separate evidence.</li>
+<li><strong>002</strong> Quoted the Deployment and Service query. Stop immediately if the build or first detached run fails. A local image ID and a registry digest serve different purposes. The Never policy exercise requires a preloaded image on the selected node.</li>
+<li><strong>003</strong> Quoted the combined resource query. The unschedulable Pod drill now checks both the original and replacement UID. Discovery, readiness and placement are distinct observations.</li>
+<li><strong>004</strong> Separated admission rejection from API readiness troubleshooting. Checked quorum for one through five voters and the three-versus-two partition. One endpoint status sample cannot prove failover. The worker drill limits the stop to the verified container ID.</li>
+<li><strong>005</strong> The replacement test checks that the deleted UID is gone and all three Pods report Ready. Added a kubeconfig check for diff, clarified invalid-replica evidence and distinguished environment, projected volume and subPath refresh behavior.</li>
+<li><strong>006</strong> Replaced a Base64 placeholder rejected by kubectl with an illustrative relative CA path. The merge uses the operating system path separator. Context inspection works offline. Real trust material and the provider login helper remain operator inputs.</li>
+<li><strong>007</strong> Separated endpoint inspection from single-attempt client creation in both clusters. Replaced a potentially stale rollout check with bounded polling for a new UID and Pod readiness.</li>
+<li><strong>008</strong> Clarified default-route selection and CRI evidence. Read the CA public key with privilege on restricted VM layouts. Wait for worker registration before checking readiness. Flannel version, CIDR and manifest provenance remain deployment-specific.</li>
+<li><strong>009</strong> Check for the expected ClusterIP and original Pod UID. Limited the DNS experiment to the client lifetime. Compared the healthy and loopback resolver configurations and checked the repaired ClusterFirst variant.</li>
+<li><strong>010</strong> The project now prints baseline UIDs and checks the deleted UID, Pod readiness, a pending unschedulable replacement, the worker 2 survivor and post-recovery placement. Inspect the actual scheduling events before assigning cause. A11 requires one remaining backend. A12 requires two distinct workers.</li>
+</ul>
+<h2 id="evidence">Evidence</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result and interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PowerShell</td>
+<td>Parsed 181 fences. Reproduced array splitting in three helper calls. Verified that all three corrected calls passed one comma-delimited argument to a native argument recorder.</td>
+</tr>
+<tr>
+<td>Bash</td>
+<td>All 28 fences passed bash -n. No VM settings changed.</td>
+</tr>
+<tr>
+<td>Kubernetes CLI</td>
+<td>Matched 457 extracted invocation lines against command help for 37 kubectl and kubeadm command paths, screening option names. Checked 38 kind lines against local help. This screen cannot establish permissions, runtime success or flag combinations.</td>
+</tr>
+<tr>
+<td>YAML</td>
+<td>17 valid Kubernetes objects passed strict 1.37 checks. One deliberate string-valued replica count failed as expected and passed after correction. Checked four kind node layouts, one partial teaching fragment and one kubeconfig separately.</td>
+</tr>
+<tr>
+<td>Variants</td>
+<td>Validated six derived objects for local image recovery, selector removal, scaling, alternate ConfigMap ownership proposal, DNS recovery and rollout annotation. Matched three Service selectors, namespaces, named ports and probes to Deployment templates. Checked the ConfigMap key reference.</td>
+</tr>
+<tr>
+<td>Local execution</td>
+<td>18 kubectl client dry runs generated schema-valid Namespace, Deployment and client Pod objects. A local discovery fixture answered API metadata requests. Confirmed context listing, context-only overlay creation, merge, explicit file isolation and namespace selection. kubeadm listed the expected images with a warning about the missing default route on this host.</td>
+</tr>
+<tr>
+<td>Failure cases</td>
+<td>15 PowerShell fixture cases passed. For 005, 007 and 010 tested correct replacement, wrong UID removed and unready replacement. For 010 tested normal drain, blocked drain, unready survivor, missing scheduling evidence, correct recovery and same-worker recovery. The mock recorded uncordon attempts on all four drain paths.</td>
+</tr>
+<tr>
+<td>Repository</td>
+<td>The existing offline checker passed across 105 chapters using its own 1.34 schema baseline. The historical reference audit records the earlier revision. Section links below point to the corrected chapters.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="additional-command-references">Additional command references</h3>
+<p>Use <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing">PowerShell argument parsing</a>, <a href="https://docs.docker.com/reference/cli/docker/">Docker CLI</a>, <a href="https://docs.docker.com/reference/dockerfile/">Dockerfile reference</a>, <a href="https://kubernetes.io/docs/reference/kubectl/">kubectl command reference</a>, <a href="https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/">kubeconfig fields</a> and <a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/">Deployment API</a> alongside the chapter sources.</p>
+<h3 id="remaining-operational-tests">Remaining operational tests</h3>
+<p>Run 001–007 and 009–010 on disposable Windows hosts with Docker Desktop. Check image loading, port forwarding, node interruption, field conflicts, credential isolation, Minikube profile cleanup, DNS, rolling updates, eviction and recovery. Run 008 on two Ubuntu VMs with an approved runtime and reviewed Flannel release. Validate the actual network, join, service traffic and snapshot rollback. Provider CLI authentication requires authorized test accounts. Native Windows PowerShell 5.1, cloud operations, independent acceptance and live clusters were outside the available environment. No demonstration failure should count as a pass without the expected cause.</p>
+<h2 id="section-index">Section index</h2>
+<p>Each chapter link opens the corrected Markdown. Fence counts include illustrative blocks. Source numbers correspond to the <a href="REFERENCE-AUDIT.html">original inventory</a>. Local rows concern reporting and progression rules.</p>
+<h3 id="001--what-is-kubernetes-architecture-and-use-cases">001 · What Is Kubernetes? Architecture and Use Cases</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#2-what-is-kubernetes">2. What is Kubernetes?</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#3-architecture-and-terminology">3. Architecture and terminology</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#4-prerequisites-and-safety">4. Prerequisites and safety</a></td>
+<td>1 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/">R439</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#5-hands-on-lab--your-first-kubernetes-cluster">5. Hands-on lab — Your first Kubernetes cluster</a></td>
+<td>8 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">R360</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#6-troubleshooting-practice">6. Troubleshooting practice</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#7-production-operations-perspective">7. Production operations perspective</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#8-validation-and-acceptance-checklist">8. Validation and acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#9-cleanup">9. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#10-knowledge-check">10. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a></td>
+</tr>
+<tr>
+<td><a href="chapters/001-what-is-kubernetes.html#11-chapter-completion-status">11. Chapter completion status</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="002--containers-images-and-container-runtimes">002 · Containers, Images and Container Runtimes</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#1-objectives-and-outcomes">1. Objectives and outcomes</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/cri/">R256</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#2-mental-model-from-source-code-to-running-workload">2. Mental model: from source code to running workload</a></td>
+<td>Prose</td>
+<td><a href="https://docs.docker.com/engine/storage/drivers/">R150</a> <a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#3-image-internals">3. Image internals</a></td>
+<td>1 text</td>
+<td><a href="https://docs.docker.com/engine/storage/drivers/">R150</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#4-runtime-architecture-docker-vs-containerd-vs-cri-o">4. Runtime architecture: Docker vs containerd vs CRI-O</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/cri/">R256</a> <a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#5-prerequisites-and-guardrails">5. Prerequisites and guardrails</a></td>
+<td>2 powershell</td>
+<td><a href="https://docs.docker.com/engine/network/port-publishing/">R149</a> <a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#6-hands-on-lab-a--build-and-inspect-an-image">6. Hands-on Lab A — Build and inspect an image</a></td>
+<td>5 powershell</td>
+<td><a href="https://docs.docker.com/engine/network/port-publishing/">R149</a> <a href="https://docs.docker.com/engine/storage/drivers/">R150</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#7-hands-on-lab-b--use-the-image-in-kubernetes">7. Hands-on Lab B — Use the image in Kubernetes</a></td>
+<td>7 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">R360</a> <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#8-failure-injection--errimageneverpull-and-recovery">8. Failure injection — ErrImageNeverPull and recovery</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/images/image_manager.go">R209</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#9-troubleshooting-decision-table">9. Troubleshooting decision table</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#10-production-practices-and-sre-runbook">10. Production practices and SRE runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#11-cleanup-and-rollback">11. Cleanup and rollback</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://docs.docker.com/engine/storage/drivers/">R150</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#12-acceptance-checklist">12. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">R360</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#13-knowledge-check">13. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://docs.docker.com/engine/storage/drivers/">R150</a> <a href="https://kubernetes.io/docs/concepts/containers/cri/">R256</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+</tr>
+<tr>
+<td><a href="chapters/002-containers-images-and-container-runtimes.html#14-chapter-status-and-next-step">14. Chapter status and next step</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="003--kubernetes-architecture-and-components">003 · Kubernetes Architecture and Components</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#2-architecture-overview">2. Architecture overview</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/concepts/architecture/control-plane-node-communication/">R239</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#3-control-plane-components">3. Control-plane components</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/">R417</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#4-node-components">4. Node components</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/concepts/containers/cri/">R256</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#5-add-ons-versus-core-components">5. Add-ons versus core components</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/">R295</a> <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#6-request-flow-deployment-to-running-pod">6. Request flow: Deployment to running Pod</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#7-prerequisites-and-lab-safety">7. Prerequisites and lab safety</a></td>
+<td>1 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#8-hands-on-lab-a--inspect-the-control-plane">8. Hands-on lab A — Inspect the control plane</a></td>
+<td>5 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/">R417</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#9-hands-on-lab-b--trace-workload-reconciliation">9. Hands-on lab B — Trace workload reconciliation</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">R272</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#10-hands-on-lab-c--diagnose-an-unschedulable-pod">10. Hands-on lab C — Diagnose an unschedulable Pod</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">R367</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#11-troubleshooting-playbook">11. Troubleshooting playbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#12-managed-kubernetes-eks-aks-gke">12. Managed Kubernetes: EKS, AKS, GKE</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility">R035</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/security.html">R108</a> <a href="https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts">R462</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#13-production-sre-practices">13. Production SRE practices</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#14-acceptance-checklist">14. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">R272</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#15-cleanup">15. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#16-knowledge-check">16. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/003-kubernetes-architecture-and-components.html#17-status-and-next-chapter">17. Status and next chapter</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="004--control-plane-worker-nodes-and-etcd">004 · Control Plane, Worker Nodes and etcd</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#2-architecture-and-failure-domains">2. Architecture and failure domains</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#3-control-plane-components">3. Control-plane components</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/">R238</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#4-worker-node-components">4. Worker-node components</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#5-etcd-fundamentals">5. etcd fundamentals</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/faq/">R167</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#6-prerequisites-and-environment">6. Prerequisites and environment</a></td>
+<td>1 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#7-lab-a--build-a-control-plane--worker-cluster">7. Lab A — Build a control-plane + worker cluster</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#8-lab-b--inspect-control-plane-health-and-etcd-safely">8. Lab B — Inspect control-plane health and etcd safely</a></td>
+<td>3 powershell</td>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">R174</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#9-lab-c--pod-placement-and-worker-node-disruption">9. Lab C — Pod placement and worker-node disruption</a></td>
+<td>4 powershell</td>
+<td><a href="https://docs.docker.com/reference/cli/docker/container/stop/">R152</a> <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#10-etcd-and-control-plane-troubleshooting-runbook">10. etcd and control-plane troubleshooting runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#11-managed-platform-operational-boundaries">11. Managed platform operational boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://learn.microsoft.com/en-us/azure/aks/auto-upgrade-cluster">R449</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#12-production-reliability-and-security-practices">12. Production reliability and security practices</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#13-acceptance-checklist">13. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">R174</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#14-cleanup-and-rollback">14. Cleanup and rollback</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#15-knowledge-check">15. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/faq/">R167</a> <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+</tr>
+<tr>
+<td><a href="chapters/004-control-plane-worker-nodes-and-etcd.html#16-chapter-status">16. Chapter status</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="005--kubernetes-objects-yaml-and-declarative-management">005 · Kubernetes Objects, YAML and Declarative Management</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#2-kubernetes-api-object-model">2. Kubernetes API object model</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/names/">R270</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/">R269</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#3-yaml-fundamentals">3. YAML fundamentals</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/">R431</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#5-prerequisites-and-safety">5. Prerequisites and safety</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</a></td>
+<td>6 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">R347</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a> <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</a></td>
+<td>6 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">R347</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a> <a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#11-cleanup-and-rollback">11. Cleanup and rollback</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#12-acceptance-checklist">12. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/">R347</a> <a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#13-knowledge-check">13. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/">R269</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/">R268</a></td>
+</tr>
+<tr>
+<td><a href="chapters/005-kubernetes-objects-yaml-and-declarative-management.html#14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="006--kubectl-installation-and-kubeconfig">006 · kubectl Installation and kubeconfig</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#2-how-kubectl-communicates-with-kubernetes">2. How kubectl communicates with Kubernetes</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/controlling-access/">R288</a> <a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">R397</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#3-install-kubectl-on-windows">3. Install kubectl on Windows</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/">R439</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#4-kubeconfig-structure">4. kubeconfig structure</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/">R343</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#5-kubeconfig-precedence-and-context-commands">5. kubeconfig precedence and context commands</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_set-context/">R350</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#6-lab-prerequisites-and-safety-boundaries">6. Lab prerequisites and safety boundaries</a></td>
+<td>1 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#7-hands-on-lab-a--create-and-inspect-a-local-kubeconfig">7. Hands-on Lab A — Create and inspect a local kubeconfig</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">R351</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#8-hands-on-lab-b--namespace-and-context-operations">8. Hands-on Lab B — Namespace and context operations</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_set-context/">R350</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">R271</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#9-hands-on-lab-c--authentication-authorization-and-safe-troubleshooting">9. Hands-on Lab C — Authentication, authorization, and safe troubleshooting</a></td>
+<td>5 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">R349</a> <a href="https://kubernetes.io/docs/concepts/security/controlling-access/">R288</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#10-kubeconfig-backup-merge-and-credential-hygiene">10. kubeconfig backup, merge, and credential hygiene</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">R351</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#11-eks-aks-and-gke-kubeconfig-workflows">11. EKS, AKS, and GKE kubeconfig workflows</a></td>
+<td>7 powershell</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">R037</a> <a href="https://cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials">R044</a> <a href="https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html">R068</a> <a href="https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication">R468</a> <a href="https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest">R498</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#12-troubleshooting-runbook">12. Troubleshooting runbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/controlling-access/">R288</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#13-production-sre-operating-procedure">13. Production SRE operating procedure</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#14-cleanup">14. Cleanup</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#16-knowledge-check">16. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">R397</a></td>
+</tr>
+<tr>
+<td><a href="chapters/006-kubectl-installation-and-kubeconfig.html#17-chapter-status-and-next-chapter">17. Chapter status and next chapter</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="007--kubernetes-local-lab-with-kind-and-minikube">007 · Kubernetes Local Lab with kind and Minikube</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://minikube.sigs.k8s.io/docs/start/">R510</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#2-local-kubernetes-architecture">2. Local Kubernetes architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> <a href="https://minikube.sigs.k8s.io/docs/drivers/docker/">R508</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#3-prerequisites">3. Prerequisites</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/tools/">R438</a> <a href="https://minikube.sigs.k8s.io/docs/start/">R510</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#4-lab-safety-rules">4. Lab safety rules</a></td>
+<td>1 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://minikube.sigs.k8s.io/docs/commands/profile/">R506</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#5-hands-on-lab-a--create-a-two-node-kind-cluster">5. Hands-on Lab A — Create a two-node kind cluster</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#6-hands-on-lab-b--deploy-expose-and-reconcile-a-kind-workload">6. Hands-on Lab B — Deploy, expose, and reconcile a kind workload</a></td>
+<td>7 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">R360</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">R367</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#7-hands-on-lab-c--create-a-minikube-cluster">7. Hands-on Lab C — Create a Minikube cluster</a></td>
+<td>8 powershell</td>
+<td><a href="https://minikube.sigs.k8s.io/docs/commands/start/">R507</a> <a href="https://minikube.sigs.k8s.io/docs/drivers/docker/">R508</a> <a href="https://minikube.sigs.k8s.io/docs/commands/addons/">R504</a> <a href="https://minikube.sigs.k8s.io/docs/handbook/accessing/">R509</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#8-hands-on-lab-d--context-isolation-and-comparison">8. Hands-on Lab D — Context isolation and comparison</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">R253</a> <a href="https://minikube.sigs.k8s.io/docs/commands/profile/">R506</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#9-troubleshooting-runbook">9. Troubleshooting runbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_run/">R363</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#10-production-sre-perspective">10. Production SRE perspective</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#11-cleanup-and-rollback">11. Cleanup and rollback</a></td>
+<td>6 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://minikube.sigs.k8s.io/docs/commands/delete/">R505</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#12-acceptance-checklist">12. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">R367</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#13-knowledge-check">13. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">R360</a></td>
+</tr>
+<tr>
+<td><a href="chapters/007-kubernetes-local-lab-with-kind-and-minikube.html#14-chapter-status-and-next-chapter">14. Chapter status and next chapter</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="008--kubeadm-cluster-installation">008 · kubeadm Cluster Installation</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/">R393</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#2-architecture-and-installation-flow">2. Architecture and installation flow</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/">R393</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/">R417</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#3-lab-design-and-prerequisites">3. Lab design and prerequisites</a></td>
+<td>1 bash</td>
+<td><a href="https://kubernetes.io/docs/reference/networking/ports-and-protocols/">R376</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">R396</a> <a href="https://kubernetes.io/releases/">R440</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#4-preflight-checks-on-both-linux-vms">4. Preflight checks on both Linux VMs</a></td>
+<td>2 bash</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">R396</a> <a href="https://kubernetes.io/docs/reference/networking/ports-and-protocols/">R376</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#5-lab-a--configure-linux-networking-and-containerd">5. Lab A — Configure Linux networking and containerd</a></td>
+<td>5 bash</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a> <a href="https://github.com/flannel-io/flannel">R193</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#6-lab-b--install-kubeadm-kubelet-and-kubectl">6. Lab B — Install kubeadm, kubelet, and kubectl</a></td>
+<td>4 bash</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">R396</a> <a href="https://kubernetes.io/docs/setup/release/version-skew-policy/">R397</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#7-lab-c--initialize-the-control-plane">7. Lab C — Initialize the control plane</a></td>
+<td>3 bash</td>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-config/">R380</a> <a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-init/">R381</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#8-lab-d--install-a-compatible-cni">8. Lab D — Install a compatible CNI</a></td>
+<td>2 bash</td>
+<td><a href="https://github.com/flannel-io/flannel">R193</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/">R393</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#9-lab-e--join-the-worker">9. Lab E — Join the worker</a></td>
+<td>5 bash</td>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-join/">R382</a> <a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-token/">R384</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">R367</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#10-lab-f--validate-application-scheduling-and-networking">10. Lab F — Validate application scheduling and networking</a></td>
+<td>3 bash</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">R399</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#11-troubleshooting-runbook">11. Troubleshooting runbook</a></td>
+<td>1 bash</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">R399</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#12-common-installation-mistakes">12. Common installation mistakes</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/">R396</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/">R393</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#13-production-design-considerations">13. Production design considerations</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/">R395</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#14-rollback-and-cleanup--disposable-vms-only">14. Rollback and cleanup — disposable VMs only</a></td>
+<td>2 bash</td>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/">R383</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/">R393</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">R399</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#16-knowledge-check">16. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-join/">R382</a> <a href="https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/">R383</a> <a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a></td>
+</tr>
+<tr>
+<td><a href="chapters/008-kubeadm-cluster-installation.html#17-chapter-status-and-next-chapter">17. Chapter status and next chapter</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="009--containerd-cni-and-coredns-configuration">009 · Containerd, CNI and CoreDNS Configuration</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#1-learning-objectives">1. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#2-architecture-from-pod-specification-to-networked-container">2. Architecture: from Pod specification to networked container</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/">R295</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#3-containerd-and-cri-fundamentals">3. Containerd and CRI fundamentals</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#4-cni-and-pod-networking-fundamentals">4. CNI and Pod networking fundamentals</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/">R295</a> <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a> <a href="https://github.com/flannel-io/flannel">R193</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network">R458</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#5-coredns-and-service-discovery">5. CoreDNS and service discovery</a></td>
+<td>Prose</td>
+<td><a href="https://coredns.io/plugins/forward/">R057</a> <a href="https://coredns.io/plugins/kubernetes/">R058</a> <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/">R405</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#6-prerequisites-and-safety">6. Prerequisites and safety</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#7-lab-a--create-and-inspect-a-two-node-kind-cluster">7. Lab A — Create and inspect a two-node kind cluster</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> <a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#8-lab-b--inspect-containerd-and-cri">8. Lab B — Inspect containerd and CRI</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a> <a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#9-lab-c--deploy-workloads-and-inspect-pod-ip-routing">9. Lab C — Deploy workloads and inspect Pod IP routing</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/">R295</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#10-lab-d--validate-coredns-and-cluster-dns">10. Lab D — Validate CoreDNS and cluster DNS</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">R399</a> <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://coredns.io/plugins/kubernetes/">R058</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#11-lab-e--simulate-dns-misconfiguration-safely">11. Lab E — Simulate DNS misconfiguration safely</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#12-troubleshooting-runbook">12. Troubleshooting runbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">R399</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/">R423</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#13-production-configuration-and-change-management">13. Production configuration and change management</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a> <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">R302</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#14-cleanup">14. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#16-knowledge-check">16. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/container-runtimes/">R392</a> <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a></td>
+</tr>
+<tr>
+<td><a href="chapters/009-containerd-cni-and-coredns-configuration.html#17-chapter-status-and-next-chapter">17. Chapter status and next chapter</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="010--cluster-installation-and-verification-project">010 · Cluster Installation and Verification Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#1-project-overview">1. Project overview</a></td>
+<td>Prose</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#2-learning-objectives">2. Learning objectives</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#3-architecture-and-success-criteria">3. Architecture and success criteria</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#4-prerequisites-and-safety">4. Prerequisites and safety</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#5-lab-a--provision-a-reproducible-cluster">5. Lab A — Provision a reproducible cluster</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#6-lab-b--deploy-a-topology-aware-workload">6. Lab B — Deploy a topology-aware workload</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#7-lab-c--verify-coredns-cni-and-service-connectivity">7. Lab C — Verify CoreDNS, CNI, and Service connectivity</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#8-lab-d--test-reconciliation">8. Lab D — Test reconciliation</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#9-lab-e--controlled-rolling-update-and-rollback">9. Lab E — Controlled rolling update and rollback</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">R359</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_undo/">R362</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#10-lab-f--controlled-worker-drain-and-recovery">10. Lab F — Controlled worker drain and recovery</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#11-troubleshooting-decision-tree">11. Troubleshooting decision tree</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#12-evidence-and-handover-report-template">12. Evidence and handover report template</a></td>
+<td>1 markdown</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#13-production-readiness-gaps">13. Production readiness gaps</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#14-cleanup-and-rollback">14. Cleanup and rollback</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#16-knowledge-check">16. Knowledge check</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/010-cluster-installation-and-verification-project.html#17-part-02-completion-checkpoint">17. Part 02 completion checkpoint</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-001-010.md">Markdown source</a></footer></main></div></body></html>

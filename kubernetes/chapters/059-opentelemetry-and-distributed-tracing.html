@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 059 — OpenTelemetry and Distributed Tracing · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 059 — OpenTelemetry and Distributed Tracing</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-distributed-tracing-architecture">2. Distributed tracing architecture</a><a href="#3-opentelemetry-components">3. OpenTelemetry components</a><a href="#4-safety-and-environment-prerequisites">4. Safety and environment prerequisites</a><a href="#5-lab-1--map-a-request-path-and-trace-model">5. Lab 1 — Map a request path and trace model</a><a href="#6-lab-2--understand-w3c-trace-context">6. Lab 2 — Understand W3C trace context</a><a href="#7-lab-3--configure-an-isolated-opentelemetry-collector">7. Lab 3 — Configure an isolated OpenTelemetry Collector</a><a href="#8-lab-4--verify-http-propagation-with-python">8. Lab 4 — Verify HTTP propagation with Python</a><a href="#9-lab-5--trace-to-log-correlation">9. Lab 5 — Trace-to-log correlation</a><a href="#10-lab-6--sampling-and-collector-resilience">10. Lab 6 — Sampling and collector resilience</a><a href="#11-lab-7--slow-request-investigation-tabletop">11. Lab 7 — Slow request investigation tabletop</a><a href="#12-trace-instrumentation-patterns">12. Trace instrumentation patterns</a><a href="#13-production-troubleshooting-matrix">13. Production troubleshooting matrix</a><a href="#14-production-tracing-runbook">14. Production tracing runbook</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 12 — Monitoring and Observability</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-059--opentelemetry-and-distributed-tracing">Chapter 059 — OpenTelemetry and Distributed Tracing</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, platform engineers and application developers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-distributed-tracing-architecture">2. Distributed tracing architecture</a><a href="#3-opentelemetry-components">3. OpenTelemetry components</a><a href="#4-safety-and-environment-prerequisites">4. Safety and environment prerequisites</a><a href="#5-lab-1--map-a-request-path-and-trace-model">5. Lab 1 — Map a request path and trace model</a><a href="#6-lab-2--understand-w3c-trace-context">6. Lab 2 — Understand W3C trace context</a><a href="#7-lab-3--configure-an-isolated-opentelemetry-collector">7. Lab 3 — Configure an isolated OpenTelemetry Collector</a><a href="#8-lab-4--verify-http-propagation-with-python">8. Lab 4 — Verify HTTP propagation with Python</a><a href="#9-lab-5--trace-to-log-correlation">9. Lab 5 — Trace-to-log correlation</a><a href="#10-lab-6--sampling-and-collector-resilience">10. Lab 6 — Sampling and collector resilience</a><a href="#11-lab-7--slow-request-investigation-tabletop">11. Lab 7 — Slow request investigation tabletop</a><a href="#12-trace-instrumentation-patterns">12. Trace instrumentation patterns</a><a href="#13-production-troubleshooting-matrix">13. Production troubleshooting matrix</a><a href="#14-production-tracing-runbook">14. Production tracing runbook</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 12 — Observability and Monitoring</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-059--opentelemetry-and-distributed-tracing">Chapter 059 — OpenTelemetry and Distributed Tracing</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, platform engineers and application developers<br />
 <strong>Prerequisites:</strong> Chapters 056–058; kubectl, Windows PowerShell; an approved staging cluster; familiarity with HTTP and Prometheus</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A patient-facing API request passes through an ingress controller, an application gateway, two microservices and PostgreSQL. The user experiences 12-second response times, but Pod readiness, node CPU and memory appear normal. Logs are spread across services, and no single log entry explains the end-to-end delay.</p>
@@ -134,7 +132,7 @@
 <p>Labs 1–2 are design exercises. Lab 4 runs locally without Kubernetes by default. Lab 3 and the optional export step require a disposable Linux staging environment and permission to create and remove a dedicated namespace. Labs 5–7 cover evidence, capacity and incident analysis.</p>
 <p>Use synthetic data only. Exclude patient identifiers, credentials, cookies, request bodies, SQL parameters and raw URLs from telemetry. Prefer an allowlist at instrumentation time. Review resource attributes, exception messages and baggage as well as span attributes. A detailed debug exporter writes to container logs that may be collected centrally. Check log access and retention before proceeding.</p>
 <pre><code class="language-powershell">$ctx = kubectl config current-context
-if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw &quot;Missing context&quot; }
 $ctx
 </code></pre>
 <p>Verify that the context belongs to the sandbox before the following checks. If any required permission is missing, use the local exercise only.</p>
@@ -142,6 +140,11 @@ $ctx
 kubectl --context $ctx auth can-i delete namespaces
 kubectl --context $ctx auth can-i create deployments.apps -n ch059
 kubectl --context $ctx auth can-i create configmaps -n ch059
+kubectl --context $ctx auth can-i get deployments.apps -n ch059
+kubectl --context $ctx auth can-i list pods -n ch059
+kubectl --context $ctx auth can-i get pods -n ch059
+# Verify the streaming verbs used by the approved client and server.
+kubectl --context $ctx auth can-i get pods --subresource=portforward -n ch059
 kubectl --context $ctx auth can-i create pods --subresource=portforward -n ch059
 kubectl --context $ctx auth can-i get pods --subresource=log -n ch059
 </code></pre>
@@ -221,9 +224,9 @@ kubectl --context $ctx auth can-i get pods --subresource=log -n ch059
 <h2 id="7-lab-3--configure-an-isolated-opentelemetry-collector">7. Lab 3 — Configure an isolated OpenTelemetry Collector</h2>
 <p><strong>Optional staging path.</strong> This Collector accepts only OTLP/HTTP on Pod loopback. Use kubectl port-forward to reach it. No Service or public listener is required. The debug exporter is for inspecting synthetic spans. There is no persistent trace backend. The pinned contrib image is a training example. Verify the approved digest and component compatibility before execution.</p>
 <pre><code class="language-powershell">$created = kubectl --context $ctx create namespace ch059 -o json
-if ($LASTEXITCODE -ne 0) { throw "Use a fresh namespace" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Use a fresh namespace&quot; }
 $labUid = ($created | ConvertFrom-Json).metadata.uid
-if (!$labUid) { throw "Missing namespace identity" }
+if (!$labUid) { throw &quot;Missing namespace identity&quot; }
 </code></pre>
 <p>Save these two resources as <code>ch059-collector.yaml</code>.</p>
 <pre><code class="language-yaml">apiVersion: v1
@@ -275,7 +278,7 @@ spec:
       containers:
         - name: collector
           image: otel/opentelemetry-collector-contrib:0.167.0
-          args: ["--config=/etc/otelcol/config.yaml"]
+          args: [&quot;--config=/etc/otelcol/config.yaml&quot;]
           ports:
             - containerPort: 4318
           resources:
@@ -295,9 +298,9 @@ spec:
             name: otel-collector-config
 </code></pre>
 <pre><code class="language-powershell">kubectl --context $ctx create -f .\ch059-collector.yaml
-if ($LASTEXITCODE -ne 0) { throw "Inspect partial setup" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Inspect partial setup&quot; }
 kubectl --context $ctx -n ch059 rollout status deployment/otel-collector --timeout=180s
-if ($LASTEXITCODE -ne 0) { throw "Inspect Collector startup logs" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Inspect Collector startup logs&quot; }
 kubectl --context $ctx -n ch059 logs deployment/otel-collector --tail=40
 kubectl --context $ctx -n ch059 port-forward --address 127.0.0.1 deployment/otel-collector 14318:4318
 </code></pre>
@@ -305,9 +308,10 @@ kubectl --context $ctx -n ch059 port-forward --address 127.0.0.1 deployment/otel
 <h2 id="8-lab-4--verify-http-propagation-with-python">8. Lab 4 — Verify HTTP propagation with Python</h2>
 <p>Use a separate local PowerShell session with Python 3.12 and a clean environment without inherited OTLP credentials, custom headers or proxies for loopback. The example uses two SDK providers in one process, separate threads and a real HTTP request. It uses manual instrumentation to expose the propagation steps. In a framework with automatic instrumentation, check for existing spans before adding manual client or server spans.</p>
 <pre><code class="language-powershell">python -m venv .venv-ch059
+if ($LASTEXITCODE -ne 0) { throw &quot;Virtual environment creation failed&quot; }
 $py = '.\.venv-ch059\Scripts\python.exe'
 &amp; $py -m pip install opentelemetry-sdk==1.46.2 opentelemetry-exporter-otlp-proto-http==1.46.2
-if ($LASTEXITCODE -ne 0) { throw "Check Python environment" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Check Python environment&quot; }
 </code></pre>
 <p>Save as <code>trace_demo.py</code>. The default run needs no Collector. With <code>--export</code> both providers send OTLP/HTTP protobuf to the local forward. Simple span processing is synchronous and suitable for this small demonstration. Use batching and explicit shutdown handling when designing a real service.</p>
 <pre><code class="language-python">import argparse
@@ -327,9 +331,9 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 
 
 def provider(name, export):
-    sdk = TracerProvider(resource=Resource({"service.name": name}), sampler=ALWAYS_ON)
+    sdk = TracerProvider(resource=Resource({&quot;service.name&quot;: name}), sampler=ALWAYS_ON)
     if export:
-        sender = OTLPSpanExporter(endpoint="http://127.0.0.1:14318/v1/traces", timeout=3)
+        sender = OTLPSpanExporter(endpoint=&quot;http://127.0.0.1:14318/v1/traces&quot;, timeout=3)
         sdk.add_span_processor(SimpleSpanProcessor(sender))
     return sdk
 
@@ -337,15 +341,15 @@ def provider(name, export):
 def identity(span):
     ctx = span.get_span_context()
     return {
-        "trace_id": f"{ctx.trace_id:032x}",
-        "span_id": f"{ctx.span_id:016x}",
-        "parent_id": f"{span.parent.span_id:016x}" if span.parent else None,
+        &quot;trace_id&quot;: f&quot;{ctx.trace_id:032x}&quot;,
+        &quot;span_id&quot;: f&quot;{ctx.span_id:016x}&quot;,
+        &quot;parent_id&quot;: f&quot;{span.parent.span_id:016x}&quot; if span.parent else None,
     }
 
 
 def run(drop, export):
-    caller = provider("ch059-client", export)
-    api = provider("ch059-api", export)
+    caller = provider(&quot;ch059-client&quot;, export)
+    api = provider(&quot;ch059-api&quot;, export)
     propagator = TraceContextTextMapPropagator()
     spans = {}
 
@@ -355,66 +359,68 @@ def run(drop, export):
 
         def do_GET(self):
             incoming = propagator.extract(self.headers)
-            tracer = api.get_tracer("ch059")
-            with tracer.start_as_current_span("GET /work", context=incoming,
+            tracer = api.get_tracer(&quot;ch059&quot;)
+            with tracer.start_as_current_span(&quot;GET /work&quot;, context=incoming,
                                               kind=SpanKind.SERVER) as server:
-                spans["server"] = identity(server)
-                with tracer.start_as_current_span("validate") as child:
-                    spans["child"] = identity(child)
-                    print(json.dumps(dict(spans["child"], service="ch059-api",
+                spans[&quot;server&quot;] = identity(server)
+                with tracer.start_as_current_span(&quot;validate&quot;) as child:
+                    spans[&quot;child&quot;] = identity(child)
+                    print(json.dumps(dict(spans[&quot;child&quot;], service=&quot;ch059-api&quot;,
                                           timestamp=datetime.now(timezone.utc).isoformat(),
-                                          message="synthetic validation")))
+                                          message=&quot;synthetic validation&quot;)))
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b"ok")
+                self.wfile.write(b&quot;ok&quot;)
 
     try:
-        with HTTPServer(("127.0.0.1", 0), Handler) as http:
+        with HTTPServer((&quot;127.0.0.1&quot;, 0), Handler) as http:
             http.timeout = 10
             thread = Thread(target=http.handle_request, daemon=True)
             thread.start()
-            tracer = caller.get_tracer("ch059")
-            with tracer.start_as_current_span("GET", kind=SpanKind.CLIENT) as client:
-                spans["client"] = identity(client)
+            tracer = caller.get_tracer(&quot;ch059&quot;)
+            with tracer.start_as_current_span(&quot;GET&quot;, kind=SpanKind.CLIENT) as client:
+                spans[&quot;client&quot;] = identity(client)
                 headers = {}
                 if not drop:
                     propagator.inject(headers)
-                conn = HTTPConnection("127.0.0.1", http.server_port, timeout=15)
+                conn = HTTPConnection(&quot;127.0.0.1&quot;, http.server_port, timeout=15)
                 try:
-                    conn.request("GET", "/work", headers=headers)
+                    conn.request(&quot;GET&quot;, &quot;/work&quot;, headers=headers)
                     response = conn.getresponse()
-                    if response.status != 200 or response.read() != b"ok":
-                        raise RuntimeError("Unexpected HTTP response")
+                    if response.status != 200 or response.read() != b&quot;ok&quot;:
+                        raise RuntimeError(&quot;Unexpected HTTP response&quot;)
                 finally:
                     conn.close()
             thread.join(timeout=15)
             if thread.is_alive():
-                raise RuntimeError("Server did not finish")
+                raise RuntimeError(&quot;Server did not finish&quot;)
     finally:
         caller.shutdown()
         api.shutdown()
 
-    c, s, h = (spans[k] for k in ("client", "server", "child"))
+    c, s, h = (spans[k] for k in (&quot;client&quot;, &quot;server&quot;, &quot;child&quot;))
     print(json.dumps(spans, indent=2))
-    if h["trace_id"] != s["trace_id"] or h["parent_id"] != s["span_id"]:
-        raise RuntimeError("Local child context failed")
+    if h[&quot;trace_id&quot;] != s[&quot;trace_id&quot;] or h[&quot;parent_id&quot;] != s[&quot;span_id&quot;]:
+        raise RuntimeError(&quot;Local child context failed&quot;)
     if drop:
-        if s["parent_id"] is not None or c["trace_id"] == s["trace_id"]:
-            raise RuntimeError("Expected a separate server trace")
-    elif c["trace_id"] != s["trace_id"] or s["parent_id"] != c["span_id"]:
-        raise RuntimeError("HTTP context failed")
-    print("PASS local relationships only")
+        if s[&quot;parent_id&quot;] is not None or c[&quot;trace_id&quot;] == s[&quot;trace_id&quot;]:
+            raise RuntimeError(&quot;Expected a separate server trace&quot;)
+    elif c[&quot;trace_id&quot;] != s[&quot;trace_id&quot;] or s[&quot;parent_id&quot;] != c[&quot;span_id&quot;]:
+        raise RuntimeError(&quot;HTTP context failed&quot;)
+    print(&quot;PASS local relationships only&quot;)
 
 
-if __name__ == "__main__":
+if __name__ == &quot;__main__&quot;:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--drop-header", action="store_true")
-    parser.add_argument("--export", action="store_true")
+    parser.add_argument(&quot;--drop-header&quot;, action=&quot;store_true&quot;)
+    parser.add_argument(&quot;--export&quot;, action=&quot;store_true&quot;)
     args = parser.parse_args()
     run(args.drop_header, args.export)
 </code></pre>
 <pre><code class="language-powershell">&amp; $py .\trace_demo.py
+if ($LASTEXITCODE -ne 0) { throw &quot;Propagation check failed&quot; }
 &amp; $py .\trace_demo.py --drop-header
+if ($LASTEXITCODE -ne 0) { throw &quot;Dropped-header check failed&quot; }
 </code></pre>
 <div class="scroll"><table>
 <thead>
@@ -611,27 +617,27 @@ if __name__ == "__main__":
 <p>Record trace IDs as incident evidence only in approved internal systems, capture telemetry gaps, adjust instrumentation/sampling and assign follow-ups.</p>
 <h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
 <ul>
-<li>☐ Trace, span, trace ID and context propagation understood.</li>
-<li>☐ OpenTelemetry API, SDK, Collector and backend roles distinguished.</li>
-<li>☐ W3C Trace Context and async propagation reviewed.</li>
-<li>☐ Isolated Collector configured and logs inspected.</li>
-<li>☐ Example service instrumentation reviewed or executed in staging.</li>
-<li>☐ Trace-to-log correlation and UTC timestamps validated.</li>
-<li>☐ Sampling and Collector backpressure risks assessed.</li>
-<li>☐ Sensitive attribute handling and access controls documented.</li>
-<li>☐ Slow-request incident tabletop completed.</li>
-<li>☐ Production runbook and SLI acceptance documented.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Trace, span, trace ID and context propagation understood.</li>
+<li>[ ] OpenTelemetry API, SDK, Collector and backend roles distinguished.</li>
+<li>[ ] W3C Trace Context and async propagation reviewed.</li>
+<li>[ ] Isolated Collector configured and logs inspected.</li>
+<li>[ ] Example service instrumentation reviewed or executed in staging.</li>
+<li>[ ] Trace-to-log correlation and UTC timestamps validated.</li>
+<li>[ ] Sampling and Collector backpressure risks assessed.</li>
+<li>[ ] Sensitive attribute handling and access controls documented.</li>
+<li>[ ] Slow-request incident tabletop completed.</li>
+<li>[ ] Production runbook and SLI acceptance documented.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="16-cleanup">16. Cleanup</h2>
 <p>Skip these commands for local-only runs. Stop port-forwarding and confirm that the original Lab 3 namespace contains only disposable resources. Namespace deletion removes everything in it.</p>
 <pre><code class="language-powershell">kubectl --context $ctx -n ch059 get deployment,configmap,pods
 $uid = kubectl --context $ctx get namespace ch059 -o jsonpath='{.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw &quot;Check namespace identity&quot; }
 kubectl --context $ctx delete namespace ch059 --timeout=120s
 </code></pre>
 <p>This lab does not install or change any production tracing infrastructure.</p>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent technical review pending.</p>
 <h2 id="17-references">17. References</h2>
 <ul>
 <li><a href="https://opentelemetry.io/docs/">OpenTelemetry Documentation</a></li>
@@ -649,7 +655,6 @@ kubectl --context $ctx delete namespace ch059 --timeout=120s
 <li><a href="https://opentelemetry.io/docs/collector/scaling/">Scaling the Collector</a></li>
 <li><a href="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0">Collector release v0.167.0</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="058-grafana-dashboards-and-alertmanager.html">← Previous · 058</a> · <a href="../index.html">Chapter index</a> · <a href="060-production-observability-and-alerting-project.html">Next · Chapter 060 — Production Observability and Alerting Project →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/059-opentelemetry-and-distributed-tracing.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/059-opentelemetry-and-distributed-tracing.md">Markdown source</a></footer></main></div></body></html>

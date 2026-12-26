@@ -1,0 +1,1196 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 071–080 · Documentation review and offline tests</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#corrections">Corrections</a><a href="#offline-evidence">Offline evidence</a><a href="#remaining-validation">Remaining validation</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-071080--documentation-review-and-offline-tests">Kubernetes Chapters 071–080 · Documentation review and offline tests</h1>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/3d4d8b0a98444d315d2f28cb8992112f8af2b472/kubernetes">Starting revision</a> · <a href="REFERENCE-AUDIT.html">Reference inventory</a></p>
+<p>The review covers 201 numbered sections, including commands, manifests and operating decisions. The index maps each section to relevant upstream material. Local marks course exercises or editorial content. Incident thresholds, lab names, example recovery targets and approval steps are tutorial choices. The 149 chapter and reference pairs cover 100 distinct destinations in this batch. This count does not establish current availability of every link.</p>
+<h2 id="corrections">Corrections</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>What changed and why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>071</td>
+<td>Identify original Velero uploads by backup UID. Long backup names can produce different label values. A synchronized backup has its own identity.</td>
+</tr>
+<tr>
+<td>072</td>
+<td>Check source endpoint identity and the trusted snapshot digest again before restoring. Verify the recovered revision before considering service startup.</td>
+</tr>
+<tr>
+<td>073</td>
+<td>Track Backup and Restore UIDs, reject warnings and check expiry. Require one completed volume operation linked to the intended controller and Pod.</td>
+</tr>
+<tr>
+<td>074</td>
+<td>Recheck target storage availability and read-only mode, imported backup identity and expiry. Check restored Pod identity around file validation.</td>
+</tr>
+<tr>
+<td>075</td>
+<td>Check the recovery Pod and convert offset-aware timestamps to UTC before calculating elapsed time across clock changes.</td>
+</tr>
+<tr>
+<td>076</td>
+<td>Check caller ARN, profile, configuration digest and EKS cluster identity, endpoint, VPC and state during provisioning.</td>
+</tr>
+<tr>
+<td>077</td>
+<td>Stop on failed dry runs. Check the admitted workload image, replica count, pool selection and Deployment identity before cleanup.</td>
+</tr>
+<tr>
+<td>078</td>
+<td>Require exact probe evidence and prevent overwrites. Verify EBS CSI and storage identities around teardown.</td>
+</tr>
+<tr>
+<td>079</td>
+<td>Check the three permitted Pod verbs and four operations outside the Role. Preserve zero Pending counts. Clarify the node group rollback decision before a control plane upgrade.</td>
+</tr>
+<tr>
+<td>080</td>
+<td>Use the wrapper's JSON output consistently, refresh access configuration, verify exact response and checkpoint evidence, and recheck storage binding between Pods.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="offline-evidence">Offline evidence</h2>
+<ul>
+<li>PowerShell 7.4.19 on Linux parsed 109 blocks. Static kubectl 1.37.0 screening covered 365 invocation lines using 19 help paths. Dynamic arguments and API responses need live validation.</li>
+<li>The 17 YAML fences contained 21 built-in objects checked against strict Kubernetes 1.37 schemas and four external objects. Used <a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml">VolumeSnapshot</a>, <a href="https://github.com/aws/karpenter-provider-aws/blob/main/pkg/apis/crds/karpenter.k8s.aws_ec2nodeclasses.yaml">EC2NodeClass</a>, <a href="https://github.com/kubernetes-sigs/karpenter/blob/main/pkg/apis/crds/karpenter.sh_nodepools.yaml">NodePool</a> and <a href="https://github.com/eksctl-io/eksctl/blob/main/pkg/apis/eksctl.io/v1alpha5/assets/schema.json">eksctl</a> schemas with synthetic values for placeholders. Checked Service selectors and ports, claim references and the RoleBinding. Schema validation omits admission rules and cloud lookups.</li>
+<li>Serialized one Backup and two Restore requests in PowerShell and checked them against Velero 1.18.0 CRD schemas. With mocked kubectl responses, Chapter 073 accepted matching evidence and rejected changed identities, warnings, failure, deletion, incomplete, duplicate and missing volume operations. See <a href="https://github.com/vmware-tanzu/velero/tree/v1.18.0/pkg/podvolume">volume controllers</a> and <a href="https://github.com/vmware-tanzu/velero/blob/v1.18.0/pkg/backup/actions/csi/pvc_action.go">CSI backup action</a>.</li>
+<li>Parsed seven Bash examples. Ran the final two Chapter 072 blocks with etcdutl 3.6.5 and a synthetic snapshot. An incorrect inventory digest stopped the restore. The matching snapshot restored offline from revision 2 to 3,600,002 with compaction requested. No restored member was started and watcher behavior remains untested.</li>
+<li>Ran both Python recovery branches, exact and missed limits, missing points, incomplete checks, invalid times and both New York daylight-saving transitions. The fall interval measured 150 minutes and the spring interval 90 minutes.</li>
+<li>Screened 77 AWS service command lines for operation names, flags and required inputs with local Botocore models. Compiled 18 JMESPath expressions. CLI-specific extensions such as update-kubeconfig require separate execution.</li>
+<li>Prometheus 3.5 promtool passed six synthetic cases across three queries, including zero Pending Pods, restart increase and false or unknown readiness. Chapter 080 writer and reader checks passed locally, including missing-file and overwrite rejection, using BusyBox 1.37 shell with local utilities in a temporary directory. The pinned 1.36 image remains untested.</li>
+<li>The curriculum checker passed across 105 chapters with 715 internal links and 585 distinct external URLs inventoried.</li>
+</ul>
+<h2 id="remaining-validation">Remaining validation</h2>
+<p>Run on Windows and isolated infrastructure with the intended versions. Verify real etcd startup and watch recovery, CSI snapshots, Velero data movement, cross-cluster recovery, EKS access, admission, Karpenter capacity, load balancing, storage, telemetry, upgrades, costs and cleanup. Use a single operator for destructive labs. A resource can change between a read and a later action. Independent review and publication remain pending.</p>
+<h2 id="section-index">Section index</h2>
+<h3 id="071--kubernetes-backup-strategy-and-rporto">071 · Kubernetes Backup Strategy and RPO/RTO</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#2-rpo-and-rto-fundamentals">2. RPO and RTO fundamentals</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#3-what-must-be-recoverable">3. What must be recoverable?</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#4-lab-1--build-the-recovery-inventory">4. Lab 1 — Build the recovery inventory</a></td>
+<td>2 powershell, 1 text</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#5-lab-2--map-backup-and-restore-dependencies">5. Lab 2 — Map backup and restore dependencies</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#6-lab-3--evaluate-kubernetes-resource-backups">6. Lab 3 — Evaluate Kubernetes resource backups</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/backup/">R561</a> <a href="https://velero.io/docs/main/csi-snapshot-data-movement/">R559</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#7-lab-4--csi-snapshots-and-persistent-volume-protection">7. Lab 4 — CSI snapshots and persistent volume protection</a></td>
+<td>1 powershell, 2 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://velero.io/docs/main/csi/">R560</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#8-lab-5--application-consistent-database-backups">8. Lab 5 — Application-consistent database backups</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a> <a href="https://www.postgresql.org/docs/current/runtime-config-wal.html">R581</a> <a href="https://www.mongodb.com/docs/manual/core/backups/">R573</a> <a href="https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore">R570</a> <a href="https://docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore/">R159</a> <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">R549</a> <a href="https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/">R226</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#9-lab-6--rpo-and-backup-frequency-modeling">9. Lab 6 — RPO and backup frequency modeling</a></td>
+<td>1 powershell</td>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a> <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#10-lab-7--rto-and-recovery-critical-path">10. Lab 7 — RTO and recovery critical path</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#11-lab-8--eks-and-aks-responsibility-boundaries">11. Lab 8 — EKS and AKS responsibility boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/eks-backups.html">R067</a> <a href="https://learn.microsoft.com/en-us/azure/backup/azure-kubernetes-service-cluster-backup-support-matrix">R492</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#12-lab-9--backup-security-retention-and-immutability">12. Lab 9 — Backup security, retention and immutability</a></td>
+<td>1 text</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#13-lab-10--backup-observability-and-alerting">13. Lab 10 — Backup observability and alerting</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> <a href="https://velero.io/docs/main/csi-snapshot-data-movement/">R559</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#14-lab-11--isolated-staging-recovery-tabletop">14. Lab 11 — Isolated staging recovery tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#15-lab-12--disaster-recovery-readiness-assessment">15. Lab 12 — Disaster recovery readiness assessment</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#16-production-backup-and-recovery-runbook">16. Production backup and recovery runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#17-common-failure-patterns">17. Common failure patterns</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/main/csi/">R560</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#18-chapter-acceptance-checklist">18. Chapter acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#19-cleanup-and-safety">19. Cleanup and safety</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/071-kubernetes-backup-strategy-and-rpo-rto.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="072--etcd-backup-and-restore">072 · etcd Backup and Restore</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#2-what-the-snapshot-contains">2. What the snapshot contains</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">R400</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#3-etcd-topology-quorum-and-recovery-decisions">3. etcd topology, quorum and recovery decisions</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://etcd.io/docs/v3.6/op-guide/runtime-configuration/">R172</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#4-lab-1--establish-authority-and-topology-read-only">4. Lab 1 — Establish authority and topology (read-only)</a></td>
+<td>1 powershell, 1 bash</td>
+<td><a href="https://docs.aws.amazon.com/eks/">R072</a> <a href="https://learn.microsoft.com/en-us/azure/aks/">R447</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#5-lab-2--verify-etcd-health-and-membership">5. Lab 2 — Verify etcd health and membership</a></td>
+<td>1 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/security/">R173</a> <a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">R174</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#6-lab-3--prepare-backup-safety-controls">6. Lab 3 — Prepare backup safety controls</a></td>
+<td>1 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-save-database/">R175</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">R400</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#7-lab-4--capture-a-consistent-etcd-snapshot">7. Lab 4 — Capture a consistent etcd snapshot</a></td>
+<td>1 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-save-database/">R175</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#8-lab-5--verify-snapshot-metadata-and-recoverability">8. Lab 5 — Verify snapshot metadata and recoverability</a></td>
+<td>1 bash, 1 text</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-save-database/">R175</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#9-lab-6--transfer-and-protect-the-backup">9. Lab 6 — Transfer and protect the backup</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/security/">R173</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#10-lab-7--design-an-isolated-restore-plan">10. Lab 7 — Design an isolated restore plan</a></td>
+<td>1 text</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#11-lab-8--restore-member-files-on-a-disposable-vm">11. Lab 8 — Restore member files on a disposable VM</a></td>
+<td>2 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#12-lab-9--kubernetes-revision-and-watch-safety">12. Lab 9 — Kubernetes revision and watch safety</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#13-lab-10--validate-control-plane-and-workload-recovery">13. Lab 10 — Validate control-plane and workload recovery</a></td>
+<td>2 powershell</td>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">R174</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#14-lab-11--rporto-measurement">14. Lab 11 — RPO/RTO measurement</a></td>
+<td>2 text</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#15-lab-12--incident-tabletop-quorum-lost-and-stale-snapshot">15. Lab 12 — Incident tabletop: quorum lost and stale snapshot</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://etcd.io/docs/v3.6/op-guide/runtime-configuration/">R172</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#16-troubleshooting-matrix">16. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/">R174</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#17-production-runbook">17. Production runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#18-security-and-operational-safeguards">18. Security and operational safeguards</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/security/">R173</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/">R400</a></td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#20-cleanup">20. Cleanup</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/072-etcd-backup-and-restore.html#21-references">21. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="073--velero-and-persistent-volume-backups">073 · Velero and Persistent Volume Backups</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/backup-reference/">R563</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#2-velero-architecture-and-data-protection-paths">2. Velero architecture and data protection paths</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/backup-reference/">R563</a> <a href="https://velero.io/docs/v1.18/csi/">R565</a> <a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#3-lab-1--inventory-workloads-and-persistent-state">3. Lab 1 — Inventory workloads and persistent state</a></td>
+<td>2 powershell, 1 text</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#4-lab-2--verify-velero-installation-and-health">4. Lab 2 — Verify Velero installation and health</a></td>
+<td>1 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/backup-reference/">R563</a> <a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#5-lab-3--validate-backup-storage-and-csi-snapshot-support">5. Lab 3 — Validate backup storage and CSI snapshot support</a></td>
+<td>2 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/storage.html">R110</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#6-lab-4--create-a-disposable-staging-application">6. Lab 4 — Create a disposable staging application</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#7-lab-5--create-a-scoped-velero-backup">7. Lab 5 — Create a scoped Velero backup</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/backup/">R561</a> <a href="https://velero.io/docs/v1.18/backup-reference/">R563</a> <a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#8-lab-6--verify-the-volume-operation">8. Lab 6 — Verify the volume operation</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a> <a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#9-lab-7--plan-namespace-remapping-and-restore-isolation">9. Lab 7 — Plan namespace remapping and restore isolation</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/restore/">R562</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#10-lab-8--restore-into-a-separate-namespace">10. Lab 8 — Restore into a separate namespace</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/restore/">R562</a> <a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#11-lab-9--inspect-csi-snapshot-and-restore-portability">11. Lab 9 — Inspect CSI snapshot and restore portability</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://velero.io/docs/v1.18/csi/">R565</a> <a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#12-lab-10--database-consistent-backups-and-recovery">12. Lab 10 — Database-consistent backups and recovery</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a> <a href="https://velero.io/docs/v1.18/backup-reference/">R563</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#13-lab-11--eks-and-aks-storage-integration-review">13. Lab 11 — EKS and AKS storage integration review</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/storage.html">R110</a> <a href="https://learn.microsoft.com/en-us/azure/aks/concepts-storage">R460</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#14-lab-12--recovery-incident-tabletop">14. Lab 12 — Recovery incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#15-backup-schedule-retention-and-recovery-cost">15. Backup schedule, retention and recovery cost</a></td>
+<td>1 text</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/backup/">R561</a> <a href="https://velero.io/docs/v1.18/backup-reference/">R563</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#16-production-troubleshooting-matrix">16. Production troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#17-production-runbook">17. Production runbook</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/backup-reference/">R563</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#18-cleanup">18. Cleanup</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#19-final-acceptance-checklist">19. Final acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/073-velero-and-persistent-volume-backups.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/backup/">R561</a> <a href="https://velero.io/docs/v1.18/api-types/restore/">R562</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="074--cross-cluster-restore-and-disaster-recovery">074 · Cross-Cluster Restore and Disaster Recovery</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#2-disaster-recovery-architectures">2. Disaster recovery architectures</a></td>
+<td>Prose</td>
+<td><a href="https://aws.github.io/aws-eks-best-practices/">R009</a> <a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#3-lab-1--confirm-source-and-recovery-contexts">3. Lab 1 — Confirm source and recovery contexts</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/">R244</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#4-lab-2--build-a-cross-cluster-dependency-map">4. Lab 2 — Build a cross-cluster dependency map</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#5-lab-3--verify-recovery-cluster-foundations">5. Lab 3 — Verify recovery cluster foundations</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/">R244</a> <a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#6-lab-4--verify-backup-availability-from-the-target-cluster">6. Lab 4 — Verify backup availability from the target cluster</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a> <a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#7-lab-5--storageclass-pvc-and-topology-migration">7. Lab 5 — StorageClass, PVC and topology migration</a></td>
+<td>1 text, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-copy-snapshot.html">R070</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#8-lab-6--restore-into-an-isolated-namespace">8. Lab 6 — Restore into an isolated namespace</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/api-types/restore/">R562</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#9-lab-7--validate-data-and-application-readiness">9. Lab 7 — Validate data and application readiness</a></td>
+<td>2 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#10-lab-8--stateful-database-and-queue-recovery">10. Lab 8 — Stateful database and queue recovery</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#11-lab-9--prevent-split-brain-and-dual-writers">11. Lab 9 — Prevent split-brain and dual writers</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#12-lab-10--dns-ingress-and-traffic-cutover">12. Lab 10 — DNS, ingress and traffic cutover</a></td>
+<td>1 text</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a> <a href="https://aws.github.io/aws-eks-best-practices/">R009</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#13-lab-11--rporto-and-recovery-cost-model">13. Lab 11 — RPO/RTO and recovery cost model</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> <a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#14-lab-12--controlled-failback-planning">14. Lab 12 — Controlled failback planning</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#15-production-incident-tabletop">15. Production incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a> <a href="https://velero.io/docs/v1.18/migration-case/">R567</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#16-troubleshooting-matrix">16. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/restore-reference/">R568</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#17-operational-runbook">17. Operational runbook</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a> <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#18-cross-cluster-dr-acceptance-checklist">18. Cross-cluster DR acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#19-cleanup-and-safety">19. Cleanup and safety</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/074-cross-cluster-restore-and-disaster-recovery.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a> <a href="https://velero.io/docs/v1.18/api-types/restore/">R562</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="075--disaster-recovery-simulation-project">075 · Disaster Recovery Simulation Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#1-capstone-mission">1. Capstone mission</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#2-reference-recovery-architecture">2. Reference recovery architecture</a></td>
+<td>Prose</td>
+<td><a href="https://aws.github.io/aws-eks-best-practices/">R009</a> <a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#3-lab-1--establish-incident-roles-and-rporto-contract">3. Lab 1 — Establish incident roles and RPO/RTO contract</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#4-lab-2--verify-source-and-target-contexts">4. Lab 2 — Verify source and target contexts</a></td>
+<td>1 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#5-lab-3--build-the-complete-recovery-inventory">5. Lab 3 — Build the complete recovery inventory</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#6-lab-4--establish-recovery-points">6. Lab 4 — Establish recovery points</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#7-lab-5--prepare-a-safe-staging-dataset">7. Lab 5 — Prepare a safe staging dataset</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#8-lab-6--create-and-validate-a-staging-recovery-backup">8. Lab 6 — Create and validate a staging recovery backup</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a> <a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#9-lab-7--verify-target-storage-identities-and-restore-portability">9. Lab 7 — Verify target storage, identities and restore portability</a></td>
+<td>1 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/migration-case/">R567</a> <a href="https://velero.io/docs/v1.18/restore-reference/">R568</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#10-lab-8--execute-and-verify-the-isolated-restore">10. Lab 8 — Execute and verify the isolated restore</a></td>
+<td>1 powershell</td>
+<td><a href="https://velero.io/docs/v1.18/restore-reference/">R568</a> <a href="https://velero.io/docs/v1.18/file-system-backup/">R566</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#11-lab-9--database-consistent-recovery-and-single-writer-fencing">11. Lab 9 — Database-consistent recovery and single-writer fencing</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">R580</a> <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#12-lab-10--validate-application-readiness-and-traffic-cutover">12. Lab 10 — Validate application readiness and traffic cutover</a></td>
+<td>Prose</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">R474</a> <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#13-lab-11--measure-recovery-time-and-decide-whether-to-release">13. Lab 11 — Measure recovery time and decide whether to release</a></td>
+<td>1 python</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#14-lab-12--failback-and-post-disaster-reconciliation-tabletop">14. Lab 12 — Failback and post-disaster reconciliation tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#15-disaster-simulation-injects-and-evaluation">15. Disaster simulation injects and evaluation</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/csi-snapshot-data-movement/">R564</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#16-troubleshooting-matrix">16. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://velero.io/docs/v1.18/restore-reference/">R568</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#17-incident-commander-runbook">17. Incident commander runbook</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">R582</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#18-final-capstone-report-template">18. Final capstone report template</a></td>
+<td>1 text</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#19-acceptance-checklist">19. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#20-cleanup-and-evidence-retention">20. Cleanup and evidence retention</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/075-disaster-recovery-simulation-project.html#21-references">21. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">R114</a> <a href="https://velero.io/docs/v1.18/migration-case/">R567</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="076--amazon-eks-architecture-and-provisioning">076 · Amazon EKS Architecture and Provisioning</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#1-production-scenario-and-objectives">1. Production scenario and objectives</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#2-eks-architecture-and-responsibility-boundaries">2. EKS architecture and responsibility boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-architecture.html">R092</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#3-lab-1--verify-tools-aws-identity-and-region">3. Lab 1 — Verify tools, AWS identity and region</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html">R068</a> <a href="https://eksctl.io/">R166</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#4-lab-2--inventory-existing-eks-and-aws-prerequisites">4. Lab 2 — Inventory existing EKS and AWS prerequisites</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html">R104</a> <a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-configuration.html">R081</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#5-lab-3--design-vpc-and-subnet-topology">5. Lab 3 — Design VPC and subnet topology</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html">R104</a> <a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-configuration.html">R081</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">R075</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#6-lab-4--understand-eks-api-endpoint-access">6. Lab 4 — Understand EKS API endpoint access</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html">R085</a> <a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-cluster-access.html">R080</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html">R106</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#7-lab-5--iam-roles-eks-access-entries-and-authorization">7. Lab 5 — IAM roles, EKS access entries and authorization</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/access-entries.html">R078</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html">R096</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#8-lab-6--select-compute-managed-nodes-fargate-or-karpenter">8. Lab 6 — Select compute: managed nodes, Fargate or Karpenter</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/fargate.html">R095</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a> <a href="https://karpenter.sh/docs/">R227</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#9-lab-7--plan-and-verify-eks-add-ons">9. Lab 7 — Plan and verify EKS add-ons</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html">R091</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#10-lab-8--provisioning-with-eksctl-design-and-optional-staging-execution">10. Lab 8 — Provisioning with eksctl (design and optional staging execution)</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/dry-run.html">R079</a> <a href="https://eksctl.io/">R166</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#11-lab-9--provisioning-with-terraform-and-iac-governance">11. Lab 9 — Provisioning with Terraform and IaC governance</a></td>
+<td>1 text, 1 powershell</td>
+<td><a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs">R550</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#12-lab-10--validate-cluster-creation-and-kubeconfig">12. Lab 10 — Validate cluster creation and kubeconfig</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html">R068</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html">R085</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#13-lab-11--test-scheduling-dns-and-internal-http">13. Lab 11 — Test scheduling, DNS and internal HTTP</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#14-lab-12--production-readiness-and-failure-tabletop">14. Lab 12 — Production readiness and failure tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html">R106</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html">R104</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#15-operational-observability-and-cost-controls">15. Operational observability and cost controls</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html">R091</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#16-eks-production-provisioning-runbook">16. EKS production provisioning runbook</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-architecture.html">R092</a> <a href="https://eksctl.io/">R166</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/eksctl/vpc-configuration.html">R081</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html">R096</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#18-cleanup-and-safeguards">18. Cleanup and safeguards</a></td>
+<td>2 powershell</td>
+<td><a href="https://eksctl.io/">R166</a></td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/076-amazon-eks-architecture-and-provisioning.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://eksctl.io/">R166</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="077--eks-node-groups-and-karpenter">077 · EKS Node Groups and Karpenter</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#2-architecture-and-provisioning-models">2. Architecture and provisioning models</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">R074</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#3-lab-1--confirm-aws-identity-and-eks-cluster-ownership">3. Lab 1 — Confirm AWS identity and EKS cluster ownership</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#4-lab-2--inventory-managed-node-groups-and-node-health">4. Lab 2 — Inventory managed node groups and node health</a></td>
+<td>2 powershell, 1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#5-lab-3--diagnose-scheduling-demand-before-scaling">5. Lab 3 — Diagnose scheduling demand before scaling</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#6-lab-4--design-baseline-versus-elastic-node-capacity">6. Lab 4 — Design baseline versus elastic node capacity</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">R074</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#7-lab-5--inspect-karpenter-installation-and-api-versions">7. Lab 5 — Inspect Karpenter installation and API versions</a></td>
+<td>2 powershell</td>
+<td><a href="https://karpenter.sh/docs/">R227</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/create-node-class.html">R088</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#8-lab-6--define-an-ec2nodeclass">8. Lab 6 — Define an EC2NodeClass</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclasses/">R230</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#9-lab-7--define-a-bounded-nodepool">9. Lab 7 — Define a bounded NodePool</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodepools/">R231</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#10-lab-8--generate-controlled-scheduling-demand">10. Lab 8 — Generate controlled scheduling demand</a></td>
+<td>2 powershell, 1 yaml</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#11-lab-9--disruption-budgets-consolidation-and-graceful-termination">11. Lab 9 — Disruption budgets, consolidation and graceful termination</a></td>
+<td>1 powershell</td>
+<td><a href="https://karpenter.sh/docs/concepts/disruption/">R228</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#12-lab-10--spot-interruption-and-capacity-shortage-tabletop">12. Lab 10 — Spot interruption and capacity shortage tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://karpenter.sh/docs/concepts/disruption/">R228</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">R074</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#13-lab-11--managed-node-group-upgrade-and-safe-replacement">13. Lab 11 — Managed node group upgrade and safe replacement</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html">R100</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#14-lab-12--capacity-and-cost-acceptance-project">14. Lab 12 — Capacity and cost acceptance project</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodepools/">R231</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">R074</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#15-troubleshooting-matrix">15. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html">R100</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#16-production-operations-runbook">16. Production operations runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://karpenter.sh/docs/concepts/disruption/">R228</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#17-cleanup-and-safeguards">17. Cleanup and safeguards</a></td>
+<td>2 powershell</td>
+<td><a href="https://karpenter.sh/docs/concepts/disruption/">R228</a> <a href="https://karpenter.sh/docs/concepts/nodepools/">R231</a></td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#18-acceptance-checklist">18. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/077-eks-node-groups-and-karpenter.html#19-references">19. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">R074</a> <a href="https://karpenter.sh/docs/">R227</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="078--eks-networking-load-balancers-and-storage">078 · EKS Networking, Load Balancers and Storage</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">R093</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#2-eks-networking-and-storage-architecture">2. EKS networking and storage architecture</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">R093</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#3-lab-1--establish-account-cluster-and-network-inventory">3. Lab 1 — Establish account, cluster and network inventory</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">R093</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#4-lab-2--inspect-vpc-subnet-and-route-capacity">4. Lab 2 — Inspect VPC, subnet and route capacity</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">R075</a> <a href="https://docs.aws.amazon.com/efs/latest/ug/network-access.html">R071</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#5-lab-3--inspect-amazon-vpc-cni-and-pod-networking">5. Lab 3 — Inspect Amazon VPC CNI and Pod networking</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">R075</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#6-lab-4--troubleshoot-coredns-and-kubernetes-services">6. Lab 4 — Troubleshoot CoreDNS and Kubernetes Services</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#7-lab-5--understand-alb-nlb-and-aws-load-balancer-controller">7. Lab 5 — Understand ALB, NLB and AWS Load Balancer Controller</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html">R084</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/network-load-balancing.html">R103</a> <a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">R236</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#8-lab-6--deploy-an-internal-staging-service">8. Lab 6 — Deploy an internal staging Service</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#9-lab-7--review-an-alb-ingress-design">9. Lab 7 — Review an ALB Ingress design</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">R301</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html">R084</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#10-lab-8--diagnose-albnlb-target-health">10. Lab 8 — Diagnose ALB/NLB target health</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/check-target-health.html">R113</a> <a href="https://docs.aws.amazon.com/efs/latest/ug/network-access.html">R071</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#11-lab-9--inspect-ebs-csi-and-storageclass-behavior">11. Lab 9 — Inspect EBS CSI and StorageClass behavior</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#12-lab-10--provision-a-disposable-ebs-backed-pvc">12. Lab 10 — Provision a disposable EBS-backed PVC</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html">R069</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#13-lab-11--evaluate-efs-csi-for-shared-storage">13. Lab 11 — Evaluate EFS CSI for shared storage</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html">R090</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#14-lab-12--combined-networkstorage-incident-tabletop">14. Lab 12 — Combined network/storage incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">R093</a> <a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html">R069</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#15-monitoring-security-and-finops">15. Monitoring, security and FinOps</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html">R073</a> <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/check-target-health.html">R113</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#16-production-incident-runbooks">16. Production incident runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/check-target-health.html">R113</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html">R090</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#18-cleanup-and-change-safeguards">18. Cleanup and change safeguards</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a></td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#19-acceptance-checklist">19. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/078-eks-networking-load-balancers-and-storage.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">R093</a> <a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">R236</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="079--eks-security-identity-monitoring-and-upgrades">079 · EKS Security, Identity, Monitoring and Upgrades</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#1-production-scenario-and-mission">1. Production scenario and mission</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/security.html">R077</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/security.html">R108</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#2-security-and-observability-architecture">2. Security and observability architecture</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/security.html">R077</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#3-lab-1--verify-identity-cluster-and-change-boundary">3. Lab 1 — Verify identity, cluster and change boundary</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#4-lab-2--inventory-eks-access-entries-and-authentication-modes">4. Lab 2 — Inventory EKS access entries and authentication modes</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/migrating-access-entries.html">R102</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/setting-up-access-entries.html">R109</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#5-lab-3--audit-kubernetes-authorization-and-least-privilege">5. Lab 3 — Audit Kubernetes authorization and least privilege</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html">R083</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#6-lab-4--create-namespace-scoped-rbac-in-staging">6. Lab 4 — Create namespace-scoped RBAC in staging</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#7-lab-5--eks-pod-identity-versus-irsa">7. Lab 5 — EKS Pod Identity versus IRSA</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#8-lab-6--audit-secrets-encryption-and-pod-security">8. Lab 6 — Audit Secrets, encryption and Pod security</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html">R094</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#9-lab-7--inventory-control-plane-and-aws-audit-logging">9. Lab 7 — Inventory control-plane and AWS audit logging</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">R087</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#10-lab-8--build-the-eks-monitoring-inventory">10. Lab 8 — Build the EKS monitoring inventory</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">R087</a> <a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">R345</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#11-lab-9--design-actionable-alerts-and-dashboards">11. Lab 9 — Design actionable alerts and dashboards</a></td>
+<td>3 promql</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a> <a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md">R206</a> <a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md">R207</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#12-lab-10--assess-kubernetes-and-add-on-upgrade-compatibility">12. Lab 10 — Assess Kubernetes and add-on upgrade compatibility</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">R098</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/cluster-insights.html">R086</a> <a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#13-lab-11--prepare-a-staged-eks-upgrade-runbook">13. Lab 11 — Prepare a staged EKS upgrade runbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#14-lab-12--security-incident-and-failed-upgrade-tabletop">14. Lab 12 — Security incident and failed-upgrade tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html">R083</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#15-operational-runbooks">15. Operational runbooks</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/security.html">R108</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#16-troubleshooting-matrix">16. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html">R094</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#17-cost-and-governance-considerations">17. Cost and governance considerations</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">R087</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html">R098</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#18-cleanup-and-evidence-retention">18. Cleanup and evidence retention</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/079-eks-security-identity-monitoring-and-upgrades.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/security.html">R077</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="080--eks-production-operations-project">080 · EKS Production Operations Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#1-capstone-mission-and-scenario">1. Capstone mission and scenario</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#2-reference-architecture">2. Reference architecture</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html">R073</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#3-exercise-charter-roles-and-exit-criteria">3. Exercise charter, roles and exit criteria</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#4-lab-1--verify-account-cluster-and-operational-baseline">4. Lab 1 — Verify account, cluster and operational baseline</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#5-lab-2--inventory-managed-nodes-and-karpenter">5. Lab 2 — Inventory managed nodes and Karpenter</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">R099</a> <a href="https://karpenter.sh/docs/">R227</a> <a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#6-lab-3--measure-resource-scheduling-and-ip-capacity">6. Lab 3 — Measure resource, scheduling and IP capacity</a></td>
+<td>1 powershell, 1 text</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">R075</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#7-lab-4--inspect-vpc-cni-coredns-and-service-discovery">7. Lab 4 — Inspect VPC CNI, CoreDNS and service discovery</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#8-lab-5--deploy-a-disposable-staging-application">8. Lab 5 — Deploy a disposable staging application</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#9-lab-6--validate-ingress-and-load-balancer-operational-health">9. Lab 6 — Validate ingress and load balancer operational health</a></td>
+<td>2 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html">R084</a> <a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/">R236</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#10-lab-7--validate-ebs-csi-and-data-integrity">10. Lab 7 — Validate EBS CSI and data integrity</a></td>
+<td>3 powershell, 2 yaml</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#11-lab-8--audit-iam-access-entries-and-workload-identity">11. Lab 8 — Audit IAM, access entries and workload identity</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">R082</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#12-lab-9--build-an-actionable-observability-scorecard">12. Lab 9 — Build an actionable observability scorecard</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">R087</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html">R073</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#13-lab-10--simulate-a-multi-layer-eks-incident">13. Lab 10 — Simulate a multi-layer EKS incident</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/best-practices/prefix-mode-linux.html">R075</a> <a href="https://karpenter.sh/docs/concepts/nodeclaims/">R229</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#14-lab-11--prepare-eks-upgrade-and-maintenance-readiness">14. Lab 11 — Prepare EKS upgrade and maintenance readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#15-lab-12--disaster-recovery-and-cost-readiness">15. Lab 12 — Disaster recovery and cost readiness</a></td>
+<td>1 text</td>
+<td><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/eks-backups.html">R067</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#16-lab-13--final-acceptance-and-operational-handover">16. Lab 13 — Final acceptance and operational handover</a></td>
+<td>1 text</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#17-troubleshooting-matrix">17. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">R101</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#18-cleanup-and-cost-safeguards">18. Cleanup and cost safeguards</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">R089</a></td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#19-capstone-acceptance-checklist">19. Capstone acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/080-eks-production-operations-project.html#20-references">20. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a></td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-071-080.md">Markdown source</a></footer></main></div></body></html>

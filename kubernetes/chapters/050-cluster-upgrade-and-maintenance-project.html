@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 050 — Cluster Upgrade and Maintenance Project · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 050 — Cluster Upgrade and Maintenance Project</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-objective">1. Production scenario and objective</a><a href="#2-what-counts-as-evidence">2. What counts as evidence?</a><a href="#3-keep-staging-assessment-separate-from-maintenance">3. Keep staging assessment separate from maintenance</a><a href="#4-lab-1--identify-the-canary-and-its-dependencies">4. Lab 1 — Identify the canary and its dependencies</a><a href="#5-lab-2--build-the-compatibility-register">5. Lab 2 — Build the compatibility register</a><a href="#6-lab-3--challenge-the-stateful-recovery-plan">6. Lab 3 — Challenge the stateful recovery plan</a><a href="#7-lab-4--check-certificate-and-admission-dependencies">7. Lab 4 — Check certificate and admission dependencies</a><a href="#8-lab-5--create-a-disposable-rehearsal-cluster-and-establish-a-baseline">8. Lab 5 — Create a disposable rehearsal cluster and establish a baseline</a><a href="#9-lab-6--cordon-and-demonstrate-a-blocked-drain">9. Lab 6 — Cordon and demonstrate a blocked drain</a><a href="#10-lab-7--combined-admission-and-storage-incident-tabletop">10. Lab 7 — Combined admission and storage incident tabletop</a><a href="#11-production-execution-runbook">11. Production execution runbook</a><a href="#12-abort-rollback-and-recovery-decision-matrix">12. Abort, rollback and recovery decision matrix</a><a href="#13-capstone-evidence-package">13. Capstone evidence package</a><a href="#14-part-10-acceptance-checklist">14. Part 10 acceptance checklist</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 10 — Node and Cluster Lifecycle</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-050--cluster-upgrade-and-maintenance-project">Chapter 050 — Cluster Upgrade and Maintenance Project</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 10 — Node Operations and Troubleshooting (final capstone)</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, platform engineers, Kubernetes administrators<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-objective">1. Production scenario and objective</a><a href="#2-what-counts-as-evidence">2. What counts as evidence?</a><a href="#3-keep-staging-assessment-separate-from-maintenance">3. Keep staging assessment separate from maintenance</a><a href="#4-lab-1--identify-the-canary-and-its-dependencies">4. Lab 1 — Identify the canary and its dependencies</a><a href="#5-lab-2--build-the-compatibility-register">5. Lab 2 — Build the compatibility register</a><a href="#6-lab-3--challenge-the-stateful-recovery-plan">6. Lab 3 — Challenge the stateful recovery plan</a><a href="#7-lab-4--check-certificate-and-admission-dependencies">7. Lab 4 — Check certificate and admission dependencies</a><a href="#8-lab-5--create-a-disposable-rehearsal-cluster-and-establish-a-baseline">8. Lab 5 — Create a disposable rehearsal cluster and establish a baseline</a><a href="#9-lab-6--cordon-and-demonstrate-a-blocked-drain">9. Lab 6 — Cordon and demonstrate a blocked drain</a><a href="#10-lab-7--combined-admission-and-storage-incident-tabletop">10. Lab 7 — Combined admission and storage incident tabletop</a><a href="#11-production-execution-runbook">11. Production execution runbook</a><a href="#12-abort-rollback-and-recovery-decision-matrix">12. Abort, rollback and recovery decision matrix</a><a href="#13-capstone-evidence-package">13. Capstone evidence package</a><a href="#14-part-10-acceptance-checklist">14. Part 10 acceptance checklist</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 10 — Node Operations and Troubleshooting</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-050--cluster-upgrade-and-maintenance-project">Chapter 050 — Cluster Upgrade and Maintenance Project</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 10 — Node Operations and Troubleshooting (final capstone)</strong><br />
+<strong>Status:</strong> Draft — documentation and offline checks complete, live validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, platform engineers, Kubernetes administrators<br />
 <strong>Prerequisites:</strong> Chapters 046–049; PowerShell 7.3+, kubectl, approved staging read access, Docker Desktop and kind for the disposable exercise</p>
 <h2 id="1-production-scenario-and-objective">1. Production scenario and objective</h2>
 <p>A production Kubernetes cluster approaches its support deadline. The upgrade requires a control-plane version change, worker-node replacement, add-on compatibility verification and certificate lifecycle review. Workloads include replicated APIs, a StatefulSet database, ingress, CNI/CSI, admission webhooks and observability agents.</p>
@@ -73,7 +71,7 @@ $before.status.nodeInfo | Select-Object kubeletVersion,containerRuntimeVersion,o
 $before.status.conditions | Select-Object type,status,reason,lastTransitionTime
 $before.spec.taints
 Read-Ch050Cluster describe node $canary
-Read-Ch050Cluster get pods -A --field-selector "spec.nodeName=$canary" -o wide
+Read-Ch050Cluster get pods -A --field-selector &quot;spec.nodeName=$canary&quot; -o wide
 </code></pre>
 <p>Choose a representative worker that is eligible for the planned operation. Record its UID, pool, zone, original scheduling state and all affected owners. A worker hosting only test Pods may not represent pools that use a different runtime, operating system or storage class.</p>
 <pre><code class="language-powershell">$first = Read-Ch050Cluster -n kube-node-lease get lease $canary -o json | ConvertFrom-Json
@@ -92,7 +90,7 @@ $advance
 Read-Ch050Cluster api-resources -o wide
 Read-Ch050Cluster get crds
 Read-Ch050Cluster get apiservices
-Read-Ch050Cluster -n kube-system get deployments,daemonsets -o wide
+Read-Ch050Cluster -n kube-system get 'deployments,daemonsets' -o wide
 Read-Ch050Cluster get csidrivers
 Read-Ch050Cluster get ingressclasses
 Read-Ch050Cluster get validatingwebhookconfigurations
@@ -230,7 +228,8 @@ if ($inventory.items.Count -ne 3 -or (Compare-Object $allNames $inventory.items.
 $workerIds = @{}
 foreach ($worker in $workers) {
     $item = $inventory.items | Where-Object { $_.metadata.name -eq $worker }
-    if ($item.spec.unschedulable -or $item.metadata.labels.'ch050-pool' -ne 'demo' -or
+    if (!$item.metadata.uid -or $item.metadata.labels.'kubernetes.io/hostname' -cne $worker -or
+        $item.spec.unschedulable -or $item.metadata.labels.'ch050-pool' -ne 'demo' -or
         $item.metadata.labels.PSObject.Properties.Name -contains 'node-role.kubernetes.io/control-plane') {
         throw 'Expected two schedulable demo workers'
     }
@@ -321,12 +320,14 @@ spec:
 Invoke-Ch050Kubectl create -f .\ch050-workload.yaml
 Invoke-Ch050Kubectl -n ch050 rollout status deployment/maintenance-api --timeout=180s
 Invoke-Ch050Kubectl -n ch050 get pods -o wide
+$deploymentUid = Invoke-Ch050Kubectl -n ch050 get deployment maintenance-api -o jsonpath='{.metadata.uid}'
+if (!$deploymentUid) { throw 'Missing workload identity' }
 $demo = Invoke-Ch050Kubectl -n ch050 get pods -l $selector -o json | ConvertFrom-Json
 $node = ($demo.items | Where-Object { $_.spec.nodeName -in $workers -and !$_.metadata.deletionTimestamp } |
     Select-Object -First 1).spec.nodeName
 if (!$node -or $node -notin $workers) { throw 'No demo placement on a lab worker' }
 $other = $workers | Where-Object { $_ -ne $node }
-"Target $node. Destination $other."
+&quot;Target $node. Destination $other.&quot;
 </code></pre>
 <p>Either placement is valid. Both initial replicas might share one worker. The rehearsal can cover one or two sequential evictions. Record the target and confirm the other worker can accommodate <strong>150m CPU and 192Mi memory for the three demo replicas in total</strong>, plus client and system overhead. Count any demo requests already on the destination toward that total. This rehearsal accepts single-worker placement temporarily and does not demonstrate high availability.</p>
 <p>Create a separate in-cluster HTTP client on the destination. Its labels exclude it from the Service, PDB and drain selector.</p>
@@ -334,16 +335,16 @@ $other = $workers | Where-Object { $_ -ne $node }
 while true
 do
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    if wget -T 3 -qO- http://maintenance-api/ | grep -qi 'Welcome to nginx'
+    if body=$(wget -T 3 -qO- http://maintenance-api/) &amp;&amp; printf '%s\n' &quot;$body&quot; | grep -qi 'Welcome to nginx'
     then
-        echo "$stamp pass"
+        echo &quot;$stamp pass&quot;
     else
-        echo "$stamp fail"
+        echo &quot;$stamp fail&quot;
     fi
     sleep 2
 done
 '@
-$sample = $sample.Replace("`r", "")
+$sample = $sample.Replace(&quot;`r&quot;, &quot;&quot;)
 $client = @{
     apiVersion = 'v1'
     kind = 'Pod'
@@ -359,7 +360,7 @@ $client | ConvertTo-Json -Depth 12 | Set-Content .\observer.json -Encoding utf8 
 Invoke-Ch050Kubectl create -f .\observer.json
 Invoke-Ch050Kubectl -n ch050 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch050Http {
-    $body = Invoke-Ch050Kubectl -n ch050 exec observer -- wget -T 5 -qO- http://maintenance-api/
+    $body = Invoke-Ch050Kubectl -n ch050 exec observer '--' wget -T 5 -qO- http://maintenance-api/
     if (($body -join ' ') -notmatch 'Welcome to nginx') { throw 'Check Service and endpoints' }
     Get-Date -AsUTC -Format o
     'Expected nginx response received'
@@ -395,21 +396,26 @@ function Get-Ch050Worker([string]$name) {
     $uid = Invoke-Ch050Kubectl get namespace kube-system -o jsonpath='{.metadata.uid}'
     $lab = Invoke-Ch050Kubectl get namespace ch050 -o jsonpath='{.metadata.uid}'
     $n = Invoke-Ch050Kubectl get node $name -o json | ConvertFrom-Json
-    if ($uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
+    if (!$workerIds[$name] -or $n.metadata.deletionTimestamp -or
+        $uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
         $n.metadata.labels.'ch050-pool' -ne 'demo') { throw 'Cluster, namespace or worker changed' }
     foreach ($kindName in @('Ready','MemoryPressure','DiskPressure','PIDPressure')) {
         $state = $n.status.conditions | Where-Object { $_.type -eq $kindName }
         $expected = if ($kindName -eq 'Ready') { 'True' } else { 'False' }
-        if ($state.status -ne $expected) { throw "Inspect $kindName on $name" }
+        if ($state.status -ne $expected) { throw &quot;Inspect $kindName on $name&quot; }
     }
     return $n
 }
 function Get-Ch050Targets {
-    $pods = Invoke-Ch050Kubectl get pods -A -l $selector --field-selector "spec.nodeName=$node" -o json | ConvertFrom-Json
+    $pods = Invoke-Ch050Kubectl get pods -A -l $selector --field-selector &quot;spec.nodeName=$node&quot; -o json | ConvertFrom-Json
     $deployment = Invoke-Ch050Kubectl -n ch050 get deployment maintenance-api -o json | ConvertFrom-Json
     $sets = Invoke-Ch050Kubectl -n ch050 get replicasets -l $selector -o json | ConvertFrom-Json
+    if (!$deploymentUid -or $deployment.metadata.uid -ne $deploymentUid -or
+        $deployment.metadata.deletionTimestamp) { throw 'Deployment changed during maintenance' }
     $owners = @($sets.items | Where-Object {
-        $_.metadata.ownerReferences.uid -contains $deployment.metadata.uid
+        $controller = @($_.metadata.ownerReferences | Where-Object controller -eq $true)
+        $controller.Count -eq 1 -and $controller[0].kind -eq 'Deployment' -and
+            $controller[0].uid -eq $deploymentUid -and !$_.metadata.deletionTimestamp
     } | ForEach-Object { $_.metadata.uid })
     foreach ($pod in $pods.items) {
         $owner = $pod.metadata.ownerReferences | Where-Object { $_.controller -eq $true }
@@ -421,7 +427,7 @@ function Get-Ch050Targets {
 Wait-Ch050Budget 2 0
 $original = @(Get-Ch050Targets)
 if (!$original.Count) { throw 'No eligible demo Pod on target' }
-Invoke-Ch050Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch050Kubectl get pods -A --field-selector &quot;spec.nodeName=$node&quot; -o wide
 Invoke-Ch050Kubectl -n ch050 describe pdb maintenance-api
 </code></pre>
 <p>With two healthy replicas and a minimum of two, the allowance is zero. This is the intended starting condition for a <strong>blocked</strong> eviction drill. In ordinary maintenance, stop here until capacity or health improves. The observed allowance is a snapshot, not a reservation.</p>
@@ -464,7 +470,7 @@ Invoke-Ch050Kubectl -n ch050 scale deployment/maintenance-api --current-replicas
 Invoke-Ch050Kubectl -n ch050 rollout status deployment/maintenance-api --timeout=180s
 Wait-Ch050Budget 3 1
 Invoke-Ch050Kubectl -n ch050 get pods -o wide
-Invoke-Ch050Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch050Kubectl get pods -A --field-selector &quot;spec.nodeName=$node&quot; -o wide
 Invoke-Ch050Kubectl get pdb -A
 Test-Ch050Http
 </code></pre>
@@ -486,7 +492,7 @@ foreach ($item in $after.items) {
     if ($item.spec.nodeName -ne $other -or $item.metadata.uid -in $original -or
         $item.metadata.deletionTimestamp -or $ready.status -ne 'True') { throw 'Check placement and readiness' }
 }
-Invoke-Ch050Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch050Kubectl get pods -A --field-selector &quot;spec.nodeName=$node&quot; -o wide
 Invoke-Ch050Kubectl -n ch050 get endpointslices -l kubernetes.io/service-name=maintenance-api -o wide
 Test-Ch050Http
 </code></pre>
@@ -502,6 +508,13 @@ Test-Ch050Http
     $one = Invoke-Ch050Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     Start-Sleep -Seconds 30
     $two = Invoke-Ch050Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
+    foreach ($lease in @($one,$two)) {
+        $owners = @($lease.metadata.ownerReferences | Where-Object kind -eq Node)
+        if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+            $owners[0].uid -ne $workerIds[$node] -or $owners[0].name -cne $node) {
+            throw 'Verify the Lease belongs to this kind worker before reopening it'
+        }
+    }
     if (!$one.spec.renewTime -or !$two.spec.renewTime -or $one.metadata.uid -ne $two.metadata.uid -or
         ([DateTimeOffset]$two.spec.renewTime) -le ([DateTimeOffset]$one.spec.renewTime)) {
         throw 'Review Lease evidence'
@@ -512,18 +525,19 @@ Test-Ch050Http
     if ((Get-Ch050Worker $node).spec.unschedulable) { throw 'Uncordon not confirmed' }
 }
 Invoke-Ch050Kubectl get nodes -o wide
-Invoke-Ch050Kubectl get pods -A --field-selector "spec.nodeName=$node" -o wide
+Invoke-Ch050Kubectl get pods -A --field-selector &quot;spec.nodeName=$node&quot; -o wide
 </code></pre>
 <p>After confirming the worker should accept new Pods, execute the following once. Run it only for a cordon created by this session.</p>
 <pre><code class="language-powershell">Restore-Ch050Worker
 $cordonedHere = $false
 Invoke-Ch050Kubectl -n ch050 get pods -o wide
 Test-Ch050Http
+$recoveredAt = [DateTimeOffset]::UtcNow
 </code></pre>
 <p>Uncordon does not rebalance existing Pods or reverse completed evictions. If a drain timed out, inventory both nodes and the Deployment before deciding whether to resume or abort. Stop the maintenance change, preserve the current budget, and reconcile any partial movement. If a failed application check prevents reopening the worker, escalate for a reviewed recovery decision. Do not automatically uncordon an unhealthy worker from a cleanup handler.</p>
 <h3 id="evaluate-the-observation-window">Evaluate the observation window</h3>
 <p>Run this after a successful rehearsal. If it stopped early, preserve the available logs and report incomplete coverage. The sample window assumes synchronized UTC clocks between the workstation and kind nodes.</p>
-<pre><code class="language-powershell">Start-Sleep -Seconds 6
+<pre><code class="language-powershell">Start-Sleep -Seconds 10
 $observer = Invoke-Ch050Kubectl -n ch050 get pod observer -o json | ConvertFrom-Json
 if ($observer.metadata.uid -ne $observerUid -or $observer.status.containerStatuses[0].restartCount -ne 0) {
     throw 'Observer changed. Mark coverage incomplete.'
@@ -537,7 +551,14 @@ $samples = @(foreach ($line in $lines) {
         }
     }
 })
-if (!$samples.Count) { throw 'No usable observations' }
+if (!$samples.Count -or !$drainStart -or !$drainEnd -or !$recoveredAt -or
+    $samples[0].Time -ge $drainStart -or $samples[-1].Time -le $recoveredAt) {
+    throw 'Incomplete coverage. Preserve the raw observations.'
+}
+for ($i = 1; $i -lt $samples.Count; $i++) {
+    $gap = ($samples[$i].Time - $samples[$i - 1].Time).TotalSeconds
+    if ($gap -le 0 -or $gap -gt 10) { throw 'Check clock changes or gaps in observer logs' }
+}
 $failed = @($samples | Where-Object { $_.Result -eq 'fail' })
 $failed
 [pscustomobject]@{
@@ -550,7 +571,7 @@ $failed
     SuccessPercent = [math]::Round(100 * ($samples.Count - $failed.Count) / $samples.Count, 2)
 }
 </code></pre>
-<p>Confirm the series starts before drain and continues past recovery. Investigate unexplained gaps, failed samples and clock discrepancies. For example, 118 successes in 120 attempts yield 98.33% sampled success. Two failed attempts cannot establish the outage duration. Even 100% does not prove uninterrupted service between samples. This observer cannot measure p99 latency or transaction correctness.</p>
+<p>Require samples before drain and after recovery. The ten-second gap limit is a local exercise threshold. If a gap exceeds it, retain the raw evidence and report incomplete coverage. Investigate unexplained gaps, failed samples and clock discrepancies. For example, 118 successes in 120 attempts yield 98.33% sampled success. Two failed attempts cannot establish the outage duration. Even 100% does not prove uninterrupted service between samples. This observer cannot measure p99 latency or transaction correctness.</p>
 <h2 id="10-lab-7--combined-admission-and-storage-incident-tabletop">10. Lab 7 — Combined admission and storage incident tabletop</h2>
 <p>Use this synthetic record independently of the kind exercise. No live certificates or databases are changed.</p>
 <div class="scroll"><table>
@@ -701,20 +722,20 @@ $failed
 </ul>
 <h2 id="14-part-10-acceptance-checklist">14. Part 10 acceptance checklist</h2>
 <ul>
-<li>☐ Chapter 046: Node architecture, conditions, Leases and capacity reviewed.</li>
-<li>☐ Chapter 047: Blocked eviction, capacity increase and selector-limited drain verified.</li>
-<li>☐ Chapter 048: version-skew, deprecated API and add-on compatibility assessed.</li>
-<li>☐ Chapter 049: certificate and admission webhook trust reviewed.</li>
-<li>☐ Supported target version and provider upgrade path verified.</li>
-<li>☐ Backup and <strong>restore</strong> evidence documented.</li>
-<li>☐ Stateful quorum and PV zone/attachment safety assessed.</li>
-<li>☐ Spare capacity and PDB allowance confirmed.</li>
-<li>☐ Rehearsal node restored to its intended scheduling state.</li>
-<li>☐ Combined admission and storage incident tabletop completed.</li>
-<li>☐ Application SLO acceptance and observation plan documented.</li>
-<li>☐ Independent technical review and actual lab execution completed before marking Lab Validated.</li>
+<li>[ ] Chapter 046: Node architecture, conditions, Leases and capacity reviewed.</li>
+<li>[ ] Chapter 047: Blocked eviction, capacity increase and selector-limited drain verified.</li>
+<li>[ ] Chapter 048: version-skew, deprecated API and add-on compatibility assessed.</li>
+<li>[ ] Chapter 049: certificate and admission webhook trust reviewed.</li>
+<li>[ ] Supported target version and provider upgrade path verified.</li>
+<li>[ ] Backup and <strong>restore</strong> evidence documented.</li>
+<li>[ ] Stateful quorum and PV zone/attachment safety assessed.</li>
+<li>[ ] Spare capacity and PDB allowance confirmed.</li>
+<li>[ ] Rehearsal node restored to its intended scheduling state.</li>
+<li>[ ] Combined admission and storage incident tabletop completed.</li>
+<li>[ ] Application SLO acceptance and observation plan documented.</li>
+<li>[ ] Independent technical review and actual lab execution completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Part 10 writing milestone:</strong> Chapters 046–050 drafted. Runtime validation and technical review remain pending.</p>
+<p><strong>Part 10 writing milestone:</strong> Chapters 046–050 drafted. Documentation and offline checks complete. Live validation and independent technical review remain pending.</p>
 <h2 id="15-cleanup">15. Cleanup</h2>
 <p>Labs 1–4 and 7 require no cluster cleanup. Save the observer samples, UTC timestamps and sanitized results outside the disposable cluster. Confirm Docker context, cluster membership, Kubernetes identity and the state of both workers. Deleting this private cluster removes every workload on it. Do not reuse these steps on a shared cluster.</p>
 <pre><code class="language-powershell">$current = docker context show
@@ -727,7 +748,7 @@ foreach ($worker in $workers) {
     if ((Get-Ch050Worker $worker).spec.unschedulable) { throw 'Review scheduling state' }
 }
 Invoke-Ch050Kubectl get pods -A
-Invoke-Ch050Kubectl -n ch050 get deployment,pdb,service
+Invoke-Ch050Kubectl -n ch050 get 'deployment,pdb,service'
 </code></pre>
 <p>Proceed only when the inventory matches this disposable exercise.</p>
 <pre><code class="language-powershell">kind delete cluster --name k8s-admin-ch050 --kubeconfig $labConfig
@@ -753,7 +774,6 @@ if ($LASTEXITCODE -ne 0 -or $remainingClusters -contains 'k8s-admin-ch050') { th
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster">AKS Upgrade Cluster</a></li>
 <li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">GKE Cluster Upgrades</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="049-certificate-management-and-rotation.html">← Previous · 049</a> · <a href="../index.html">Chapter index</a> · <a href="051-high-availability-control-plane-design.html">Next · Chapter 051 — High Availability Control Plane Design →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/050-cluster-upgrade-and-maintenance-project.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/050-cluster-upgrade-and-maintenance-project.md">Markdown source</a></footer></main></div></body></html>

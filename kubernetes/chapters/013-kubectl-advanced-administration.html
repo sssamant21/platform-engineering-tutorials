@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 013 — kubectl Advanced Administration · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 013 — kubectl Advanced Administration</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-how-kubectl-interacts-with-the-cluster">2. How kubectl interacts with the cluster</a><a href="#3-contexts-and-kubeconfig-administration">3. Contexts and kubeconfig administration</a><a href="#4-output-formats-selectors-and-filtering">4. Output formats, selectors and filtering</a><a href="#5-imperative-versus-declarative-operations">5. Imperative versus declarative operations</a><a href="#6-server-side-apply-and-field-management">6. Server-side apply and field management</a><a href="#7-troubleshooting-command-patterns">7. Troubleshooting command patterns</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--build-an-application-and-inspect-objects">9. Lab A — Build an application and inspect objects</a><a href="#10-lab-b--diff-patch-and-field-ownership">10. Lab B — Diff, patch, and field ownership</a><a href="#11-lab-c--rollout-status-and-rollback">11. Lab C — Rollout, status, and rollback</a><a href="#12-lab-d--logs-exec-and-port-forward">12. Lab D — Logs, exec, and port-forward</a><a href="#13-lab-e--wait-json-and-powershell-automation">13. Lab E — Wait, JSON, and PowerShell automation</a><a href="#14-lab-f--safe-disruption-and-recovery">14. Lab F — Safe disruption and recovery</a><a href="#15-advanced-command-patterns-and-guardrails">15. Advanced command patterns and guardrails</a><a href="#16-troubleshooting-decision-matrix">16. Troubleshooting decision matrix</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-knowledge-check">19. Knowledge check</a><a href="#20-chapter-status-and-next-chapter">20. Chapter status and next chapter</a></aside><main><div class="kicker">Part 03 — Kubernetes API and Resource Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-013--kubectl-advanced-administration">Chapter 013 — kubectl Advanced Administration</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-how-kubectl-interacts-with-the-cluster">2. How kubectl interacts with the cluster</a><a href="#3-contexts-and-kubeconfig-administration">3. Contexts and kubeconfig administration</a><a href="#4-output-formats-selectors-and-filtering">4. Output formats, selectors and filtering</a><a href="#5-imperative-versus-declarative-operations">5. Imperative versus declarative operations</a><a href="#6-server-side-apply-and-field-management">6. Server-side apply and field management</a><a href="#7-troubleshooting-command-patterns">7. Troubleshooting command patterns</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--build-an-application-and-inspect-objects">9. Lab A — Build an application and inspect objects</a><a href="#10-lab-b--diff-patch-and-field-ownership">10. Lab B — Diff, patch, and field ownership</a><a href="#11-lab-c--rollout-status-and-rollback">11. Lab C — Rollout, status, and rollback</a><a href="#12-lab-d--logs-exec-and-port-forward">12. Lab D — Logs, exec, and port-forward</a><a href="#13-lab-e--wait-json-and-powershell-automation">13. Lab E — Wait, JSON, and PowerShell automation</a><a href="#14-lab-f--safe-disruption-and-recovery">14. Lab F — Safe disruption and recovery</a><a href="#15-advanced-command-patterns-and-guardrails">15. Advanced command patterns and guardrails</a><a href="#16-troubleshooting-decision-matrix">16. Troubleshooting decision matrix</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-knowledge-check">19. Knowledge check</a><a href="#20-chapter-status-and-next-chapter">20. Chapter status and next chapter</a></aside><main><div class="kicker">Part 03 — Kubernetes API and Resource Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-013--kubectl-advanced-administration">Chapter 013 — kubectl Advanced Administration</h1>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 03 — Kubernetes API and Resource Administration · <strong>Level:</strong> Intermediate–Advanced · <strong>Status:</strong> Draft — lab execution pending</p>
 <h2 id="1-objectives">1. Objectives</h2>
 <p>This chapter develops practical kubectl skills for day-to-day SRE and platform operations. By the end, you should be able to:</p>
@@ -315,7 +313,7 @@ Invoke-Ch013Kubectl -n ch013 get deployment web
 <h3 id="step-b3--patch-metadata-safely">Step B3 — Patch metadata safely</h3>
 <p>Use a patch file so PowerShell preserves JSON quotes. Record the current revision and compare it with the history at the start of C1.</p>
 <pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
-'{"metadata":{"annotations":{"example.com/change-ticket":"CH013"}}}' |
+'{&quot;metadata&quot;:{&quot;annotations&quot;:{&quot;example.com/change-ticket&quot;:&quot;CH013&quot;}}}' |
     Set-Content -ErrorAction Stop -Encoding ascii .\metadata.json
 Invoke-Ch013Kubectl -n ch013 patch deployment web --type=merge --patch-file .\metadata.json
 Invoke-Ch013Kubectl -n ch013 get deployment web -o jsonpath='{.metadata.annotations.example\.com/change-ticket}'
@@ -334,7 +332,7 @@ metadata:
   name: ownership-demo
   namespace: ch013
 data:
-  mode: "training"
+  mode: &quot;training&quot;
 '@ | Set-Content -ErrorAction Stop -Encoding ascii .\ownership.yaml
 Invoke-Ch013Kubectl apply --server-side --field-manager=platform-lab -f .\ownership.yaml
 $cm = Invoke-Ch013Kubectl -n ch013 get configmap ownership-demo -o json --show-managed-fields | ConvertFrom-Json -ErrorAction Stop
@@ -345,7 +343,7 @@ $cm.metadata.managedFields | Where-Object { $_.manager -eq 'platform-lab' } |
 <h2 id="11-lab-c--rollout-status-and-rollback">11. Lab C — Rollout, status, and rollback</h2>
 <h3 id="step-c1--trigger-a-new-revision">Step C1 — Trigger a new revision</h3>
 <pre><code class="language-powershell">Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
-'{"spec":{"template":{"metadata":{"annotations":{"example.com/revision":"2"}}}}}' |
+'{&quot;spec&quot;:{&quot;template&quot;:{&quot;metadata&quot;:{&quot;annotations&quot;:{&quot;example.com/revision&quot;:&quot;2&quot;}}}}}' |
     Set-Content -ErrorAction Stop -Encoding ascii .\template.json
 Invoke-Ch013Kubectl -n ch013 patch deployment web --type=merge --patch-file .\template.json
 Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
@@ -360,11 +358,14 @@ $changed.spec.template.metadata.annotations.'example.com/revision'
 Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
 Invoke-Ch013Kubectl -n ch013 get deployment web
 </code></pre>
-<p>Check that the template annotation disappeared and the top-level change ticket survived. Rollback restores the previous Pod template. It does not revert independent metadata edits or scaling.</p>
+<p>Check that the template annotation disappeared and verify the replica count separately. In kubectl 1.37, Deployment undo restores the prior Pod template and rebuilds top-level annotations from the target ReplicaSet while preserving specific bookkeeping keys. A custom annotation added after that revision was recorded can change or disappear. Compare the ticket with the approved record before continuing. Undo does not restore a previous replica count.</p>
 <pre><code class="language-powershell">$restored = Invoke-Ch013Kubectl -n ch013 get deployment web -o json | ConvertFrom-Json -ErrorAction Stop
 if ($restored.spec.template.metadata.annotations.'example.com/revision' -or
-    $restored.metadata.annotations.'example.com/change-ticket' -ne 'CH013' -or
+    $restored.spec.replicas -ne 2 -or
     $restored.status.readyReplicas -ne 2) { throw 'Inspect the restored template and status' }
+if ($restored.metadata.annotations.'example.com/change-ticket' -cne 'CH013') {
+    Write-Warning 'Change ticket differs after undo. Record the result and review the target ReplicaSet annotations.'
+}
 Invoke-Ch013Kubectl -n ch013 rollout history deployment/web
 </code></pre>
 <h2 id="12-lab-d--logs-exec-and-port-forward">12. Lab D — Logs, exec, and port-forward</h2>
@@ -441,8 +442,13 @@ $recovered = $false
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch013Kubectl --request-timeout=10s -n ch013 get pods -l app=web -o json | ConvertFrom-Json -ErrorAction Stop).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
-    if ($after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
+    $ready = @($after | Where-Object {
+        !$_.metadata.deletionTimestamp -and ($_.status.conditions | Where-Object {
+            $_.type -eq 'Ready' -and $_.status -eq 'True'
+        })
+    })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and
+        $after.Count -eq 2 -and $new.Count -eq 1 -and $ready.Count -eq 2) {
         $recovered = $true
         break
     }
@@ -554,19 +560,19 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>If the private kubeconfig remains, verify its path inside the lab directory and remove only that file with <code>Remove-Item -LiteralPath $labConfig</code>. Keep the manifests and protect the inventory.</p>
 <h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
 <ul>
-<li>☐ Created and verified disposable kind cluster and context.</li>
-<li>☐ Deployed a two-replica application and Service.</li>
-<li>☐ Used custom columns, JSONPath, label and field selectors.</li>
-<li>☐ Previewed declarative drift using <code>kubectl diff</code>.</li>
-<li>☐ Restored desired state and verified the ConfigMap apply manager.</li>
-<li>☐ Patched metadata without changing Pod template.</li>
-<li>☐ Triggered a rollout and completed a rollback.</li>
-<li>☐ Inspected logs, events, and Pod details.</li>
-<li>☐ Used exec and port-forward safely.</li>
-<li>☐ Waited for readiness and generated a PowerShell inventory.</li>
-<li>☐ Verified RBAC authorization with <code>auth can-i</code>.</li>
-<li>☐ Observed ReplicaSet recovery after Pod deletion.</li>
-<li>☐ Cleaned up disposable resources.</li>
+<li>[ ] Created and verified disposable kind cluster and context.</li>
+<li>[ ] Deployed a two-replica application and Service.</li>
+<li>[ ] Used custom columns, JSONPath, label and field selectors.</li>
+<li>[ ] Previewed declarative drift using <code>kubectl diff</code>.</li>
+<li>[ ] Restored desired state and verified the ConfigMap apply manager.</li>
+<li>[ ] Patched metadata without changing Pod template.</li>
+<li>[ ] Triggered a rollout and completed a rollback.</li>
+<li>[ ] Inspected logs, events, and Pod details.</li>
+<li>[ ] Used exec and port-forward safely.</li>
+<li>[ ] Waited for readiness and generated a PowerShell inventory.</li>
+<li>[ ] Verified RBAC authorization with <code>auth can-i</code>.</li>
+<li>[ ] Observed ReplicaSet recovery after Pod deletion.</li>
+<li>[ ] Cleaned up disposable resources.</li>
 </ul>
 <h2 id="19-knowledge-check">19. Knowledge check</h2>
 <ol>
@@ -616,7 +622,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <h2 id="20-chapter-status-and-next-chapter">20. Chapter status and next chapter</h2>
 <p><strong>Draft written; hands-on execution has not been independently verified.</strong> Promote to <strong>Lab Validated</strong> after acceptance checks and to <strong>Complete</strong> after technical review.</p>
-<hr/>
+<hr />
 <p><a href="012-namespaces-labels-and-annotations.html">← Previous · 012</a> · <a href="../index.html">Chapter index</a> · <a href="014-resource-lifecycle-finalizers-and-garbage-collection.html">Next · Chapter 014 — Resource Lifecycle, Finalizers and Garbage Collection →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/013-kubectl-advanced-administration.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/013-kubectl-advanced-administration.md">Markdown source</a></footer></main></div></body></html>

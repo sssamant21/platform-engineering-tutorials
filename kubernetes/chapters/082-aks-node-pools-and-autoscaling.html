@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 082 — AKS Node Pools and Autoscaling · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 082 — AKS Node Pools and Autoscaling</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-aks-node-pool-architecture">2. AKS node pool architecture</a><a href="#3-lab-1--verify-subscription-cluster-and-node-pool-inventory">3. Lab 1 — Verify subscription, cluster and node pool inventory</a><a href="#4-lab-2--inspect-node-capacity-topology-and-pressure">4. Lab 2 — Inspect node capacity, topology and pressure</a><a href="#5-lab-3--inspect-node-pool-configuration-and-vmss-backing">5. Lab 3 — Inspect node pool configuration and VMSS backing</a><a href="#6-lab-4--design-system-and-user-pool-separation">6. Lab 4 — Design system and user pool separation</a><a href="#7-lab-5--understand-aks-cluster-autoscaler">7. Lab 5 — Understand AKS cluster autoscaler</a><a href="#8-lab-6--plan-a-bounded-autoscaler-change">8. Lab 6 — Plan a bounded autoscaler change</a><a href="#9-lab-7--generate-safe-staging-scheduling-demand">9. Lab 7 — Generate safe staging scheduling demand</a><a href="#10-lab-8--distinguish-hpa-from-node-autoscaling">10. Lab 8 — Distinguish HPA from node autoscaling</a><a href="#11-lab-9--spot-node-pool-design-and-interruption-handling">11. Lab 9 — Spot node pool design and interruption handling</a><a href="#12-lab-10--poddisruptionbudgets-and-graceful-node-drains">12. Lab 10 — PodDisruptionBudgets and graceful node drains</a><a href="#13-lab-11--node-image-and-kubernetes-upgrade-planning">13. Lab 11 — Node image and Kubernetes upgrade planning</a><a href="#14-lab-12--autoscaler-failure-incident-tabletop">14. Lab 12 — Autoscaler failure incident tabletop</a><a href="#15-lab-13--cost-and-capacity-acceptance-project">15. Lab 13 — Cost and capacity acceptance project</a><a href="#16-production-node-pool-operations-runbook">16. Production node pool operations runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-safety">18. Cleanup and safety</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 17 — Azure AKS Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-082--aks-node-pools-and-autoscaling">Chapter 082 — AKS Node Pools and Autoscaling</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 17 — Azure Kubernetes Service</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, Azure platform and FinOps engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-aks-node-pool-architecture">2. AKS node pool architecture</a><a href="#3-lab-1--verify-subscription-cluster-and-node-pool-inventory">3. Lab 1 — Verify subscription, cluster and node pool inventory</a><a href="#4-lab-2--inspect-node-capacity-topology-and-pressure">4. Lab 2 — Inspect node capacity, topology and pressure</a><a href="#5-lab-3--inspect-node-pool-configuration-and-vmss-backing">5. Lab 3 — Inspect node pool configuration and VMSS backing</a><a href="#6-lab-4--design-system-and-user-pool-separation">6. Lab 4 — Design system and user pool separation</a><a href="#7-lab-5--understand-aks-cluster-autoscaler">7. Lab 5 — Understand AKS cluster autoscaler</a><a href="#8-lab-6--plan-a-bounded-autoscaler-change">8. Lab 6 — Plan a bounded autoscaler change</a><a href="#9-lab-7--generate-safe-staging-scheduling-demand">9. Lab 7 — Generate safe staging scheduling demand</a><a href="#10-lab-8--distinguish-hpa-from-node-autoscaling">10. Lab 8 — Distinguish HPA from node autoscaling</a><a href="#11-lab-9--spot-node-pool-design-and-interruption-handling">11. Lab 9 — Spot node pool design and interruption handling</a><a href="#12-lab-10--poddisruptionbudgets-and-graceful-node-drains">12. Lab 10 — PodDisruptionBudgets and graceful node drains</a><a href="#13-lab-11--node-image-and-kubernetes-upgrade-planning">13. Lab 11 — Node image and Kubernetes upgrade planning</a><a href="#14-lab-12--autoscaler-failure-incident-tabletop">14. Lab 12 — Autoscaler failure incident tabletop</a><a href="#15-lab-13--cost-and-capacity-acceptance-project">15. Lab 13 — Cost and capacity acceptance project</a><a href="#16-production-node-pool-operations-runbook">16. Production node pool operations runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-safety">18. Cleanup and safety</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 17 — Azure Kubernetes Service</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-082--aks-node-pools-and-autoscaling">Chapter 082 — AKS Node Pools and Autoscaling</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 17 — Azure Kubernetes Service</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, Azure platform and FinOps engineers<br />
 <strong>Prerequisites:</strong> Chapters 021–025 and 081; Azure CLI, kubectl, Windows PowerShell, kubelogin; approved AKS staging cluster; Metrics Server or equivalent for utilization inspection</p>
 <h2 id="1-production-scenario-and-mission">1. Production scenario and mission</h2>
 <p>An AKS platform runs latency-sensitive APIs, stateful services and batch workloads. During peak processing, new Pods remain Pending while the cluster autoscaler cannot provision additional nodes. Meanwhile, an oversized system pool creates unnecessary spend, a Spot pool loses capacity during an eviction, and a node image upgrade stalls because a PodDisruptionBudget prevents safe eviction.</p>
@@ -143,7 +141,7 @@ Cost owner and budget:
 <h2 id="5-lab-3--inspect-node-pool-configuration-and-vmss-backing">5. Lab 3 — Inspect node pool configuration and VMSS backing</h2>
 <p>Use the Linux user pool named <code>apps</code> from Chapter 081. The examples deliberately fail closed if its identity or backing type cannot be established. For another environment review the pool name and both manifest selectors together before adapting the lab.</p>
 <pre><code class="language-powershell">$pool = 'apps'
-$poolId = "$expectedId/agentPools/$pool"
+$poolId = &quot;$expectedId/agentPools/$pool&quot;
 function Get-Ch082Pool {
     Confirm-Ch081Target
     $item = Invoke-Ch081Azure aks nodepool show -g $resourceGroup --cluster-name $cluster -n $pool | ConvertFrom-Json
@@ -217,6 +215,10 @@ if ($current.enableAutoScaling -eq $true) {
     $action = '--enable-cluster-autoscaler'
 } else { throw 'Unknown autoscaler state' }
 if ((Read-Host 'Enter approved pool resource ID to apply 2 to 4 bounds') -ine $poolId) { throw 'Cancelled' }
+$fresh = Get-Ch082Pool
+foreach ($field in @('count','minCount','maxCount','enableAutoScaling','vmSize','maxPods','vnetSubnetId')) {
+    if ($fresh.$field -ne $current.$field) { throw &quot;Pool changed during approval ($field)&quot; }
+}
 Invoke-Ch081Azure aks nodepool update -g $resourceGroup --cluster-name $cluster -n $pool $action --min-count $minNodes --max-count $maxNodes | Out-Null
 $after = Get-Ch082Pool
 if (!$after.enableAutoScaling -or $after.minCount -ne $minNodes -or $after.maxCount -ne $maxNodes) { throw 'Verify resulting bounds' }
@@ -258,10 +260,10 @@ spec:
       containers:
         - name: burst
           image: busybox:1.36
-          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo ch082-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          command: [&quot;sh&quot;, &quot;-ec&quot;, &quot;mkdir -p /tmp/site &amp;&amp; echo ch082-ok &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site&quot;]
           securityContext:
             allowPrivilegeEscalation: false
-            capabilities: {drop: ["ALL"]}
+            capabilities: {drop: [&quot;ALL&quot;]}
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -291,9 +293,11 @@ function Confirm-Ch082Lab {
 }
 function New-Ch082Object($path, $name) {
     Confirm-Ch082Lab
-    Invoke-Ch081Kube -n ch082 create '--dry-run=server' -f $path
-    Invoke-Ch081Kube -n ch082 create -f $path
-    $labIds[$name] = Invoke-Ch081Kube -n ch082 get $name -o 'jsonpath={.metadata.uid}'
+    $preview = Invoke-Ch081Kube -n ch082 create '--dry-run=server' -f $path -o json | ConvertFrom-Json
+    $kind = @{ 'deployment/burst'='Deployment'; 'pdb/burst'='PodDisruptionBudget' }[$name]
+    if (!$kind -or $preview.kind -cne $kind -or $preview.metadata.name -cne 'burst' -or $preview.metadata.namespace -cne 'ch082') { throw 'Unexpected object' }
+    if ($kind -eq 'Deployment' -and ($preview.spec.replicas -ne 3 -or $preview.spec.template.spec.nodeSelector.'kubernetes.azure.com/agentpool' -cne 'apps')) { throw 'Review placement or count' }
+    $labIds[$name] = Invoke-Ch081Kube -n ch082 create -f $path -o 'jsonpath={.metadata.uid}'
     if (!$labIds[$name]) { throw 'Missing object identity' }
 }
 $started = [DateTime]::UtcNow
@@ -613,21 +617,21 @@ Get-Ch082Pool | Select-Object -Property @('count','enableAutoScaling','minCount'
 <p>Record final settings, Ready nodes, application health and residual charges. Assign a deadline and owner to any deviation. Never delete shared pools or edit their backing scale sets.</p>
 <h2 id="19-acceptance-checklist">19. Acceptance checklist</h2>
 <ul>
-<li>☐ Subscription, AKS cluster and kubeconfig context verified.</li>
-<li>☐ System and user node pool inventory captured.</li>
-<li>☐ Node capacity, requests and topology analyzed.</li>
-<li>☐ VMSS ownership and AKS lifecycle boundaries understood.</li>
-<li>☐ Cluster autoscaler settings and bounds reviewed.</li>
-<li>☐ Autoscaler change executed under approval or marked Not run.</li>
-<li>☐ Staging scheduling test executed or marked Not run.</li>
-<li>☐ HPA and node autoscaling responsibilities differentiated.</li>
-<li>☐ Spot interruption recovery designed.</li>
-<li>☐ PDB and drain safety reviewed.</li>
-<li>☐ Node image and Kubernetes upgrade plan documented.</li>
-<li>☐ Autoscaler failure tabletop completed.</li>
-<li>☐ Capacity and cost acceptance report completed.</li>
-<li>☐ Lab objects removed, scaling policy reconciled and residual charges reviewed or marked Not run.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Subscription, AKS cluster and kubeconfig context verified.</li>
+<li>[ ] System and user node pool inventory captured.</li>
+<li>[ ] Node capacity, requests and topology analyzed.</li>
+<li>[ ] VMSS ownership and AKS lifecycle boundaries understood.</li>
+<li>[ ] Cluster autoscaler settings and bounds reviewed.</li>
+<li>[ ] Autoscaler change executed under approval or marked Not run.</li>
+<li>[ ] Staging scheduling test executed or marked Not run.</li>
+<li>[ ] HPA and node autoscaling responsibilities differentiated.</li>
+<li>[ ] Spot interruption recovery designed.</li>
+<li>[ ] PDB and drain safety reviewed.</li>
+<li>[ ] Node image and Kubernetes upgrade plan documented.</li>
+<li>[ ] Autoscaler failure tabletop completed.</li>
+<li>[ ] Capacity and cost acceptance report completed.</li>
+<li>[ ] Lab objects removed, scaling policy reconciled and residual charges reviewed or marked Not run.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
 <h2 id="20-references">20. References</h2>
@@ -650,7 +654,6 @@ Get-Ch082Pool | Select-Object -Property @('count','enableAutoScaling','minCount'
 <li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">Pod topology spread</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/use-labels">AKS node labels</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="081-azure-aks-architecture-and-provisioning.html">← Previous · 081</a> · <a href="../index.html">Chapter index</a> · <a href="083-aks-networking-load-balancing-and-storage.html">Next · Chapter 083 — AKS Networking, Load Balancing and Storage →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/082-aks-node-pools-and-autoscaling.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/082-aks-node-pools-and-autoscaling.md">Markdown source</a></footer></main></div></body></html>

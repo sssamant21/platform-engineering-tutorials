@@ -1,10 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-mission-recover-a-degraded-application-safely">1. Mission: recover a degraded application safely</a><a href="#2-learning-outcomes">2. Learning outcomes</a><a href="#3-architecture-and-fault-domains">3. Architecture and fault domains</a><a href="#4-lab-slos-and-acceptance-criteria">4. Lab SLOs and acceptance criteria</a><a href="#5-phase-0--build-a-disposable-environment">5. Phase 0 — Build a disposable environment</a><a href="#6-phase-1--healthy-application-baseline">6. Phase 1 — Healthy application baseline</a><a href="#7-phase-2--incident-a-incorrect-required-placement">7. Phase 2 — Incident A: incorrect required placement</a><a href="#8-phase-3--incident-b-taint-without-toleration">8. Phase 3 — Incident B: taint without toleration</a><a href="#9-phase-4--incident-c-unrealistic-cpu-request">9. Phase 4 — Incident C: unrealistic CPU request</a><a href="#10-phase-5--incident-d-topology-spread-versus-eligible-domains">10. Phase 5 — Incident D: topology spread versus eligible domains</a><a href="#11-phase-6--incident-e-bounded-oom-fault-injection">11. Phase 6 — Incident E: bounded OOM fault injection</a><a href="#12-phase-7--incident-f-quota-rejection-and-recovery">12. Phase 7 — Incident F: quota rejection and recovery</a><a href="#13-phase-8--final-application-recovery-verification">13. Phase 8 — Final application recovery verification</a><a href="#14-incident-decision-tree">14. Incident decision tree</a><a href="#15-production-troubleshooting-matrix">15. Production troubleshooting matrix</a><a href="#16-evidence-capture-and-incident-handover">16. Evidence capture and incident handover</a><a href="#17-capstone-scoring-rubric">17. Capstone scoring rubric</a><a href="#18-production-prevention-checklist">18. Production prevention checklist</a><a href="#19-cleanup-and-rollback">19. Cleanup and rollback</a><a href="#20-final-acceptance-checklist">20. Final acceptance checklist</a><a href="#21-knowledge-check">21. Knowledge check</a><a href="#22-part-05-milestone-and-next-chapter">22. Part 05 milestone and next chapter</a></aside><main><div class="kicker">Part 05 — Scheduling and Resource Management</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-025--scheduling-and-resource-pressure-troubleshooting-lab">Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 05 — Scheduling and Resource Management</strong><br/>
-<strong>Type:</strong> Integrated production-operations capstone · <strong>Status:</strong> Draft — first content review complete, runtime acceptance pending<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-recover-a-degraded-application-safely">1. Mission: recover a degraded application safely</a><a href="#2-learning-outcomes">2. Learning outcomes</a><a href="#3-architecture-and-fault-domains">3. Architecture and fault domains</a><a href="#4-lab-slos-and-acceptance-criteria">4. Lab SLOs and acceptance criteria</a><a href="#5-phase-0--build-a-disposable-environment">5. Phase 0 — Build a disposable environment</a><a href="#6-phase-1--healthy-application-baseline">6. Phase 1 — Healthy application baseline</a><a href="#7-phase-2--incident-a-incorrect-required-placement">7. Phase 2 — Incident A: incorrect required placement</a><a href="#8-phase-3--incident-b-taint-without-toleration">8. Phase 3 — Incident B: taint without toleration</a><a href="#9-phase-4--incident-c-unrealistic-cpu-request">9. Phase 4 — Incident C: unrealistic CPU request</a><a href="#10-phase-5--incident-d-topology-spread-versus-eligible-domains">10. Phase 5 — Incident D: topology spread versus eligible domains</a><a href="#11-phase-6--incident-e-bounded-oom-fault-injection">11. Phase 6 — Incident E: bounded OOM fault injection</a><a href="#12-phase-7--incident-f-quota-rejection-and-recovery">12. Phase 7 — Incident F: quota rejection and recovery</a><a href="#13-phase-8--final-application-recovery-verification">13. Phase 8 — Final application recovery verification</a><a href="#14-incident-decision-tree">14. Incident decision tree</a><a href="#15-production-troubleshooting-matrix">15. Production troubleshooting matrix</a><a href="#16-evidence-capture-and-incident-handover">16. Evidence capture and incident handover</a><a href="#17-capstone-scoring-rubric">17. Capstone scoring rubric</a><a href="#18-production-prevention-checklist">18. Production prevention checklist</a><a href="#19-cleanup-and-rollback">19. Cleanup and rollback</a><a href="#20-final-acceptance-checklist">20. Final acceptance checklist</a><a href="#21-knowledge-check">21. Knowledge check</a><a href="#22-part-05-milestone-and-next-chapter">22. Part 05 milestone and next chapter</a></aside><main><div class="kicker">Part 05 — Scheduling and Resource Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-025--scheduling-and-resource-pressure-troubleshooting-lab">Chapter 025 — Scheduling and Resource Pressure Troubleshooting Lab</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 05 — Scheduling and Resource Management</strong><br />
+<strong>Type:</strong> Integrated production-operations capstone · <strong>Status:</strong> Draft — first content review complete, runtime acceptance pending<br />
 <strong>Prerequisites:</strong> Chapters 021–024, Docker Desktop, kind, kubectl, PowerShell 7.3+ on Windows</p>
 <h2 id="1-mission-recover-a-degraded-application-safely">1. Mission: recover a degraded application safely</h2>
 <p>You are the on-call SRE. The API is healthy at baseline, but several proposed workload changes fail. Reproduce six incidents one at a time so you can identify the cause of each failure.</p>
@@ -223,7 +221,7 @@ New-Item -ItemType Directory -Path .\evidence -ErrorAction Stop | Out-Null
 foreach ($node in $workers) {
     Invoke-Ch025Kubectl label node $node workload.example.com/pool=training
 }
-Invoke-Ch025Kubectl get nodes -L workload.example.com/pool,kubernetes.io/hostname
+Invoke-Ch025Kubectl get nodes -L 'workload.example.com/pool,kubernetes.io/hostname'
 $workers
 </code></pre>
 <h3 id="how-to-collect-evidence">How to collect evidence</h3>
@@ -237,20 +235,20 @@ function Wait-Ch025Blocked {
     $deadline = (Get-Date).AddSeconds(120)
     do {
         $p = Get-Ch025Pod $Name
-        if ($p.spec.nodeName) { throw "Unexpected placement of $Name" }
+        if ($p.spec.nodeName) { throw &quot;Unexpected placement of $Name&quot; }
         $uid = $p.metadata.uid
         $condition = $p.status.conditions | Where-Object type -eq PodScheduled
-        $events = Invoke-Ch025Kubectl -n ch025 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $events = Invoke-Ch025Kubectl -n ch025 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
         $reason = $events.items | Where-Object { $_.reason -eq 'FailedScheduling' -and $_.message -match $Pattern }
         if ($p.status.phase -eq 'Pending' -and $condition.status -eq 'False' -and
             $condition.reason -eq 'Unschedulable' -and $reason) {
-            $reason | ConvertTo-Json -Depth 12 | Set-Content ".\evidence\$Name-$uid.json"
+            $reason | ConvertTo-Json -Depth 12 | Set-Content &quot;.\evidence\$Name-$uid.json&quot;
             $reason | Format-Table reason,message -Wrap | Out-Host
             return $uid
         }
         Start-Sleep 2
     } while ((Get-Date) -lt $deadline)
-    throw "Inspect conditions and events for $Name"
+    throw &quot;Inspect conditions and events for $Name&quot;
 }
 </code></pre>
 <h2 id="6-phase-1--healthy-application-baseline">6. Phase 1 — Healthy application baseline</h2>
@@ -323,7 +321,7 @@ spec:
 Invoke-Ch025Kubectl apply --dry-run=server -f .\baseline.yaml
 Invoke-Ch025Kubectl apply -f .\baseline.yaml
 Invoke-Ch025Kubectl -n ch025 rollout status deployment/api --timeout=180s
-Invoke-Ch025Kubectl -n ch025 get deployment,replicaset,pod,service -o wide
+Invoke-Ch025Kubectl -n ch025 get 'deployment,replicaset,pod,service' -o wide
 Invoke-Ch025Kubectl -n ch025 get endpointslices -l kubernetes.io/service-name=api
 </code></pre>
 <p>Create a client for in-cluster DNS/HTTP verification:</p>
@@ -337,7 +335,7 @@ spec:
   containers:
     - name: toolbox
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
@@ -346,7 +344,7 @@ spec:
 
 Invoke-Ch025Kubectl apply -f .\client.yaml
 Invoke-Ch025Kubectl -n ch025 wait --for=condition=Ready pod/client --timeout=180s
-Invoke-Ch025Kubectl -n ch025 exec client -- nslookup api.ch025.svc.cluster.local
+Invoke-Ch025Kubectl -n ch025 exec client '--' nslookup api.ch025.svc.cluster.local
 function Test-Ch025Api {
     $deadline = (Get-Date).AddSeconds(120)
     do {
@@ -365,7 +363,7 @@ function Test-Ch025Api {
             $ready.Count -eq 2 -and $targets.Count -eq 2 -and
             !(Compare-Object $workers $ready.spec.nodeName) -and !(Compare-Object $ready.metadata.uid $targets)) {
             $ready.metadata | Format-Table name,uid
-            Invoke-Ch025Kubectl -n ch025 exec client -- wget -T 5 -t 1 -qO- http://api.ch025.svc.cluster.local
+            Invoke-Ch025Kubectl -n ch025 exec client '--' wget -T 5 -t 1 -qO- http://api.ch025.svc.cluster.local
             return
         }
         Start-Sleep 2
@@ -389,7 +387,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 25m
@@ -428,11 +426,11 @@ metadata:
   namespace: ch025
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "PLACEHOLDER"
+    kubernetes.io/hostname: &quot;PLACEHOLDER&quot;
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 25m
@@ -453,7 +451,7 @@ metadata:
   namespace: ch025
 spec:
   nodeSelector:
-    kubernetes.io/hostname: "PLACEHOLDER"
+    kubernetes.io/hostname: &quot;PLACEHOLDER&quot;
   tolerations:
     - key: workload.example.com/dedicated
       operator: Equal
@@ -462,7 +460,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 25m
@@ -485,7 +483,7 @@ Invoke-Ch025Kubectl -n ch025 get pod taint-blocked -o wide
 <pre><code class="language-powershell">Invoke-Ch025Kubectl taint node $workers[0] workload.example.com/dedicated=training:NoSchedule-
 </code></pre>
 <h2 id="9-phase-4--incident-c-unrealistic-cpu-request">9. Phase 4 — Incident C: unrealistic CPU request</h2>
-<p>Check <code>status.allocatable.cpu</code> in the node inventory. Proceed only if each node exposes fewer than 1,000 CPUs. The value <code>"1000"</code> means 1,000 cores. <code>1000m</code> would mean one core.</p>
+<p>Check <code>status.allocatable.cpu</code> in the node inventory. Proceed only if each node exposes fewer than 1,000 CPUs. The value <code>&quot;1000&quot;</code> means 1,000 cores. <code>1000m</code> would mean one core.</p>
 <pre><code class="language-powershell">@'
 apiVersion: v1
 kind: Pod
@@ -496,10 +494,10 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
-          cpu: "1000"
+          cpu: &quot;1000&quot;
           memory: 16Mi
 '@ | Set-Content -Encoding ascii .\request-blocked.yaml
 
@@ -509,7 +507,7 @@ Invoke-Ch025Kubectl -n ch025 describe pod request-blocked
 Invoke-Ch025Kubectl describe node $workers[0]
 </code></pre>
 <p><strong>Expected:</strong> <code>Insufficient cpu</code> scheduling event. The Pod has not consumed 1000 cores; it is rejected because its request cannot fit allocatable resources.</p>
-<pre><code class="language-powershell">(Get-Content .\request-blocked.yaml -Raw).Replace('cpu: "1000"','cpu: 25m') | Set-Content -Encoding ascii .\request-fixed.yaml
+<pre><code class="language-powershell">(Get-Content .\request-blocked.yaml -Raw).Replace('cpu: &quot;1000&quot;','cpu: 25m') | Set-Content -Encoding ascii .\request-fixed.yaml
 $fix = Invoke-Ch025Kubectl create --dry-run=client -f .\request-fixed.yaml -o json | ConvertFrom-Json
 if ($fix.metadata.name -ne 'request-blocked' -or $fix.spec.containers[0].resources.requests.cpu -ne '25m') { throw 'Review replacement manifest' }
 Invoke-Ch025Kubectl -n ch025 delete pod request-blocked --timeout=120s
@@ -659,7 +657,7 @@ spec:
       command:
         - python
         - -c
-        - "x = bytearray(96 * 1024 * 1024); print(len(x)); import time; time.sleep(10)"
+        - &quot;x = bytearray(96 * 1024 * 1024); print(len(x)); import time; time.sleep(10)&quot;
       resources:
         requests:
           cpu: 20m
@@ -709,7 +707,7 @@ metadata:
   namespace: ch025-policy
 spec:
   hard:
-    pods: "1"
+    pods: &quot;1&quot;
     requests.cpu: 100m
     requests.memory: 64Mi
     limits.cpu: 500m
@@ -729,7 +727,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
 '@ | Set-Content -Encoding ascii .\policy-first.yaml
 
 function Test-Ch025Defaults {
@@ -747,9 +745,9 @@ function Wait-Ch025Budget {
         if ($Count -eq 0 -and $q.status.hard.pods -eq '1' -and $used.pods -eq '0' -and
             $used.'requests.cpu' -eq '0' -and $used.'requests.memory' -eq '0' -and
             $used.'limits.cpu' -eq '0' -and $used.'limits.memory' -eq '0') { return }
-        if ($q.status.hard.pods -eq '1' -and $used.pods -eq "$Count" -and
-            $used.'requests.cpu' -eq "$($Count * 50)m" -and $used.'requests.memory' -eq "$($Count * 32)Mi" -and
-            $used.'limits.cpu' -eq "$($Count * 250)m" -and $used.'limits.memory' -eq "$($Count * 128)Mi") {
+        if ($q.status.hard.pods -eq '1' -and $used.pods -eq &quot;$Count&quot; -and
+            $used.'requests.cpu' -eq &quot;$($Count * 50)m&quot; -and $used.'requests.memory' -eq &quot;$($Count * 32)Mi&quot; -and
+            $used.'limits.cpu' -eq &quot;$($Count * 250)m&quot; -and $used.'limits.memory' -eq &quot;$($Count * 128)Mi&quot;) {
             $used | ConvertTo-Json
             return
         }
@@ -776,7 +774,7 @@ function Assert-Ch025Denied {
     $code = $LASTEXITCODE
     $detail = $message -join ' '
     $detail
-    if ($code -eq 0 -or $detail -notmatch $Pattern) { throw "Unexpected admission result for $Name" }
+    if ($code -eq 0 -or $detail -notmatch $Pattern) { throw &quot;Unexpected admission result for $Name&quot; }
     if (Invoke-Ch025Kubectl -n ch025-policy get pod $Name --ignore-not-found -o name) { throw 'Unexpected existing Pod' }
 }
 Assert-Ch025Denied .\policy-second.yaml policy-second 'exceeded quota: budget.*requested: pods=1.*used: pods=1.*limited: pods=1' |
@@ -887,7 +885,7 @@ Invoke-Ch025Kubectl -n ch025 get events --sort-by=.metadata.creationTimestamp
 <h2 id="16-evidence-capture-and-incident-handover">16. Evidence capture and incident handover</h2>
 <p>Add the final snapshots to the evidence directory created in Phase 0. Keep the earlier UID-specific events because transient failures can disappear after recovery.</p>
 <pre><code class="language-powershell">New-Item -ItemType Directory -Force .\evidence | Out-Null
-(Get-Date).ToUniversalTime().ToString("o") | Set-Content .\evidence\capture-time-utc.txt
+(Get-Date).ToUniversalTime().ToString(&quot;o&quot;) | Set-Content .\evidence\capture-time-utc.txt
 Invoke-Ch025Kubectl get nodes -o wide &gt; .\evidence\nodes.txt
 Invoke-Ch025Kubectl -n ch025 get pods -o wide &gt; .\evidence\pods.txt
 Invoke-Ch025Kubectl -n ch025 get events --sort-by=.metadata.creationTimestamp &gt; .\evidence\events.txt
@@ -1028,9 +1026,9 @@ foreach ($worker in $workers) {
     $original = $workerNodes | Where-Object { $_.metadata.name -eq $worker }
     if ($currentNode.metadata.uid -ne $original.metadata.uid) { throw 'Node identity changed' }
     foreach ($taint in $currentNode.spec.taints) {
-        $entry = "$($taint.key)=$($taint.value):$($taint.effect)"
+        $entry = &quot;$($taint.key)=$($taint.value):$($taint.effect)&quot;
         if ($entry -eq 'workload.example.com/dedicated=training:NoSchedule') {
-            Invoke-Ch025Kubectl taint node $worker "$entry-"
+            Invoke-Ch025Kubectl taint node $worker &quot;$entry-&quot;
         }
     }
     if ($currentNode.metadata.labels.'workload.example.com/pool' -eq 'training') {
@@ -1046,18 +1044,18 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="20-final-acceptance-checklist">20. Final acceptance checklist</h2>
 <ul>
-<li>☐ Disposable three-node cluster created; exact context verified.</li>
-<li>☐ Healthy API baseline established with two replicas and successful HTTP.</li>
-<li>☐ Selector mismatch reproduced and corrected.</li>
-<li>☐ Untolerated NoSchedule taint reproduced and corrected.</li>
-<li>☐ Unrealistic CPU request rejected and corrected.</li>
-<li>☐ Topology spread and minDomains incident demonstrated.</li>
-<li>☐ Eligible domains restored; strict-spread and API healthy.</li>
-<li>☐ Bounded OOM test observed or environment block documented.</li>
-<li>☐ ResourceQuota denial reproduced and corrected.</li>
-<li>☐ API 2/2 Ready, EndpointSlices and HTTP revalidated.</li>
-<li>☐ Sanitized evidence, incident timeline and RCA completed.</li>
-<li>☐ All disposable node changes, namespaces and cluster cleaned up.</li>
+<li>[ ] Disposable three-node cluster created; exact context verified.</li>
+<li>[ ] Healthy API baseline established with two replicas and successful HTTP.</li>
+<li>[ ] Selector mismatch reproduced and corrected.</li>
+<li>[ ] Untolerated NoSchedule taint reproduced and corrected.</li>
+<li>[ ] Unrealistic CPU request rejected and corrected.</li>
+<li>[ ] Topology spread and minDomains incident demonstrated.</li>
+<li>[ ] Eligible domains restored; strict-spread and API healthy.</li>
+<li>[ ] Bounded OOM test observed or environment block documented.</li>
+<li>[ ] ResourceQuota denial reproduced and corrected.</li>
+<li>[ ] API 2/2 Ready, EndpointSlices and HTTP revalidated.</li>
+<li>[ ] Sanitized evidence, incident timeline and RCA completed.</li>
+<li>[ ] All disposable node changes, namespaces and cluster cleaned up.</li>
 </ul>
 <h2 id="21-knowledge-check">21. Knowledge check</h2>
 <ol>
@@ -1136,7 +1134,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlice readiness</a></li>
 <li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Server dry runs</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="024-resource-requests-limits-qos-and-quotas.html">← Previous · 024</a> · <a href="../index.html">Chapter index</a> · <a href="026-kubernetes-networking-architecture-and-cni.html">Next · Chapter 026 — Kubernetes Networking Architecture and CNI →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/025-scheduling-and-resource-pressure-troubleshooting-lab.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/025-scheduling-and-resource-pressure-troubleshooting-lab.md">Markdown source</a></footer></main></div></body></html>

@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 058 — Grafana Dashboards and Alertmanager · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 058 — Grafana Dashboards and Alertmanager</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture-and-responsibility-boundaries">2. Architecture and responsibility boundaries</a><a href="#3-safety-and-access">3. Safety and access</a><a href="#4-lab-1--inspect-observability-components-and-access">4. Lab 1 — Inspect observability components and access</a><a href="#5-lab-2--design-a-kubernetes-workload-dashboard">5. Lab 2 — Design a Kubernetes workload dashboard</a><a href="#6-lab-3--build-a-customer-impact-dashboard">6. Lab 3 — Build a customer-impact dashboard</a><a href="#7-lab-4--design-actionable-prometheus-alert-rules">7. Lab 4 — Design actionable Prometheus alert rules</a><a href="#8-lab-5--alertmanager-routing-grouping-and-inhibition">8. Lab 5 — Alertmanager routing, grouping and inhibition</a><a href="#9-lab-6--test-alert-lifecycle-without-production-paging">9. Lab 6 — Test alert lifecycle without production paging</a><a href="#10-lab-7--dashboard-gap-and-duplicate-paging-tabletop">10. Lab 7 — Dashboard gap and duplicate paging tabletop</a><a href="#11-slo-burn-rate-alerting">11. SLO burn-rate alerting</a><a href="#12-production-dashboard-and-alert-standards">12. Production dashboard and alert standards</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-production-incident-runbook">14. Production incident runbook</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 12 — Monitoring and Observability</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-058--grafana-dashboards-and-alertmanager">Chapter 058 — Grafana Dashboards and Alertmanager</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, platform engineers, on-call engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture-and-responsibility-boundaries">2. Architecture and responsibility boundaries</a><a href="#3-safety-and-access">3. Safety and access</a><a href="#4-lab-1--inspect-observability-components-and-access">4. Lab 1 — Inspect observability components and access</a><a href="#5-lab-2--design-a-kubernetes-workload-dashboard">5. Lab 2 — Design a Kubernetes workload dashboard</a><a href="#6-lab-3--build-a-customer-impact-dashboard">6. Lab 3 — Build a customer-impact dashboard</a><a href="#7-lab-4--design-actionable-prometheus-alert-rules">7. Lab 4 — Design actionable Prometheus alert rules</a><a href="#8-lab-5--alertmanager-routing-grouping-and-inhibition">8. Lab 5 — Alertmanager routing, grouping and inhibition</a><a href="#9-lab-6--test-alert-lifecycle-without-production-paging">9. Lab 6 — Test alert lifecycle without production paging</a><a href="#10-lab-7--dashboard-gap-and-duplicate-paging-tabletop">10. Lab 7 — Dashboard gap and duplicate paging tabletop</a><a href="#11-slo-burn-rate-alerting">11. SLO burn-rate alerting</a><a href="#12-production-dashboard-and-alert-standards">12. Production dashboard and alert standards</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-production-incident-runbook">14. Production incident runbook</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 12 — Observability and Monitoring</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-058--grafana-dashboards-and-alertmanager">Chapter 058 — Grafana Dashboards and Alertmanager</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, platform engineers, on-call engineers<br />
 <strong>Prerequisites:</strong> Chapters 056–057; read-only Kubernetes access; approved Grafana, Prometheus and Alertmanager endpoints; Windows PowerShell</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A customer-facing API's 5xx error rate rises while two replicas become unavailable. Grafana displays a latency spike, but one dashboard panel silently excludes an unhealthy Prometheus target. Alertmanager sends duplicate pages to two teams, while a maintenance window was missing its scoped silence.</p>
@@ -57,7 +55,7 @@
 <p>Use approved read access for inventory. Build panels in an unsaved sandbox and validate files locally. Lab 6 is optional and restricted to an isolated training stack with no production integrations. Lab 7 is a tabletop. Never paste credentials, internal target addresses or customer data into a shared dashboard or ticket.</p>
 <h2 id="4-lab-1--inspect-observability-components-and-access">4. Lab 1 — Inspect observability components and access</h2>
 <pre><code class="language-powershell">$ctx = kubectl config current-context
-if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw &quot;Missing context&quot; }
 $ctx
 $monitoring = 'REPLACE_WITH_APPROVED_NAMESPACE'
 </code></pre>
@@ -68,9 +66,9 @@ kubectl --context $ctx api-resources --api-group=monitoring.coreos.com
 <p>If the corresponding Prometheus Operator resources exist, inspect selected PrometheusRules and AlertmanagerConfigs in authorized namespaces. Managed installations may keep rules outside Kubernetes. Record the actual configuration owner and version.</p>
 <p>Use your approved authenticated gateway or client. The example assumes the gateway already authenticates this session.</p>
 <pre><code class="language-powershell">$prom = 'https://REPLACE_WITH_APPROVED_PROMETHEUS'
-$query = [uri]::EscapeDataString('up{job="ch058-training"}')
-$result = Invoke-RestMethod -Uri "$prom/api/v1/query?query=$query" -TimeoutSec 15 -ErrorAction Stop
-if ($result.status -ne 'success') { throw "Query failed" }
+$query = [uri]::EscapeDataString('up{job=&quot;ch058-training&quot;}')
+$result = Invoke-RestMethod -Uri &quot;$prom/api/v1/query?query=$query&quot; -TimeoutSec 15 -ErrorAction Stop
+if ($result.status -ne 'success') { throw &quot;Query failed&quot; }
 $result.warnings
 $result.data.result
 </code></pre>
@@ -94,54 +92,54 @@ $result.data.result
 <tbody>
 <tr>
 <td>Desired</td>
-<td><code>kube_deployment_spec_replicas{job="kube-state-metrics",namespace="ch058",deployment="api"}</code></td>
+<td><code>kube_deployment_spec_replicas{job=&quot;kube-state-metrics&quot;,namespace=&quot;ch058&quot;,deployment=&quot;api&quot;}</code></td>
 <td>Replicas</td>
 </tr>
 <tr>
 <td>Available</td>
-<td><code>kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="ch058",deployment="api"}</code></td>
+<td><code>kube_deployment_status_replicas_available{job=&quot;kube-state-metrics&quot;,namespace=&quot;ch058&quot;,deployment=&quot;api&quot;}</code></td>
 <td>Replicas</td>
 </tr>
 <tr>
 <td>CPU by Pod</td>
-<td><code>sum by (pod) (rate(container_cpu_usage_seconds_total{job="kubelet",namespace="ch058",container!="",container!="POD"}[5m]))</code></td>
+<td><code>sum by (pod) (rate(container_cpu_usage_seconds_total{job=&quot;kubelet&quot;,namespace=&quot;ch058&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m]))</code></td>
 <td>Cores</td>
 </tr>
 <tr>
 <td>Working set by Pod</td>
-<td><code>sum by (pod) (container_memory_working_set_bytes{job="kubelet",namespace="ch058",container!="",container!="POD"})</code></td>
+<td><code>sum by (pod) (container_memory_working_set_bytes{job=&quot;kubelet&quot;,namespace=&quot;ch058&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;})</code></td>
 <td>Bytes</td>
 </tr>
 <tr>
 <td>Restarts</td>
-<td><code>sum by (pod,uid) (increase(kube_pod_container_status_restarts_total{job="kube-state-metrics",namespace="ch058"}[15m]))</code></td>
+<td><code>sum by (pod,uid) (increase(kube_pod_container_status_restarts_total{job=&quot;kube-state-metrics&quot;,namespace=&quot;ch058&quot;}[15m]))</code></td>
 <td>Estimated count</td>
 </tr>
 <tr>
 <td>Scrape health</td>
-<td><code>up{job="ch058-training"}</code></td>
+<td><code>up{job=&quot;ch058-training&quot;}</code></td>
 <td>1 success, 0 failure</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="verify-variables-and-coverage">Verify variables and coverage</h3>
-<p>Create a query variable named <code>namespace</code> using label values for <code>namespace</code> on <code>kube_deployment_spec_replicas</code>. Start with a single selection. Replace the literal namespace matcher with <code>namespace="$namespace"</code>. For multi-value selection use <code>namespace=~"${namespace:regex}"</code> and preserve namespace in aggregations and legends. Inspect the expanded expression for two selections. Dashboard variables are unavailable in standalone Prometheus rules.</p>
+<p>Create a query variable named <code>namespace</code> using label values for <code>namespace</code> on <code>kube_deployment_spec_replicas</code>. Start with a single selection. Replace the literal namespace matcher with <code>namespace=&quot;$namespace&quot;</code>. For multi-value selection use <code>namespace=~&quot;${namespace:regex}&quot;</code> and preserve namespace in aggregations and legends. Inspect the expanded expression for two selections. Dashboard variables are unavailable in standalone Prometheus rules.</p>
 <p>Compare targets with an independent inventory. If two of three expected instances return one and the third disappears, observed scrapes are green while coverage is only two thirds. Use Chapter 057's instance-specific absence check. Do not fill missing data with zero.</p>
 <h2 id="6-lab-3--build-a-customer-impact-dashboard">6. Lab 3 — Build a customer-impact dashboard</h2>
 <p>Assume one eligible request per counter increment, a three-digit HTTP status label, and a classic duration histogram in seconds with identical buckets across instances. Count all eligible responses and classify 5xx as failures. Requests that never reach this instrumentation need a separate edge or synthetic signal.</p>
 <h3 id="request-rate-in-requests-per-second">Request rate in requests per second</h3>
-<pre><code class="language-promql">sum(rate(http_requests_total{job="ch058-training",service="example-api"}[5m]))
+<pre><code class="language-promql">sum(rate(http_requests_total{job=&quot;ch058-training&quot;,service=&quot;example-api&quot;}[5m]))
 </code></pre>
 <h3 id="error-ratio">Error ratio</h3>
-<pre><code class="language-promql">sum(rate(http_requests_total{job="ch058-training",service="example-api",status=~"5[0-9][0-9]"}[5m]))
+<pre><code class="language-promql">sum(rate(http_requests_total{job=&quot;ch058-training&quot;,service=&quot;example-api&quot;,status=~&quot;5[0-9][0-9]&quot;}[5m]))
 /
-(sum(rate(http_requests_total{job="ch058-training",service="example-api"}[5m])) &gt; 0)
+(sum(rate(http_requests_total{job=&quot;ch058-training&quot;,service=&quot;example-api&quot;}[5m])) &gt; 0)
 </code></pre>
 <p>Choose Grafana's percent unit for fractions from zero to one. A rate of two errors per second among 200 requests per second gives 0.01, displayed as 1%. The denominator filter drops zero traffic. If the exporter creates error series only after the first failure, a missing numerator can also produce an empty panel. Verify instrumentation and initialize known counters before interpreting absence as success.</p>
 <h3 id="p95-latency-in-seconds">p95 latency in seconds</h3>
 <pre><code class="language-promql">histogram_quantile(
   0.95,
-  sum by (le) (rate(http_request_duration_seconds_bucket{job="ch058-training",service="example-api"}[5m]))
+  sum by (le) (rate(http_request_duration_seconds_bucket{job=&quot;ch058-training&quot;,service=&quot;example-api&quot;}[5m]))
 )
 </code></pre>
 <p>Apply rate before aggregation, retain the bucket boundary label and check for the cumulative +Inf bucket. The percentile is estimated from the combined distribution. Averaging instance percentiles gives a different statistic. For native histograms use the base histogram metric without the bucket suffix or boundary grouping.</p>
@@ -161,8 +159,8 @@ $result.data.result
     rules:
       - alert: Ch058DeploymentUnavailable
         expr: |
-          kube_deployment_spec_replicas{job="kube-state-metrics",namespace="ch058",deployment="api"}
-          - kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="ch058",deployment="api"} &gt; 0
+          kube_deployment_spec_replicas{job=&quot;kube-state-metrics&quot;,namespace=&quot;ch058&quot;,deployment=&quot;api&quot;}
+          - kube_deployment_status_replicas_available{job=&quot;kube-state-metrics&quot;,namespace=&quot;ch058&quot;,deployment=&quot;api&quot;} &gt; 0
         for: 10m
         labels:
           severity: warning
@@ -170,11 +168,11 @@ $result.data.result
           cluster: lab
           service: example-api
         annotations:
-          summary: "Training deployment has unavailable replicas"
-          description: "Check scheduling, readiness, events and recent changes."
-          runbook_url: "https://kubernetes.io/docs/tasks/debug/debug-application/"
+          summary: &quot;Training deployment has unavailable replicas&quot;
+          description: &quot;Check scheduling, readiness, events and recent changes.&quot;
+          runbook_url: &quot;https://kubernetes.io/docs/tasks/debug/debug-application/&quot;
       - alert: Ch058ScrapeTargetDown
-        expr: up{job="ch058-training"} == 0
+        expr: up{job=&quot;ch058-training&quot;} == 0
         for: 5m
         labels:
           severity: warning
@@ -182,7 +180,7 @@ $result.data.result
           cluster: lab
           service: example-api
         annotations:
-          summary: "Training scrape target is down"
+          summary: &quot;Training scrape target is down&quot;
 </code></pre>
 <p><strong>Important:</strong> this file is a <strong>Prometheus rule-file format</strong>, not a Kubernetes <code>PrometheusRule</code> custom resource. If using Prometheus Operator, wrap the groups under <code>spec.groups</code> of a <code>monitoring.coreos.com/v1</code> <code>PrometheusRule</code> and ensure the Prometheus rule selector selects it. Do not apply this example to production without a reviewed route and actual test namespace.</p>
 <p>Run <code>promtool check rules ch058-rules.yaml</code>. Evaluate the expressions independently in the isolated environment. A missing operand yields no Deployment alert. A vanished target can make the down alert disappear. Keep inventory and rule evaluation health checks separate. The fixed training labels assume a dedicated single-cluster evaluator. Preserve true source identity when adapting rules.</p>
@@ -206,9 +204,9 @@ $result.data.result
   routes:
     - receiver: training-webhook
       matchers:
-        - 'team="training"'
-        - 'cluster="lab"'
-        - 'service="example-api"'
+        - 'team=&quot;training&quot;'
+        - 'cluster=&quot;lab&quot;'
+        - 'service=&quot;example-api&quot;'
       continue: false
 receivers:
   - name: training-null
@@ -218,18 +216,18 @@ receivers:
         send_resolved: true
 inhibit_rules:
   - source_matchers:
-      - 'alertname="Ch058ParentIncident"'
-      - 'team="training"'
-      - 'cluster="lab"'
-      - 'service="example-api"'
-      - 'exercise=~".+"'
+      - 'alertname=&quot;Ch058ParentIncident&quot;'
+      - 'team=&quot;training&quot;'
+      - 'cluster=&quot;lab&quot;'
+      - 'service=&quot;example-api&quot;'
+      - 'exercise=~&quot;.+&quot;'
     target_matchers:
-      - 'alertname="Ch058SyntheticAlert"'
-      - 'severity="warning"'
-      - 'team="training"'
-      - 'cluster="lab"'
-      - 'service="example-api"'
-      - 'exercise=~".+"'
+      - 'alertname=&quot;Ch058SyntheticAlert&quot;'
+      - 'severity=&quot;warning&quot;'
+      - 'team=&quot;training&quot;'
+      - 'cluster=&quot;lab&quot;'
+      - 'service=&quot;example-api&quot;'
+      - 'exercise=~&quot;.+&quot;'
     equal: [cluster, service, exercise]
 </code></pre>
 <p>Run <code>amtool check-config ch058-alertmanager.yml</code> locally. Confirm the effective configuration before sending anything.</p>
@@ -251,21 +249,21 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 class Capture(BaseHTTPRequestHandler):
     def do_POST(self):
-        if self.path != "/alerts":
+        if self.path != &quot;/alerts&quot;:
             self.send_error(404)
             return
         try:
-            size = int(self.headers.get("Content-Length", "0"))
+            size = int(self.headers.get(&quot;Content-Length&quot;, &quot;0&quot;))
             if not 0 &lt; size &lt;= 65536:
                 raise ValueError
             data = json.loads(self.rfile.read(size))
-            if data["receiver"] != "training-webhook" or not data["alerts"]:
+            if data[&quot;receiver&quot;] != &quot;training-webhook&quot; or not data[&quot;alerts&quot;]:
                 raise ValueError
             rows = []
-            for alert in data["alerts"]:
-                labels = alert["labels"]
-                rows.append([alert["status"], labels["alertname"],
-                             labels.get("exercise"), labels.get("instance")])
+            for alert in data[&quot;alerts&quot;]:
+                labels = alert[&quot;labels&quot;]
+                rows.append([alert[&quot;status&quot;], labels[&quot;alertname&quot;],
+                             labels.get(&quot;exercise&quot;), labels.get(&quot;instance&quot;)])
         except (KeyError, ValueError, TypeError, AttributeError):
             self.send_error(400)
             return
@@ -274,10 +272,17 @@ class Capture(BaseHTTPRequestHandler):
         self.end_headers()
 
 
-if __name__ == "__main__":
-    with HTTPServer(("127.0.0.1", 18080), Capture) as server:
+if __name__ == &quot;__main__&quot;:
+    with HTTPServer((&quot;127.0.0.1&quot;, 18080), Capture) as server:
         server.serve_forever()
 </code></pre>
+<h3 id="start-the-isolated-receiver-stack">Start the isolated receiver stack</h3>
+<p>Keep the capture service running. In a second terminal use a fresh directory containing only the reviewed configuration. Reserve ports 18080 and 19093 on loopback. Run the API examples in a third terminal after verifying the listeners and active configuration.</p>
+<pre><code class="language-powershell">amtool check-config ch058-alertmanager.yml
+if ($LASTEXITCODE -ne 0) { throw &quot;Invalid training configuration&quot; }
+alertmanager --config.file=ch058-alertmanager.yml --web.listen-address=127.0.0.1:19093 --cluster.listen-address= --storage.path=./ch058-am-data
+</code></pre>
+<p>The empty cluster address disables peer communication. Stop both processes with Ctrl+C when finished.</p>
 <h3 id="submit-a-bounded-test-batch">Submit a bounded test batch</h3>
 <p>The v2 API expects a JSON array even for a single alert. Passing the array through <code>-InputObject</code> preserves that shape in Windows PowerShell. Each new run uses a unique exercise label. The instance label identifies distinct alerts inside a group.</p>
 <pre><code class="language-powershell">$am = 'http://127.0.0.1:19093'
@@ -302,10 +307,10 @@ function New-Ch058Alert {
 }
 function Send-Ch058Batch {
     param([hashtable[]]$Batch)
-    if (!$Batch -or $am -ne 'http://127.0.0.1:19093') { throw "Check training destination" }
+    if (!$Batch -or $am -ne 'http://127.0.0.1:19093') { throw &quot;Check training destination&quot; }
     $body = ConvertTo-Json -InputObject $Batch -Depth 6 -Compress
-    if (!$body.StartsWith('[')) { throw "Expected JSON array" }
-    Invoke-RestMethod -Method Post -Uri "$am/api/v2/alerts" -ContentType 'application/json' -Body $body -TimeoutSec 10 -MaximumRedirection 0 -ErrorAction Stop
+    if (!$body.StartsWith('[')) { throw &quot;Expected JSON array&quot; }
+    Invoke-RestMethod -Method Post -Uri &quot;$am/api/v2/alerts&quot; -ContentType 'application/json' -Body $body -TimeoutSec 10 -MaximumRedirection 0 -ErrorAction Stop
 }
 $batch = @(
     New-Ch058Alert 'Ch058SyntheticAlert' 'a' 'warning'
@@ -352,9 +357,9 @@ Send-Ch058Batch -Batch $batch
 <p>For a request-based 99.9% availability objective, the allowed error fraction is 0.001. Divide the observed bad-request fraction by 0.001. A 1% error fraction burns budget at 10 times the sustainable rate.</p>
 <h3 id="five-minute-burn-rate">Five-minute burn rate</h3>
 <pre><code class="language-promql">(
-  sum(rate(http_requests_total{job="ch058-training",service="example-api",status=~"5[0-9][0-9]"}[5m]))
+  sum(rate(http_requests_total{job=&quot;ch058-training&quot;,service=&quot;example-api&quot;,status=~&quot;5[0-9][0-9]&quot;}[5m]))
   /
-  (sum(rate(http_requests_total{job="ch058-training",service="example-api"}[5m])) &gt; 0)
+  (sum(rate(http_requests_total{job=&quot;ch058-training&quot;,service=&quot;example-api&quot;}[5m])) &gt; 0)
 ) / 0.001
 </code></pre>
 <h3 id="worked-two-window-decision">Worked two-window decision</h3>
@@ -473,20 +478,20 @@ and
 <p>Record alert detection delay, notification latency, false positives, duplicate pages, monitoring blind spots and follow-up owners.</p>
 <h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
 <ul>
-<li>☐ Grafana, Prometheus and Alertmanager responsibilities documented.</li>
-<li>☐ Data-source and scrape health verified.</li>
-<li>☐ Workload dashboard with resource and readiness panels designed.</li>
-<li>☐ Customer SLI dashboard with errors, latency and throughput designed.</li>
-<li>☐ Prometheus alert rules reviewed and syntax-validated.</li>
-<li>☐ Alertmanager route, grouping, inhibition and silence behavior understood.</li>
-<li>☐ Synthetic alert delivered only to non-production receiver.</li>
-<li>☐ Rule evaluation distinguished from direct Alertmanager API injection.</li>
-<li>☐ No Data and missing-series behavior explicitly handled.</li>
-<li>☐ Duplicate paging tabletop completed.</li>
-<li>☐ SLO burn-rate strategy and runbook ownership recorded.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Grafana, Prometheus and Alertmanager responsibilities documented.</li>
+<li>[ ] Data-source and scrape health verified.</li>
+<li>[ ] Workload dashboard with resource and readiness panels designed.</li>
+<li>[ ] Customer SLI dashboard with errors, latency and throughput designed.</li>
+<li>[ ] Prometheus alert rules reviewed and syntax-validated.</li>
+<li>[ ] Alertmanager route, grouping, inhibition and silence behavior understood.</li>
+<li>[ ] Synthetic alert delivered only to non-production receiver.</li>
+<li>[ ] Rule evaluation distinguished from direct Alertmanager API injection.</li>
+<li>[ ] No Data and missing-series behavior explicitly handled.</li>
+<li>[ ] Duplicate paging tabletop completed.</li>
+<li>[ ] SLO burn-rate strategy and runbook ownership recorded.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent technical review pending.</p>
 <h2 id="16-references">16. References</h2>
 <ul>
 <li><a href="https://grafana.com/docs/grafana/latest/">Grafana Documentation</a></li>
@@ -504,7 +509,6 @@ and
 <li><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/convertto-json?view=powershell-5.1">Windows PowerShell JSON serialization</a></li>
 <li><a href="https://prometheus.io/docs/alerting/latest/alertmanager/">Alertmanager concepts</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="057-metrics-server-and-prometheus.html">← Previous · 057</a> · <a href="../index.html">Chapter index</a> · <a href="059-opentelemetry-and-distributed-tracing.html">Next · Chapter 059 — OpenTelemetry and Distributed Tracing →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/058-grafana-dashboards-and-alertmanager.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/058-grafana-dashboards-and-alertmanager.md">Markdown source</a></footer></main></div></body></html>

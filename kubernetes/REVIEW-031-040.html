@@ -1,0 +1,999 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 031–040 · Documentation and offline validation</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#chapter-findings">Chapter findings</a><a href="#offline-checks">Offline checks</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-031040--documentation-and-offline-validation">Kubernetes Chapters 031–040 · Documentation and offline validation</h1>
+<p>25 December 2026 · <a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/82637d9a401c121484734d6c1f4ba9689c64cba6/kubernetes">Starting revision</a></p>
+<p>The index covers 161 numbered sections. These chapters cite 49 distinct destinations. The reference numbers use the <a href="REFERENCE-AUDIT.html">reference inventory</a>, with supplemental sources from related chapters. Local identifies tutorial workflow and grading. Exercise sizes, timeouts, retention decisions and recovery budgets require local approval or measurement before production use.</p>
+<h2 id="chapter-findings">Chapter findings</h2>
+<ul>
+<li><strong>031</strong> Added a check for deletion in progress before accepting a Bound pair. Checked emptyDir restart versus replacement, the classless selector, single-node hostPath risk, retained marker and missing claim.</li>
+<li><strong>032</strong> Added before and after filesystem measurements with a required increase in block count. Checked Immediate and WaitForFirstConsumer sequencing, missing provisioner evidence, CSI registration and reclaim behavior. An exact 2Gi status wait remains specific to the selected backend.</li>
+<li><strong>033</strong> Check the PV claim name and namespace as well as UID, filesystem mode, deletion state and both read-only flags. Reviewed same-node RWO, RWOP exclusion and handoff, cross-node sharing, raw devices and fencing limitations.</li>
+<li><strong>034</strong> Record PV identities immediately before restore and reject an existing PV, mismatched binding or terminating resource. Check for remaining restore consumers before PVC deletion. Reviewed restoreSize, snapshot readiness, post-snapshot marker exclusion and separate snapshot and volume policies.</li>
+<li><strong>035</strong> Check CSI driver and handle when present, retain the documented non-CSI path and reject terminating volumes. Verified wrong-path exit codes and checksum evidence. A marker confirms the tested file only. Record interruption time separately from the recovery objective.</li>
+<li><strong>036</strong> Verify consumer UID and container identity on both sides of the Secret comparison. Checked startup variables, projected updates, subPath, missing keys, selective evidence and operator authorization.</li>
+<li><strong>037</strong> Target the named client during inspection and select the corresponding readiness status. Clarified provider rotation and environment refresh. Tested the synthetic authority with A, overlap, B, an invalid policy and an unknown credential.</li>
+<li><strong>038</strong> Preserve command boundaries, check the restored pull policy and require the next deployed revision after rollback. Checked Helm client compatibility guidance, defaults, overrides, failure injection, drift repair and uninstall semantics.</li>
+<li><strong>039</strong> Verify every active nginx Pod references the expected generated ConfigMap before comparing its process environment. Checked the base, merge patches, JSON patch, image change, generated names, rejected zero replicas, drift and rollback.</li>
+<li><strong>040</strong> Track each rotation Pod UID and container ID across checks. Require the expected rollback revision. Tested the missing-key overlay separately from the absent-image release and checked the simulated authority. The seven-minute example measures detection to validation. It cannot establish outage duration or a database recovery point.</li>
+</ul>
+<h2 id="offline-checks">Offline checks</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PowerShell 7.4.19 on Linux</td>
+<td>Parsed 190 fenced blocks. Native argument recording passed for 32 comma-separated lists, five exec separators and two run separators.</td>
+</tr>
+<tr>
+<td>CLI screening</td>
+<td>Matched 610 extracted kubectl lines across 24 command paths to kubectl 1.37.0 help and screened 50 Helm lines with Helm 4.3.3 help. Dynamic arguments and server behavior require separate checks.</td>
+</tr>
+<tr>
+<td>YAML and templates</td>
+<td>Parsed 26 YAML fences. Strict 1.37 schema checks passed for 26 fixed objects including patches that have an object shape, eight expanded examples and four additional access or placement variants. Checked six kind configurations for node roles and API version. Validated the snapshot against the <a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml">upstream v1 CRD</a> structurally.</td>
+</tr>
+<tr>
+<td>Helm 4.3.3</td>
+<td>Three strict lint runs passed across two charts. Six renders yielded 12 schema-valid resources with matching selectors, including the two intentionally unavailable image tags and Never policies.</td>
+</tr>
+<tr>
+<td>kubectl Kustomize 5.8.1</td>
+<td>Built nine Chapter 039 states including restoration and two Chapter 040 overlays. The production requests total 300m CPU and 192Mi memory. Changing staging info to debug changed the generated name and reference. Restoring info reproduced the initial output. The fault overlay removed REQUIRED_SETTING while preserving APP_MODE.</td>
+</tr>
+<tr>
+<td>Client generation</td>
+<td>Both kubectl run client dry runs produced the expected sleep commands and passed schema checks using a local API discovery fixture. No Pods were submitted.</td>
+</tr>
+<tr>
+<td>PowerShell fixtures</td>
+<td>18 cases passed for block counts, wrong mounts, invalid input, restored PV provenance, claim identity and rotation client changes.</td>
+</tr>
+<tr>
+<td>Local script exercises</td>
+<td>Nine isolated cases passed for scratch persistence, wrong mount diagnosis and password comparison using temporary directories and synthetic data. Adapted paths and replaced long sleep with a completion marker.</td>
+</tr>
+<tr>
+<td>Rotation simulations</td>
+<td>All 24 Python inspection and readiness checks and 12 shell decisions passed. No real credentials or external authority were used.</td>
+</tr>
+<tr>
+<td>Repository regression</td>
+<td>Offline checker passed all 105 chapters with 715 internal links and 585 distinct external references. This counts URLs without retesting external availability.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing">PowerShell parser</a>, <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/">kubectl exec</a> and <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_run/">kubectl run</a> document the argument boundaries used in these labs.</p>
+<h3 id="remaining-acceptance">Remaining acceptance</h3>
+<p>Run on Windows and disposable clusters with approved storage and CSI drivers. Verify admission, actual provisioning and mount semantics, concurrent access, expansion, snapshots, consistency, recovery, provider billing and cleanup. Observe live kubelet refresh, rollout, RBAC, Helm history, real diff exit codes and service continuity. External authentication and independent technical review remain open. No live infrastructure or published site was changed.</p>
+<h2 id="section-index">Section index</h2>
+<h3 id="031--kubernetes-volumes-persistentvolumes-and-persistentvolumeclaims">031 · Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#2-storage-architecture">2. Storage architecture</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#3-core-volume-types">3. Core volume types</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/#csi">R312</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#4-pvpvc-lifecycle-and-semantics">4. PV/PVC lifecycle and semantics</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#5-lab-prerequisites">5. Lab prerequisites</a></td>
+<td>4 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#6-lab-1--ephemeral-emptydir-and-container-restart">6. Lab 1 — Ephemeral <code>emptyDir</code> and container restart</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/downward-api/">R326</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#7-lab-2--create-a-static-pv-and-pvc">7. Lab 2 — Create a static PV and PVC</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#8-lab-3--mount-pvc-and-prove-pod-replacement-persistence">8. Lab 3 — Mount PVC and prove Pod replacement persistence</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">R367</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#9-lab-4--reproduce-a-pending-pvc">9. Lab 4 — Reproduce a Pending PVC</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#10-lab-5--storage-topology-attachment-and-mount-diagnosis">10. Lab 5 — Storage topology, attachment and mount diagnosis</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#11-lab-6--reclaim-policy-and-deletion-safety">11. Lab 6 — Reclaim policy and deletion safety</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#12-lab-7--storage-incident-acceptance-exercise">12. Lab 7 — Storage incident acceptance exercise</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#13-production-troubleshooting-matrix">13. Production troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#14-production-operating-practices">14. Production operating practices</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/#csi">R312</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#15-cleanup">15. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/031-kubernetes-volumes-pvs-and-pvcs.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="032--storageclasses-and-csi-drivers">032 · StorageClasses and CSI Drivers</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#2-architecture">2. Architecture</a></td>
+<td>1 mermaid</td>
+<td><a href="https://github.com/container-storage-interface/spec/blob/master/spec.md">R192</a> <a href="https://github.com/kubernetes-csi/external-provisioner">R196</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#3-storageclass-design">3. StorageClass design</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#4-lab-environment-and-prerequisites">4. Lab environment and prerequisites</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">R372</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#5-lab-1--inspect-csi-and-storageclass-capabilities">5. Lab 1 — Inspect CSI and StorageClass capabilities</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">R372</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-node-v1/">R373</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#6-lab-2--dynamic-pvc-provisioning">6. Lab 2 — Dynamic PVC provisioning</a></td>
+<td>1 powershell</td>
+<td><a href="https://github.com/kubernetes-csi/external-provisioner">R196</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#7-lab-3--schedule-a-consumer-and-verify-the-mount">7. Lab 3 — Schedule a consumer and verify the mount</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#8-lab-4--binding-mode-and-topology">8. Lab 4 — Binding mode and topology</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-node-v1/">R373</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#9-lab-5--diagnose-an-unserved-provisioner">9. Lab 5 — Diagnose an unserved provisioner</a></td>
+<td>2 powershell</td>
+<td><a href="https://github.com/kubernetes-csi/external-provisioner">R196</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#10-lab-6--optional-online-expansion">10. Lab 6 — Optional online expansion</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#11-lab-7--csi-incident-investigation-and-recovery-acceptance">11. Lab 7 — CSI incident investigation and recovery acceptance</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">R372</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-node-v1/">R373</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#12-production-troubleshooting-matrix">12. Production troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://github.com/kubernetes-csi/external-provisioner">R196</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#13-production-design-and-observability">13. Production design and observability</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://github.com/container-storage-interface/spec/blob/master/spec.md">R192</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#14-cleanup">14. Cleanup</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/032-storageclasses-and-csi-drivers.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://github.com/container-storage-interface/spec/blob/master/spec.md">R192</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">R372</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="033--dynamic-provisioning-and-volume-access-modes">033 · Dynamic Provisioning and Volume Access Modes</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#2-dynamic-provisioning-architecture">2. Dynamic provisioning architecture</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#3-access-modes-and-guarantees">3. Access modes and guarantees</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/#read-only-mounts">R313</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#4-lab-setup-and-safety">4. Lab setup and safety</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#5-lab-1--dynamically-provision-an-rwo-pvc">5. Lab 1 — Dynamically provision an RWO PVC</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#6-lab-2--first-consumer-and-persistence">6. Lab 2 — First consumer and persistence</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#7-lab-3--same-node-rwo-and-a-read-only-mount">7. Lab 3 — Same-node RWO and a read-only mount</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/#read-only-mounts">R313</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#8-lab-4--rwop-exclusion-and-handoff">8. Lab 4 — RWOP exclusion and handoff</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#9-lab-5--two-node-rwx-and-rox-tests">9. Lab 5 — Two-node RWX and ROX tests</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#10-lab-6--filesystem-versus-raw-block">10. Lab 6 — Filesystem versus raw Block</a></td>
+<td>1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode">R306</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#11-lab-7--diagnose-a-classless-pending-claim">11. Lab 7 — Diagnose a classless Pending claim</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#13-production-design-guidance">13. Production design guidance</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#14-cleanup">14. Cleanup</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/033-dynamic-provisioning-and-volume-access-modes.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">R305</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#volume-mode">R306</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="034--volume-expansion-snapshots-and-storage-lifecycle">034 · Volume Expansion, Snapshots and Storage Lifecycle</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#2-lifecycle-architecture">2. Lifecycle architecture</a></td>
+<td>1 mermaid</td>
+<td><a href="https://github.com/container-storage-interface/spec">R191</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#3-core-concepts">3. Core concepts</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-pvc-datasource/">R309</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#4-prerequisites-and-safe-boundaries">4. Prerequisites and safe boundaries</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">R197</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#5-lab-1--establish-volume-identity-and-a-capacity-baseline">5. Lab 1 — Establish volume identity and a capacity baseline</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#6-lab-2--expand-the-mounted-filesystem">6. Lab 2 — Expand the mounted filesystem</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#7-lab-3--diagnose-incomplete-expansion">7. Lab 3 — Diagnose incomplete expansion</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#8-lab-4--verify-snapshot-support-and-capture-a-recovery-point">8. Lab 4 — Verify snapshot support and capture a recovery point</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">R197</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#9-lab-5--restore-and-verify-the-point-in-time">9. Lab 5 — Restore and verify the point in time</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">R197</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#10-lab-6--diagnose-snapshot-problems-and-inspect-deletion-policy">10. Lab 6 — Diagnose snapshot problems and inspect deletion policy</a></td>
+<td>1 powershell</td>
+<td><a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">R197</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#11-lab-7--storage-incident-acceptance-exercise">11. Lab 7 — Storage incident acceptance exercise</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://github.com/kubernetes-csi/external-snapshotter/blob/master/client/apis/volumesnapshot/v1/types.go">R197</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#13-production-best-practices">13. Production best practices</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://github.com/container-storage-interface/spec">R191</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#14-cleanup">14. Cleanup</a></td>
+<td>5 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/034-volume-expansion-snapshots-and-storage-lifecycle.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-pvc-datasource/">R309</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="035--storage-failure-and-recovery-lab">035 · Storage Failure and Recovery Lab</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#2-architecture-and-fault-domains">2. Architecture and fault domains</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#3-safety-boundaries-and-prerequisites">3. Safety boundaries and prerequisites</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#4-lab-1--establish-baseline-recovery-marker-and-sli">4. Lab 1 — Establish baseline, recovery marker and SLI</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#5-lab-2--replace-the-pod-and-preserve-its-claim">5. Lab 2 — Replace the Pod and preserve its claim</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#6-lab-3--isolate-an-unrelated-pending-claim">6. Lab 3 — Isolate an unrelated Pending claim</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#7-lab-4--reproduce-the-wrong-mount-path-and-recover">7. Lab 4 — Reproduce the wrong mount path and recover</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#8-lab-5--distinguish-attachment-mounting-and-application-errors">8. Lab 5 — Distinguish attachment, mounting and application errors</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-driver-v1/">R372</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/storage/csi-node-v1/">R373</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#9-lab-6--capacity-expansion-and-recovery-options">9. Lab 6 — Capacity, expansion and recovery options</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#10-lab-7--incident-acceptance-and-recovery-report">10. Lab 7 — Incident acceptance and recovery report</a></td>
+<td>1 powershell</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#11-production-incident-runbook">11. Production incident runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#12-preventive-controls-and-observability">12. Preventive controls and observability</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">R310</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#13-cleanup">13. Cleanup</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#14-part-07-acceptance-checklist">14. Part 07 acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/035-storage-failure-and-recovery-lab.html#15-references">15. References</a></td>
+<td>Prose</td>
+<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="036--configmaps-and-secrets">036 · ConfigMaps and Secrets</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#2-configuration-architecture">2. Configuration architecture</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/projected-volumes/">R307</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/">R428</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#3-configmap-and-secret-fundamentals">3. ConfigMap and Secret fundamentals</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#4-lab-setup-and-safety">4. Lab setup and safety</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#5-lab-1--create-and-validate-configmaps">5. Lab 1 — Create and validate ConfigMaps</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#6-lab-2--create-a-synthetic-secret">6. Lab 2 — Create a synthetic Secret</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#7-lab-3--start-an-environment-consumer">7. Lab 3 — Start an environment consumer</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/">R428</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#8-lab-4--inspect-normal-projected-and-subpath-files">8. Lab 4 — Inspect normal, projected and subPath files</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/projected-volumes/">R307</a> <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#9-lab-5--compare-update-paths">9. Lab 5 — Compare update paths</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/">R428</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#10-lab-6--rotate-a-dummy-secret-without-printing-its-contents">10. Lab 6 — Rotate a dummy Secret without printing its contents</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#11-lab-7--diagnose-a-missing-required-key">11. Lab 7 — Diagnose a missing required key</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#12-rbac-and-security-investigation">12. RBAC and security investigation</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#13-production-troubleshooting-matrix">13. Production troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#14-deployment-rollout-and-rollback">14. Deployment rollout and rollback</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#15-cleanup">15. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/036-configmaps-and-secrets.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="037--secret-management-and-rotation">037 · Secret Management and Rotation</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#2-secret-management-architecture">2. Secret management architecture</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#3-rotation-strategies">3. Rotation strategies</a></td>
+<td>Prose</td>
+<td><a href="https://developer.hashicorp.com/vault/docs/concepts/lease">R065</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#4-lab-setup">4. Lab setup</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#5-lab-1--establish-the-authority-and-baseline">5. Lab 1 — Establish the authority and baseline</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#6-lab-2--prove-the-failure-caused-by-changing-delivery-first">6. Lab 2 — Prove the failure caused by changing delivery first</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#7-lab-3--establish-overlap-before-migration">7. Lab 3 — Establish overlap before migration</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#8-lab-4--roll-out-b-and-check-every-replica">8. Lab 4 — Roll out B and check every replica</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#9-lab-5--revoke-a-and-verify-both-outcomes">9. Lab 5 — Revoke A and verify both outcomes</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#10-lab-6--investigate-a-stale-client">10. Lab 6 — Investigate a stale client</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#11-lab-7--emergency-response-and-acceptance-report">11. Lab 7 — Emergency response and acceptance report</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#12-external-secret-managers-and-workload-identity">12. External secret managers and workload identity</a></td>
+<td>Prose</td>
+<td><a href="https://developer.hashicorp.com/vault/docs/concepts/lease">R065</a> <a href="https://external-secrets.io/latest/">R176</a> <a href="https://external-secrets.io/latest/api/externalsecret/">R177</a> <a href="https://secrets-store-csi-driver.sigs.k8s.io/">R551</a> <a href="https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation">R552</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#13-security-controls-and-audit">13. Security controls and audit</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#14-production-rotation-runbook">14. Production rotation runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#15-troubleshooting-matrix">15. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation">R552</a> <a href="https://external-secrets.io/latest/api/externalsecret/">R177</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#16-cleanup">16. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#17-acceptance-checklist">17. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/037-secret-management-and-rotation.html#18-references">18. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">R293</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="038--helm-installation-charts-and-releases">038 · Helm Installation, Charts and Releases</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a> <a href="https://helm.sh/docs/helm/helm_rollback/">R220</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#2-how-helm-manages-a-release">2. How Helm manages a release</a></td>
+<td>Prose</td>
+<td><a href="https://helm.sh/docs/topics/charts/">R224</a> <a href="https://helm.sh/docs/helm/helm_install/">R219</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#3-install-helm-and-isolate-the-lab">3. Install Helm and isolate the lab</a></td>
+<td>6 powershell</td>
+<td><a href="https://helm.sh/docs/intro/install/">R223</a> <a href="https://helm.sh/docs/topics/version_skew/">R225</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#4-build-the-chart">4. Build the chart</a></td>
+<td>1 powershell, 2 yaml, 3 gotemplate</td>
+<td><a href="https://helm.sh/docs/chart_template_guide/">R218</a> <a href="https://helm.sh/docs/topics/charts/">R224</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#5-lab-1--lint-and-render-locally">5. Lab 1 — Lint and render locally</a></td>
+<td>1 powershell</td>
+<td><a href="https://helm.sh/docs/chart_template_guide/">R218</a> <a href="https://helm.sh/docs/topics/charts/">R224</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#6-lab-2--install-and-test-the-service">6. Lab 2 — Install and test the Service</a></td>
+<td>2 powershell</td>
+<td><a href="https://helm.sh/docs/helm/helm_install/">R219</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#7-lab-3--upgrade-and-record-a-recovery-point">7. Lab 3 — Upgrade and record a recovery point</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#8-lab-4--diagnose-an-unavailable-image">8. Lab 4 — Diagnose an unavailable image</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#9-lab-5--roll-back-to-the-verified-revision">9. Lab 5 — Roll back to the verified revision</a></td>
+<td>1 powershell</td>
+<td><a href="https://helm.sh/docs/helm/helm_rollback/">R220</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#10-lab-6--observe-and-repair-drift">10. Lab 6 — Observe and repair drift</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#11-lab-7--incident-acceptance-exercise">11. Lab 7 — Incident acceptance exercise</a></td>
+<td>Prose</td>
+<td><a href="https://helm.sh/docs/helm/helm_rollback/">R220</a> <a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#12-helm-operations-and-production-safeguards">12. Helm operations and production safeguards</a></td>
+<td>Prose</td>
+<td><a href="https://helm.sh/docs/helm/helm_install/">R219</a> <a href="https://helm.sh/docs/helm/helm_uninstall/">R221</a> <a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://helm.sh/docs/helm/helm_rollback/">R220</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#14-cleanup">14. Cleanup</a></td>
+<td>3 powershell</td>
+<td><a href="https://helm.sh/docs/helm/helm_uninstall/">R221</a> <a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/038-helm-installation-charts-and-releases.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://helm.sh/docs/chart_template_guide/">R218</a> <a href="https://helm.sh/docs/topics/version_skew/">R225</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="039--kustomize-and-environment-overlays">039 · Kustomize and Environment Overlays</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#2-from-source-files-to-running-pods">2. From source files to running Pods</a></td>
+<td>Prose</td>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/">R234</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#3-lab-setup-and-repository-layout">3. Lab setup and repository layout</a></td>
+<td>3 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#4-lab-1--build-a-reusable-base">4. Lab 1 — Build a reusable base</a></td>
+<td>3 yaml, 1 powershell</td>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/labels/">R235</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#5-lab-2--staging-overlay-with-strategic-merge-patch">5. Lab 2 — Staging overlay with strategic merge patch</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#6-lab-3--production-overlay-with-a-different-capacity-profile">6. Lab 3 — Production overlay with a different capacity profile</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#7-lab-4--json-6902-patch-and-image-transformer">7. Lab 4 — JSON 6902 patch and image transformer</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#8-lab-5--prove-configuration-propagation">8. Lab 5 — Prove configuration propagation</a></td>
+<td>3 yaml, 4 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#9-lab-6--reject-an-unsafe-candidate">9. Lab 6 — Reject an unsafe candidate</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#10-lab-7--distinguish-drift-repair-from-rollback">10. Lab 7 — Distinguish drift repair from rollback</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#11-kustomize-versus-helm">11. Kustomize versus Helm</a></td>
+<td>Prose</td>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/">R234</a> <a href="https://helm.sh/docs/topics/charts/">R224</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#13-production-best-practices">13. Production best practices</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#14-cleanup">14. Cleanup</a></td>
+<td>2 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/039-kustomize-and-environment-overlays.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubectl.docs.kubernetes.io/references/kustomize/">R234</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="040--configuration-management-and-rollback-lab">040 · Configuration Management and Rollback Lab</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#2-architecture-and-fault-boundaries">2. Architecture and fault boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a> <a href="https://helm.sh/docs/helm/helm_rollback/">R220</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#3-isolate-the-lab">3. Isolate the lab</a></td>
+<td>6 powershell</td>
+<td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://helm.sh/docs/topics/version_skew/">R225</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#4-lab-1--build-and-verify-environment-configuration">4. Lab 1 — Build and verify environment configuration</a></td>
+<td>4 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#5-lab-2--build-and-deploy-a-healthy-helm-release">5. Lab 2 — Build and deploy a healthy Helm release</a></td>
+<td>2 yaml, 2 gotemplate, 2 powershell</td>
+<td><a href="https://helm.sh/docs/helm/helm_install/">R219</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#6-lab-3--diagnose-a-missing-key">6. Lab 3 — Diagnose a missing key</a></td>
+<td>5 powershell, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#7-lab-4--recover-a-failed-helm-upgrade">7. Lab 4 — Recover a failed Helm upgrade</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://helm.sh/docs/helm/helm_upgrade/">R222</a> <a href="https://helm.sh/docs/helm/helm_rollback/">R220</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#8-lab-5--establish-a-rotation-control">8. Lab 5 — Establish a rotation control</a></td>
+<td>2 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/">R429</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#9-lab-6--overlap-replace-verify-and-revoke">9. Lab 6 — Overlap, replace, verify and revoke</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/secret/">R254</a> <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">R250</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#10-lab-7--integrated-incident-response-acceptance">10. Lab 7 — Integrated incident-response acceptance</a></td>
+<td>1 powershell</td>
+<td><a href="https://csrc.nist.gov/glossary/term/recovery_point_objective">R061</a> <a href="https://csrc.nist.gov/glossary/term/recovery_time_objective">R062</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#11-production-troubleshooting-runbook">11. Production troubleshooting runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://helm.sh/docs/helm/helm_rollback/">R220</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#12-cleanup">12. Cleanup</a></td>
+<td>3 powershell</td>
+<td><a href="https://helm.sh/docs/helm/helm_uninstall/">R221</a> <a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#13-part-08-capstone-acceptance-checklist">13. Part 08 capstone acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/040-configuration-management-and-rollback-lab.html#14-references">14. References</a></td>
+<td>Prose</td>
+<td><a href="https://csrc.nist.gov/glossary/term/recovery_point_objective">R061</a> <a href="https://csrc.nist.gov/glossary/term/recovery_time_objective">R062</a> <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">R432</a></td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-031-040.md">Markdown source</a></footer></main></div></body></html>

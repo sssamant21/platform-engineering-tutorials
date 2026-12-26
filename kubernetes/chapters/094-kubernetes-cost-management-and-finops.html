@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 094 — Kubernetes Cost Management and FinOps · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 094 — Kubernetes Cost Management and FinOps</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-finops-operating-model">1. FinOps operating model</a><a href="#2-kubernetes-cost-anatomy">2. Kubernetes cost anatomy</a><a href="#3-lab-01--establish-a-trustworthy-baseline">3. Lab 01 — Establish a trustworthy baseline</a><a href="#4-lab-02--build-tenant-ownership-and-allocation">4. Lab 02 — Build tenant ownership and allocation</a><a href="#5-lab-03--install-or-evaluate-a-cost-visibility-tool">5. Lab 03 — Install or evaluate a cost visibility tool</a><a href="#6-lab-04--cpu-and-memory-request-to-usage-analysis">6. Lab 04 — CPU and memory request-to-usage analysis</a><a href="#7-lab-05--right-size-one-noncritical-workload">7. Lab 05 — Right-size one noncritical workload</a><a href="#8-lab-06--node-utilization-bin-packing-and-consolidation">8. Lab 06 — Node utilization, bin packing and consolidation</a><a href="#9-lab-07--autoscaling-economics">9. Lab 07 — Autoscaling economics</a><a href="#10-lab-08--spotpreemptible-and-commitment-strategy">10. Lab 08 — Spot/preemptible and commitment strategy</a><a href="#11-lab-09--storage-snapshots-and-data-lifecycle">11. Lab 09 — Storage, snapshots and data lifecycle</a><a href="#12-lab-10--network-ingress-and-observability-cost">12. Lab 10 — Network, ingress and observability cost</a><a href="#13-lab-11--budgets-alerts-and-governance">13. Lab 11 — Budgets, alerts and governance</a><a href="#14-lab-12--forecast-growth-and-capacity">14. Lab 12 — Forecast growth and capacity</a><a href="#15-lab-13--cost-regression-incident-simulation">15. Lab 13 — Cost regression incident simulation</a><a href="#16-lab-14--finops-acceptance-and-executive-reporting">16. Lab 14 — FinOps acceptance and executive reporting</a><a href="#cleanup-and-recovery">Cleanup and recovery</a><a href="#monthly-cost-review-runbook">Monthly cost review runbook</a><a href="#references">References</a></aside><main><div class="kicker">Part 19 — GitOps, Governance and FinOps</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-094--kubernetes-cost-management-and-finops">Chapter 094 — Kubernetes Cost Management and FinOps</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, FinOps practitioners<br/>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-finops-operating-model">1. FinOps operating model</a><a href="#2-kubernetes-cost-anatomy">2. Kubernetes cost anatomy</a><a href="#3-lab-01--establish-a-trustworthy-baseline">3. Lab 01 — Establish a trustworthy baseline</a><a href="#4-lab-02--build-tenant-ownership-and-allocation">4. Lab 02 — Build tenant ownership and allocation</a><a href="#5-lab-03--install-or-evaluate-a-cost-visibility-tool">5. Lab 03 — Install or evaluate a cost visibility tool</a><a href="#6-lab-04--cpu-and-memory-request-to-usage-analysis">6. Lab 04 — CPU and memory request-to-usage analysis</a><a href="#7-lab-05--right-size-one-noncritical-workload">7. Lab 05 — Right-size one noncritical workload</a><a href="#8-lab-06--node-utilization-bin-packing-and-consolidation">8. Lab 06 — Node utilization, bin packing and consolidation</a><a href="#9-lab-07--autoscaling-economics">9. Lab 07 — Autoscaling economics</a><a href="#10-lab-08--spotpreemptible-and-commitment-strategy">10. Lab 08 — Spot/preemptible and commitment strategy</a><a href="#11-lab-09--storage-snapshots-and-data-lifecycle">11. Lab 09 — Storage, snapshots and data lifecycle</a><a href="#12-lab-10--network-ingress-and-observability-cost">12. Lab 10 — Network, ingress and observability cost</a><a href="#13-lab-11--budgets-alerts-and-governance">13. Lab 11 — Budgets, alerts and governance</a><a href="#14-lab-12--forecast-growth-and-capacity">14. Lab 12 — Forecast growth and capacity</a><a href="#15-lab-13--cost-regression-incident-simulation">15. Lab 13 — Cost regression incident simulation</a><a href="#16-lab-14--finops-acceptance-and-executive-reporting">16. Lab 14 — FinOps acceptance and executive reporting</a><a href="#cleanup-and-recovery">Cleanup and recovery</a><a href="#monthly-cost-review-runbook">Monthly cost review runbook</a><a href="#references">References</a></aside><main><div class="kicker">Part 19 — GitOps and Platform Automation</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-094--kubernetes-cost-management-and-finops">Chapter 094 — Kubernetes Cost Management and FinOps</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, FinOps practitioners<br />
 <strong>Prerequisites:</strong> Chapters 021–025, 046–050, 076–090, 091–093; PowerShell for offline exercises. Live checks require kubectl, approved staging access, historical telemetry and read-only billing exports.</p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Reconcile a cluster cost model, allocate shared spend, interpret resource metrics, forecast three scenarios and decide whether an optimization preserved reliability. Sections 4, 7, 14 and 15 use synthetic inputs. Run them without a cluster. No command here changes live resources.</p>
@@ -121,7 +119,10 @@ function Invoke-Ch094Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch094Target {
-    $url = Invoke-Ch094Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch094Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Unexpected endpoint' }
     $who = Invoke-Ch094Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($who -cne $subject) { throw 'Unexpected identity' }
@@ -251,32 +252,32 @@ Invoke-Ch094Kube get events -A '--sort-by=.metadata.creationTimestamp'
 <p>Run each expression independently. Assume one authoritative cAdvisor scrape and one deduplicated kube-state-metrics source per cluster. Replace lab and demo with verified labels. If cluster is absent, isolate a single cluster at the data source and adjust the matchers. Confirm sample coverage, scrape intervals and label consistency before interpreting empty results.</p>
 <p><strong>CPU in cores.</strong> Take the rate of each counter before adding containers so individual resets are handled.</p>
 <pre><code class="language-promql">sum by (cluster, namespace, pod) (
-  rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",container!="",container!="POD"}[5m])
+  rate(container_cpu_usage_seconds_total{cluster=&quot;lab&quot;,namespace=&quot;demo&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 </code></pre>
 <p><strong>Declared CPU requests in cores.</strong></p>
 <pre><code class="language-promql">sum by (cluster, namespace, pod) (
-  kube_pod_container_resource_requests{cluster="lab",namespace="demo",resource="cpu",unit="core"}
+  kube_pod_container_resource_requests{cluster=&quot;lab&quot;,namespace=&quot;demo&quot;,resource=&quot;cpu&quot;,unit=&quot;core&quot;}
 )
 </code></pre>
 <p><strong>Working set in bytes.</strong></p>
 <pre><code class="language-promql">sum by (cluster, namespace, pod) (
-  container_memory_working_set_bytes{cluster="lab",namespace="demo",container!="",container!="POD"}
+  container_memory_working_set_bytes{cluster=&quot;lab&quot;,namespace=&quot;demo&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}
 )
 </code></pre>
 <p><strong>Declared memory requests in bytes.</strong></p>
 <pre><code class="language-promql">sum by (cluster, namespace, pod) (
-  kube_pod_container_resource_requests{cluster="lab",namespace="demo",resource="memory",unit="byte"}
+  kube_pod_container_resource_requests{cluster=&quot;lab&quot;,namespace=&quot;demo&quot;,resource=&quot;memory&quot;,unit=&quot;byte&quot;}
 )
 </code></pre>
 <p><strong>Seven-day p95 of five-minute Pod CPU rates.</strong> Aggregate each time slice first. The subquery samples the sum every five minutes.</p>
 <pre><code class="language-promql">quantile_over_time(0.95, (
   sum by (cluster, namespace, pod) (
-    rate(container_cpu_usage_seconds_total{cluster="lab",namespace="demo",container!="",container!="POD"}[5m])
+    rate(container_cpu_usage_seconds_total{cluster=&quot;lab&quot;,namespace=&quot;demo&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
   )
 )[7d:5m])
 </code></pre>
-<p>These queries group by Pod name. Recreated Pods can share a name and short-lived replicas can have incomplete histories. For a release comparison use historical owner and revision metadata. Do not add replica percentiles to estimate fleet p95. Aggregate by workload at each timestamp first.</p>
+<p>The usage selectors exclude empty Pod names and infrastructure containers. Match the same workload population and timestamps before comparing sums. Regular-container request gauges can exclude init containers that still appear in usage data. These queries group by Pod name. Recreated Pods can share a name and short-lived replicas can have incomplete histories. For a release comparison use historical owner and revision metadata. Do not add replica percentiles to estimate fleet p95. Aggregate by workload at each timestamp first.</p>
 <p>A measured 0.30 cores against 0.50 requested equals 60% request utilization. Treat missing or zero denominators as unavailable. These regular-container sums omit scheduling details such as init requirements and Pod overhead. Prefer the scheduler's kube_pod_resource_request metric for placement analysis when available. Working set alone cannot establish a safe memory limit.</p>
 <h2 id="7-lab-05--right-size-one-noncritical-workload">7. Lab 05 — Right-size one noncritical workload</h2>
 <p><strong>Offline decision exercise.</strong> A staging API runs four replicas, each with a 500m CPU request. Under comparable load each uses 300m. An HPA targets 60% CPU utilization, with a minimum of four replicas and a maximum of eight. The proposed Git change lowers only the CPU request to 350m.</p>
@@ -412,9 +413,9 @@ metadata:
   namespace: finops-staging
 spec:
   hard:
-    requests.cpu: "4"
+    requests.cpu: &quot;4&quot;
     requests.memory: 8Gi
-    pods: "20"
+    pods: &quot;20&quot;
 </code></pre>
 <p>ResourceQuota constrains admitted requests and counts. It cannot set a dollar ceiling. At 500m and 512Mi each, eight Pods consume 4 cores and 4Gi of requests. A ninth Pod exceeds CPU quota even though memory and Pod count still fit. Include other workloads, rollout surge and emergency scaling in the budget. Use <a href="092-policy-as-code-with-kyverno-and-gatekeeper.html">Chapter 092</a> to stage admission controls before enforcement.</p>
 <h2 id="14-lab-12--forecast-growth-and-capacity">14. Lab 12 — Forecast growth and capacity</h2>
@@ -446,6 +447,8 @@ spec:
 $base = Get-Ch094Forecast 'Current' 7200 0.40d 420 400 300 1000000
 $opt = Get-Ch094Forecast 'Consolidated' 6480 0.40d 420 400 300 1000000
 $peak = Get-Ch094Forecast 'Peak' 8640 0.40d 500 600 300 1200000
+if ($base.TotalUSD -ne 4000 -or $opt.TotalUSD -ne 3712 -or $peak.TotalUSD -ne 4856 -or
+    $peak.USDPer1000Jobs -ne 4.0467d) { throw 'Check scenario totals and denominators' }
 @($base,$opt,$peak) | Format-Table -Property @('Scenario','ComputeUSD','TotalUSD',
     @{Label='USDPer1000Jobs'; Expression={ if ($null -ne $_.USDPer1000Jobs) { $_.USDPer1000Jobs.ToString('F4') } } })
 </code></pre>
@@ -634,15 +637,15 @@ $peak = Get-Ch094Forecast 'Peak' 8640 0.40d 500 600 300 1200000
 </table></div>
 <h3 id="acceptance-checklist">Acceptance checklist</h3>
 <ul>
-<li>☐ Baseline and comparison windows are equivalent and documented.</li>
-<li>☐ Effective billing rates, discounts, currency and shared costs reconciled.</li>
-<li>☐ Every optimization has an owner, hypothesis and rollback.</li>
-<li>☐ Production SLOs, resilience and DR capacity preserved.</li>
-<li>☐ Idle/shared/unallocated costs reported honestly.</li>
-<li>☐ Node, storage, network and observability costs included.</li>
-<li>☐ Alerts, anomaly response and governance approvals verified.</li>
-<li>☐ Actual savings are distinguished from estimates.</li>
-<li>☐ Runtime lab evidence and independent technical review recorded.</li>
+<li>[ ] Baseline and comparison windows are equivalent and documented.</li>
+<li>[ ] Effective billing rates, discounts, currency and shared costs reconciled.</li>
+<li>[ ] Every optimization has an owner, hypothesis and rollback.</li>
+<li>[ ] Production SLOs, resilience and DR capacity preserved.</li>
+<li>[ ] Idle/shared/unallocated costs reported honestly.</li>
+<li>[ ] Node, storage, network and observability costs included.</li>
+<li>[ ] Alerts, anomaly response and governance approvals verified.</li>
+<li>[ ] Actual savings are distinguished from estimates.</li>
+<li>[ ] Runtime lab evidence and independent technical review recorded.</li>
 </ul>
 <h2 id="cleanup-and-recovery">Cleanup and recovery</h2>
 <p>The supplied commands are read-only or local calculations. If a separate staging canary was authorized, restore the approved Git revision and verify replicas, requests, autoscaler settings, availability and residual charges. Leave storage, nodes and network resources under their owners’ lifecycle procedures.</p>
@@ -676,7 +679,6 @@ $peak = Get-Ch094Forecast 'Peak' 8640 0.40d 500 600 300 1200000
 <li><a href="https://kubernetes.io/docs/reference/instrumentation/metrics/">Kubernetes metrics reference</a></li>
 </ul>
 <p><strong>Status — Draft.</strong> Live billing reconciliation, cluster experiments and independent technical review remain pending.</p>
-<hr/>
+<hr />
 <p><a href="093-multi-tenancy-and-namespace-governance.html">← Previous · 093</a> · <a href="../index.html">Chapter index</a> · <a href="095-gitops-and-governance-project.html">Next · Chapter 095 — GitOps and Governance Project →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/094-kubernetes-cost-management-and-finops.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/094-kubernetes-cost-management-and-finops.md">Markdown source</a></footer></main></div></body></html>

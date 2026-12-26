@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 018 — Deployments, ReplicaSets and Rollouts · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 018 — Deployments, ReplicaSets and Rollouts</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-controller-architecture">2. Controller architecture</a><a href="#3-deployment-manifest-anatomy">3. Deployment manifest anatomy</a><a href="#4-replicaset-ownership-and-revision-tracking">4. ReplicaSet ownership and revision tracking</a><a href="#5-rollingupdate-mechanics">5. RollingUpdate mechanics</a><a href="#6-rollingupdate-versus-recreate">6. RollingUpdate versus Recreate</a><a href="#7-rollout-commands-and-safety">7. Rollout commands and safety</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--deploy-inspect-and-trace-ownership">9. Lab A — Deploy, inspect and trace ownership</a><a href="#10-lab-b--trigger-and-observe-a-successful-rolling-update">10. Lab B — Trigger and observe a successful rolling update</a><a href="#11-lab-c--reproduce-a-stalled-rollout">11. Lab C — Reproduce a stalled rollout</a><a href="#12-lab-d--recover-by-rollback">12. Lab D — Recover by rollback</a><a href="#13-lab-e--pause-stage-resume-and-inspect-rollout">13. Lab E — Pause, stage, resume and inspect rollout</a><a href="#14-lab-f--scale-and-inspect-capacity-behavior">14. Lab F — Scale and inspect capacity behavior</a><a href="#15-lab-g--recreate-strategy-and-downtime-tradeoff">15. Lab G — Recreate strategy and downtime tradeoff</a><a href="#16-production-troubleshooting-matrix">16. Production troubleshooting matrix</a><a href="#17-production-rollout-and-rollback-runbook">17. Production rollout and rollback runbook</a><a href="#18-common-mistakes-to-avoid">18. Common mistakes to avoid</a><a href="#19-cleanup-and-rollback">19. Cleanup and rollback</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-knowledge-check">21. Knowledge check</a><a href="#22-status-and-next-chapter">22. Status and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-018--deployments-replicasets-and-rollouts">Chapter 018 — Deployments, ReplicaSets and Rollouts</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-controller-architecture">2. Controller architecture</a><a href="#3-deployment-manifest-anatomy">3. Deployment manifest anatomy</a><a href="#4-replicaset-ownership-and-revision-tracking">4. ReplicaSet ownership and revision tracking</a><a href="#5-rollingupdate-mechanics">5. RollingUpdate mechanics</a><a href="#6-rollingupdate-versus-recreate">6. RollingUpdate versus Recreate</a><a href="#7-rollout-commands-and-safety">7. Rollout commands and safety</a><a href="#8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</a><a href="#9-lab-a--deploy-inspect-and-trace-ownership">9. Lab A — Deploy, inspect and trace ownership</a><a href="#10-lab-b--trigger-and-observe-a-successful-rolling-update">10. Lab B — Trigger and observe a successful rolling update</a><a href="#11-lab-c--reproduce-a-stalled-rollout">11. Lab C — Reproduce a stalled rollout</a><a href="#12-lab-d--recover-by-rollback">12. Lab D — Recover by rollback</a><a href="#13-lab-e--pause-stage-resume-and-inspect-rollout">13. Lab E — Pause, stage, resume and inspect rollout</a><a href="#14-lab-f--scale-and-inspect-capacity-behavior">14. Lab F — Scale and inspect capacity behavior</a><a href="#15-lab-g--recreate-strategy-and-downtime-tradeoff">15. Lab G — Recreate strategy and downtime tradeoff</a><a href="#16-production-troubleshooting-matrix">16. Production troubleshooting matrix</a><a href="#17-production-rollout-and-rollback-runbook">17. Production rollout and rollback runbook</a><a href="#18-common-mistakes-to-avoid">18. Common mistakes to avoid</a><a href="#19-cleanup-and-rollback">19. Cleanup and rollback</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-knowledge-check">21. Knowledge check</a><a href="#22-status-and-next-chapter">22. Status and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-018--deployments-replicasets-and-rollouts">Chapter 018 — Deployments, ReplicaSets and Rollouts</h1>
 <p><strong>Track:</strong> Kubernetes Administration | <strong>Part 04:</strong> Pods and Workload Controllers | <strong>Level:</strong> Intermediate–Advanced | <strong>Status:</strong> Draft — first content review complete, hands-on validation pending</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>By the end of this chapter, you should be able to:</p>
@@ -269,7 +267,7 @@ spec:
 <li>Avoid simultaneous imperative changes and GitOps reconciliation without clear ownership.</li>
 </ul>
 <h2 id="8-lab-prerequisites-and-safety">8. Lab prerequisites and safety</h2>
-<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal <code>'--'</code> before a container command so PowerShell forwards the separator to kubectl.</p>
 <pre><code class="language-powershell">docker context show
 docker version
 kind version
@@ -307,7 +305,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch018
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch018Kubectl create -f .\namespace.yaml
 Invoke-Ch018Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch018 --timeout=60s
 
@@ -322,7 +320,7 @@ spec:
   containers:
     - name: client
       image: busybox:1.36.1
-      command: ["sleep", "3600"]
+      command: [&quot;sleep&quot;, &quot;3600&quot;]
       resources:
         requests: {cpu: 10m, memory: 16Mi}
         limits: {cpu: 100m, memory: 64Mi}
@@ -380,13 +378,13 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-'@ | Set-Content -Encoding ascii .\web.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\web.yaml
 
 Invoke-Ch018Kubectl apply --dry-run=server -f .\web.yaml
 Invoke-Ch018Kubectl apply -f .\web.yaml
 Invoke-Ch018Kubectl -n ch018 wait --for=condition=Ready pod/client --timeout=180s
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/web --timeout=180s
-Invoke-Ch018Kubectl -n ch018 get deployment,replicaset,pod -o wide
+Invoke-Ch018Kubectl -n ch018 get 'deployment,replicaset,pod' -o wide
 Invoke-Ch018Kubectl -n ch018 get endpointslices -l kubernetes.io/service-name=web
 </code></pre>
 <p><strong>Expected:</strong> Deployment 3/3 Available, a ReplicaSet owning three Pods, and three ready endpoints.</p>
@@ -408,7 +406,7 @@ Invoke-Ch018Kubectl -n ch018 get endpointslices -l kubernetes.io/service-name=we
         } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
-            Invoke-Ch018Kubectl -n ch018 exec client -- wget -T 5 -t 1 -qO- http://web/ | Out-Host
+            Invoke-Ch018Kubectl -n ch018 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
             return $ready
         }
         Start-Sleep 2
@@ -441,7 +439,7 @@ Invoke-Ch018Kubectl -n ch018 rollout history deployment/web
 <p><strong>Expected:</strong> ReplicaSet owned by <code>web</code>; Pods owned by the ReplicaSet. Record revision number and UIDs. The helper compares distinct Ready Pod UIDs with ready, non-terminating EndpointSlice target UIDs and sends one HTTP request. This samples one route. Managed fields identify field managers, not authenticated human identities.</p>
 <h2 id="10-lab-b--trigger-and-observe-a-successful-rolling-update">10. Lab B — Trigger and observe a successful rolling update</h2>
 <p>Instead of relying on a mutable image tag, change a Pod template annotation to create a deterministic new revision.</p>
-<pre><code class="language-powershell">'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"v2"}}}}}' | Set-Content -Encoding ascii .\v2.json
+<pre><code class="language-powershell">'{&quot;spec&quot;:{&quot;template&quot;:{&quot;metadata&quot;:{&quot;annotations&quot;:{&quot;training.example.com/revision&quot;:&quot;v2&quot;}}}}}' | Set-Content -ErrorAction Stop -Encoding ascii .\v2.json
 Invoke-Ch018Kubectl -n ch018 patch deployment web --type=merge --patch-file .\v2.json
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/web --timeout=180s
 Invoke-Ch018Kubectl -n ch018 get replicasets -l app=web -o wide
@@ -449,7 +447,7 @@ Invoke-Ch018Kubectl -n ch018 rollout history deployment/web
 $healthy = Get-Ch018Deployment
 $goodRevision = [int]$healthy.metadata.annotations.$revisionKey
 $healthyPods = @(Wait-Ch018Web)
-$goodSets = @(Get-Ch018Sets | Where-Object { $_.metadata.annotations.$revisionKey -eq "$goodRevision" })
+$goodSets = @(Get-Ch018Sets | Where-Object { $_.metadata.annotations.$revisionKey -eq &quot;$goodRevision&quot; })
 if ($goodRevision -le 0 -or $goodSets.Count -ne 1 -or $goodSets[0].metadata.uid -eq $initialSets[0].metadata.uid -or
     $healthy.status.availableReplicas -ne 3 -or $goodSets[0].spec.template.metadata.annotations.'training.example.com/revision' -ne 'v2' -or
     $goodSets[0].spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/') { throw 'Check healthy revision' }
@@ -460,7 +458,7 @@ Invoke-Ch018Kubectl -n ch018 rollout history deployment/web --revision=$goodRevi
 <p>For a live view, run <code>kubectl --kubeconfig .\kind.kubeconfig --context kind-k8s-admin-ch018 -n ch018 get pods -l app=web -w</code> from the lab directory in a separate terminal before applying the patch. Exit the watch with Ctrl+C.</p>
 <h2 id="11-lab-c--reproduce-a-stalled-rollout">11. Lab C — Reproduce a stalled rollout</h2>
 <h3 id="step-c1--introduce-a-bad-readiness-probe">Step C1 — Introduce a bad readiness probe</h3>
-<pre><code class="language-powershell">'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/does-not-exist"}]' | Set-Content -Encoding ascii .\bad.json
+<pre><code class="language-powershell">'[{&quot;op&quot;:&quot;test&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/&quot;},{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/does-not-exist&quot;}]' | Set-Content -ErrorAction Stop -Encoding ascii .\bad.json
 Invoke-Ch018Kubectl -n ch018 patch deployment web --type=json --patch-file .\bad.json
 $deadline = (Get-Date).AddSeconds(180)
 do {
@@ -470,7 +468,7 @@ do {
     })
     if ($bad.Count -eq 1 -and $bad[0].status.containerStatuses -and $bad[0].status.containerStatuses[0].state.running) {
         $uid = $bad[0].metadata.uid
-        $events = Invoke-Ch018Kubectl -n ch018 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $events = Invoke-Ch018Kubectl -n ch018 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
         $failure = $events.items | Where-Object { $_.message -match 'Readiness probe failed.*404' }
         if ($failure -and $bad[0].status.containerStatuses[0].ready -eq $false) { break }
     }
@@ -509,7 +507,7 @@ if (Compare-Object $healthyPods.metadata.uid $confirmed.metadata.uid) { throw 'C
 Invoke-Ch018Kubectl -n ch018 get replicasets -l app=web -o wide
 Invoke-Ch018Kubectl -n ch018 rollout history deployment/web --revision=$goodRevision
 $now = Get-Ch018Deployment
-$target = @(Get-Ch018Sets | Where-Object { $_.metadata.annotations.$revisionKey -eq "$goodRevision" })
+$target = @(Get-Ch018Sets | Where-Object { $_.metadata.annotations.$revisionKey -eq &quot;$goodRevision&quot; })
 if ($now.metadata.uid -ne $deploymentUid -or $now.spec.paused -or
     $now.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/does-not-exist' -or
     $target.Count -ne 1 -or $target[0].metadata.uid -ne $goodSets[0].metadata.uid -or
@@ -526,14 +524,14 @@ $recoveredPods = @(Wait-Ch018Web)
 Invoke-Ch018Kubectl -n ch018 rollout history deployment/web
 </code></pre>
 <p><strong>Expected:</strong> the prior healthy Pod template returns, three replicas become Available, and Service endpoints are ready at the recovery check. Undo can reuse a retained ReplicaSet and assign a newer revision number. Compare the template and image IDs before concluding recovery.</p>
-<p><strong>Production lesson:</strong> Confirm error rate, latency, request success, and dependencies after rollback. A successful rollout status is only one recovery signal.</p>
+<p><strong>Production lesson:</strong> Confirm error rate, latency, request success, and dependencies after rollback. A successful rollout status is only one recovery signal. Check custom Deployment annotations too. When undoing a rollout, kubectl can restore annotations from the target ReplicaSet.</p>
 <h2 id="13-lab-e--pause-stage-resume-and-inspect-rollout">13. Lab E — Pause, stage, resume and inspect rollout</h2>
 <h3 id="step-e1--pause-and-stage-a-change">Step E1 — Pause and stage a change</h3>
 <pre><code class="language-powershell">Invoke-Ch018Kubectl -n ch018 rollout pause deployment/web
-'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/change":"paused-stage"}}}}}' | Set-Content -Encoding ascii .\stage.json
+'{&quot;spec&quot;:{&quot;template&quot;:{&quot;metadata&quot;:{&quot;annotations&quot;:{&quot;training.example.com/change&quot;:&quot;paused-stage&quot;}}}}}' | Set-Content -ErrorAction Stop -Encoding ascii .\stage.json
 Invoke-Ch018Kubectl -n ch018 patch deployment web --type=merge --patch-file .\stage.json
 $staged = Get-Ch018Deployment
-Invoke-Ch018Kubectl -n ch018 wait "--for=jsonpath={.status.observedGeneration}=$($staged.metadata.generation)" deployment/web --timeout=90s
+Invoke-Ch018Kubectl -n ch018 wait &quot;--for=jsonpath={.status.observedGeneration}=$($staged.metadata.generation)&quot; deployment/web --timeout=90s
 $premature = @(Get-Ch018Sets | Where-Object { $_.spec.template.metadata.annotations.'training.example.com/change' -eq 'paused-stage' })
 if (!$staged.spec.paused -or $staged.spec.template.metadata.annotations.'training.example.com/change' -ne 'paused-stage' -or
     $premature.Count -ne 0) { throw 'Check pause and staged template' }
@@ -595,13 +593,13 @@ spec:
               cpu: 25m
               memory: 32Mi
             limits: {cpu: 250m, memory: 128Mi}
-'@ | Set-Content -Encoding ascii .\recreate.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\recreate.yaml
 
 Invoke-Ch018Kubectl apply -f .\recreate.yaml
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/recreate-demo --timeout=180s
 $oldDemo = Invoke-Ch018Kubectl -n ch018 get pods -l app=recreate-demo -o json | ConvertFrom-Json
 $oldDemo.items.metadata | Format-Table name,uid,creationTimestamp
-'{"spec":{"template":{"metadata":{"annotations":{"training.example.com/revision":"v2"}}}}}' | Set-Content -Encoding ascii .\v2.json
+'{&quot;spec&quot;:{&quot;template&quot;:{&quot;metadata&quot;:{&quot;annotations&quot;:{&quot;training.example.com/revision&quot;:&quot;v2&quot;}}}}}' | Set-Content -ErrorAction Stop -Encoding ascii .\v2.json
 Invoke-Ch018Kubectl -n ch018 patch deployment recreate-demo --type=merge --patch-file .\v2.json
 Invoke-Ch018Kubectl -n ch018 rollout status deployment/recreate-demo --timeout=180s
 Invoke-Ch018Kubectl -n ch018 get replicasets -l app=recreate-demo
@@ -747,18 +745,18 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="20-acceptance-checklist">20. Acceptance checklist</h2>
 <ul>
-<li>☐ Created disposable kind cluster and verified context.</li>
-<li>☐ Deployed three-replica RollingUpdate Deployment and Service.</li>
-<li>☐ Traced Deployment → ReplicaSet → Pod owner references.</li>
-<li>☐ Observed revision history and successful new ReplicaSet rollout.</li>
-<li>☐ Reproduced bad-readiness rollout and recorded conditions/events.</li>
-<li>☐ Verified healthy old endpoints were retained during the stalled rollout.</li>
-<li>☐ Rolled back and confirmed three Available replicas.</li>
-<li>☐ Paused, staged and resumed a Deployment rollout.</li>
-<li>☐ Scaled replicas up and down and inspected counts.</li>
-<li>☐ Exercised Recreate strategy in a separate Deployment.</li>
-<li>☐ Captured sanitized evidence and operational conclusions.</li>
-<li>☐ Cleaned up all disposable resources.</li>
+<li>[ ] Created disposable kind cluster and verified context.</li>
+<li>[ ] Deployed three-replica RollingUpdate Deployment and Service.</li>
+<li>[ ] Traced Deployment → ReplicaSet → Pod owner references.</li>
+<li>[ ] Observed revision history and successful new ReplicaSet rollout.</li>
+<li>[ ] Reproduced bad-readiness rollout and recorded conditions/events.</li>
+<li>[ ] Verified healthy old endpoints were retained during the stalled rollout.</li>
+<li>[ ] Rolled back and confirmed three Available replicas.</li>
+<li>[ ] Paused, staged and resumed a Deployment rollout.</li>
+<li>[ ] Scaled replicas up and down and inspected counts.</li>
+<li>[ ] Exercised Recreate strategy in a separate Deployment.</li>
+<li>[ ] Captured sanitized evidence and operational conclusions.</li>
+<li>[ ] Cleaned up all disposable resources.</li>
 </ul>
 <h2 id="21-knowledge-check">21. Knowledge check</h2>
 <ol>
@@ -801,7 +799,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <h3 id="validation-status">Validation status</h3>
 <p><strong>Draft.</strong> Record actual results for Labs A–G, including the healthy revision, failing probe event, progress condition and recovery evidence. Runtime acceptance remains pending.</p>
-<hr/>
+<hr />
 <p><a href="017-init-containers-sidecars-and-probes.html">← Previous · 017</a> · <a href="../index.html">Chapter index</a> · <a href="019-statefulsets-daemonsets-jobs-and-cronjobs.html">Next · Chapter 019 — StatefulSets, DaemonSets, Jobs and CronJobs →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/018-deployments-replicasets-and-rollouts.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/018-deployments-replicasets-and-rollouts.md">Markdown source</a></footer></main></div></body></html>

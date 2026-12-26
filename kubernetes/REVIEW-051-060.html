@@ -1,0 +1,1027 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 051–060 · Documentation and test evidence</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#corrections-and-evidence">Corrections and evidence</a><a href="#verification-scope">Verification scope</a><a href="#open-checks">Open checks</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-051060--documentation-and-test-evidence">Kubernetes Chapters 051–060 · Documentation and test evidence</h1>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/0ead36a53c9e4083bee0ec00b3a04c30a9158913/kubernetes">Starting revision</a> · <a href="REFERENCE-AUDIT.html">Reference inventory</a></p>
+<p>The section index covers 168 numbered sections. The chapters contain 125 chapter and URL pairs across 83 distinct reference destinations. The index also draws on supporting sources from other chapters. Local indicates course procedures or acceptance criteria. Exercise thresholds, incident scenarios and capacity assumptions are illustrative. Documentation and local results do not establish production readiness.</p>
+<h2 id="corrections-and-evidence">Corrections and evidence</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>What changed and what was checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>051</td>
+<td>Kept the resource list together through the PowerShell wrapper and explained authorization failures. Compared 215 nonempty three-zone voter layouts with the majority condition, using zero through five voters per zone.</td>
+</tr>
+<tr>
+<td>052</td>
+<td>Pinned cluster queries to the selected context and clarified endpoint identity and port isolation. Ran the Bash rehearsal with etcd, etcdctl and etcdutl 3.6.5 on loopback. The restored key contained the original value and excluded the later update. No multi-member or Kubernetes recovery was exercised.</td>
+</tr>
+<tr>
+<td>053</td>
+<td>Rechecked namespace and Pod identities before eviction and worker readiness before changing scheduling state. Verified selectors and ports. On Linux the Python server bound to loopback handled a slow request through SIGTERM after a simulated five-second hook delay. Observed draining, HTTP 200, completion and clean exit. This did not test kubelet, eviction or routing.</td>
+</tr>
+<tr>
+<td>054</td>
+<td>Excluded terminating Nodes from healthy placement, grouped zone labels case-sensitively and rejected surrounding whitespace in calculator inputs. Verified 384 zone-loss results across 64 placements, two surge settings and three losses.</td>
+</tr>
+<tr>
+<td>055</td>
+<td>Required the original survivors and one replacement UID. Rejected incomplete declared response lengths and clarified sampling coverage. Tested five synthetic responses, p95 at rank 399 of 420 and the no-success case. Six PowerShell UID comparisons across 053 and 055 covered stable, reordered and changed sets.</td>
+</tr>
+<tr>
+<td>056</td>
+<td>Preserved Unicode in Python input, targeted Linux workers and required timely exit and restart evidence with stable identity around previous logs. Tested Event timestamp precedence, unknown time and UID filtering.</td>
+</tr>
+<tr>
+<td>057</td>
+<td>Included Node inventory permission for top nodes, used EndpointSlices and flagged empty results and stale Pod comparisons. Prometheus 3.5.0 promtool passed the supplied rule tests for scrape failure, absence, recording rules, Deployment shortfall and recovery.</td>
+</tr>
+<tr>
+<td>058</td>
+<td>Added standalone Alertmanager startup and configuration validation. Rule checks and Alertmanager 0.28.1 configuration validation passed. A local receiver observed two synthetic firing instances in one notification. Automatic review stopped the run over an unexpected connection to dc.services.visualstudio.com. Resolution, inhibition, silences and full evaluator delivery remain unverified.</td>
+</tr>
+<tr>
+<td>059</td>
+<td>Expanded checks for Pod discovery and streaming permissions and stopped on Python setup or propagation errors. With Python 3.12 and SDK and HTTP exporter 1.46.2, both the shared-trace and dropped-header loopback tests passed. No Collector ingestion claim.</td>
+</tr>
+<tr>
+<td>060</td>
+<td>Distinguished simulated application errors from HTTP scrape failures. Added log identity checks and a bounded Linux restart check. Verified five points in the metrics fixture. Promtool validated the configuration and both rules. Eight synthetic evaluations passed, including five service checks and three Deployment checks. The Deployment series were injected for testing.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="verification-scope">Verification scope</h2>
+<ul>
+<li>PowerShell 7.4.19 on Linux parsed 93 blocks. A static screen compared 275 kubectl invocation lines with 21 help paths using kubectl 1.37.0. Dynamic arguments and authorization require runtime checks. All three Bash blocks passed syntax checks. Seven Python examples compiled.</li>
+<li>Twelve YAML fences yielded 14 Kubernetes objects that passed strict 1.37 schema validation and six monitoring documents checked with promtool or amtool. The three application manifests matched Service ports, Pod labels and PDB selectors. All 22 PromQL blocks parsed.</li>
+<li>To reproduce the additional 060 service checks, sample the provided metrics function every 30 seconds from zero to 1,500 seconds and add the scrape job label. Evaluate every 30 seconds. Expect no firing at 360 or 780 seconds, firing at 840 and 1,080, and clearance at 1,260. For the Deployment use three desired and two available from time zero, returning to three at 630 seconds. Expect no firing at 570, firing at 600 and clearance at 630.</li>
+<li>The curriculum checker passed for 105 chapters and 715 internal links. It counted 585 distinct external URLs. This was not a fresh site-wide link test.</li>
+</ul>
+<h2 id="open-checks">Open checks</h2>
+<p>Run on Windows and an approved disposable Kubernetes cluster to confirm RBAC, actual admission, Pod ownership, kubelet behavior, eviction, placement, controller recovery, logging, Metrics Server, port forwarding and cleanup. Verify provider behavior, real failure domains, Grafana rendering, Collector export, notification resolution and inhibition, the full timed monitoring exercise and independent review separately. Changes remain on the review branch.</p>
+<h2 id="section-index">Section index</h2>
+<h3 id="051--high-availability-control-plane-design">051 · High Availability Control Plane Design</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/">R395</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#2-how-requests-reach-cluster-state">2. How requests reach cluster state</a></td>
+<td>1 mermaid</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/components/">R263</a> <a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#3-architecture-choices-and-failure-domains">3. Architecture choices and failure domains</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://etcd.io/docs/v3.6/faq/">R167</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#4-lab-prerequisites-and-guardrails">4. Lab prerequisites and guardrails</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#5-lab-1--build-a-topology-inventory">5. Lab 1 — Build a topology inventory</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/">R395</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#6-lab-2--separate-reachability-readiness-and-capacity">6. Lab 2 — Separate reachability, readiness and capacity</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/">R395</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#7-lab-3--observe-leader-election-and-useful-work">7. Lab 3 — Observe leader election and useful work</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a> <a href="https://kubernetes.io/docs/concepts/overview/components/">R263</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#8-lab-4--test-voter-placement-against-zone-loss">8. Lab 4 — Test voter placement against zone loss</a></td>
+<td>1 python, 1 powershell</td>
+<td><a href="https://etcd.io/docs/v3.6/faq/">R167</a> <a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#9-lab-5--evaluate-application-availability-independently">9. Lab 5 — Evaluate application availability independently</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#10-lab-6--write-the-architecture-decision">10. Lab 6 — Write the architecture decision</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#11-lab-7--diagnose-an-intermittent-outage">11. Lab 7 — Diagnose an intermittent outage</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#12-control-plane-ha-monitoring-and-slos">12. Control-plane HA monitoring and SLOs</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://etcd.io/docs/v3.6/metrics/">R168</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#13-production-incident-runbook">13. Production incident runbook</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#14-failure-and-recovery-matrix">14. Failure and recovery matrix</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/051-high-availability-control-plane-design.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/">R395</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="052--etcd-operations-quorum-and-recovery">052 · etcd Operations, Quorum and Recovery</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#1-production-incident-scenario">1. Production incident scenario</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#2-etcd-architecture-and-kubernetes-integration">2. etcd architecture and Kubernetes integration</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#3-safety-prerequisites-and-access-boundaries">3. Safety prerequisites and access boundaries</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#4-lab-1--determine-etcd-ownership-and-topology">4. Lab 1 — Determine etcd ownership and topology</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#5-lab-2--inspect-etcd-endpoint-and-member-health">5. Lab 2 — Inspect etcd endpoint and member health</a></td>
+<td>1 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/runtime-configuration/">R172</a> <a href="https://etcd.io/docs/v3.6/metrics/">R168</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#6-lab-3--analyze-storage-wal-and-performance">6. Lab 3 — Analyze storage, WAL and performance</a></td>
+<td>1 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/metrics/">R168</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#7-lab-4--verify-snapshot-backup-design">7. Lab 4 — Verify snapshot backup design</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#8-lab-5--prove-the-recovery-point">8. Lab 5 — Prove the recovery point</a></td>
+<td>1 bash</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#9-lab-6--compaction-defragmentation-and-quota-tabletop">9. Lab 6 — Compaction, defragmentation and quota tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/maintenance/">R170</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#10-lab-7--quorum-loss-incident-simulation-tabletop">10. Lab 7 — Quorum-loss incident simulation tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://etcd.io/docs/v3.6/op-guide/runtime-configuration/">R172</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#11-member-recovery-versus-disaster-recovery">11. Member recovery versus disaster recovery</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/runtime-configuration/">R172</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#12-monitoring-and-alert-design">12. Monitoring and alert design</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/metrics/">R168</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#13-production-incident-runbook">13. Production incident runbook</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#14-troubleshooting-matrix">14. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/metrics/">R168</a> <a href="https://etcd.io/docs/v3.6/op-guide/maintenance/">R170</a></td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#15-cleanup">15. Cleanup</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/052-etcd-operations-quorum-and-recovery.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="053--poddisruptionbudgets-and-graceful-shutdown">053 · PodDisruptionBudgets and Graceful Shutdown</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#2-availability-and-eviction-architecture">2. Availability and eviction architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">R371</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#3-pdb-semantics-and-limitations">3. PDB semantics and limitations</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#5-lab-1--inventory-disruption-and-availability-risks">5. Lab 1 — Inventory disruption and availability risks</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">R371</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#6-lab-2--create-a-replicated-service-with-a-pdb">6. Lab 2 — Create a replicated service with a PDB</a></td>
+<td>2 powershell, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a> <a href="https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/">R255</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#7-lab-3--inspect-pdb-calculations-and-endpoint-readiness">7. Lab 3 — Inspect PDB calculations and endpoint readiness</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">R371</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#8-lab-4--prepare-one-voluntary-eviction">8. Lab 4 — Prepare one voluntary eviction</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">R371</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#9-lab-5--verify-a-request-survives-termination">9. Lab 5 — Verify a request survives termination</a></td>
+<td>4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">R330</a> <a href="https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/">R255</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#10-lab-6--optional-node-drain-acceptance-rehearsal">10. Lab 6 — Optional node-drain acceptance rehearsal</a></td>
+<td>3 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#11-lab-7--blocked-drain-and-stateful-shutdown-incident">11. Lab 7 — Blocked drain and stateful shutdown incident</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#12-graceful-shutdown-mechanics-and-failure-patterns">12. Graceful shutdown mechanics and failure patterns</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">R330</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#13-pdb-policy-design-patterns">13. PDB policy design patterns</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#14-production-disruption-runbook">14. Production disruption runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#15-cleanup">15. Cleanup</a></td>
+<td>1 powershell</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/053-poddisruptionbudgets-and-graceful-shutdown.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="054--multi-zone-availability-and-failure-domains">054 · Multi-Zone Availability and Failure Domains</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#2-failure-domain-architecture">2. Failure-domain architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#3-scheduling-primitives-and-design-tradeoffs">3. Scheduling primitives and design tradeoffs</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#5-lab-1--inventory-nodes-zones-and-workloads">5. Lab 1 — Inventory nodes, zones and workloads</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#6-lab-2--review-topology-spread-and-anti-affinity">6. Lab 2 — Review topology spread and anti-affinity</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">R278</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#7-lab-3--inventory-zonal-storage-and-statefulset-constraints">7. Lab 3 — Inventory zonal storage and StatefulSet constraints</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#8-lab-4--deploy-a-topology-aware-stateless-service">8. Lab 4 — Deploy a topology-aware stateless service</a></td>
+<td>2 powershell, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#9-lab-5--verify-distribution-and-diagnose-pending-replicas">9. Lab 5 — Verify distribution and diagnose Pending replicas</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">R248</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#10-lab-6--calculate-zone-loss-capacity">10. Lab 6 — Calculate zone-loss capacity</a></td>
+<td>1 python</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/">R406</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/">R248</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#11-lab-7--availability-zone-outage-tabletop">11. Lab 7 — Availability-zone outage tabletop</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#12-multi-zone-design-patterns">12. Multi-zone design patterns</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a> <a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">R308</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#13-production-zone-failure-runbook">13. Production zone-failure runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#14-acceptance-checklist">14. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#15-cleanup">15. Cleanup</a></td>
+<td>1 powershell</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/054-multi-zone-availability-and-failure-domains.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="055--high-availability-failure-simulation-project">055 · High Availability Failure Simulation Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#1-production-scenario-and-objective">1. Production scenario and objective</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/setup/best-practices/multiple-zones/">R390</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#2-reference-architecture">2. Reference architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#3-safety-approvals-and-environment">3. Safety, approvals and environment</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#4-lab-1--inventory-ha-topology-and-failure-domains">4. Lab 1 — Inventory HA topology and failure domains</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#5-lab-2--validate-api-and-leader-election-evidence">5. Lab 2 — Validate API and leader-election evidence</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a> <a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#6-lab-3--etcd-quorum-and-disaster-recovery-tabletop">6. Lab 3 — etcd quorum and disaster-recovery tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://etcd.io/docs/v3.6/op-guide/recovery/">R171</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#7-lab-4--deploy-a-multi-zone-ha-demo">7. Lab 4 — Deploy a multi-zone HA demo</a></td>
+<td>2 powershell, 1 yaml</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#8-lab-5--measure-one-voluntary-eviction">8. Lab 5 — Measure one voluntary eviction</a></td>
+<td>1 python, 4 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">R296</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">R371</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#9-lab-6--zone-loss-capacity-and-stateful-recovery-assessment">9. Lab 6 — Zone-loss capacity and stateful recovery assessment</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#10-lab-7--combined-ha-incident-simulation-tabletop">10. Lab 7 — Combined HA incident simulation tabletop</a></td>
+<td>1 powershell</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#11-slo-and-recovery-acceptance">11. SLO and recovery acceptance</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#12-production-ha-incident-runbook">12. Production HA incident runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">R398</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#13-failure-and-recovery-decision-matrix">13. Failure and recovery decision matrix</a></td>
+<td>Prose</td>
+<td><a href="https://etcd.io/docs/v3.6/op-guide/failures/">R169</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#14-capstone-evidence-package">14. Capstone evidence package</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#15-part-11-acceptance-checklist">15. Part 11 acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#16-cleanup">16. Cleanup</a></td>
+<td>1 powershell</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/055-high-availability-failure-simulation-project.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/">R394</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">R287</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="056--kubernetes-metrics-logs-and-events">056 · Kubernetes Metrics, Logs and Events</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#2-observability-architecture">2. Observability architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/kube-state-metrics/">R246</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">R247</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#3-safety-and-access-prerequisites">3. Safety and access prerequisites</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#4-lab-1--establish-a-baseline-and-pin-the-pod-identity">4. Lab 1 — Establish a baseline and pin the Pod identity</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/reference/using-api/health-checks/">R387</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#5-lab-2--inspect-cpu-and-memory-metrics">5. Lab 2 — Inspect CPU and memory metrics</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">R366</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a> <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#6-lab-3--inspect-application-logs-and-restarts">6. Lab 3 — Inspect application logs and restarts</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">R358</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">R247</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#7-lab-4--analyze-kubernetes-events">7. Lab 4 — Analyze Kubernetes Events</a></td>
+<td>2 powershell, 1 python</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/">R267</a> <a href="https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/">R369</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#8-lab-5--correlate-workload-node-and-controller-evidence">8. Lab 5 — Correlate workload, node and controller evidence</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/">R420</a> <a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#9-lab-6--investigate-a-scheduling-and-resource-pressure-incident">9. Lab 6 — Investigate a scheduling and resource-pressure incident</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a> <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a> <a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">R274</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#10-lab-7--isolated-observability-failure-demonstration">10. Lab 7 — Isolated observability failure demonstration</a></td>
+<td>1 yaml, 2 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">R358</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#11-metrics-collection-architecture-and-retention">11. Metrics collection architecture and retention</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#12-production-alerting-and-dashboards">12. Production alerting and dashboards</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/">R420</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#14-incident-investigation-runbook">14. Incident investigation runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/">R420</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/logging/">R247</a></td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/056-kubernetes-metrics-logs-and-events.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="057--metrics-server-and-prometheus">057 · Metrics Server and Prometheus</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#2-metrics-architecture">2. Metrics architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#3-component-responsibilities">3. Component responsibilities</a></td>
+<td>Prose</td>
+<td><a href="https://github.com/kubernetes-sigs/metrics-server">R198</a> <a href="https://github.com/kubernetes/kube-state-metrics">R205</a> <a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">R194</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#4-safety-and-prerequisites">4. Safety and prerequisites</a></td>
+<td>2 powershell</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#5-lab-1--verify-metrics-server-and-metrics-api">5. Lab 1 — Verify Metrics Server and Metrics API</a></td>
+<td>1 powershell</td>
+<td><a href="https://github.com/kubernetes-sigs/metrics-server">R198</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#6-lab-2--compare-resource-usage-with-requests-and-limits">6. Lab 2 — Compare resource usage with requests and limits</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a> <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#7-lab-3--discover-prometheus-installation-and-targets">7. Lab 3 — Discover Prometheus installation and targets</a></td>
+<td>2 powershell</td>
+<td><a href="https://prometheus-operator.dev/">R532</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/api/">R544</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#8-lab-4--query-basic-promql-and-target-health">8. Lab 4 — Query basic PromQL and target health</a></td>
+<td>2 promql, 1 powershell</td>
+<td><a href="https://prometheus.io/docs/concepts/jobs_instances/">R537</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">R545</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#9-lab-5--cpu-throttling-and-memory-promql">9. Lab 5 — CPU, throttling and memory PromQL</a></td>
+<td>4 promql</td>
+<td><a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">R194</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#10-lab-6--workload-availability-and-scheduling-promql">10. Lab 6 — Workload availability and scheduling PromQL</a></td>
+<td>5 promql</td>
+<td><a href="https://github.com/kubernetes/kube-state-metrics">R205</a> <a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md">R206</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#11-lab-7--monitoring-gap-and-incident-tabletop">11. Lab 7 — Monitoring gap and incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/api/">R544</a> <a href="https://prometheus.io/docs/concepts/jobs_instances/">R537</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#12-prometheus-collection-and-scaling-architecture">12. Prometheus collection and scaling architecture</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/introduction/overview/">R538</a> <a href="https://prometheus-operator.dev/">R532</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#13-production-alerts-and-recording-rules">13. Production alerts and recording rules</a></td>
+<td>2 yaml, 1 powershell</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">R541</a> <a href="https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/">R542</a> <a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">R543</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#14-troubleshooting-matrix">14. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://github.com/kubernetes-sigs/metrics-server">R198</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/api/">R544</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#15-incident-runbook">15. Incident runbook</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/introduction/overview/">R538</a> <a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a></td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/057-metrics-server-and-prometheus.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/introduction/overview/">R538</a> <a href="https://github.com/kubernetes-sigs/metrics-server">R198</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="058--grafana-dashboards-and-alertmanager">058 · Grafana Dashboards and Alertmanager</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/alerting/latest/alertmanager/">R533</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#2-architecture-and-responsibility-boundaries">2. Architecture and responsibility boundaries</a></td>
+<td>Prose</td>
+<td><a href="https://grafana.com/docs/grafana/latest/">R213</a> <a href="https://prometheus.io/docs/alerting/latest/alertmanager/">R533</a> <a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">R541</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#3-safety-and-access">3. Safety and access</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/alerting/latest/management_api/">R536</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#4-lab-1--inspect-observability-components-and-access">4. Lab 1 — Inspect observability components and access</a></td>
+<td>3 powershell</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/api/">R544</a> <a href="https://grafana.com/docs/grafana/latest/">R213</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#5-lab-2--design-a-kubernetes-workload-dashboard">5. Lab 2 — Design a Kubernetes workload dashboard</a></td>
+<td>Prose</td>
+<td><a href="https://grafana.com/docs/grafana/latest/dashboards/variables/">R214</a> <a href="https://grafana.com/docs/grafana/latest/datasources/prometheus/template-variables/">R215</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#6-lab-3--build-a-customer-impact-dashboard">6. Lab 3 — Build a customer-impact dashboard</a></td>
+<td>3 promql</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a> <a href="https://prometheus.io/docs/practices/histograms/">R540</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#7-lab-4--design-actionable-prometheus-alert-rules">7. Lab 4 — Design actionable Prometheus alert rules</a></td>
+<td>1 yaml</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">R541</a> <a href="https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/">R542</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#8-lab-5--alertmanager-routing-grouping-and-inhibition">8. Lab 5 — Alertmanager routing, grouping and inhibition</a></td>
+<td>1 yaml</td>
+<td><a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a> <a href="https://prometheus.io/docs/alerting/latest/alertmanager/">R533</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#9-lab-6--test-alert-lifecycle-without-production-paging">9. Lab 6 — Test alert lifecycle without production paging</a></td>
+<td>1 python, 4 powershell</td>
+<td><a href="https://github.com/prometheus/alertmanager/blob/main/api/v2/openapi.yaml">R211</a> <a href="https://prometheus.io/docs/alerting/latest/alerts_api/">R534</a> <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/convertto-json?view=powershell-5.1">R500</a> <a href="https://prometheus.io/docs/alerting/latest/management_api/">R536</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#10-lab-7--dashboard-gap-and-duplicate-paging-tabletop">10. Lab 7 — Dashboard gap and duplicate paging tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/practices/alerting/">R539</a> <a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#11-slo-burn-rate-alerting">11. SLO burn-rate alerting</a></td>
+<td>2 promql</td>
+<td><a href="https://sre.google/workbook/alerting-on-slos/">R555</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#12-production-dashboard-and-alert-standards">12. Production dashboard and alert standards</a></td>
+<td>Prose</td>
+<td><a href="https://grafana.com/docs/grafana/latest/">R213</a> <a href="https://prometheus.io/docs/practices/alerting/">R539</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/alerting/latest/alertmanager/">R533</a> <a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">R541</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#14-production-incident-runbook">14. Production incident runbook</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/practices/alerting/">R539</a> <a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a></td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/058-grafana-dashboards-and-alertmanager.html#16-references">16. References</a></td>
+<td>Prose</td>
+<td><a href="https://grafana.com/docs/grafana/latest/">R213</a> <a href="https://prometheus.io/docs/alerting/latest/alertmanager/">R533</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="059--opentelemetry-and-distributed-tracing">059 · OpenTelemetry and Distributed Tracing</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#1-production-scenario">1. Production scenario</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> <a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#2-distributed-tracing-architecture">2. Distributed tracing architecture</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a> <a href="https://opentelemetry.io/docs/languages/python/propagation/">R529</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#3-opentelemetry-components">3. OpenTelemetry components</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/">R521</a> <a href="https://opentelemetry.io/docs/collector/">R522</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#4-safety-and-environment-prerequisites">4. Safety and environment prerequisites</a></td>
+<td>2 powershell</td>
+<td><a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">R530</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#5-lab-1--map-a-request-path-and-trace-model">5. Lab 1 — Map a request path and trace model</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#6-lab-2--understand-w3c-trace-context">6. Lab 2 — Understand W3C trace context</a></td>
+<td>1 text</td>
+<td><a href="https://www.w3.org/TR/trace-context/">R585</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#7-lab-3--configure-an-isolated-opentelemetry-collector">7. Lab 3 — Configure an isolated OpenTelemetry Collector</a></td>
+<td>2 powershell, 1 yaml</td>
+<td><a href="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0">R210</a> <a href="https://opentelemetry.io/docs/collector/configuration/">R523</a> <a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">R530</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#8-lab-4--verify-http-propagation-with-python">8. Lab 4 — Verify HTTP propagation with Python</a></td>
+<td>3 powershell, 1 python</td>
+<td><a href="https://opentelemetry.io/docs/languages/python/exporters/">R528</a> <a href="https://opentelemetry.io/docs/languages/python/propagation/">R529</a> <a href="https://opentelemetry.io/docs/specs/otlp/">R531</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#9-lab-5--trace-to-log-correlation">9. Lab 5 — Trace-to-log correlation</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a> <a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">R530</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#10-lab-6--sampling-and-collector-resilience">10. Lab 6 — Sampling and collector resilience</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/collector/resiliency/">R524</a> <a href="https://opentelemetry.io/docs/collector/scaling/">R525</a> <a href="https://opentelemetry.io/docs/concepts/sampling/">R526</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#11-lab-7--slow-request-investigation-tabletop">11. Lab 7 — Slow request investigation tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#12-trace-instrumentation-patterns">12. Trace instrumentation patterns</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/languages/python/propagation/">R529</a> <a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">R530</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#13-production-troubleshooting-matrix">13. Production troubleshooting matrix</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/collector/resiliency/">R524</a> <a href="https://opentelemetry.io/docs/specs/otlp/">R531</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#14-production-tracing-runbook">14. Production tracing runbook</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/collector/scaling/">R525</a> <a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">R530</a></td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#15-acceptance-checklist">15. Acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#16-cleanup">16. Cleanup</a></td>
+<td>1 powershell</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/059-opentelemetry-and-distributed-tracing.html#17-references">17. References</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/">R521</a> <a href="https://opentelemetry.io/docs/collector/">R522</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="060--production-observability-and-alerting-project">060 · Production Observability and Alerting Project</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Fences</th>
+<th>References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#1-production-scenario-and-capstone-objective">1. Production scenario and capstone objective</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#2-reference-architecture">2. Reference architecture</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a> <a href="https://opentelemetry.io/docs/collector/">R522</a> <a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#3-project-safety-and-change-gates">3. Project safety and change gates</a></td>
+<td>1 powershell</td>
+<td><a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#4-lab-1--inventory-the-telemetry-pipeline">4. Lab 1 — Inventory the telemetry pipeline</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">R424</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#5-lab-2--establish-baseline-metrics-and-slis">5. Lab 2 — Establish baseline metrics and SLIs</a></td>
+<td>1 python, 6 promql</td>
+<td><a href="https://prometheus.io/docs/practices/histograms/">R540</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a> <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">R547</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#6-lab-3--create-the-observability-dashboard-specification">6. Lab 3 — Create the observability dashboard specification</a></td>
+<td>Prose</td>
+<td><a href="https://grafana.com/docs/grafana/latest/">R213</a> <a href="https://prometheus.io/docs/practices/histograms/">R540</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#7-lab-4--validate-prometheus-scrape-and-alert-rules">7. Lab 4 — Validate Prometheus scrape and alert rules</a></td>
+<td>2 yaml, 2 powershell</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">R541</a> <a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">R543</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#8-lab-5--verify-delivery-without-paging-production">8. Lab 5 — Verify delivery without paging production</a></td>
+<td>3 powershell</td>
+<td><a href="https://prometheus.io/docs/alerting/latest/alerts_api/">R534</a> <a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#9-lab-6--correlate-logs-events-and-traces">9. Lab 6 — Correlate logs, Events and traces</a></td>
+<td>1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/">R267</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">R358</a> <a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#10-lab-7--controlled-staging-application-failure">10. Lab 7 — Controlled staging application failure</a></td>
+<td>1 yaml, 1 powershell</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">R358</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#11-lab-8--missing-metrics-and-latency-incident-tabletop">11. Lab 8 — Missing-metrics and latency incident tabletop</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">R546</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#12-lab-9--validate-telemetry-failure-modes">12. Lab 9 — Validate telemetry failure modes</a></td>
+<td>Prose</td>
+<td><a href="https://opentelemetry.io/docs/collector/">R522</a> <a href="https://prometheus.io/docs/alerting/latest/configuration/">R535</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#13-observability-slo-and-capacity-planning">13. Observability SLO and capacity planning</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/practices/histograms/">R540</a> <a href="https://prometheus.io/docs/introduction/overview/">R538</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#14-production-incident-response-runbook">14. Production incident response runbook</a></td>
+<td>Prose</td>
+<td><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a> <a href="https://opentelemetry.io/docs/concepts/signals/traces/">R527</a></td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#15-acceptance-matrix">15. Acceptance matrix</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#16-capstone-deliverable-template">16. Capstone deliverable template</a></td>
+<td>1 text</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#17-final-part-12-acceptance-checklist">17. Final Part 12 acceptance checklist</a></td>
+<td>Prose</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#18-cleanup">18. Cleanup</a></td>
+<td>1 powershell</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><a href="chapters/060-production-observability-and-alerting-project.html#19-references">19. References</a></td>
+<td>Prose</td>
+<td><a href="https://prometheus.io/docs/introduction/overview/">R538</a> <a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">R249</a></td>
+</tr>
+</tbody>
+</table></div>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-051-060.md">Markdown source</a></footer></main></div></body></html>

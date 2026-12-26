@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 064 — Node, Network, DNS and Control Plane Failures · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 064 — Node, Network, DNS and Control Plane Failures</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-failure-domain-architecture">2. Failure-domain architecture</a><a href="#3-safety-and-evidence-preservation">3. Safety and evidence preservation</a><a href="#4-lab-1--establish-scope-and-identify-affected-failure-domains">4. Lab 1 — Establish scope and identify affected failure domains</a><a href="#5-lab-2--diagnose-notready-and-unknown-nodes">5. Lab 2 — Diagnose NotReady and Unknown nodes</a><a href="#6-lab-3--diagnose-cni-and-pod-networking">6. Lab 3 — Diagnose CNI and Pod networking</a><a href="#7-lab-4--trace-service-routing-and-endpointslices">7. Lab 4 — Trace Service routing and EndpointSlices</a><a href="#8-lab-5--diagnose-coredns-and-cluster-dns">8. Lab 5 — Diagnose CoreDNS and cluster DNS</a><a href="#9-lab-6--controlled-staging-dns-verification">9. Lab 6 — Controlled staging DNS verification</a><a href="#10-lab-7--investigate-api-server-and-control-plane-health">10. Lab 7 — Investigate API server and control-plane health</a><a href="#11-lab-8--investigate-api-latency-and-admission-failures">11. Lab 8 — Investigate API latency and admission failures</a><a href="#12-lab-9--eks-and-aks-operational-comparison">12. Lab 9 — EKS and AKS operational comparison</a><a href="#13-lab-10--multi-layer-incident-tabletop">13. Lab 10 — Multi-layer incident tabletop</a><a href="#14-production-troubleshooting-decision-tree">14. Production troubleshooting decision tree</a><a href="#15-production-incident-response-runbook">15. Production incident response runbook</a><a href="#16-prevention-controls">16. Prevention controls</a><a href="#17-evidence-template">17. Evidence template</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-cleanup">19. Cleanup</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 13 — Troubleshooting and Incident Response</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-064--node-network-dns-and-control-plane-failures">Chapter 064 — Node, Network, DNS and Control Plane Failures</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 13 — Troubleshooting and Incident Response</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, platform engineers and Kubernetes administrators<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-failure-domain-architecture">2. Failure-domain architecture</a><a href="#3-safety-and-evidence-preservation">3. Safety and evidence preservation</a><a href="#4-lab-1--establish-scope-and-identify-affected-failure-domains">4. Lab 1 — Establish scope and identify affected failure domains</a><a href="#5-lab-2--diagnose-notready-and-unknown-nodes">5. Lab 2 — Diagnose NotReady and Unknown nodes</a><a href="#6-lab-3--diagnose-cni-and-pod-networking">6. Lab 3 — Diagnose CNI and Pod networking</a><a href="#7-lab-4--trace-service-routing-and-endpointslices">7. Lab 4 — Trace Service routing and EndpointSlices</a><a href="#8-lab-5--diagnose-coredns-and-cluster-dns">8. Lab 5 — Diagnose CoreDNS and cluster DNS</a><a href="#9-lab-6--controlled-staging-dns-verification">9. Lab 6 — Controlled staging DNS verification</a><a href="#10-lab-7--investigate-api-server-and-control-plane-health">10. Lab 7 — Investigate API server and control-plane health</a><a href="#11-lab-8--investigate-api-latency-and-admission-failures">11. Lab 8 — Investigate API latency and admission failures</a><a href="#12-lab-9--eks-and-aks-operational-comparison">12. Lab 9 — EKS and AKS operational comparison</a><a href="#13-lab-10--multi-layer-incident-tabletop">13. Lab 10 — Multi-layer incident tabletop</a><a href="#14-production-troubleshooting-decision-tree">14. Production troubleshooting decision tree</a><a href="#15-production-incident-response-runbook">15. Production incident response runbook</a><a href="#16-prevention-controls">16. Prevention controls</a><a href="#17-evidence-template">17. Evidence template</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-cleanup">19. Cleanup</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 13 — Troubleshooting and Incident Response</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-064--node-network-dns-and-control-plane-failures">Chapter 064 — Node, Network, DNS and Control Plane Failures</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 13 — Troubleshooting and Incident Response</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, platform engineers and Kubernetes administrators<br />
 <strong>Prerequisites:</strong> Chapters 061–063; kubectl, Windows PowerShell; approved read-only access to a Kubernetes cluster; isolated staging namespace for optional diagnostics</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A customer-facing API intermittently times out. Pods on one node fail readiness checks, DNS queries occasionally time out, and some Services have fewer Ready endpoints. Meanwhile, the API server responds slowly to <code>kubectl</code> requests. The incident could involve kubelet, CNI, CoreDNS, Service routing, an upstream dependency or the control plane.</p>
@@ -59,7 +57,7 @@
 <p>Default commands are read-only. Do not reboot, cordon, drain, restart CoreDNS, modify CNI, flush iptables/conntrack, alter cluster DNS or restart control-plane components without incident authorization and a validated rollback. For stateful workloads, check PDBs, quorum, volume attachment and data durability before node action.</p>
 <p>Use one PowerShell session for observational commands. Replace the namespace, client Pod and destination Service with approved values. The example assumes that the client and Service share a namespace. For cross-namespace traffic, query each object in its own namespace. Verify the displayed cluster context before continuing.</p>
 <pre><code class="language-powershell">$ctx = kubectl config current-context
-if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw &quot;Missing context&quot; }
 $ctx
 $ns = 'REPLACE_WITH_NAMESPACE'
 $client = 'REPLACE_WITH_CLIENT_POD'
@@ -70,11 +68,11 @@ $svc = 'REPLACE_WITH_SERVICE'
 <h2 id="4-lab-1--establish-scope-and-identify-affected-failure-domains">4. Lab 1 — Establish scope and identify affected failure domains</h2>
 <pre><code class="language-powershell">function Get-Ch064Object {
     param([string]$Kind, [string]$Name, [string]$Namespace)
-    if (!$Kind -or !$Name) { throw "Supply the resource type and name" }
+    if (!$Kind -or !$Name) { throw &quot;Supply the resource type and name&quot; }
     $query = @('get', $Kind, $Name, '-o', 'json')
     if ($Namespace) { $query += @('-n', $Namespace) }
     $raw = kubectl --context $ctx '--request-timeout=10s' @query
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read $Kind/$Name" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Cannot read $Kind/$Name&quot; }
     $raw | ConvertFrom-Json
 }
 $p = Get-Ch064Object pod $client $ns
@@ -82,7 +80,7 @@ $nodeName = $p.spec.nodeName
 $p.metadata | Select-Object -Property @('name','uid','creationTimestamp')
 $p.status | Select-Object -Property @('phase','podIP','hostIP')
 kubectl --context $ctx -n $ns get pods -o wide
-kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$($p.metadata.uid)"
+kubectl --context $ctx -n $ns get events --field-selector &quot;involvedObject.uid=$($p.metadata.uid)&quot;
 kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 </code></pre>
 <p>Compare the same operation, destination, protocol and time window from affected and healthy clients. Record their node, zone, DNS policy, workload revision and identity. Use Chapter 056 to interpret aggregated Events. If the API is inaccessible, begin with independent client telemetry and provider health instead.</p>
@@ -134,13 +132,19 @@ kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 <p>Use an assigned client node. If the client is unscheduled, follow Chapter 063 first.</p>
 <pre><code class="language-powershell">$node = Get-Ch064Object node $nodeName
 $node.status.conditions | Select-Object -Property @('type','status','reason','lastTransitionTime')
-kubectl --context $ctx -n $ns get pods -o wide --field-selector "spec.nodeName=$nodeName"
+kubectl --context $ctx -n $ns get pods -o wide --field-selector &quot;spec.nodeName=$nodeName&quot;
 kubectl --context $ctx top node $nodeName
 $lease = Get-Ch064Object lease $nodeName 'kube-node-lease'
+$owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
+if (!$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+    $owners[0].uid -ne $node.metadata.uid -or $owners[0].name -ne $nodeName) {
+    throw &quot;Node and Lease identity unconfirmed. Check replacement history.&quot;
+}
+$lease.metadata.uid
 $lease.spec | Select-Object -Property @('holderIdentity','renewTime')
 [DateTime]::UtcNow.ToString('o')
 </code></pre>
-<p>Repeat the Lease read after the expected heartbeat interval. Compare renewals with a healthy peer using synchronized clocks. A condition transition timestamp marks a state change, not the latest heartbeat. A stale Lease can reflect a partition, a stalled kubelet or an API write problem. If the node is unreachable, verify fencing before moving a stateful writer.</p>
+<p>Repeat both Node and Lease reads. Start a new history if either UID changes. Compare renewTime after the expected heartbeat interval. Compare renewals with a healthy peer using synchronized clocks. A condition transition timestamp marks a state change, not the latest heartbeat. A stale Lease can reflect a partition, a stalled kubelet or an API write problem. If the node is unreachable, verify fencing before moving a stateful writer.</p>
 <h3 id="node-signals">Node signals</h3>
 <div class="scroll"><table>
 <thead>
@@ -183,7 +187,7 @@ $lease.spec | Select-Object -Property @('holderIdentity','renewTime')
 <p>Identify the installed network plugin and its actual namespace with the platform owner. Compare an affected node and a healthy peer.</p>
 <pre><code class="language-powershell">$cniNs = 'REPLACE_WITH_CNI_NAMESPACE'
 kubectl --context $ctx -n $cniNs get daemonsets
-kubectl --context $ctx -n $cniNs get pods -o wide --field-selector "spec.nodeName=$nodeName"
+kubectl --context $ctx -n $cniNs get pods -o wide --field-selector &quot;spec.nodeName=$nodeName&quot;
 kubectl --context $ctx -n $ns get networkpolicies
 </code></pre>
 <h3 id="failure-branches">Failure branches</h3>
@@ -227,8 +231,8 @@ kubectl --context $ctx -n $ns get networkpolicies
 <pre><code class="language-powershell">$service = Get-Ch064Object service $svc $ns
 $service.spec | Select-Object -Property @('type','clusterIPs','selector','publishNotReadyAddresses','internalTrafficPolicy')
 $service.spec.ports | Select-Object -Property @('name','port','targetPort','protocol')
-$raw = kubectl --context $ctx -n $ns get endpointslices -l "kubernetes.io/service-name=$svc" -o json
-if ($LASTEXITCODE -ne 0) { throw "EndpointSlice lookup failed" }
+$raw = kubectl --context $ctx -n $ns get endpointslices -l &quot;kubernetes.io/service-name=$svc&quot; -o json
+if ($LASTEXITCODE -ne 0) { throw &quot;EndpointSlice lookup failed&quot; }
 foreach ($slice in ($raw | ConvertFrom-Json).items) {
     $slice.ports | Select-Object -Property @('name','port','protocol')
     foreach ($ep in $slice.endpoints) {
@@ -342,7 +346,7 @@ spec:
   containers:
     - name: toolbox
       image: python:3.12-alpine
-      command: ["python", "-u", "-c"]
+      command: [&quot;python&quot;, &quot;-u&quot;, &quot;-c&quot;]
       args:
         - |
           import socket
@@ -350,59 +354,62 @@ spec:
           from time import monotonic
 
           def cluster_domain(config):
-              prefix = "ch064.svc."
+              prefix = &quot;ch064.svc.&quot;
               for line in config.splitlines():
-                  words = line.split("#", 1)[0].split()
-                  if words[:1] == ["search"]:
+                  words = line.split(&quot;#&quot;, 1)[0].split()
+                  if words[:1] == [&quot;search&quot;]:
                       for suffix in words[1:]:
-                          value = suffix.lower().rstrip(".")
+                          value = suffix.lower().rstrip(&quot;.&quot;)
                           if value.startswith(prefix) and value[len(prefix):]:
                               return value[len(prefix):]
-              raise ValueError("No ch064 Service search suffix. Check DNS policy.")
+              raise ValueError(&quot;No ch064 Service search suffix. Check DNS policy.&quot;)
 
           def lookup(name):
               start = monotonic()
               try:
                   results = socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)
                   addresses = sorted({entry[4][0] for entry in results})
-                  print(name, addresses, round((monotonic() - start) * 1000), "ms")
+                  print(name, addresses, round((monotonic() - start) * 1000), &quot;ms&quot;)
                   return addresses
               except socket.gaierror as error:
-                  print(name, "resolver error", error.errno)
+                  print(name, &quot;resolver error&quot;, error.errno)
                   return []
 
-          domain = cluster_domain(Path("/etc/resolv.conf").read_text())
-          absolute = lookup(f"kubernetes.default.svc.{domain}.")
-          relative = lookup("kubernetes.default")
+          domain = cluster_domain(Path(&quot;/etc/resolv.conf&quot;).read_text())
+          absolute = lookup(f&quot;kubernetes.default.svc.{domain}.&quot;)
+          relative = lookup(&quot;kubernetes.default&quot;)
           if not absolute or absolute != relative:
-              raise SystemExit("Missing or inconsistent answers")
+              raise SystemExit(&quot;Missing or inconsistent answers&quot;)
 </code></pre>
 <p>Verify the staging context and permission to create and delete the namespace, create and read the Pod and read logs. Stop on any unexpected context or prior namespace.</p>
 <pre><code class="language-powershell">$lab = 'REPLACE_WITH_VERIFIED_DISPOSABLE_CONTEXT'
 $created = kubectl --context $lab create namespace ch064 -o json
-if ($LASTEXITCODE -ne 0) { throw "Use a fresh namespace" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Use a fresh namespace&quot; }
 $labUid = ($created | ConvertFrom-Json).metadata.uid
-if (!$labUid) { throw "Missing namespace identity" }
+if (!$labUid) { throw &quot;Missing namespace identity&quot; }
 $raw = kubectl --context $lab -n ch064 create -f .\ch064-dns.yaml -o json
-if ($LASTEXITCODE -ne 0) { throw "Inspect admission and perform cleanup" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Inspect admission and perform cleanup&quot; }
 $demoUid = ($raw | ConvertFrom-Json).metadata.uid
-if (!$demoUid) { throw "Missing Pod identity" }
+if (!$demoUid) { throw &quot;Missing Pod identity&quot; }
 $clock = [Diagnostics.Stopwatch]::StartNew()
 do {
     Start-Sleep -Seconds 3
     $raw = kubectl --context $lab -n ch064 '--request-timeout=10s' get pod dns-debug -o json
-    if ($LASTEXITCODE -ne 0) { throw "Check staging access" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Check staging access&quot; }
     $demo = $raw | ConvertFrom-Json
-    if ($demo.metadata.uid -ne $demoUid) { throw "Pod replaced" }
+    if ($demo.metadata.uid -ne $demoUid) { throw &quot;Pod replaced&quot; }
 } until ($demo.status.phase -in @('Succeeded','Failed') -or $clock.Elapsed.TotalSeconds -ge 150)
 $demo.status.phase
 $demo.spec.nodeName
-kubectl --context $lab -n ch064 get events --field-selector "involvedObject.uid=$demoUid"
+kubectl --context $lab -n ch064 get events --field-selector &quot;involvedObject.uid=$demoUid&quot;
 kubectl --context $lab -n ch064 logs dns-debug -c toolbox '--tail=20'
+if ($LASTEXITCODE -ne 0) { throw &quot;Resolver evidence unavailable. Preserve Events and clean up.&quot; }
+$loggedUid = kubectl --context $lab -n ch064 get pod dns-debug -o 'jsonpath={.metadata.uid}'
+if ($LASTEXITCODE -ne 0 -or $loggedUid -ne $demoUid) { throw &quot;Resolver Pod changed&quot; }
 kubectl --context $lab -n default get service kubernetes -o 'jsonpath={.spec.clusterIPs}'
 </code></pre>
 <p><strong>Interpretation.</strong> The trailing dot makes the first name absolute. The second relies on search expansion. Require Succeeded and compare both answers with the kubernetes Service IPs for the available address families. A successful absolute lookup and failed relative lookup points toward search paths or resolver behavior. A missing suffix, blocked image pull or scheduling failure leaves DNS untested. A resolver error code alone does not reveal the DNS response code. Use resolver telemetry to distinguish NXDOMAIN, SERVFAIL and timeouts.</p>
-<p>The test opens no connection to the API. It measures one Pod's resolver path, which can differ from the affected client's namespace, node, policy, runtime or cache. For a headless Service, expect endpoint addresses instead of a virtual IP. Clean up using Section 19.</p>
+<p>The resolver script opens no application connection to the API. The kubectl commands do contact the API. It measures one Pod's resolver path, which can differ from the affected client's namespace, node, policy, runtime or cache. For a headless Service, expect endpoint addresses instead of a virtual IP. Clean up using Section 19.</p>
 <h3 id="optional-failure-simulation">Optional failure simulation</h3>
 <p>In a tabletop, model a NetworkPolicy that blocks DNS and predict expected behavior. Do not deploy broad deny policies into shared namespaces as a training exercise.</p>
 <h2 id="10-lab-7--investigate-api-server-and-control-plane-health">10. Lab 7 — Investigate API server and control-plane health</h2>
@@ -473,13 +480,13 @@ kubectl --context $ctx get apiservices
 <pre><code class="language-promql">histogram_quantile(
   0.99,
   sum by (le, verb, resource) (
-    rate(apiserver_request_duration_seconds_bucket{job="apiserver",resource="pods",subresource="",verb!~"WATCH|WATCHLIST|CONNECT"}[5m])
+    rate(apiserver_request_duration_seconds_bucket{job=&quot;apiserver&quot;,resource=&quot;pods&quot;,subresource=&quot;&quot;,verb!~&quot;WATCH|WATCHLIST|CONNECT&quot;}[5m])
   )
 )
 </code></pre>
 <h3 id="http-5xx-responses-per-second">HTTP 5xx responses per second</h3>
 <pre><code class="language-promql">sum by (code, verb) (
-  rate(apiserver_request_total{job="apiserver",resource="pods",subresource="",code=~"5[0-9][0-9]"}[5m])
+  rate(apiserver_request_total{job=&quot;apiserver&quot;,resource=&quot;pods&quot;,subresource=&quot;&quot;,code=~&quot;5[0-9][0-9]&quot;}[5m])
 )
 </code></pre>
 <p>This is a rate, not a percentage. A missing error series can also mean missing telemetry. Requests that fail before reaching the server may be absent entirely.</p>
@@ -487,7 +494,7 @@ kubectl --context $ctx get apiservices
 <pre><code class="language-promql">histogram_quantile(
   0.99,
   sum by (le, name, operation, type) (
-    rate(apiserver_admission_webhook_admission_duration_seconds_bucket{job="apiserver"}[5m])
+    rate(apiserver_admission_webhook_admission_duration_seconds_bucket{job=&quot;apiserver&quot;}[5m])
   )
 )
 </code></pre>
@@ -660,18 +667,18 @@ Follow-up owners:
 </code></pre>
 <h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
 <ul>
-<li>☐ Failure domain scoped by node, zone, namespace and Service.</li>
-<li>☐ Node Ready/Unknown and pressure signals interpreted.</li>
-<li>☐ CNI, Pod IP and cross-node routing branches reviewed.</li>
-<li>☐ Service selector, ports and EndpointSlices verified.</li>
-<li>☐ CoreDNS and upstream DNS paths distinguished.</li>
-<li>☐ Isolated DNS lab completed or marked not run.</li>
-<li>☐ API server, admission, scheduler and controller symptoms reviewed.</li>
-<li>☐ EKS/AKS managed control-plane access constraints documented.</li>
-<li>☐ Metrics, logs, Events and traces correlated.</li>
-<li>☐ Multi-layer incident tabletop completed.</li>
-<li>☐ Safe mitigation, rollback and recovery SLIs defined.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Failure domain scoped by node, zone, namespace and Service.</li>
+<li>[ ] Node Ready/Unknown and pressure signals interpreted.</li>
+<li>[ ] CNI, Pod IP and cross-node routing branches reviewed.</li>
+<li>[ ] Service selector, ports and EndpointSlices verified.</li>
+<li>[ ] CoreDNS and upstream DNS paths distinguished.</li>
+<li>[ ] Isolated DNS lab completed or marked not run.</li>
+<li>[ ] API server, admission, scheduler and controller symptoms reviewed.</li>
+<li>[ ] EKS/AKS managed control-plane access constraints documented.</li>
+<li>[ ] Metrics, logs, Events and traces correlated.</li>
+<li>[ ] Multi-layer incident tabletop completed.</li>
+<li>[ ] Safe mitigation, rollback and recovery SLIs defined.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="19-cleanup">19. Cleanup</h2>
 <p>Only remove the isolated staging namespace after collecting approved evidence:</p>
@@ -679,11 +686,11 @@ Follow-up owners:
 </code></pre>
 <p>In the original staging session, confirm the namespace contains only disposable lab resources. Skip deletion if setup failed before the UID was recorded.</p>
 <pre><code class="language-powershell">$uid = kubectl --context $lab get namespace ch064 -o 'jsonpath={.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw &quot;Check namespace identity&quot; }
 kubectl --context $lab delete namespace ch064 '--timeout=120s'
 </code></pre>
 <p>Do not delete existing CoreDNS, CNI, kube-system or production resources.</p>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent review pending.</p>
 <h2 id="20-references">20. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/">Kubernetes Cluster Troubleshooting</a></li>
@@ -705,7 +712,6 @@ kubectl --context $lab delete namespace ch064 '--timeout=120s'
 <li><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">Amazon VPC CNI</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">Azure CNI Overlay</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="063-pending-evicted-oomkilled-and-crashloopbackoff-pods.html">← Previous · 063</a> · <a href="../index.html">Chapter index</a> · <a href="065-production-incident-investigation-project.html">Next · Chapter 065 — Production Incident Investigation Project →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/064-node-network-dns-and-control-plane-failures.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/064-node-network-dns-and-control-plane-failures.md">Markdown source</a></footer></main></div></body></html>

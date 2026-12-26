@@ -1,14 +1,12 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 102 — Deploy a Highly Available Stateful Application · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 102 — Deploy a Highly Available Stateful Application</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#mission">Mission</a><a href="#1-stateful-ha-architecture">1. Stateful HA architecture</a><a href="#2-requirements-and-acceptance-contract">2. Requirements and acceptance contract</a><a href="#3-lab-01--inventory-the-target-cluster">3. Lab 01 — Inventory the target cluster</a><a href="#4-lab-02--design-the-database-topology">4. Lab 02 — Design the database topology</a><a href="#5-lab-03--namespace-identity-and-resource-governance">5. Lab 03 — Namespace, identity and resource governance</a><a href="#6-lab-04--install-a-supported-postgresql-operator">6. Lab 04 — Install a supported PostgreSQL operator</a><a href="#7-lab-05--deploy-the-ha-database-custom-resource">7. Lab 05 — Deploy the HA database custom resource</a><a href="#8-lab-06--verify-storage-and-placement">8. Lab 06 — Verify storage and placement</a><a href="#9-lab-07--database-replication-and-role-verification">9. Lab 07 — Database replication and role verification</a><a href="#10-lab-08--seed-test-data-and-validate-consistency">10. Lab 08 — Seed test data and validate consistency</a><a href="#11-lab-09--connection-routing-and-application-integration">11. Lab 09 — Connection routing and application integration</a><a href="#12-lab-10--probes-pdbs-and-disruption-handling">12. Lab 10 — Probes, PDBs and disruption handling</a><a href="#13-lab-11--observability-and-baseline">13. Lab 11 — Observability and baseline</a><a href="#14-lab-12--planned-switchover">14. Lab 12 — Planned switchover</a><a href="#15-lab-13--unplanned-primary-failure">15. Lab 13 — Unplanned primary failure</a><a href="#16-lab-14--node-and-zone-failure-scenarios">16. Lab 14 — Node and zone failure scenarios</a><a href="#17-lab-15--backups-pitr-and-restore-validation">17. Lab 15 — Backups, PITR and restore validation</a><a href="#18-lab-16--rolling-upgrade-and-version-compatibility">18. Lab 16 — Rolling upgrade and version compatibility</a><a href="#19-lab-17--security-secrets-and-access-recovery">19. Lab 17 — Security, secrets and access recovery</a><a href="#20-lab-18--incident-response-and-acceptance">20. Lab 18 — Incident response and acceptance</a><a href="#21-troubleshooting-runbook">21. Troubleshooting runbook</a><a href="#22-cleanup-and-handoff">22. Cleanup and handoff</a><a href="#23-production-takeaways">23. Production takeaways</a><a href="#references">References</a></aside><main><div class="kicker">Part 21 — Final Production Capstone Projects</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-102--deploy-a-highly-available-stateful-application">Chapter 102 — Deploy a Highly Available Stateful Application</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 21 — Final Enterprise Kubernetes Capstone</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SREs, DBREs, platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#mission">Mission</a><a href="#1-stateful-ha-architecture">1. Stateful HA architecture</a><a href="#2-requirements-and-acceptance-contract">2. Requirements and acceptance contract</a><a href="#3-lab-01--inventory-the-target-cluster">3. Lab 01 — Inventory the target cluster</a><a href="#4-lab-02--design-the-database-topology">4. Lab 02 — Design the database topology</a><a href="#5-lab-03--namespace-identity-and-resource-governance">5. Lab 03 — Namespace, identity and resource governance</a><a href="#6-lab-04--install-a-supported-postgresql-operator">6. Lab 04 — Install a supported PostgreSQL operator</a><a href="#7-lab-05--deploy-the-ha-database-custom-resource">7. Lab 05 — Deploy the HA database custom resource</a><a href="#8-lab-06--verify-storage-and-placement">8. Lab 06 — Verify storage and placement</a><a href="#9-lab-07--database-replication-and-role-verification">9. Lab 07 — Database replication and role verification</a><a href="#10-lab-08--seed-test-data-and-validate-consistency">10. Lab 08 — Seed test data and validate consistency</a><a href="#11-lab-09--connection-routing-and-application-integration">11. Lab 09 — Connection routing and application integration</a><a href="#12-lab-10--probes-pdbs-and-disruption-handling">12. Lab 10 — Probes, PDBs and disruption handling</a><a href="#13-lab-11--observability-and-baseline">13. Lab 11 — Observability and baseline</a><a href="#14-lab-12--planned-switchover">14. Lab 12 — Planned switchover</a><a href="#15-lab-13--unplanned-primary-failure">15. Lab 13 — Unplanned primary failure</a><a href="#16-lab-14--node-and-zone-failure-scenarios">16. Lab 14 — Node and zone failure scenarios</a><a href="#17-lab-15--backups-pitr-and-restore-validation">17. Lab 15 — Backups, PITR and restore validation</a><a href="#18-lab-16--rolling-upgrade-and-version-compatibility">18. Lab 16 — Rolling upgrade and version compatibility</a><a href="#19-lab-17--security-secrets-and-access-recovery">19. Lab 17 — Security, secrets and access recovery</a><a href="#20-lab-18--incident-response-and-acceptance">20. Lab 18 — Incident response and acceptance</a><a href="#21-troubleshooting-runbook">21. Troubleshooting runbook</a><a href="#22-cleanup-and-handoff">22. Cleanup and handoff</a><a href="#23-production-takeaways">23. Production takeaways</a><a href="#references">References</a></aside><main><div class="kicker">Part 21 — Final Enterprise Kubernetes Capstone</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-102--deploy-a-highly-available-stateful-application">Chapter 102 — Deploy a Highly Available Stateful Application</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 21 — Final Enterprise Kubernetes Capstone</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SREs, DBREs, platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 016–020, 036–045, 071–075, 096, 101; an approved disposable multi-zone Kubernetes cluster, kubectl, PowerShell 7.4 or newer, psql, GitOps, a supported CSI driver and VolumeSnapshot implementation where available.</p>
 <h2 id="mission">Mission</h2>
-<p>Build a three-instance PostgreSQL service, identify the writer, check both replicas and recover a known set of transactions. The worked example uses the CloudNativePG 1.28 API and PostgreSQL 18. These are reproducibility references. Select a currently supported, patched combination for your deployment and revalidate the installed schema and operator behavior.</p>
+<p>Build a three-instance PostgreSQL service, identify the writer, check both replicas and recover a known set of transactions. The worked example uses the postgresql.cnpg.io/v1 API from CloudNativePG 1.31 and PostgreSQL 18. These are reproducibility references. Select a currently supported, patched combination for your deployment and revalidate the installed schema and operator behavior.</p>
 <p><strong>Safety:</strong> execute on disposable, non-sensitive data. No exercise authorizes a production primary failover, PVC deletion, unsafe finalizer removal or destructive storage test.</p>
 <h2 id="1-stateful-ha-architecture">1. Stateful HA architecture</h2>
 <div class="scroll"><table>
@@ -127,7 +125,7 @@ spec:
     topologyKey: topology.kubernetes.io/zone
   resources:
     requests:
-      cpu: "500m"
+      cpu: &quot;500m&quot;
       memory: 1Gi
     limits:
       memory: 1Gi
@@ -194,7 +192,7 @@ INSERT INTO ha102.markers VALUES ('seed', 'initial load');
 COMMIT;
 SELECT pg_current_wal_insert_lsn() AS after_commit;
 </code></pre>
-<p>Save the returned position after the client observes COMMIT. It can include unrelated WAL. On the same primary timeline wait until <strong>each</strong> standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.</p>
+<p>Use a direct session on the same writer for the transaction and position query. Save the returned position after the client observes COMMIT. Record the PostgreSQL system identifier and timeline from the database operator’s inventory. A numeric LSN is comparable only on the same WAL history. It can include unrelated WAL. On the same primary timeline wait until <strong>each</strong> standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.</p>
 <p>Run the following on the writer and each standby in a fresh snapshot after replay.</p>
 <pre><code class="language-sql">SELECT count(*) AS rows_seen,
        min(id) AS first_id, max(id) AS last_id,
@@ -208,19 +206,20 @@ SELECT request_id, detail FROM ha102.markers ORDER BY request_id;
 <p>For the default CloudNativePG Services, connect to <code>ledger-rw</code> for writes and <code>ledger-ro</code> for replica reads within the namespace. The <code>ledger-r</code> Service may include the primary. Verify actual names, DNS suffixes and TLS certificate names. Use libpq sslmode=verify-full with a trusted CA and matching hostname. Require fresh writer reads for read-after-write consistency unless an explicit replay barrier is satisfied.</p>
 <pre><code class="language-powershell">Confirm-Ch102
 foreach ($name in @('ledger-rw','ledger-ro','ledger-r')) {
-    Invoke-Ch101 get endpointslices -n $ns102 -l "kubernetes.io/service-name=$name" -o wide
+    Invoke-Ch101 get endpointslices -n $ns102 -l &quot;kubernetes.io/service-name=$name&quot; -o wide
 }
 </code></pre>
-<p>For the lab client generate one durable request ID per logical operation. Submit this transaction twice with the same values to rehearse a retry.</p>
+<p>For the lab client generate one durable request ID per logical operation. Submit this transaction twice with the same values to rehearse a retry. The returned flag compares the stored payload with the requested one, including when a conflicting ID prevents insertion. Use the same input value for both parameters in client code.</p>
 <pre><code class="language-sql">BEGIN;
 SET LOCAL statement_timeout = '5s';
 INSERT INTO ha102.markers (request_id, detail)
 VALUES ('retry-001', 'sample request')
 ON CONFLICT (request_id) DO NOTHING;
-SELECT detail FROM ha102.markers WHERE request_id = 'retry-001';
+SELECT detail, detail = 'sample request' AS same_request
+FROM ha102.markers WHERE request_id = 'retry-001';
 COMMIT;
 </code></pre>
-<p>Require exactly one matching record. Treat a reused ID with different content as an error. If the connection drops during commit, record the outcome as unknown and reconcile against the current writer before retrying. Bound retries, use jitter, discard stale pooled sessions and re-resolve the writer endpoint. External side effects require their own deduplication.</p>
+<p>Require exactly one row with same_request true and an acknowledged COMMIT before reporting success. ON CONFLICT DO NOTHING alone cannot distinguish a legitimate retry from a conflicting payload. Treat a reused ID with different content as an error. If the connection drops during commit, record the outcome as unknown and reconcile against the current writer before retrying. Bound retries, use jitter, discard stale pooled sessions and re-resolve the writer endpoint. External side effects require their own deduplication.</p>
 <h2 id="12-lab-10--probes-pdbs-and-disruption-handling">12. Lab 10 — Probes, PDBs and disruption handling</h2>
 <pre><code class="language-powershell">Confirm-Ch102
 Invoke-Ch101 get pods -n $ns102 -o wide
@@ -262,8 +261,8 @@ Invoke-Ch101 get events -n $ns102 --sort-by=.metadata.creationTimestamp
 SELECT request_id FROM ha102.markers ORDER BY request_id;
 </code></pre>
 <ol start="4">
-<li>Use the operator’s supported recovery bootstrap for a <strong>new</strong> cluster with distinct storage, identity, client routing and archive destination. Specify the source backup, correct timeline and named target using the version-matched recovery configuration. For CloudNativePG 1.28 object-store recovery set <code>spec.bootstrap.recovery.source</code> to the configured external cluster and supply both <code>recoveryTarget.backupID</code> and <code>recoveryTarget.targetName</code> under that recovery stanza. A named target requires the explicit backup ID. Use the actual completed backup ID and the identical restore point name. If named targets are unavailable, redesign the test around a supported target before starting. Isolate clients, outbound side effects and source archive writes.</li>
-<li>Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. Expect seed, retry-001 and before-target on the restored copy. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.</li>
+<li>Use the operator’s supported recovery bootstrap for a <strong>new</strong> cluster with distinct storage, identity, client routing and archive destination. Specify the source backup, correct timeline and named target using the version-matched recovery configuration. For CloudNativePG 1.31 object-store recovery set <code>spec.bootstrap.recovery.source</code> to the configured external cluster and supply both <code>recoveryTarget.backupID</code> and <code>recoveryTarget.targetName</code> under that recovery stanza. A named target requires the explicit backup ID. Use the actual completed backup ID and the identical restore point name. If named targets are unavailable, redesign the test around a supported target before starting. Isolate clients, outbound side effects and source archive writes.</li>
+<li>Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. For this initial run, require exactly seed, retry-001 and before-target with their original details on the restored copy. For subsequent drills record any earlier markers and use new IDs for both boundary writes. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.</li>
 <li>Time recovery from simulated impact through verified application service. Compare the latest consistent recoverable commit to the simulated loss time for RPO. A deliberately earlier target tests historical recovery precision. It cannot by itself establish the freshest achievable recovery point.</li>
 </ol>
 <p>Storage snapshots require application-aware consistency and a verified restore path. A successful backup job alone does not demonstrate PITR.</p>
@@ -328,16 +327,16 @@ SELECT request_id FROM ha102.markers ORDER BY request_id;
 </table></div>
 <p><strong>Final acceptance checklist:</strong></p>
 <ul>
-<li>☐ Operator and PostgreSQL versions pinned and reviewed.</li>
-<li>☐ Multi-zone placement verified or limitation explicitly recorded.</li>
-<li>☐ Replication, failover and fencing behavior demonstrated.</li>
-<li>☐ Client reconnect and write safety validated.</li>
-<li>☐ Data integrity checked before and after failures.</li>
-<li>☐ Backup restore and PITR executed successfully.</li>
-<li>☐ Observability and alert routing tested.</li>
-<li>☐ Security controls and least privilege validated.</li>
-<li>☐ Measured RTO/RPO compared with approved targets.</li>
-<li>☐ Evidence independently reviewed and signed off.</li>
+<li>[ ] Operator and PostgreSQL versions pinned and reviewed.</li>
+<li>[ ] Multi-zone placement verified or limitation explicitly recorded.</li>
+<li>[ ] Replication, failover and fencing behavior demonstrated.</li>
+<li>[ ] Client reconnect and write safety validated.</li>
+<li>[ ] Data integrity checked before and after failures.</li>
+<li>[ ] Backup restore and PITR executed successfully.</li>
+<li>[ ] Observability and alert routing tested.</li>
+<li>[ ] Security controls and least privilege validated.</li>
+<li>[ ] Measured RTO/RPO compared with approved targets.</li>
+<li>[ ] Evidence independently reviewed and signed off.</li>
 </ul>
 <p>Record each scenario as Pass, Fail, Blocked or Not executed. Supply cluster identity, UTC timestamps, exact versions, expected and actual results, redacted evidence, owner and outstanding risks. A tabletop cannot satisfy a live acceptance gate.</p>
 <h2 id="21-troubleshooting-runbook">21. Troubleshooting runbook</h2>
@@ -399,14 +398,14 @@ SELECT request_id FROM ha102.markers ORDER BY request_id;
 <p>Kubernetes can schedule and restart stateful Pods, but database availability requires application-aware replication, durable storage, single-writer safety, backup/restore and client resilience. <strong>A highly available StatefulSet is not automatically a highly available database.</strong></p>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://cloudnative-pg.io/docs/1.28/quickstart/">CloudNativePG quickstart</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/architecture/">Architecture</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/service_management/">Service management</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/replication/">Replication</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/scheduling/">Scheduling</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/backup/">Backup</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/recovery/">Recovery</a></li>
-<li><a href="https://cloudnative-pg.io/docs/1.28/kubectl-plugin/">CloudNativePG kubectl plugin</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/quickstart/">CloudNativePG quickstart</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/architecture/">Architecture</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/service_management/">Service management</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/replication/">Replication</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/scheduling/">Scheduling</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/backup/">Backup</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/recovery/">Recovery</a></li>
+<li><a href="https://cloudnative-pg.io/docs/1.31/kubectl-plugin/">CloudNativePG kubectl plugin</a></li>
 <li><a href="https://www.postgresql.org/docs/18/monitoring-stats.html">PostgreSQL statistics</a></li>
 <li><a href="https://www.postgresql.org/docs/18/functions-admin.html">WAL and recovery functions</a></li>
 <li><a href="https://www.postgresql.org/docs/18/warm-standby.html">Standby servers</a></li>
@@ -415,10 +414,9 @@ SELECT request_id FROM ha102.markers ORDER BY request_id;
 <li><a href="https://www.postgresql.org/docs/18/runtime-config-wal.html">WAL durability settings</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Storage classes</a></li>
-<li><a href="https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.28.1/config/crd/bases/postgresql.cnpg.io_clusters.yaml">CloudNativePG 1.28.1 Cluster CRD</a></li>
+<li><a href="https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.31.0/config/crd/bases/postgresql.cnpg.io_clusters.yaml">CloudNativePG 1.31.0 Cluster CRD</a></li>
 </ul>
 <p><strong>Draft.</strong> Local PostgreSQL and API tests cover part of the chapter. Operator-managed recovery, live infrastructure and independent acceptance remain pending.</p>
-<hr/>
+<hr />
 <p><a href="101-build-a-production-ready-kubernetes-cluster.html">← Previous · 101</a> · <a href="../index.html">Chapter index</a> · <a href="103-simulate-complex-kubernetes-failures.html">Next · Chapter 103 — Simulate Complex Kubernetes Failures →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/102-deploy-a-highly-available-stateful-application.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/102-deploy-a-highly-available-stateful-application.md">Markdown source</a></footer></main></div></body></html>

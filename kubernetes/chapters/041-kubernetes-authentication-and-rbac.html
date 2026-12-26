@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 041 — Kubernetes Authentication and RBAC · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 041 — Kubernetes Authentication and RBAC</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-the-api-server-evaluates-a-request">2. How the API server evaluates a request</a><a href="#3-rbac-objects-and-scope">3. RBAC objects and scope</a><a href="#4-lab-safety-and-prerequisites">4. Lab safety and prerequisites</a><a href="#5-lab-1--identify-the-operator">5. Lab 1 — Identify the operator</a><a href="#6-lab-2--establish-the-baseline-reader">6. Lab 2 — Establish the baseline reader</a><a href="#7-lab-3--test-effective-permissions">7. Lab 3 — Test effective permissions</a><a href="#8-lab-4--reproduce-and-repair-a-forbidden-log-request">8. Lab 4 — Reproduce and repair a Forbidden log request</a><a href="#9-lab-5--bind-a-reusable-clusterrole-in-one-namespace">9. Lab 5 — Bind a reusable ClusterRole in one namespace</a><a href="#10-lab-6--find-and-remove-an-excessive-grant">10. Lab 6 — Find and remove an excessive grant</a><a href="#11-lab-7--audit-the-final-state">11. Lab 7 — Audit the final state</a><a href="#12-production-authentication-patterns">12. Production authentication patterns</a><a href="#13-rbac-security-design-principles">13. RBAC security design principles</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-production-incident-runbook">15. Production incident runbook</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-references">18. References</a></aside><main><div class="kicker">Part 09 — Security Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-041--kubernetes-authentication-and-rbac">Chapter 041 — Kubernetes Authentication and RBAC</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 09 — Kubernetes Security</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, platform engineers, Kubernetes administrators<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-the-api-server-evaluates-a-request">2. How the API server evaluates a request</a><a href="#3-rbac-objects-and-scope">3. RBAC objects and scope</a><a href="#4-lab-safety-and-prerequisites">4. Lab safety and prerequisites</a><a href="#5-lab-1--identify-the-operator">5. Lab 1 — Identify the operator</a><a href="#6-lab-2--establish-the-baseline-reader">6. Lab 2 — Establish the baseline reader</a><a href="#7-lab-3--test-effective-permissions">7. Lab 3 — Test effective permissions</a><a href="#8-lab-4--reproduce-and-repair-a-forbidden-log-request">8. Lab 4 — Reproduce and repair a Forbidden log request</a><a href="#9-lab-5--bind-a-reusable-clusterrole-in-one-namespace">9. Lab 5 — Bind a reusable ClusterRole in one namespace</a><a href="#10-lab-6--find-and-remove-an-excessive-grant">10. Lab 6 — Find and remove an excessive grant</a><a href="#11-lab-7--audit-the-final-state">11. Lab 7 — Audit the final state</a><a href="#12-production-authentication-patterns">12. Production authentication patterns</a><a href="#13-rbac-security-design-principles">13. RBAC security design principles</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-production-incident-runbook">15. Production incident runbook</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-references">18. References</a></aside><main><div class="kicker">Part 09 — Kubernetes Security</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-041--kubernetes-authentication-and-rbac">Chapter 041 — Kubernetes Authentication and RBAC</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 09 — Kubernetes Security</strong><br />
+<strong>Status:</strong> Draft — documentation and offline checks complete, live validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, platform engineers, Kubernetes administrators<br />
 <strong>Prerequisites:</strong> Chapters 011–015, 036–040; kubectl, PowerShell 7.3+, Docker Desktop, kind, isolated cluster with permissions to manage RBAC and impersonate lab identities</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>An application team reports <code>Forbidden</code> errors when reading Pod logs, while a service account in the same namespace can unexpectedly list Secrets. During incident response, the SRE must identify the authenticated principal, trace authorization grants, restore only the required access and eliminate excessive permissions without interrupting other workloads.</p>
@@ -92,7 +90,7 @@
 </tbody>
 </table></div>
 <p>A RoleBinding can reference a Role in its own namespace or a ClusterRole. It grants only applicable namespaced permissions there. A ClusterRoleBinding extends the referenced rules across the cluster. A ClusterRole alone grants nothing. A ServiceAccount is a subject that can receive grants.</p>
-<p>Read a rule as a set of combinations. Every verb applies to every listed resource for the selected API groups. The core group is written as <code>""</code>. Deployments belong to <code>apps</code>. The rule for reading logs uses resource <code>pods/log</code> and verb <code>get</code>. In a kubectl access review, express that subresource with <code>--subresource=log</code>. Non-resource URL rules belong in a ClusterRole and need a cluster-wide binding.</p>
+<p>Read a rule as a set of combinations. Every verb applies to every listed resource for the selected API groups. The core group is written as <code>&quot;&quot;</code>. Deployments belong to <code>apps</code>. The rule for reading logs uses resource <code>pods/log</code> and verb <code>get</code>. In a kubectl access review, express that subresource with <code>--subresource=log</code>. Non-resource URL rules belong in a ClusterRole and need a cluster-wide binding.</p>
 <p>RBAC combines matching grants without explicit deny rules. Other configured authorizers can also affect decisions. A successful check alone does not identify the binding responsible.</p>
 <h2 id="4-lab-safety-and-prerequisites">4. Lab safety and prerequisites</h2>
 <p>Use a fresh local kind cluster with its own kubeconfig. The operator needs administrative access inside this disposable cluster, including permission to impersonate the reader and its groups. The exercise creates one temporary ClusterRole and no ClusterRoleBinding. Never change provider-managed roles or enable impersonation on a shared cluster for this lab.</p>
@@ -161,9 +159,9 @@ metadata:
   name: pod-observer
   namespace: ch041
 rules:
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list"]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;pods&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -187,7 +185,7 @@ Invoke-Ch041Kubectl -n ch041 describe rolebinding incident-reader-pod-observer
 <h2 id="7-lab-3--test-effective-permissions">7. Lab 3 — Test effective permissions</h2>
 <p>Supply the standard authenticated ServiceAccount groups explicitly. Verify the identity before interpreting a denial. Impersonation evaluates permissions without proving that an actual workload can obtain or present a valid token.</p>
 <pre><code class="language-powershell">$sa = 'system:serviceaccount:ch041:incident-reader'
-$reader = @("--as=$sa", '--as-group=system:authenticated',
+$reader = @(&quot;--as=$sa&quot;, '--as-group=system:authenticated',
             '--as-group=system:serviceaccounts', '--as-group=system:serviceaccounts:ch041')
 Invoke-Ch041Kubectl auth whoami @reader
 </code></pre>
@@ -195,16 +193,16 @@ Invoke-Ch041Kubectl auth whoami @reader
 <pre><code class="language-powershell">function Test-Ch041Access($expected, $verb, $resource, $ns = 'ch041', $subresource = '') {
     $PSNativeCommandUseErrorActionPreference = $false
     $extra = @()
-    if ($subresource) { $extra = @("--subresource=$subresource") }
+    if ($subresource) { $extra = @(&quot;--subresource=$subresource&quot;) }
     $answer = &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch041 auth can-i $verb $resource -n $ns @reader @extra
     $code = $LASTEXITCODE
     $line = ($answer -join ' ').Trim()
     $allowed = $code -eq 0 -and $line -match '^yes(\s|$)'
     $denied = $code -eq 1 -and $line -match '^no(\s|$)'
     if (!(($expected -eq 'yes' -and $allowed) -or ($expected -eq 'no' -and $denied))) {
-        throw "Unexpected review for $verb $resource $subresource in $ns (exit $code, $line)"
+        throw &quot;Unexpected review for $verb $resource $subresource in $ns (exit $code, $line)&quot;
     }
-    "$ns $verb $resource $subresource =&gt; $line"
+    &quot;$ns $verb $resource $subresource =&gt; $line&quot;
 }
 Test-Ch041Access yes get pods/log-source
 Test-Ch041Access yes list pods
@@ -227,7 +225,7 @@ spec:
   containers:
     - name: source
       image: busybox:1.36.1
-      command: ["sh", "-c", "echo ch041-log-ready &amp;&amp; sleep 7200"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo ch041-log-ready &amp;&amp; sleep 7200&quot;]
 </code></pre>
 <pre><code class="language-powershell">Invoke-Ch041Kubectl create -f .\ch041-source.yaml
 Invoke-Ch041Kubectl -n ch041 wait --for=condition=Ready pod/log-source --timeout=180s
@@ -244,10 +242,10 @@ metadata:
   name: diagnostic-log
   namespace: ch041
 rules:
-  - apiGroups: [""]
-    resources: ["pods/log"]
-    resourceNames: ["log-source"]
-    verbs: ["get"]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;pods/log&quot;]
+    resourceNames: [&quot;log-source&quot;]
+    verbs: [&quot;get&quot;]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -276,9 +274,9 @@ kind: ClusterRole
 metadata:
   name: ch041-config-reader
 rules:
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    verbs: ["list"]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;configmaps&quot;]
+    verbs: [&quot;list&quot;]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -313,9 +311,9 @@ metadata:
   name: excessive-secret-reader
   namespace: ch041
 rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["list"]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;secrets&quot;]
+    verbs: [&quot;list&quot;]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -352,7 +350,7 @@ Invoke-Ch041Kubectl -n ch041 delete role excessive-secret-reader
 <p>Explain why a denied get still left Secret data exposed during the exercise. The list operation can return complete objects. Narrowing pod-observer would leave the additional binding intact. In production, review audit evidence for actual reads and follow incident procedures for any suspected disclosure.</p>
 <h2 id="11-lab-7--audit-the-final-state">11. Lab 7 — Audit the final state</h2>
 <p>Review the applicable namespaces and cluster-wide grants as the operator. Match subjects by exact username, ServiceAccount name and namespace, and all group memberships. Resolve every matching roleRef to its current rules. Inspect aggregation and other configured authorizers if the observed decisions differ.</p>
-<pre><code class="language-powershell">Invoke-Ch041Kubectl -n ch041 get roles,rolebindings -o yaml
+<pre><code class="language-powershell">Invoke-Ch041Kubectl -n ch041 get 'roles,rolebindings' -o yaml
 Invoke-Ch041Kubectl -n default get rolebindings -o yaml
 Invoke-Ch041Kubectl get clusterrolebindings -o yaml
 Test-Ch041Access yes get pods/log-source
@@ -361,6 +359,7 @@ Test-Ch041Access no get pods/other ch041 log
 Test-Ch041Access no delete pods/log-source
 Test-Ch041Access no create pods
 Test-Ch041Access no create pods/log-source ch041 exec
+Test-Ch041Access no get pods/log-source ch041 exec
 Test-Ch041Access no get secrets
 Test-Ch041Access no list secrets
 Test-Ch041Access no watch secrets
@@ -505,7 +504,7 @@ if (!$clusterUid -or $currentUid -ne $clusterUid) { throw 'Cluster identity chan
 $currentNs = Invoke-Ch041Kubectl get namespace ch041 -o jsonpath='{.metadata.uid}'
 if (!$nsUid -or $currentNs -ne $nsUid) { throw 'Namespace identity changed' }
 Invoke-Ch041Kubectl get pods -A
-Invoke-Ch041Kubectl -n ch041 get serviceaccounts,roles,rolebindings
+Invoke-Ch041Kubectl -n ch041 get 'serviceaccounts,roles,rolebindings'
 Invoke-Ch041Kubectl get clusterrole ch041-config-reader --ignore-not-found
 </code></pre>
 <p>Proceed only when the entire cluster belongs to this exercise. Deletion removes all cluster-local workloads.</p>
@@ -518,18 +517,18 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="17-acceptance-checklist">17. Acceptance checklist</h2>
 <ul>
-<li>☐ Authentication, authorization and admission explained.</li>
-<li>☐ Current context and identity reviewed without exposing credentials.</li>
-<li>☐ Namespaced least-privilege ServiceAccount, Role and RoleBinding created.</li>
-<li>☐ Allowed and denied actions tested.</li>
-<li>☐ Forbidden error reproduced and investigated.</li>
-<li>☐ ClusterRole referenced through namespaced RoleBinding.</li>
-<li>☐ Excessive Secret access demonstrated and removed.</li>
-<li>☐ Effective permissions verified across applicable grants.</li>
-<li>☐ Incident runbook and audit findings documented.</li>
-<li>☐ Lab execution and independent review completed before marking Lab Validated.</li>
+<li>[ ] Authentication, authorization and admission explained.</li>
+<li>[ ] Current context and identity reviewed without exposing credentials.</li>
+<li>[ ] Namespaced least-privilege ServiceAccount, Role and RoleBinding created.</li>
+<li>[ ] Allowed and denied actions tested.</li>
+<li>[ ] Forbidden error reproduced and investigated.</li>
+<li>[ ] ClusterRole referenced through namespaced RoleBinding.</li>
+<li>[ ] Excessive Secret access demonstrated and removed.</li>
+<li>[ ] Effective permissions verified across applicable grants.</li>
+<li>[ ] Incident runbook and audit findings documented.</li>
+<li>[ ] Lab execution and independent review completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft; runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft. Live testing and independent technical review remain pending.</p>
 <h2 id="18-references">18. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">Admission controllers</a></li>
@@ -540,7 +539,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <li><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">Kubernetes ServiceAccounts</a></li>
 <li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl auth can-i</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="040-configuration-management-and-rollback-lab.html">← Previous · 040</a> · <a href="../index.html">Chapter index</a> · <a href="042-serviceaccounts-and-workload-identity.html">Next · Chapter 042 — ServiceAccounts and Workload Identity →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/041-kubernetes-authentication-and-rbac.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/041-kubernetes-authentication-and-rbac.md">Markdown source</a></footer></main></div></body></html>

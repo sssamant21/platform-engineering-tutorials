@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 069 — CPU, Memory, Network and Storage Capacity Planning · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 069 — CPU, Memory, Network and Storage Capacity Planning</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-capacity-dimensions-and-failure-modes">2. Capacity dimensions and failure modes</a><a href="#3-lab-1--inventory-cluster-and-node-capacity">3. Lab 1 — Inventory cluster and node capacity</a><a href="#4-lab-2--calculate-cpu-requests-and-utilization">4. Lab 2 — Calculate CPU requests and utilization</a><a href="#5-lab-3--model-memory-capacity-and-eviction-risk">5. Lab 3 — Model memory capacity and eviction risk</a><a href="#6-lab-4--pod-density-and-scheduling-fragmentation">6. Lab 4 — Pod density and scheduling fragmentation</a><a href="#7-lab-5--network-bandwidth-packets-and-ip-capacity">7. Lab 5 — Network bandwidth, packets and IP capacity</a><a href="#8-lab-6--storage-capacity-iops-throughput-and-latency">8. Lab 6 — Storage capacity, IOPS, throughput and latency</a><a href="#9-lab-7--stateful-datastore-capacity-planning">9. Lab 7 — Stateful datastore capacity planning</a><a href="#10-lab-8--forecast-growth-and-reserve-headroom">10. Lab 8 — Forecast growth and reserve headroom</a><a href="#11-lab-9--zone-failure-and-n1-resilience-planning">11. Lab 9 — Zone failure and N+1 resilience planning</a><a href="#12-lab-10--hpa-vpa-and-node-autoscaler-coordination">12. Lab 10 — HPA, VPA and node autoscaler coordination</a><a href="#13-lab-11--capacity-incident-tabletop">13. Lab 11 — Capacity incident tabletop</a><a href="#14-lab-12--build-the-capacity-report">14. Lab 12 — Build the capacity report</a><a href="#15-production-troubleshooting-matrix">15. Production troubleshooting matrix</a><a href="#16-operational-runbook">16. Operational runbook</a><a href="#17-capacity-acceptance-checklist">17. Capacity acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Performance and Autoscaling</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-069--cpu-memory-network-and-storage-capacity-planning">Chapter 069 — CPU, Memory, Network and Storage Capacity Planning</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, cloud and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-capacity-dimensions-and-failure-modes">2. Capacity dimensions and failure modes</a><a href="#3-lab-1--inventory-cluster-and-node-capacity">3. Lab 1 — Inventory cluster and node capacity</a><a href="#4-lab-2--calculate-cpu-requests-and-utilization">4. Lab 2 — Calculate CPU requests and utilization</a><a href="#5-lab-3--model-memory-capacity-and-eviction-risk">5. Lab 3 — Model memory capacity and eviction risk</a><a href="#6-lab-4--pod-density-and-scheduling-fragmentation">6. Lab 4 — Pod density and scheduling fragmentation</a><a href="#7-lab-5--network-bandwidth-packets-and-ip-capacity">7. Lab 5 — Network bandwidth, packets and IP capacity</a><a href="#8-lab-6--storage-capacity-iops-throughput-and-latency">8. Lab 6 — Storage capacity, IOPS, throughput and latency</a><a href="#9-lab-7--stateful-datastore-capacity-planning">9. Lab 7 — Stateful datastore capacity planning</a><a href="#10-lab-8--forecast-growth-and-reserve-headroom">10. Lab 8 — Forecast growth and reserve headroom</a><a href="#11-lab-9--zone-failure-and-n1-resilience-planning">11. Lab 9 — Zone failure and N+1 resilience planning</a><a href="#12-lab-10--hpa-vpa-and-node-autoscaler-coordination">12. Lab 10 — HPA, VPA and node autoscaler coordination</a><a href="#13-lab-11--capacity-incident-tabletop">13. Lab 11 — Capacity incident tabletop</a><a href="#14-lab-12--build-the-capacity-report">14. Lab 12 — Build the capacity report</a><a href="#15-production-troubleshooting-matrix">15. Production troubleshooting matrix</a><a href="#16-operational-runbook">16. Operational runbook</a><a href="#17-capacity-acceptance-checklist">17. Capacity acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Autoscaling and Capacity Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-069--cpu-memory-network-and-storage-capacity-planning">Chapter 069 — CPU, Memory, Network and Storage Capacity Planning</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, cloud and platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 024–025 and 066–068; kubectl; Windows PowerShell; Prometheus/Grafana or equivalent monitoring; approved read-only cluster access</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A Kubernetes platform hosts API services, background workers and stateful data services. During a traffic spike, HPA increases API replicas but several Pods remain Pending. Node CPU usage appears moderate, yet the scheduler reports insufficient CPU. Some nodes experience memory pressure; a data pipeline encounters high disk latency; and a cluster running AWS VPC CNI approaches its Pod IP capacity.</p>
@@ -131,23 +129,23 @@ Application Pod requests: 5.9 cores
 Remaining schedulable request headroom: 0.8 cores
 </code></pre>
 <p>A node may show 40% actual CPU usage but still be unable to schedule a Pod requesting 1 core because the scheduler evaluates requests and placement constraints.</p>
-<p>The 920m example also fails to fit by 120m. Check the node's Allocated resources table against the following optional scheduler metric. It sums bound Pod CPU requests in cores. An absent series could mean missing telemetry. Inspect the exported resource and unit labels before use.</p>
-<pre><code class="language-promql">sum by (node) (kube_pod_resource_request{resource="cpu",unit="core",node!=""})
+<p>The 920m example also fails to fit by 120m. Check the node's Allocated resources table against the following optional scheduler metric. It sums bound Pod CPU requests in cores. The Kubernetes 1.37 scheduler uses the plural unit &quot;cores&quot; here. The kube-state-metrics allocatable query in Chapter 068 uses &quot;core&quot;. Check the scheduler resource metrics endpoint and scrape coverage separately from kube-state-metrics. An absent series could mean missing telemetry. Inspect the exported resource and unit labels before use.</p>
+<pre><code class="language-promql">sum by (node) (kube_pod_resource_request{resource=&quot;cpu&quot;,unit=&quot;cores&quot;,node!=&quot;&quot;})
 </code></pre>
 <h3 id="cpu-throttling-investigation">CPU throttling investigation</h3>
-<p>For all queries, select a single cluster with deduplicated sources. Filter to the relevant scrape job if several jobs export the same metrics. The first expression below gives average cores over five minutes. The second gives the fraction of enforcement periods with throttling. For example, 30 throttled periods out of 200 means 15% of periods saw throttling. Inspect only series with positive period rates.</p>
+<p>Record the observation time and node identity. Separate allocatable inventory from capacity currently usable for new Pods. Exclude cordoned, unavailable and ineligible nodes when modeling new placements. For all queries, select a single cluster with deduplicated sources. Filter to the relevant scrape job if several jobs export the same metrics. The first expression below gives average cores over five minutes. The second gives the fraction of enforcement periods with throttling. For example, 30 throttled periods out of 200 means 15% of periods saw throttling. Inspect only series with positive period rates.</p>
 <p>CPU throttling is associated with CPU quota enforcement, not simply high CPU utilization. Compare CPU demand, limits and throttling metrics.</p>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  rate(container_cpu_usage_seconds_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+  rate(container_cpu_usage_seconds_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 </code></pre>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  rate(container_cpu_cfs_throttled_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+  rate(container_cpu_cfs_throttled_periods_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 /
 (
   sum by (namespace, pod, container) (
-    rate(container_cpu_cfs_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+    rate(container_cpu_cfs_periods_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
   ) &gt; 0
 )
 </code></pre>
@@ -181,7 +179,7 @@ Eviction risk: requires node-level evidence
 </ul>
 <h3 id="prometheus-example">Prometheus example</h3>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  container_memory_working_set_bytes{namespace!="",pod!="",container!="",container!="POD"}
+  container_memory_working_set_bytes{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}
 )
 </code></pre>
 <p>The query returns a current working-set estimate in bytes. To capture a concurrent node peak, first sum the relevant Pod series at each timestamp and then take the maximum over time. Adding independent container peaks can exaggerate demand. Use a separate node-level signal for host pressure. Inspect termination reasons, memory limits and node events to distinguish a container limit breach from a node-wide OOM or eviction.</p>
@@ -253,15 +251,15 @@ kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 <h3 id="prometheus-network-examples">Prometheus network examples</h3>
 <p>Read the results as receive bytes/s, transmit bytes/s and receive errors/s respectively. Inspect interface labels before summing. Select the intended data interfaces and exclude duplicate network namespace observations. Host-network Pods may share node counters. Summing both ends of an internal transfer counts the same payload twice.</p>
 <pre><code class="language-promql">sum by (namespace, pod) (
-  rate(container_network_receive_bytes_total{namespace!="",pod!="",interface!="lo"}[5m])
+  rate(container_network_receive_bytes_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,interface!=&quot;lo&quot;}[5m])
 )
 </code></pre>
 <pre><code class="language-promql">sum by (namespace, pod) (
-  rate(container_network_transmit_bytes_total{namespace!="",pod!="",interface!="lo"}[5m])
+  rate(container_network_transmit_bytes_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,interface!=&quot;lo&quot;}[5m])
 )
 </code></pre>
 <pre><code class="language-promql">sum by (namespace, pod) (
-  rate(container_network_receive_errors_total{namespace!="",pod!="",interface!="lo"}[5m])
+  rate(container_network_receive_errors_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,interface!=&quot;lo&quot;}[5m])
 )
 </code></pre>
 <h3 id="eks-and-aks-notes">EKS and AKS notes</h3>
@@ -637,23 +635,23 @@ Validation and rollback plan:
 </ul>
 <h2 id="17-capacity-acceptance-checklist">17. Capacity acceptance checklist</h2>
 <ul>
-<li>☐ Capacity versus allocatable understood.</li>
-<li>☐ CPU requests, usage and throttling evaluated.</li>
-<li>☐ Memory requests, limits, OOM and eviction risk evaluated.</li>
-<li>☐ Pod density and scheduling fragmentation reviewed.</li>
-<li>☐ Network bandwidth, packet rate, conntrack and IP headroom assessed.</li>
-<li>☐ Storage bytes, IOPS, throughput and latency evaluated.</li>
-<li>☐ Stateful datastore bottlenecks documented.</li>
-<li>☐ Growth forecast with assumptions completed.</li>
-<li>☐ One-node and one-zone failure headroom modeled.</li>
-<li>☐ HPA/VPA/node autoscaler interactions reviewed.</li>
-<li>☐ Capacity incident tabletop completed.</li>
-<li>☐ Capacity report, action owners and verification plan produced.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Capacity versus allocatable understood.</li>
+<li>[ ] CPU requests, usage and throttling evaluated.</li>
+<li>[ ] Memory requests, limits, OOM and eviction risk evaluated.</li>
+<li>[ ] Pod density and scheduling fragmentation reviewed.</li>
+<li>[ ] Network bandwidth, packet rate, conntrack and IP headroom assessed.</li>
+<li>[ ] Storage bytes, IOPS, throughput and latency evaluated.</li>
+<li>[ ] Stateful datastore bottlenecks documented.</li>
+<li>[ ] Growth forecast with assumptions completed.</li>
+<li>[ ] One-node and one-zone failure headroom modeled.</li>
+<li>[ ] HPA/VPA/node autoscaler interactions reviewed.</li>
+<li>[ ] Capacity incident tabletop completed.</li>
+<li>[ ] Capacity report, action owners and verification plan produced.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="18-cleanup">18. Cleanup</h2>
 <p>This chapter uses read-only commands and paper-based modeling; no cluster resources need to be created or deleted. If additional diagnostics are deployed in a dedicated staging environment, remove only those approved temporary resources after collecting evidence.</p>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent review pending.</p>
 <h2 id="19-references">19. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource Management for Pods and Containers</a></li>
@@ -671,7 +669,6 @@ Validation and rollback plan:
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay">Azure CNI Overlay</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">StorageClass binding modes</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="068-cluster-autoscaler-and-karpenter.html">← Previous · 068</a> · <a href="../index.html">Chapter index</a> · <a href="070-kubernetes-performance-and-scaling-project.html">Next · Chapter 070 — Kubernetes Performance and Scaling Project →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/069-cpu-memory-network-and-storage-capacity-planning.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/069-cpu-memory-network-and-storage-capacity-planning.md">Markdown source</a></footer></main></div></body></html>

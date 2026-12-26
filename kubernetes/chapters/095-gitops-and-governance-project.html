@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 095 — GitOps and Governance Project · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 095 — GitOps and Governance Project</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#project-objective">Project objective</a><a href="#1-architecture-and-trust-boundaries">1. Architecture and trust boundaries</a><a href="#2-safety-rules-and-project-scope">2. Safety rules and project scope</a><a href="#3-deliverables-and-evidence">3. Deliverables and evidence</a><a href="#4-reference-git-repository-layout-lab-01">4. Reference Git repository layout (Lab 01)</a><a href="#5-establish-a-safe-baseline-lab-02">5. Establish a safe baseline (Lab 02)</a><a href="#6-bootstrap-gitops-safely-lab-03">6. Bootstrap GitOps safely (Lab 03)</a><a href="#7-create-tenant-boundaries-lab-04">7. Create tenant boundaries (Lab 04)</a><a href="#8-enforce-baseline-workload-security-lab-05">8. Enforce baseline workload security (Lab 05)</a><a href="#9-network-isolation-and-allowed-dependencies-lab-06">9. Network isolation and allowed dependencies (Lab 06)</a><a href="#10-policy-as-code-audit-then-enforce-lab-07">10. Policy as code: audit then enforce (Lab 07)</a><a href="#11-deploy-tenant-workloads-lab-08">11. Deploy tenant workloads (Lab 08)</a><a href="#12-resource-budgets-and-scheduling-lab-09">12. Resource budgets and scheduling (Lab 09)</a><a href="#13-cost-allocation-and-guardrails-lab-10">13. Cost allocation and guardrails (Lab 10)</a><a href="#14-drift-detection-and-change-promotion-lab-11">14. Drift detection and change promotion (Lab 11)</a><a href="#15-security-incident-simulation-lab-12">15. Security incident simulation (Lab 12)</a><a href="#16-cost-and-capacity-regression-simulation-lab-13">16. Cost and capacity regression simulation (Lab 13)</a><a href="#17-gitops-failure-and-recovery-drill-lab-14">17. GitOps failure and recovery drill (Lab 14)</a><a href="#18-observability-and-reliability-acceptance-lab-15">18. Observability and reliability acceptance (Lab 15)</a><a href="#19-final-review-and-acceptance-report-lab-16">19. Final review and acceptance report (Lab 16)</a><a href="#20-cleanup-and-rollback">20. Cleanup and rollback</a><a href="#21-capstone-reflection-and-production-handoff">21. Capstone reflection and production handoff</a></aside><main><div class="kicker">Part 19 — GitOps, Governance and FinOps</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-095--gitops-and-governance-project">Chapter 095 — GitOps and Governance Project</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation (Final Capstone)</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Platform engineers, Kubernetes administrators, SREs, security engineers, FinOps practitioners<br/>
+<div class="layout"><aside><b>On this page</b><a href="#project-objective">Project objective</a><a href="#1-architecture-and-trust-boundaries">1. Architecture and trust boundaries</a><a href="#2-safety-rules-and-project-scope">2. Safety rules and project scope</a><a href="#3-deliverables-and-evidence">3. Deliverables and evidence</a><a href="#4-reference-git-repository-layout-lab-01">4. Reference Git repository layout (Lab 01)</a><a href="#5-establish-a-safe-baseline-lab-02">5. Establish a safe baseline (Lab 02)</a><a href="#6-bootstrap-gitops-safely-lab-03">6. Bootstrap GitOps safely (Lab 03)</a><a href="#7-create-tenant-boundaries-lab-04">7. Create tenant boundaries (Lab 04)</a><a href="#8-enforce-baseline-workload-security-lab-05">8. Enforce baseline workload security (Lab 05)</a><a href="#9-network-isolation-and-allowed-dependencies-lab-06">9. Network isolation and allowed dependencies (Lab 06)</a><a href="#10-policy-as-code-audit-then-enforce-lab-07">10. Policy as code: audit then enforce (Lab 07)</a><a href="#11-deploy-tenant-workloads-lab-08">11. Deploy tenant workloads (Lab 08)</a><a href="#12-resource-budgets-and-scheduling-lab-09">12. Resource budgets and scheduling (Lab 09)</a><a href="#13-cost-allocation-and-guardrails-lab-10">13. Cost allocation and guardrails (Lab 10)</a><a href="#14-drift-detection-and-change-promotion-lab-11">14. Drift detection and change promotion (Lab 11)</a><a href="#15-security-incident-simulation-lab-12">15. Security incident simulation (Lab 12)</a><a href="#16-cost-and-capacity-regression-simulation-lab-13">16. Cost and capacity regression simulation (Lab 13)</a><a href="#17-gitops-failure-and-recovery-drill-lab-14">17. GitOps failure and recovery drill (Lab 14)</a><a href="#18-observability-and-reliability-acceptance-lab-15">18. Observability and reliability acceptance (Lab 15)</a><a href="#19-final-review-and-acceptance-report-lab-16">19. Final review and acceptance report (Lab 16)</a><a href="#20-cleanup-and-rollback">20. Cleanup and rollback</a><a href="#21-capstone-reflection-and-production-handoff">21. Capstone reflection and production handoff</a></aside><main><div class="kicker">Part 19 — GitOps and Platform Automation</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-095--gitops-and-governance-project">Chapter 095 — GitOps and Governance Project</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 19 — GitOps and Platform Automation (Final Capstone)</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Platform engineers, Kubernetes administrators, SREs, security engineers, FinOps practitioners<br />
 <strong>Prerequisites:</strong> Chapters 091–094; kubectl, Helm, Git, PowerShell; disposable staging cluster; Argo CD <strong>or</strong> Flux; Kyverno <strong>or</strong> Gatekeeper; a CNI that enforces NetworkPolicy; Prometheus-compatible monitoring and access to cost reports.</p>
 <h2 id="project-objective">Project objective</h2>
 <p>Build a reproducible, policy-governed, multi-tenant Kubernetes platform that reconciles approved Git changes, blocks unauthorized deployments, constrains resource consumption, measures tenant costs and supports a rehearsed incident rollback. This project combines GitOps, admission control, namespace governance and FinOps into a single acceptance exercise.</p>
@@ -132,7 +130,10 @@ function Invoke-Ch095Kube {
     if ($LASTEXITCODE -ne 0) { throw 'kubectl failed' }
 }
 function Confirm-Ch095Target {
-    $url = Invoke-Ch095Kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
+    $view = Invoke-Ch095Kube config view --minify -o json | ConvertFrom-Json
+    $remote = $view.clusters[0].cluster
+    if ($remote.'insecure-skip-tls-verify') { throw 'TLS certificate verification is disabled' }
+    $url = $remote.server
     if ($url -cne $server) { throw 'Wrong endpoint' }
     $identity = Invoke-Ch095Kube auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($identity -cne $subject) { throw 'Wrong subject' }
@@ -216,9 +217,9 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: {name: workload-reader, namespace: ch095-alpha}
 rules:
-  - apiGroups: ["apps"]
-    resources: ["deployments"]
-    verbs: ["get", "list", "watch"]
+  - apiGroups: [&quot;apps&quot;]
+    resources: [&quot;deployments&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -234,13 +235,13 @@ metadata:
   namespace: ch095-alpha
 spec:
   hard:
-    requests.cpu: "2"
+    requests.cpu: &quot;2&quot;
     requests.memory: 4Gi
-    limits.cpu: "4"
+    limits.cpu: &quot;4&quot;
     limits.memory: 8Gi
-    pods: "10"
-    services: "5"
-    persistentvolumeclaims: "4"
+    pods: &quot;10&quot;
+    services: &quot;5&quot;
+    persistentvolumeclaims: &quot;4&quot;
 ---
 apiVersion: v1
 kind: LimitRange
@@ -260,7 +261,7 @@ spec:
       cpu: 25m
       memory: 32Mi
     max:
-      cpu: "2"
+      cpu: &quot;2&quot;
       memory: 2Gi
 </code></pre>
 <p>Reconcile namespaces first, then controls. Match the live objects to the approved bootstrap inventory before recording their UIDs. Use <a href="093-multi-tenancy-and-namespace-governance.html">Chapter 093</a> for group impersonation requirements. Do not request credentials for the viewer.</p>
@@ -289,9 +290,11 @@ function Test-Ch095Access($ns,$verb,$resource,$expected) {
     elseif ($code -eq 1 -and $answer -cmatch '^no( - .+)?$') { $result = 'no' }
     else { throw 'Check access review and impersonation permissions' }
     if ($result -cne $expected) { throw 'Unexpected permission' }
-    "$ns $verb $resource $result"
+    &quot;$ns $verb $resource $result&quot;
 }
 Test-Ch095Access $alpha get deployments.apps yes
+Test-Ch095Access $alpha list deployments.apps yes
+Test-Ch095Access $alpha watch deployments.apps yes
 Test-Ch095Access $beta get deployments.apps no
 Test-Ch095Access $alpha create deployments.apps no
 Test-Ch095Access $alpha get secrets no
@@ -312,7 +315,7 @@ metadata:
   namespace: ch095-alpha
 spec:
   podSelector: {}
-  policyTypes: ["Ingress", "Egress"]
+  policyTypes: [&quot;Ingress&quot;, &quot;Egress&quot;]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -354,7 +357,7 @@ metadata:
 spec:
   podSelector:
     matchLabels: {app: client}
-  policyTypes: ["Egress"]
+  policyTypes: [&quot;Egress&quot;]
   egress:
   - to:
     - namespaceSelector:
@@ -380,36 +383,36 @@ spec:
   validationActions: [Audit]
   matchConstraints:
     resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        operations: ["CREATE", "UPDATE"]
-        resources: ["pods"]
+      - apiGroups: [&quot;&quot;]
+        apiVersions: [&quot;v1&quot;]
+        operations: [&quot;CREATE&quot;, &quot;UPDATE&quot;]
+        resources: [&quot;pods&quot;]
   matchConditions:
     - name: tenants
-      expression: "object.metadata.namespace in ['ch095-alpha', 'ch095-beta']"
+      expression: &quot;object.metadata.namespace in ['ch095-alpha', 'ch095-beta']&quot;
   validations:
-    - message: "Team must match tenant"
+    - message: &quot;Team must match tenant&quot;
       expression: &gt;-
         has(object.metadata.labels) &amp;&amp; 'platform.example.com/team' in object.metadata.labels &amp;&amp;
         'ch095-' + object.metadata.labels['platform.example.com/team'] == object.metadata.namespace
-    - message: "Cost center must match tenant"
+    - message: &quot;Cost center must match tenant&quot;
       expression: &gt;-
         has(object.metadata.labels) &amp;&amp; 'platform.example.com/cost-center' in object.metadata.labels &amp;&amp;
         object.metadata.labels['platform.example.com/cost-center'] == (object.metadata.namespace == 'ch095-alpha' ? 'cc-alpha' : 'cc-beta')
-    - message: "Use the approved repository and SHA-256 digest"
+    - message: &quot;Use the approved repository and SHA-256 digest&quot;
       expression: &gt;-
-        object.spec.containers.all(c, c.image.matches('^registry[.]example[.]com/lab/busybox@sha256:[0-9a-f]{64}$'))
-    - message: "Set CPU and memory requests and limits"
+        object.spec.containers.all(c, !c.image.endsWith('@sha256:' + '0000000000000000000000000000000000000000000000000000000000000000') &amp;&amp; c.image.matches('^registry[.]example[.]com/lab/busybox@sha256:[0-9a-f]{64}$'))
+    - message: &quot;Set CPU and memory requests and limits&quot;
       expression: &gt;-
         object.spec.containers.all(c, has(c.resources) &amp;&amp; has(c.resources.requests) &amp;&amp;
         has(c.resources.limits) &amp;&amp; 'cpu' in c.resources.requests &amp;&amp; 'memory' in c.resources.requests &amp;&amp;
         'cpu' in c.resources.limits &amp;&amp; 'memory' in c.resources.limits)
 </code></pre>
-<p>This rule covers regular containers on the main Pod endpoint. Extend tests for init containers, ephemeral subresources, authorized service accounts and signature verification before wider use. A syntactically valid digest can still be unavailable or untrusted. LimitRange may supply missing values before validation. Check the source in CI if authors must specify them explicitly. Use restricted PSA for the security checks.</p>
+<p>This rule covers regular containers on the main Pod endpoint. Extend tests for init containers, ephemeral subresources, authorized service accounts and signature verification before wider use. The all-zero rendering placeholder is rejected. A syntactically valid digest can still be unavailable or untrusted. LimitRange may supply missing values before validation. Check the source in CI if authors must specify them explicitly. Use restricted PSA for the security checks.</p>
 <p>Run <code>kyverno apply policies/ownership.yaml --resource tests/valid.yaml</code> and each negative variant in section 15. For a Gatekeeper installation instead, adapt the versioned template from Chapter 092 to these same checks and both namespaces. Require matching Gator outcomes before selecting that path. Do not run both against the demo.</p>
 <p>Review fresh audit results on a safe, persisted scheduling-gated fixture under the approved Chapter 092 procedure. Capture evidence before removing the fixture. Change only the action to Deny through review and repeat the previews. Confirm controller health, exclusions and failure behavior. Track exceptions by exact identity, owner, expiry and compensating control.</p>
 <h2 id="11-deploy-tenant-workloads-lab-08">11. Deploy tenant workloads (Lab 08)</h2>
-<p>Save <code>apps/alpha/workload.yaml</code>. Use a Linux BusyBox build with httpd, wget, nslookup and a writable /tmp. The client is a disposable test workload. The server returns its namespace to reveal routing mistakes.</p>
+<p>Save <code>apps/alpha/workload.yaml</code>. Use a Linux BusyBox build with httpd, wget, timeout, nslookup, sleep and a writable /tmp. The client is a disposable test workload. The server returns its namespace to reveal routing mistakes.</p>
 <pre><code class="language-yaml">apiVersion: apps/v1
 kind: Deployment
 metadata: {name: server}
@@ -430,10 +433,10 @@ spec:
       containers:
         - name: check
           image: registry.example.com/lab/busybox:fixture
-          command: ["sh", "-ec", "mkdir -p /tmp/site &amp;&amp; echo $TENANT &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site"]
+          command: [&quot;sh&quot;, &quot;-ec&quot;, &quot;mkdir -p /tmp/site &amp;&amp; echo $TENANT &gt; /tmp/site/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp/site&quot;]
           securityContext:
             allowPrivilegeEscalation: false
-            capabilities: {drop: ["ALL"]}
+            capabilities: {drop: [&quot;ALL&quot;]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: 250m, memory: 256Mi}
@@ -468,10 +471,10 @@ spec:
       containers:
         - name: check
           image: registry.example.com/lab/busybox:fixture
-          command: ["sleep", "3600"]
+          command: [&quot;sleep&quot;, &quot;3600&quot;]
           securityContext:
             allowPrivilegeEscalation: false
-            capabilities: {drop: ["ALL"]}
+            capabilities: {drop: [&quot;ALL&quot;]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: 250m, memory: 256Mi}
@@ -500,34 +503,59 @@ images:
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 </code></pre>
 <pre><code class="language-powershell">foreach ($team in @('alpha','beta')) {
-    kubectl kustomize "./apps/$team"
+    kubectl kustomize &quot;./apps/$team&quot;
     if ($LASTEXITCODE -ne 0) { throw 'Render failed' }
 }
 </code></pre>
 <p>Require exactly two Deployments and one ClusterIP Service per application. Check namespace, Pod labels, service accounts, digest and selectors. After the preceding gates pass, release the approved pins through the selected controller. Run the following in the verified session.</p>
 <pre><code class="language-powershell">Confirm-Ch095Lab
-$ips = @{}
+function Get-Ch095Servers($ns) {
+    Confirm-Ch095Lab
+    $pods = Invoke-Ch095Kube -n $ns get pods -l 'app=server' -o json | ConvertFrom-Json
+    $found = foreach ($pod in $pods.items) {
+        $ready = @($pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+        if ($pod.metadata.deletionTimestamp -or !$pod.metadata.uid -or $ready.Count -ne 1 -or
+            $pod.status.podIP -notmatch '^[0-9.]+$') { throw 'Require stable Ready IPv4 fixtures' }
+        &quot;$($pod.metadata.uid)@$($pod.status.podIP)&quot;
+    }
+    if (@($found).Count -ne 2 -or @($pods.items.status.podIP | Sort-Object -Unique).Count -ne 2) {
+        throw 'Expected two distinct ready server IPs'
+    }
+    $found | Sort-Object
+}
+$servers = @{}
 foreach ($ns in $tenants) {
     foreach ($app in @('server','client')) {
-        Invoke-Ch095Kube -n $ns rollout status "deployment/$app" '--timeout=180s'
+        Invoke-Ch095Kube -n $ns rollout status &quot;deployment/$app&quot; '--timeout=180s'
     }
     Invoke-Ch095Kube -n $ns get endpointslices -l 'kubernetes.io/service-name=web' -o wide
-    $ips[$ns] = Invoke-Ch095Kube -n $ns get pods -l 'app=server' -o 'jsonpath={.items[0].status.podIP}'
-    if (!$ips[$ns]) { throw 'Missing server address' }
-    Invoke-Ch095Kube -n $ns exec deployment/client '--' nslookup web
-    foreach ($url in @("http://$($ips[$ns]):8080/","http://web:80/")) {
-        $reply = Invoke-Ch095Kube -n $ns exec deployment/client '--' wget -T 4 -t 1 -qO- $url
-        if (@($reply).Count -ne 1 -or $reply -cne $ns) { throw 'Wrong backend or body' }
+    $servers[$ns] = @(Get-Ch095Servers $ns)
+}
+foreach ($stage in @('before','cross','after')) {
+    foreach ($from in $tenants) {
+        $to = $from
+        if ($stage -eq 'cross') {
+            $to = if ($from -eq $alpha) { $beta } else { $alpha }
+        }
+        $current = @(Get-Ch095Servers $to)
+        if (Compare-Object $servers[$to] $current) { throw 'Backend changed. Repeat the controls.' }
+        $urls = @($current | ForEach-Object { &quot;http://$(($_ -split '@')[1]):8080/&quot; })
+        if ($stage -ne 'cross') {
+            Invoke-Ch095Kube -n $from exec deployment/client '--' timeout 8 nslookup web
+            $urls += 'http://web:80/'
+        }
+        foreach ($url in $urls) {
+            $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec deployment/client '--' wget -T 4 -qO- $url
+            $code = $LASTEXITCODE
+            if ($stage -eq 'cross') {
+                if ($code -eq 0) { throw 'Cross-tenant path open' }
+                &quot;$from to $url returned $code. Require independent evidence of policy denial.&quot;
+            } elseif ($code -ne 0 -or @($reply).Count -ne 1 -or $reply -cne $from) { throw 'Local control failed' }
+        }
     }
 }
-foreach ($from in $tenants) {
-    $to = if ($from -eq $alpha) { $beta } else { $alpha }
-    kubectl --kubeconfig $kube --context $ctx -n $from exec deployment/client '--' wget -T 4 -t 1 -O - "http://$($ips[$to]):8080/"
-    if ($LASTEXITCODE -eq 0) { throw 'Cross-tenant path open' }
-    "$from to $to requires CNI and endpoint evidence"
-}
 </code></pre>
-<p>Require two distinct ready server addresses per tenant on port 8080. Verify each sampled IP still belongs to a ready server. Repeat both local controls after the cross-tenant tests. A failed exec, stale IP or broken HTTP listener is inconclusive. Require CNI or equivalent path evidence for denials. Repeat against the second server before claiming coverage of both replicas.</p>
+<p>Require two distinct ready server addresses per tenant on port 8080. Verify each sampled IP still belongs to a ready server. Repeat both local controls after the cross-tenant tests. A failed exec, stale IP or broken HTTP listener is inconclusive. Require CNI or equivalent path evidence for denials. This IPv4 loop checks both servers. Confirm the client Pod stayed healthy and unchanged throughout the run.</p>
 <h2 id="12-resource-budgets-and-scheduling-lab-09">12. Resource budgets and scheduling (Lab 09)</h2>
 <p>Verify the budgets already reconciled in section 7. With no injected containers or overhead, each tenant has two servers and one client. Each Pod requests 100m CPU and 128Mi memory and limits consumption to 250m and 256Mi. Three Pods request 300m and 384Mi in total. A fourth during a rollout brings requests to 400m and 512Mi. Check additional terminating Pods and actual surge settings before budgeting.</p>
 <pre><code class="language-powershell">Confirm-Ch095Lab
@@ -620,10 +648,10 @@ if ($total -ne 1000) { throw 'Reconcile the allocation' }
 </table></div>
 <pre><code class="language-powershell">Confirm-Ch095Lab
 foreach ($file in @('team','cost','registry','psa')) {
-    kubectl --kubeconfig $kube --context $ctx -n $alpha create '--dry-run=server' -f "./tests/$file.yaml"
+    kubectl --kubeconfig $kube --context $ctx -n $alpha create '--dry-run=server' -f &quot;./tests/$file.yaml&quot;
     $code = $LASTEXITCODE
-    if ($code -eq 0) { throw "Unexpected admission of $file" }
-    "$file returned $code. Verify the exact rejection."
+    if ($code -eq 0) { throw &quot;Unexpected admission of $file&quot; }
+    &quot;$file returned $code. Verify the exact rejection.&quot;
 }
 </code></pre>
 <p>Check the policy name and reason in each response. Invalid YAML, missing permissions, an unavailable webhook or an existing probe name is inconclusive. Repeat the valid control and run the beta equivalents. Keep actual audit identifiers and timestamps with the incident record. Fix the manifest or its owner mapping without relaxing unrelated controls.</p>
@@ -716,16 +744,16 @@ Invoke-Ch095Kube -n $alpha rollout status deployment/server '--timeout=180s'
 <p>Record Pass, Fail or Not run per lab with the UTC window, approver, revision, expected result, actual result and sanitized evidence. Missing live evidence keeps the project open.</p>
 <h3 id="exit-criteria">Exit criteria</h3>
 <ul>
-<li>☐ All 16 labs executed in an authorized disposable staging environment.</li>
-<li>☐ GitOps scope, permissions and branch protections reviewed.</li>
-<li>☐ Two tenants created with owner/cost labels and least-privilege access.</li>
-<li>☐ Both allowed and denied RBAC/network/admission tests passed.</li>
-<li>☐ Quotas and Pod Security controls verified.</li>
-<li>☐ Cost allocation reconciled to provider billing within a documented tolerance.</li>
-<li>☐ Recovery drill completed with measured detection and recovery times.</li>
-<li>☐ Application SLOs and minimum redundancy preserved.</li>
-<li>☐ Evidence linked to immutable Git revisions and dated results.</li>
-<li>☐ Independent reviewer signs off on findings and remaining risks.</li>
+<li>[ ] All 16 labs executed in an authorized disposable staging environment.</li>
+<li>[ ] GitOps scope, permissions and branch protections reviewed.</li>
+<li>[ ] Two tenants created with owner/cost labels and least-privilege access.</li>
+<li>[ ] Both allowed and denied RBAC/network/admission tests passed.</li>
+<li>[ ] Quotas and Pod Security controls verified.</li>
+<li>[ ] Cost allocation reconciled to provider billing within a documented tolerance.</li>
+<li>[ ] Recovery drill completed with measured detection and recovery times.</li>
+<li>[ ] Application SLOs and minimum redundancy preserved.</li>
+<li>[ ] Evidence linked to immutable Git revisions and dated results.</li>
+<li>[ ] Independent reviewer signs off on findings and remaining risks.</li>
 </ul>
 <p>A published draft is <strong>not</strong> a completed or lab-validated project. Track content review separately from runtime qualification.</p>
 <h2 id="20-cleanup-and-rollback">20. Cleanup and rollback</h2>
@@ -757,7 +785,6 @@ Invoke-Ch095Kube api-resources '--namespaced=true' '--verbs=list' -o name
 <li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployments</a></li>
 </ul>
 <p><strong>Part 19 milestone.</strong> Chapters 091–095 have received a first content review. Runtime validation and independent technical review remain pending.</p>
-<hr/>
+<hr />
 <p><a href="094-kubernetes-cost-management-and-finops.html">← Previous · 094</a> · <a href="../index.html">Chapter index</a> · <a href="096-crds-operators-and-custom-controllers.html">Next · Chapter 096 — CRDs, Operators and Custom Controllers →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/095-gitops-and-governance-project.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/095-gitops-and-governance-project.md">Markdown source</a></footer></main></div></body></html>

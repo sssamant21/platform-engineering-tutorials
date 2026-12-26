@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 074 — Cross-Cluster Restore and Disaster Recovery · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 074 — Cross-Cluster Restore and Disaster Recovery</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-disaster-recovery-architectures">2. Disaster recovery architectures</a><a href="#3-lab-1--confirm-source-and-recovery-contexts">3. Lab 1 — Confirm source and recovery contexts</a><a href="#4-lab-2--build-a-cross-cluster-dependency-map">4. Lab 2 — Build a cross-cluster dependency map</a><a href="#5-lab-3--verify-recovery-cluster-foundations">5. Lab 3 — Verify recovery cluster foundations</a><a href="#6-lab-4--verify-backup-availability-from-the-target-cluster">6. Lab 4 — Verify backup availability from the target cluster</a><a href="#7-lab-5--storageclass-pvc-and-topology-migration">7. Lab 5 — StorageClass, PVC and topology migration</a><a href="#8-lab-6--restore-into-an-isolated-namespace">8. Lab 6 — Restore into an isolated namespace</a><a href="#9-lab-7--validate-data-and-application-readiness">9. Lab 7 — Validate data and application readiness</a><a href="#10-lab-8--stateful-database-and-queue-recovery">10. Lab 8 — Stateful database and queue recovery</a><a href="#11-lab-9--prevent-split-brain-and-dual-writers">11. Lab 9 — Prevent split-brain and dual writers</a><a href="#12-lab-10--dns-ingress-and-traffic-cutover">12. Lab 10 — DNS, ingress and traffic cutover</a><a href="#13-lab-11--rporto-and-recovery-cost-model">13. Lab 11 — RPO/RTO and recovery cost model</a><a href="#14-lab-12--controlled-failback-planning">14. Lab 12 — Controlled failback planning</a><a href="#15-production-incident-tabletop">15. Production incident tabletop</a><a href="#16-troubleshooting-matrix">16. Troubleshooting matrix</a><a href="#17-operational-runbook">17. Operational runbook</a><a href="#18-cross-cluster-dr-acceptance-checklist">18. Cross-cluster DR acceptance checklist</a><a href="#19-cleanup-and-safety">19. Cleanup and safety</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 15 — Backup and Disaster Recovery</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-074--cross-cluster-restore-and-disaster-recovery">Chapter 074 — Cross-Cluster Restore and Disaster Recovery</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, cloud/platform engineers and incident commanders<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-disaster-recovery-architectures">2. Disaster recovery architectures</a><a href="#3-lab-1--confirm-source-and-recovery-contexts">3. Lab 1 — Confirm source and recovery contexts</a><a href="#4-lab-2--build-a-cross-cluster-dependency-map">4. Lab 2 — Build a cross-cluster dependency map</a><a href="#5-lab-3--verify-recovery-cluster-foundations">5. Lab 3 — Verify recovery cluster foundations</a><a href="#6-lab-4--verify-backup-availability-from-the-target-cluster">6. Lab 4 — Verify backup availability from the target cluster</a><a href="#7-lab-5--storageclass-pvc-and-topology-migration">7. Lab 5 — StorageClass, PVC and topology migration</a><a href="#8-lab-6--restore-into-an-isolated-namespace">8. Lab 6 — Restore into an isolated namespace</a><a href="#9-lab-7--validate-data-and-application-readiness">9. Lab 7 — Validate data and application readiness</a><a href="#10-lab-8--stateful-database-and-queue-recovery">10. Lab 8 — Stateful database and queue recovery</a><a href="#11-lab-9--prevent-split-brain-and-dual-writers">11. Lab 9 — Prevent split-brain and dual writers</a><a href="#12-lab-10--dns-ingress-and-traffic-cutover">12. Lab 10 — DNS, ingress and traffic cutover</a><a href="#13-lab-11--rporto-and-recovery-cost-model">13. Lab 11 — RPO/RTO and recovery cost model</a><a href="#14-lab-12--controlled-failback-planning">14. Lab 12 — Controlled failback planning</a><a href="#15-production-incident-tabletop">15. Production incident tabletop</a><a href="#16-troubleshooting-matrix">16. Troubleshooting matrix</a><a href="#17-operational-runbook">17. Operational runbook</a><a href="#18-cross-cluster-dr-acceptance-checklist">18. Cross-cluster DR acceptance checklist</a><a href="#19-cleanup-and-safety">19. Cleanup and safety</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 15 — Backup, Disaster Recovery and Business Continuity</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-074--cross-cluster-restore-and-disaster-recovery">Chapter 074 — Cross-Cluster Restore and Disaster Recovery</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 15 — Backup, Disaster Recovery and Business Continuity</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, cloud/platform engineers and incident commanders<br />
 <strong>Prerequisites:</strong> Chapters 071–073; two approved staging Kubernetes clusters; kubectl contexts; Windows PowerShell; Velero 1.18 with file-system backup (FSB) and the Chapter 073 fixture for the live exercise; GitOps/IaC access; cloud IAM and storage knowledge</p>
 <h2 id="1-production-incident-scenario">1. Production incident scenario</h2>
 <p>A regional outage makes the primary Kubernetes cluster unavailable. The application team has GitOps manifests and Velero backups, but the recovery cluster runs a different CSI storage class, uses different workload identities, and cannot directly attach the primary region's block volumes. PostgreSQL must be restored to a consistent point, and traffic must not be redirected until application and data integrity checks pass.</p>
@@ -170,7 +168,7 @@ $expected = Read-Host 'Original marker SHA-256'
 if (!$vns -or !$bsl -or $backup -cnotmatch '^ch073-b-[0-9a-f]{32}$' -or $expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid drill evidence' }
 function Get-Ch074Object([string]$Namespace, [string]$Resource, [string]$Name) {
     $raw = kubectl --context $target -n $Namespace '--request-timeout=15s' get $Resource $Name -o json
-    if ($LASTEXITCODE -ne 0 -or !$raw) { throw "Cannot inspect $Resource $Name" }
+    if ($LASTEXITCODE -ne 0 -or !$raw) { throw &quot;Cannot inspect $Resource $Name&quot; }
     return ($raw | ConvertFrom-Json)
 }
 $location = Get-Ch074Object $vns 'backupstoragelocations.velero.io' $bsl
@@ -183,7 +181,19 @@ kubectl --context $target -n $vns get 'deployments,daemonsets,pods' -o wide
 if ($copy.spec.storageLocation -ne $bsl -or $copy.status.phase -ne 'Completed') { throw 'Check backup location and completion' }
 if (($copy.spec.includedNamespaces -join ',') -cne 'ch073-source') { throw 'Unexpected backup scope' }
 if ($copy.status.errors -gt 0 -or $copy.status.warnings -gt 0) { throw 'Review backup problems' }
-$copy.status.expiration
+$copyUid = $copy.metadata.uid
+function Confirm-Ch074Backup {
+    $live = Get-Ch074Object $vns 'backups.velero.io' $backup
+    $store = Get-Ch074Object $vns 'backupstoragelocations.velero.io' $bsl
+    if (!$copyUid -or $live.metadata.uid -cne $copyUid -or $live.metadata.deletionTimestamp -or
+        $live.spec.storageLocation -cne $bsl -or $live.status.phase -ne 'Completed' -or
+        $live.status.errors -gt 0 -or $live.status.warnings -gt 0 -or
+        !$live.status.expiration -or [DateTimeOffset]$live.status.expiration -le [DateTimeOffset]::UtcNow -or
+        $store.metadata.uid -cne $location.metadata.uid -or $store.spec.accessMode -ne 'ReadOnly' -or
+        $store.status.phase -ne 'Available') { throw 'Backup or recovery location changed or expired' }
+    $live.status.expiration
+}
+Confirm-Ch074Backup
 </code></pre>
 <p>Check retention covers the entire drill. Verify the original completed PodVolumeBackup for volume <code>data</code>. Catalog visibility alone cannot prove data recovery.</p>
 <h3 id="backup-portability-checklist">Backup portability checklist</h3>
@@ -249,7 +259,7 @@ metadata:
   name: ch074-storage-map
   namespace: velero
   labels:
-    velero.io/plugin-config: ""
+    velero.io/plugin-config: &quot;&quot;
     velero.io/change-storage-class: RestoreItemAction
 data:
   source-csi: recovery-csi
@@ -275,17 +285,19 @@ $request = @{
     }
 }
 Confirm-Ch074Target
+Confirm-Ch074Backup
 $existing = kubectl --context $target get namespace $dst --ignore-not-found -o name
 if ($LASTEXITCODE -ne 0 -or $existing) { throw 'Target namespace must be absent' }
-$request | ConvertTo-Json -Depth 8 | kubectl --context $target -n $vns create -f '-'
+$restoreUid = $request | ConvertTo-Json -Depth 8 | kubectl --context $target -n $vns create -f '-' -o 'jsonpath={.metadata.uid}'
 if ($LASTEXITCODE -ne 0) { throw 'Inspect submission before retrying' }
 </code></pre>
 <p>A timeout stops local polling only. Record the restore name and check its current state before any retry.</p>
 <pre><code class="language-powershell">$timer = [Diagnostics.Stopwatch]::StartNew()
 do {
     $job = Get-Ch074Object $vns 'restores.velero.io' $restore
+    if (!$restoreUid -or $job.metadata.uid -cne $restoreUid -or $job.metadata.deletionTimestamp) { throw 'Restore changed' }
     $phase = $job.status.phase
-    if ($phase -match 'Failed|Cancelled|Deleting') { throw "Inspect restore $restore in phase $phase" }
+    if ($phase -match '^(FailedValidation|Failed|PartiallyFailed|Deleting|Canceled|Cancelled)$') { throw &quot;Inspect restore $restore in phase $phase&quot; }
     if ($phase -eq 'Completed') { break }
     Start-Sleep -Seconds 10
 } while ($timer.Elapsed.TotalMinutes -lt 20)
@@ -294,12 +306,23 @@ if ($phase -ne 'Completed' -or $job.status.errors -gt 0 -or $job.status.warnings
 <h2 id="9-lab-7--validate-data-and-application-readiness">9. Lab 7 — Validate data and application readiness</h2>
 <p>Verify the transfer belongs to the destination Pod and volume. Inspect helper container events, repository access and PVC provisioning if startup stalls.</p>
 <pre><code class="language-powershell">Confirm-Ch074Target
-$raw = kubectl --context $target -n $vns get podvolumerestores.velero.io -l "velero.io/restore-name=$restore" -o json
+$raw = kubectl --context $target -n $vns get podvolumerestores.velero.io -l &quot;velero.io/restore-name=$restore&quot; -o json
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read volume restore evidence' }
 $operations = @(($raw | ConvertFrom-Json).items | Where-Object {
     $_.spec.pod.namespace -eq $dst -and $_.spec.pod.name -eq 'file-demo' -and $_.spec.volume -eq 'data'
 })
 if ($operations.Count -ne 1 -or $operations[0].status.phase -ne 'Completed') { throw 'Missing or ambiguous volume recovery' }
+$owners = @($operations[0].metadata.ownerReferences | Where-Object { $_.controller })
+$restoredPodUid = $operations[0].spec.pod.uid
+if (!$restoredPodUid -or $owners.Count -ne 1 -or $owners[0].uid -cne $restoreUid) { throw 'Unexpected transfer owner' }
+function Confirm-Ch074Pod {
+    Confirm-Ch074Target
+    $pod = Get-Ch074Object $dst 'pod' 'file-demo'
+    if (!$restoredPodUid -or $pod.metadata.uid -cne $restoredPodUid -or $pod.metadata.deletionTimestamp) {
+        throw 'Restored Pod changed'
+    }
+}
+Confirm-Ch074Pod
 kubectl --context $target -n $dst wait '--for=condition=Ready' pod/file-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { throw 'Check Pod startup' }
 $claim = Get-Ch074Object $dst 'pvc' 'app-data'
@@ -312,11 +335,13 @@ if (!$pv.spec.csi.volumeHandle -or $pv.spec.claimRef.uid -ne $claim.metadata.uid
 $pv.spec.csi | Select-Object -Property @('driver', 'volumeHandle')
 </code></pre>
 <p>Compare the driver, backend account, region and volume identity with source inventory. Stop if storage independence is uncertain. The Pod only sleeps. Never run the source marker creation command on the target.</p>
-<pre><code class="language-powershell">$line = kubectl --context $target -n $dst exec file-demo -c demo '--' sha256sum '/data/marker.txt'
+<pre><code class="language-powershell">Confirm-Ch074Pod
+$line = kubectl --context $target -n $dst exec file-demo -c demo '--' sha256sum '/data/marker.txt'
 if ($LASTEXITCODE -ne 0 -or !$line) { throw 'Marker unreadable' }
 if (($line -split '\s+')[0] -ne $expected) { throw 'Recovered data mismatch' }
 kubectl --context $target -n $dst exec file-demo -c demo '--' test '!' -e '/data/after-backup'
 if ($LASTEXITCODE -ne 0) { throw 'Later file present or verification failed' }
+Confirm-Ch074Pod
 [DateTime]::UtcNow.ToString('o')
 </code></pre>
 <p>Record backup and restore IDs, independent volume evidence, digest and absence check. This exercise covers selected files across two clusters. Regional isolation, database consistency and application service recovery still require separate tests.</p>
@@ -519,21 +544,21 @@ Elapsed service recovery: 90 minutes
 </ol>
 <h2 id="18-cross-cluster-dr-acceptance-checklist">18. Cross-cluster DR acceptance checklist</h2>
 <ul>
-<li>☐ Two staging contexts and owners verified.</li>
-<li>☐ RPO/RTO and disaster declaration criteria approved.</li>
-<li>☐ Recovery dependency map completed.</li>
-<li>☐ Target cluster CNI, CSI, CRDs and identities validated.</li>
-<li>☐ BackupStorageLocation and volume data portability verified.</li>
-<li>☐ Target StorageClass and snapshot conversion plan documented.</li>
-<li>☐ Isolated restore performed or marked not run.</li>
-<li>☐ Restored data integrity and application behavior verified.</li>
-<li>☐ Stateful database/queue recovery validated.</li>
-<li>☐ Primary write fencing and split-brain prevention reviewed.</li>
-<li>☐ DNS/ingress cutover plan and rollback gates documented.</li>
-<li>☐ Measured RPO/RTO and cost model recorded.</li>
-<li>☐ Controlled failback procedure reviewed.</li>
-<li>☐ Incident tabletop completed.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Two staging contexts and owners verified.</li>
+<li>[ ] RPO/RTO and disaster declaration criteria approved.</li>
+<li>[ ] Recovery dependency map completed.</li>
+<li>[ ] Target cluster CNI, CSI, CRDs and identities validated.</li>
+<li>[ ] BackupStorageLocation and volume data portability verified.</li>
+<li>[ ] Target StorageClass and snapshot conversion plan documented.</li>
+<li>[ ] Isolated restore performed or marked not run.</li>
+<li>[ ] Restored data integrity and application behavior verified.</li>
+<li>[ ] Stateful database/queue recovery validated.</li>
+<li>[ ] Primary write fencing and split-brain prevention reviewed.</li>
+<li>[ ] DNS/ingress cutover plan and rollback gates documented.</li>
+<li>[ ] Measured RPO/RTO and cost model recorded.</li>
+<li>[ ] Controlled failback procedure reviewed.</li>
+<li>[ ] Incident tabletop completed.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="19-cleanup-and-safety">19. Cleanup and safety</h2>
 <p>Preserve recovery evidence and check that no transfer is still running. Use the original session and inspect the actual Pod, claim and PV binding.</p>
@@ -543,7 +568,7 @@ kubectl --context $target -n $dst get events '--sort-by=.metadata.creationTimest
 kubectl --context $target get pv $pvName -o 'custom-columns=NAME:.metadata.name,CLAIM:.spec.claimRef.name,NAMESPACE:.spec.claimRef.namespace,RECLAIM:.spec.persistentVolumeReclaimPolicy'
 </code></pre>
 <p>After staging owner approval, remove only the verified demo Pod and its target claim. A Delete reclaim policy can remove the disk. Track retained volumes and charges. Review remaining namespaced objects before considering namespace removal. Coordinate any lab-specific storage mapping removal with the Velero owner. Preserve shared repositories, source backups, snapshots and primary resources.</p>
-<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<p><strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending.</p>
 <h2 id="20-references">20. References</h2>
 <ul>
 <li><a href="https://velero.io/docs/v1.18/migration-case/">Velero cluster migration</a></li>
@@ -560,7 +585,6 @@ kubectl --context $target get pv $pvName -o 'custom-columns=NAME:.metadata.name,
 <li><a href="https://aws.github.io/aws-eks-best-practices/">Amazon EKS Best Practices</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region">Azure AKS Business Continuity and DR</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="073-velero-and-persistent-volume-backups.html">← Previous · 073</a> · <a href="../index.html">Chapter index</a> · <a href="075-disaster-recovery-simulation-project.html">Next · Chapter 075 — Disaster Recovery Simulation Project →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/074-cross-cluster-restore-and-disaster-recovery.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/074-cross-cluster-restore-and-disaster-recovery.md">Markdown source</a></footer></main></div></body></html>

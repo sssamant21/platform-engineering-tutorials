@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 017 — Init Containers, Sidecars and Probes · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 017 — Init Containers, Sidecars and Probes</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-lifecycle">2. Architecture and lifecycle</a><a href="#3-ordinary-init-containers">3. Ordinary init containers</a><a href="#4-sidecars-classic-and-native">4. Sidecars: classic and native</a><a href="#5-startup-readiness-and-liveness-probes">5. Startup, readiness and liveness probes</a><a href="#6-probe-design-for-production">6. Probe design for production</a><a href="#7-lab-prerequisites-and-safety">7. Lab prerequisites and safety</a><a href="#8-lab-a--ordinary-init-container-and-shared-volume">8. Lab A — Ordinary init container and shared volume</a><a href="#9-lab-b--diagnose-failed-initialization">9. Lab B — Diagnose failed initialization</a><a href="#10-lab-c--native-sidecar-lifecycle">10. Lab C — Native sidecar lifecycle</a><a href="#11-lab-d--readiness-failure-during-a-rolling-update">11. Lab D — Readiness failure during a rolling update</a><a href="#12-lab-e--liveness-failure-and-container-restarts">12. Lab E — Liveness failure and container restarts</a><a href="#13-lab-f--startup-probe-budget">13. Lab F — Startup probe budget</a><a href="#14-troubleshooting-decision-matrix">14. Troubleshooting decision matrix</a><a href="#15-production-incident-response-probe-induced-outage">15. Production incident response: probe-induced outage</a><a href="#16-sredbre-design-checklist">16. SRE/DBRE design checklist</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-knowledge-check">19. Knowledge check</a><a href="#20-status-and-next-chapter">20. Status and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-017--init-containers-sidecars-and-probes">Chapter 017 — Init Containers, Sidecars and Probes</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-lifecycle">2. Architecture and lifecycle</a><a href="#3-ordinary-init-containers">3. Ordinary init containers</a><a href="#4-sidecars-classic-and-native">4. Sidecars: classic and native</a><a href="#5-startup-readiness-and-liveness-probes">5. Startup, readiness and liveness probes</a><a href="#6-probe-design-for-production">6. Probe design for production</a><a href="#7-lab-prerequisites-and-safety">7. Lab prerequisites and safety</a><a href="#8-lab-a--ordinary-init-container-and-shared-volume">8. Lab A — Ordinary init container and shared volume</a><a href="#9-lab-b--diagnose-failed-initialization">9. Lab B — Diagnose failed initialization</a><a href="#10-lab-c--native-sidecar-lifecycle">10. Lab C — Native sidecar lifecycle</a><a href="#11-lab-d--readiness-failure-during-a-rolling-update">11. Lab D — Readiness failure during a rolling update</a><a href="#12-lab-e--liveness-failure-and-container-restarts">12. Lab E — Liveness failure and container restarts</a><a href="#13-lab-f--startup-probe-budget">13. Lab F — Startup probe budget</a><a href="#14-troubleshooting-decision-matrix">14. Troubleshooting decision matrix</a><a href="#15-production-incident-response-probe-induced-outage">15. Production incident response: probe-induced outage</a><a href="#16-sredbre-design-checklist">16. SRE/DBRE design checklist</a><a href="#17-cleanup-and-rollback">17. Cleanup and rollback</a><a href="#18-acceptance-checklist">18. Acceptance checklist</a><a href="#19-knowledge-check">19. Knowledge check</a><a href="#20-status-and-next-chapter">20. Status and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-017--init-containers-sidecars-and-probes">Chapter 017 — Init Containers, Sidecars and Probes</h1>
 <p><strong>Track:</strong> Kubernetes Administration | <strong>Part 04:</strong> Pods and Workload Controllers | <strong>Status:</strong> Draft — first content review complete, runtime validation pending</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>After completing this chapter, you should be able to:</p>
@@ -59,7 +57,7 @@
   initContainers:
     - name: prepare
       image: busybox:1.36.1
-      command: ["sh", "-c", "echo ready &gt; /shared/status"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo ready &gt; /shared/status&quot;]
       volumeMounts:
         - name: shared
           mountPath: /shared
@@ -196,7 +194,7 @@ livenessProbe:
 <h3 id="stateful-workload-considerations">Stateful workload considerations</h3>
 <p>For PostgreSQL, Elasticsearch, Kafka, and MongoDB, define readiness according to safe service participation, not just process existence. A process can be alive but not ready for reads or writes. Do not automatically restart an instance merely because cluster-wide dependencies are briefly unavailable. Validate operator-specific probe semantics before customizing managed workloads.</p>
 <h2 id="7-lab-prerequisites-and-safety">7. Lab prerequisites and safety</h2>
-<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3+ for native argument passing.</p>
+<p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable single-node cluster with access to the NGINX and BusyBox images. Use PowerShell 7.3 or newer on Windows. When invoking the lab helper, quote the literal <code>'--'</code> before a container command so PowerShell forwards the separator to kubectl.</p>
 <pre><code class="language-powershell">docker context show
 docker version
 kind version
@@ -234,7 +232,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ch017
-'@ | Set-Content -Encoding ascii .\namespace.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\namespace.yaml
 Invoke-Ch017Kubectl create -f .\namespace.yaml
 Invoke-Ch017Kubectl wait --for=jsonpath='{.status.phase}'=Active namespace/ch017 --timeout=60s
 
@@ -253,7 +251,7 @@ spec:
   initContainers:
     - name: prepare
       image: busybox:1.36.1
-      command: ["sh", "-c", "echo initialized &gt; /shared/status"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo initialized &gt; /shared/status&quot;]
       volumeMounts:
         - name: shared
           mountPath: /shared
@@ -265,7 +263,7 @@ spec:
   containers:
     - name: reader
       image: busybox:1.36.1
-      command: ["sh", "-c", "cat /shared/status &amp;&amp; exec sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;cat /shared/status &amp;&amp; exec sleep 3600&quot;]
       volumeMounts:
         - name: shared
           mountPath: /shared
@@ -274,7 +272,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\init-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\init-demo.yaml
 
 Invoke-Ch017Kubectl apply --dry-run=server -f .\init-demo.yaml
 Invoke-Ch017Kubectl apply -f .\init-demo.yaml
@@ -297,7 +295,7 @@ spec:
   initContainers:
     - name: prerequisite
       image: busybox:1.36.1
-      command: ["sh", "-c", "echo prerequisite-unavailable; exit 1"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo prerequisite-unavailable; exit 1&quot;]
       resources:
         requests:
           cpu: 10m
@@ -306,11 +304,11 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sleep", "3600"]
+      command: [&quot;sleep&quot;, &quot;3600&quot;]
       resources:
         requests: {cpu: 10m, memory: 16Mi}
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\init-failure.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\init-failure.yaml
 
 Invoke-Ch017Kubectl apply -f .\init-failure.yaml
 $deadline = (Get-Date).AddSeconds(180)
@@ -330,7 +328,7 @@ Invoke-Ch017Kubectl -n ch017 logs init-failure -c prerequisite --previous
 <p><strong>Expected:</strong> Pod does not initialize; status may show <code>Init:Error</code> or <code>Init:CrashLoopBackOff</code> depending on timing. App container does not start.</p>
 <h3 id="step-b2--recover-safely">Step B2 — Recover safely</h3>
 <p>Ordinary Pod init-container commands cannot generally be changed in place. Delete this disposable Pod and recreate a corrected copy:</p>
-<pre><code class="language-powershell">(Get-Content .\init-failure.yaml -Raw).Replace('echo prerequisite-unavailable; exit 1','echo prerequisite-restored; exit 0') | Set-Content -Encoding ascii .\init-recovered.yaml
+<pre><code class="language-powershell">(Get-Content .\init-failure.yaml -Raw).Replace('echo prerequisite-unavailable; exit 1','echo prerequisite-restored; exit 0') | Set-Content -ErrorAction Stop -Encoding ascii .\init-recovered.yaml
 $fix = Invoke-Ch017Kubectl create --dry-run=client -f .\init-recovered.yaml -o json | ConvertFrom-Json
 if ($fix.spec.initContainers[0].command[2] -ne 'echo prerequisite-restored; exit 0') { throw 'Check replacement' }
 Invoke-Ch017Kubectl -n ch017 delete pod init-failure --timeout=120s
@@ -359,10 +357,10 @@ spec:
     - name: sidecar
       image: busybox:1.36.1
       restartPolicy: Always
-      command: ["sh", "-c", "echo sidecar-started &gt; /shared/sidecar &amp;&amp; exec sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo sidecar-started &gt; /shared/sidecar &amp;&amp; exec sleep 3600&quot;]
       startupProbe:
         exec:
-          command: ["sh", "-c", "grep -qx sidecar-started /shared/sidecar"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;grep -qx sidecar-started /shared/sidecar&quot;]
         periodSeconds: 2
         failureThreshold: 15
       volumeMounts:
@@ -376,7 +374,7 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "cat /shared/sidecar &amp;&amp; exec sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;cat /shared/sidecar &amp;&amp; exec sleep 3600&quot;]
       volumeMounts:
         - name: shared
           mountPath: /shared
@@ -385,7 +383,7 @@ spec:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\native-sidecar.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\native-sidecar.yaml
 
 Invoke-Ch017Kubectl apply --dry-run=server -f .\native-sidecar.yaml
 Invoke-Ch017Kubectl apply -f .\native-sidecar.yaml
@@ -446,7 +444,7 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-'@ | Set-Content -Encoding ascii .\web.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\web.yaml
 
 Invoke-Ch017Kubectl apply -f .\web.yaml
 Invoke-Ch017Kubectl -n ch017 rollout status deployment/web --timeout=180s
@@ -472,13 +470,13 @@ function Wait-Ch017Web {
 }
 $baseline = @(Wait-Ch017Web)
 $baseline.metadata | Format-Table name,uid
-Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader -- wget -T 5 -t 1 -qO- http://web/
+Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader '--' wget -T 5 -t 1 -qO- http://web/
 </code></pre>
 <p><strong>Expected:</strong> the same two unique Pod UIDs appear in both ready sets, and the Service returns the NGINX page. The helper ignores terminating targets and deduplicates UIDs across address families. A single request proves one working route at that instant.</p>
 <h3 id="step-d2--break-readiness-without-crashing-the-process">Step D2 — Break readiness without crashing the process</h3>
 <p>With two desired replicas, zero allowed unavailable replicas and one surge slot, the Deployment can add a third Pod. It cannot intentionally scale down a healthy replica while the new one stays unready. Use a file to preserve JSON quoting in PowerShell. If a check fails, collect evidence and restore the template in D3.</p>
-<pre><code class="language-powershell">'[{"op":"test","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/"},{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/path","value":"/not-found"}]' |
-    Set-Content -Encoding ascii .\bad-path.json
+<pre><code class="language-powershell">'[{&quot;op&quot;:&quot;test&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/&quot;},{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/not-found&quot;}]' |
+    Set-Content -ErrorAction Stop -Encoding ascii .\bad-path.json
 Invoke-Ch017Kubectl -n ch017 patch deployment web --type=json --patch-file .\bad-path.json
 $deadline = (Get-Date).AddSeconds(180)
 do {
@@ -488,7 +486,7 @@ do {
     })
     if ($bad.Count -eq 1 -and $bad[0].status.containerStatuses -and $bad[0].status.containerStatuses[0].state.running) {
         $uid = $bad[0].metadata.uid
-        $events = Invoke-Ch017Kubectl -n ch017 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+        $events = Invoke-Ch017Kubectl -n ch017 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
         $failure = $events.items | Where-Object { $_.message -match 'Readiness probe failed.*404' }
         if ($failure -and $bad[0].status.containerStatuses[0].ready -eq $false) { break }
     }
@@ -499,16 +497,16 @@ $failure | Format-Table reason,message
 $during = @(Wait-Ch017Web)
 if ((Compare-Object $baseline.metadata.uid $during.metadata.uid) -or
     $bad[0].status.containerStatuses[0].restartCount -ne 0) { throw 'Inspect unexpected replacement or restart' }
-Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader -- wget -T 5 -t 1 -qO- http://web/
+Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader '--' wget -T 5 -t 1 -qO- http://web/
 </code></pre>
-<p><strong>Expected:</strong> newly created Pods fail readiness (HTTP 404). During rolling update, the original healthy Pods may remain serving because the Deployment will not replace all healthy replicas with unready ones. <strong>Do not expect zero Service endpoints</strong> in this scenario; the key observation is that the unready new Pods are excluded from ready endpoints.</p>
+<p><strong>Expected:</strong> the single surge Pod fails readiness (HTTP 404). During rolling update, the original healthy Pods may remain serving because the Deployment will not replace all healthy replicas with unready ones. <strong>Do not expect zero Service endpoints</strong> in this scenario; the key observation is that the unready new Pods are excluded from ready endpoints.</p>
 <h3 id="step-d3--restore-the-declared-template">Step D3 — Restore the declared template</h3>
 <pre><code class="language-powershell">Invoke-Ch017Kubectl apply -f .\web.yaml
 Invoke-Ch017Kubectl -n ch017 rollout status deployment/web --timeout=180s
 $restored = @(Wait-Ch017Web)
 $deployment = Invoke-Ch017Kubectl -n ch017 get deployment web -o json | ConvertFrom-Json
 if ($deployment.spec.template.spec.containers[0].readinessProbe.httpGet.path -ne '/') { throw 'Check restored path' }
-Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader -- wget -T 5 -t 1 -qO- http://web/
+Invoke-Ch017Kubectl -n ch017 exec init-demo -c reader '--' wget -T 5 -t 1 -qO- http://web/
 </code></pre>
 <p><strong>Expected:</strong> two Ready replicas and healthy endpoints. If field ownership prevents apply from restoring the path, inspect managed fields and use an explicitly reviewed patch in this disposable cluster.</p>
 <h2 id="12-lab-e--liveness-failure-and-container-restarts">12. Lab E — Liveness failure and container restarts</h2>
@@ -535,14 +533,14 @@ spec:
           cpu: 25m
           memory: 32Mi
         limits: {cpu: 250m, memory: 128Mi}
-'@ | Set-Content -Encoding ascii .\liveness-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\liveness-demo.yaml
 
 Invoke-Ch017Kubectl apply -f .\liveness-demo.yaml
 $deadline = (Get-Date).AddSeconds(180)
 do {
     $live = Invoke-Ch017Kubectl -n ch017 get pod liveness-demo -o json | ConvertFrom-Json
     $uid = $live.metadata.uid
-    $events = Invoke-Ch017Kubectl -n ch017 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+    $events = Invoke-Ch017Kubectl -n ch017 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
     $probe = $events.items | Where-Object { $_.message -match 'Liveness probe failed.*404' }
     $kill = $events.items | Where-Object { $_.reason -eq 'Killing' -and $_.message -match 'liveness' }
     $nginx = $live.status.containerStatuses | Where-Object name -eq nginx
@@ -568,26 +566,26 @@ spec:
   containers:
     - name: app
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 12 &amp;&amp; touch /tmp/started &amp;&amp; exec sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 12 &amp;&amp; touch /tmp/started &amp;&amp; exec sleep 3600&quot;]
       startupProbe:
         exec:
-          command: ["sh", "-c", "test -f /tmp/started"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;test -f /tmp/started&quot;]
         periodSeconds: 3
         failureThreshold: 10
       livenessProbe:
         exec:
-          command: ["sh", "-c", "test -f /tmp/started"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;test -f /tmp/started&quot;]
         periodSeconds: 5
       readinessProbe:
         exec:
-          command: ["sh", "-c", "test -f /tmp/started"]
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;test -f /tmp/started&quot;]
         periodSeconds: 3
       resources:
         requests:
           cpu: 10m
           memory: 16Mi
         limits: {cpu: 100m, memory: 64Mi}
-'@ | Set-Content -Encoding ascii .\startup-demo.yaml
+'@ | Set-Content -ErrorAction Stop -Encoding ascii .\startup-demo.yaml
 
 Invoke-Ch017Kubectl apply -f .\startup-demo.yaml
 Invoke-Ch017Kubectl -n ch017 wait --for=condition=Ready pod/startup-demo --timeout=180s
@@ -595,7 +593,7 @@ Invoke-Ch017Kubectl -n ch017 describe pod startup-demo
 $slow = Invoke-Ch017Kubectl -n ch017 get pod startup-demo -o json | ConvertFrom-Json
 $app = $slow.status.containerStatuses[0]
 $uid = $slow.metadata.uid
-$history = Invoke-Ch017Kubectl -n ch017 get events --field-selector "involvedObject.uid=$uid" -o json | ConvertFrom-Json
+$history = Invoke-Ch017Kubectl -n ch017 get events --field-selector &quot;involvedObject.uid=$uid&quot; -o json | ConvertFrom-Json
 $history.items | Format-Table reason,message
 if (!$app.started -or !$app.ready -or $app.restartCount -ne 0) { throw 'Inspect startup and restart history' }
 if (!($history.items | Where-Object { $_.message -match 'Startup probe failed' })) {
@@ -722,17 +720,17 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="18-acceptance-checklist">18. Acceptance checklist</h2>
 <ul>
-<li>☐ Verified disposable cluster context and Kubernetes server version.</li>
-<li>☐ Created an ordinary init container and validated shared-volume output.</li>
-<li>☐ Reproduced failed init and recovered through Pod recreation.</li>
-<li>☐ Observed native sidecar startup and shared output on a compatible cluster.</li>
-<li>☐ Deployed readiness-gated application and inspected ready EndpointSlices.</li>
-<li>☐ Demonstrated unready new Pods during a rolling update without claiming all endpoints disappear.</li>
-<li>☐ Restored readiness and completed rollout.</li>
-<li>☐ Triggered liveness-driven restarts and inspected restartCount.</li>
-<li>☐ Validated startup probe gating for delayed initialization.</li>
-<li>☐ Recorded sanitized logs, events, and probe settings.</li>
-<li>☐ Cleaned up disposable resources.</li>
+<li>[ ] Verified disposable cluster context and Kubernetes server version.</li>
+<li>[ ] Created an ordinary init container and validated shared-volume output.</li>
+<li>[ ] Reproduced failed init and recovered through Pod recreation.</li>
+<li>[ ] Observed native sidecar startup and shared output on a compatible cluster.</li>
+<li>[ ] Deployed readiness-gated application and inspected ready EndpointSlices.</li>
+<li>[ ] Demonstrated unready new Pods during a rolling update without claiming all endpoints disappear.</li>
+<li>[ ] Restored readiness and completed rollout.</li>
+<li>[ ] Triggered liveness-driven restarts and inspected restartCount.</li>
+<li>[ ] Validated startup probe gating for delayed initialization.</li>
+<li>[ ] Recorded sanitized logs, events, and probe settings.</li>
+<li>[ ] Cleaned up disposable resources.</li>
 </ul>
 <h2 id="19-knowledge-check">19. Knowledge check</h2>
 <ol>
@@ -774,7 +772,6 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <h3 id="validation-status">Validation status</h3>
 <p><strong>Draft.</strong> Keep a sanitized record for Labs A–F with versions, Pod UIDs, expected and observed behavior, events and cleanup. A skipped sidecar test remains open. The lab does not demonstrate sidecar shutdown order. Validate that separately before relying on it in production. Promote only after live execution and evidence review.</p>
-<hr/>
+<hr />
 <p><a href="016-pod-architecture-and-lifecycle.html">← Previous · 016</a> · <a href="../index.html">Chapter index</a> · <a href="018-deployments-replicasets-and-rollouts.html">Next · Chapter 018 — Deployments, ReplicaSets and Rollouts →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/017-init-containers-sidecars-and-probes.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/017-init-containers-sidecars-and-probes.md">Markdown source</a></footer></main></div></body></html>

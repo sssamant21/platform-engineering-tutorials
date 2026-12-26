@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 057 — Metrics Server and Prometheus · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 057 — Metrics Server and Prometheus</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-metrics-architecture">2. Metrics architecture</a><a href="#3-component-responsibilities">3. Component responsibilities</a><a href="#4-safety-and-prerequisites">4. Safety and prerequisites</a><a href="#5-lab-1--verify-metrics-server-and-metrics-api">5. Lab 1 — Verify Metrics Server and Metrics API</a><a href="#6-lab-2--compare-resource-usage-with-requests-and-limits">6. Lab 2 — Compare resource usage with requests and limits</a><a href="#7-lab-3--discover-prometheus-installation-and-targets">7. Lab 3 — Discover Prometheus installation and targets</a><a href="#8-lab-4--query-basic-promql-and-target-health">8. Lab 4 — Query basic PromQL and target health</a><a href="#9-lab-5--cpu-throttling-and-memory-promql">9. Lab 5 — CPU, throttling and memory PromQL</a><a href="#10-lab-6--workload-availability-and-scheduling-promql">10. Lab 6 — Workload availability and scheduling PromQL</a><a href="#11-lab-7--monitoring-gap-and-incident-tabletop">11. Lab 7 — Monitoring gap and incident tabletop</a><a href="#12-prometheus-collection-and-scaling-architecture">12. Prometheus collection and scaling architecture</a><a href="#13-production-alerts-and-recording-rules">13. Production alerts and recording rules</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-incident-runbook">15. Incident runbook</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 12 — Monitoring and Observability</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-057--metrics-server-and-prometheus">Chapter 057 — Metrics Server and Prometheus</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-metrics-architecture">2. Metrics architecture</a><a href="#3-component-responsibilities">3. Component responsibilities</a><a href="#4-safety-and-prerequisites">4. Safety and prerequisites</a><a href="#5-lab-1--verify-metrics-server-and-metrics-api">5. Lab 1 — Verify Metrics Server and Metrics API</a><a href="#6-lab-2--compare-resource-usage-with-requests-and-limits">6. Lab 2 — Compare resource usage with requests and limits</a><a href="#7-lab-3--discover-prometheus-installation-and-targets">7. Lab 3 — Discover Prometheus installation and targets</a><a href="#8-lab-4--query-basic-promql-and-target-health">8. Lab 4 — Query basic PromQL and target health</a><a href="#9-lab-5--cpu-throttling-and-memory-promql">9. Lab 5 — CPU, throttling and memory PromQL</a><a href="#10-lab-6--workload-availability-and-scheduling-promql">10. Lab 6 — Workload availability and scheduling PromQL</a><a href="#11-lab-7--monitoring-gap-and-incident-tabletop">11. Lab 7 — Monitoring gap and incident tabletop</a><a href="#12-prometheus-collection-and-scaling-architecture">12. Prometheus collection and scaling architecture</a><a href="#13-production-alerts-and-recording-rules">13. Production alerts and recording rules</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-incident-runbook">15. Incident runbook</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 12 — Observability and Monitoring</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-057--metrics-server-and-prometheus">Chapter 057 — Metrics Server and Prometheus</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 12 — Observability and Monitoring</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
 <strong>Prerequisites:</strong> Chapter 056; kubectl, Windows PowerShell; read-only access to Metrics API and an approved Prometheus endpoint if available</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>An API's p95 latency rises during a batch workload. <code>kubectl top</code> shows modest CPU use, yet the application reports throttling and memory pressure. Meanwhile, a Prometheus dashboard has missing data for one node because a scrape target is down. The SRE must distinguish short-term resource metrics from historical time series, validate scrape health and use PromQL to correlate application impact with infrastructure behavior.</p>
@@ -99,7 +97,7 @@
 <p>Core labs are read-only. Do not deploy monitoring agents or expose metrics endpoints to the internet in production without change approval. Prometheus endpoints can reveal internal topology, workloads and labels; use least-privilege authentication and approved network paths.</p>
 <p>Use the same PowerShell session for the Kubernetes checks. Replace the placeholders with an approved workload. Check the displayed context before continuing.</p>
 <pre><code class="language-powershell">$ctx = kubectl config current-context
-if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw &quot;Missing context&quot; }
 $ctx
 $ns = 'REPLACE_WITH_NAMESPACE'
 $pod = 'REPLACE_WITH_POD'
@@ -108,20 +106,21 @@ $pod = 'REPLACE_WITH_POD'
 kubectl --context $ctx auth can-i get pods -n $ns
 kubectl --context $ctx auth can-i get pods.metrics.k8s.io -n $ns
 kubectl --context $ctx auth can-i list nodes.metrics.k8s.io
+kubectl --context $ctx auth can-i list nodes
 kubectl --context $ctx auth can-i get apiservices.apiregistration.k8s.io/v1beta1.metrics.k8s.io
 </code></pre>
 <p>A named resource read uses <code>get</code>. A collection request uses <code>list</code>. Skip checks outside your authorized scope. A denied request tells you about access, not backend health.</p>
 <h2 id="5-lab-1--verify-metrics-server-and-metrics-api">5. Lab 1 — Verify Metrics Server and Metrics API</h2>
 <pre><code class="language-powershell">kubectl --context $ctx get apiservice v1beta1.metrics.k8s.io
 kubectl --context $ctx describe apiservice v1beta1.metrics.k8s.io
-kubectl --context $ctx get --raw "/apis/metrics.k8s.io/v1beta1/namespaces/$ns/pods/$pod"
+kubectl --context $ctx get --raw &quot;/apis/metrics.k8s.io/v1beta1/namespaces/$ns/pods/$pod&quot;
 kubectl --context $ctx -n $ns top pod $pod --containers
 kubectl --context $ctx top nodes
 </code></pre>
 <p>Inspect the APIService Available condition and the sample's timestamp, window and container names. An available APIService can still have gaps for individual kubelets. For 403 verify permission. For 404 distinguish a missing API registration from a newly started or deleted Pod. For 503 check the aggregation path and backend availability.</p>
 <h3 id="troubleshooting-path">Troubleshooting path</h3>
 <ol>
-<li>Confirm APIService availability and backend Service/Endpoints.</li>
+<li>Confirm APIService availability and backend Service and its EndpointSlices.</li>
 <li>Identify the Metrics Server namespace and Deployment if installed.</li>
 <li>Inspect Pod readiness and recent logs with appropriate permissions.</li>
 <li>Check Metrics Server-to-kubelet connectivity, TLS and certificate trust.</li>
@@ -131,13 +130,13 @@ kubectl --context $ctx top nodes
 <p>Avoid bypassing kubelet certificate validation as a default production fix; correct certificate trust and address selection.</p>
 <h2 id="6-lab-2--compare-resource-usage-with-requests-and-limits">6. Lab 2 — Compare resource usage with requests and limits</h2>
 <pre><code class="language-powershell">$raw = kubectl --context $ctx -n $ns get pod $pod -o json
-if ($LASTEXITCODE -ne 0) { throw "Pod unavailable" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Pod unavailable&quot; }
 $p = $raw | ConvertFrom-Json
 $p.metadata | Select-Object name,uid,creationTimestamp
 $p.spec.containers | Select-Object name,resources | ConvertTo-Json -Depth 6
 kubectl --context $ctx -n $ns top pod $pod --containers
 </code></pre>
-<p>Match container names and compare timestamps. CPU is an average over the reported window. Memory estimates the working set at collection time. A recent restart can make the current reading unrepresentative of a previous spike.</p>
+<p>Read the Pod again after sampling. Discard the comparison if the UID changed, the sample predates this Pod or container identity is uncertain. Match container names and compare timestamps. CPU is an average over the reported window. Memory estimates the working set at collection time. A recent restart can make the current reading unrepresentative of a previous spike.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -190,8 +189,8 @@ kubectl --context $ctx api-resources --api-group=monitoring.coreos.com
 <p>If the Prometheus Operator custom resources exist and access permits, inspect ServiceMonitors and PodMonitors in the namespaces selected by the Prometheus resource. The presence of a monitor object alone does not establish discovery. Check its selectors against Service or Pod labels and its endpoint against the intended port.</p>
 <p>Use an approved HTTPS endpoint through an authenticated gateway or your organization's authenticated client. The example assumes the gateway already authenticates this session. Never place credentials in the URL.</p>
 <pre><code class="language-powershell">$prom = 'https://REPLACE_WITH_APPROVED_PROMETHEUS'
-$targets = Invoke-RestMethod -Uri "$prom/api/v1/targets?state=active" -TimeoutSec 15 -ErrorAction Stop
-if ($targets.status -ne 'success') { throw "Target lookup failed" }
+$targets = Invoke-RestMethod -Uri &quot;$prom/api/v1/targets?state=active&quot; -TimeoutSec 15 -ErrorAction Stop
+if ($targets.status -ne 'success') { throw &quot;Target lookup failed&quot; }
 $targets.data.activeTargets | Where-Object { $_.labels.job -eq 'node-exporter' } |
     Select-Object @{Name='Instance';Expression={$_.labels.instance}},health,lastScrape,lastError
 </code></pre>
@@ -208,18 +207,20 @@ $targets.data.activeTargets | Where-Object { $_.labels.job -eq 'node-exporter' }
 <h2 id="8-lab-4--query-basic-promql-and-target-health">8. Lab 4 — Query basic PromQL and target health</h2>
 <p>Use one cluster and one nonduplicated scrape source for these examples. Substitute the actual job, namespace and instance labels. If your backend merges clusters, select a single cluster explicitly on <strong>every</strong> selector before aggregating. Inspect label sets first. Repeated scrapes of the same source can double totals. Run each expression separately.</p>
 <h3 id="count-failed-scrapes">Count failed scrapes</h3>
-<pre><code class="language-promql">sum by (job) (up{job="node-exporter"} == bool 0)
+<pre><code class="language-promql">sum by (job) (up{job=&quot;node-exporter&quot;} == bool 0)
 </code></pre>
 <p>A successful scrape has <code>up=1</code>. A failed scrape has <code>up=0</code>. Ordinary <code>== 0</code> retains only failed samples with their original zero values. Summing those values gives zero even during an outage. The <code>bool</code> comparison converts each failure to one and success to zero. With samples 1, 0, 0 the sum is two. With no series the result is empty.</p>
 <h3 id="find-coverage-gaps">Find coverage gaps</h3>
-<pre><code class="language-promql">absent_over_time(up{job="node-exporter",instance="node-b:9100"}[5m])
+<pre><code class="language-promql">absent_over_time(up{job=&quot;node-exporter&quot;,instance=&quot;node-b:9100&quot;}[5m])
 </code></pre>
 <p>This returns one when the entire window lacks matching samples. A failed scrape still supplies a sample. Check the expected instance label against discovery. A job-wide absence check misses a single lost node when peers remain. Track expected inventory separately. A healthy scrape can also omit a particular metric after filtering or exporter changes.</p>
 <h3 id="query-through-powershell">Query through PowerShell</h3>
-<pre><code class="language-powershell">$query = [uri]::EscapeDataString('up{job="node-exporter"}')
-$reply = Invoke-RestMethod -Uri "$prom/api/v1/query?query=$query" -TimeoutSec 15 -ErrorAction Stop
-if ($reply.status -ne 'success' -or $reply.data.resultType -ne 'vector') { throw "Unexpected query response" }
+<pre><code class="language-powershell">$query = [uri]::EscapeDataString('up{job=&quot;node-exporter&quot;}')
+$reply = Invoke-RestMethod -Uri &quot;$prom/api/v1/query?query=$query&quot; -TimeoutSec 15 -ErrorAction Stop
+if ($reply.status -ne 'success' -or $reply.data.resultType -ne 'vector') { throw &quot;Unexpected query response&quot; }
 $reply.warnings
+$reply.infos
+if (!$reply.data.result) { throw &quot;Empty result. Verify discovery and labels.&quot; }
 $reply.data.result | ForEach-Object {
     [pscustomobject]@{ Instance = $_.metric.instance; Value = $_.value[1] }
 }
@@ -229,57 +230,57 @@ $reply.data.result | ForEach-Object {
 <p>The examples assume Linux cAdvisor counters, a single kubelet scrape of those metrics and application namespace <code>shop</code>. Exclude empty and infrastructure container labels. Inspect your series before applying these filters.</p>
 <h3 id="cpu-usage-in-cores">CPU usage in cores</h3>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  rate(container_cpu_usage_seconds_total{job="kubelet",namespace="shop",container!="",container!="POD"}[5m])
+  rate(container_cpu_usage_seconds_total{job=&quot;kubelet&quot;,namespace=&quot;shop&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 </code></pre>
 <p>Apply <code>rate</code> to each counter before aggregation so Prometheus can account for resets. A sustained 120 CPU-seconds over 300 seconds corresponds to 0.4 cores or 400m. Choose a window with enough samples for your scrape interval.</p>
 <h3 id="fraction-of-throttled-enforcement-periods">Fraction of throttled enforcement periods</h3>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  rate(container_cpu_cfs_throttled_periods_total{job="kubelet",namespace="shop",container!="",container!="POD"}[5m])
+  rate(container_cpu_cfs_throttled_periods_total{job=&quot;kubelet&quot;,namespace=&quot;shop&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 /
 (
   sum by (namespace, pod, container) (
-    rate(container_cpu_cfs_periods_total{job="kubelet",namespace="shop",container!="",container!="POD"}[5m])
+    rate(container_cpu_cfs_periods_total{job=&quot;kubelet&quot;,namespace=&quot;shop&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
   ) &gt; 0
 )
 </code></pre>
 <p>The denominator comparison keeps the original positive rate. A zero or missing denominator yields no ratio. For 30 throttled periods among 300, the fraction is 10%. It says nothing about how long each stall lasted. Check throttled seconds, CPU limits, application latency and host contention before recommending changes.</p>
 <h3 id="working-set-in-bytes">Working set in bytes</h3>
-<pre><code class="language-promql">container_memory_working_set_bytes{job="kubelet",namespace="shop",container!="",container!="POD"}
+<pre><code class="language-promql">container_memory_working_set_bytes{job=&quot;kubelet&quot;,namespace=&quot;shop&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}
 </code></pre>
 <p>This gauge can fall after a restart. Match the same container and time window to its limit and termination reason. Investigate duplicate series before summing memory.</p>
 <h3 id="restart-increase">Restart increase</h3>
 <pre><code class="language-promql">sum by (namespace, pod, uid) (
-  increase(kube_pod_container_status_restarts_total{job="kube-state-metrics",namespace="shop"}[15m])
+  increase(kube_pod_container_status_restarts_total{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;}[15m])
 )
 </code></pre>
 <p>Check that your exporter provides the Pod UID. A recreated Pod starts a new identity. The extrapolated increase can be fractional. Use termination details and previous logs from Chapter 056 to identify the failure.</p>
 <h2 id="10-lab-6--workload-availability-and-scheduling-promql">10. Lab 6 — Workload availability and scheduling PromQL</h2>
 <h3 id="deployment-shortfall">Deployment shortfall</h3>
 <pre><code class="language-promql">clamp_min(
-  kube_deployment_spec_replicas{job="kube-state-metrics",namespace="shop"}
-  - kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="shop"},
+  kube_deployment_spec_replicas{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;}
+  - kube_deployment_status_replicas_available{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;},
   0
 )
 </code></pre>
 <p>The two gauges must have matching labels apart from the metric name. A missing operand produces no result. A rollout can temporarily have extra available replicas, so floor the shortfall at zero. Compare with rollout status and customer impact.</p>
 <h3 id="pending-pods">Pending Pods</h3>
 <pre><code class="language-promql">sum by (namespace) (
-  kube_pod_status_phase{job="kube-state-metrics",namespace="shop",phase="Pending"}
+  kube_pod_status_phase{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,phase=&quot;Pending&quot;}
 )
 </code></pre>
 <p>Sum the phase indicators to preserve zero when all observed Pods are in other phases. An unassigned Pending Pod and an assigned Pod waiting on an image need different investigations.</p>
 <h3 id="find-nodes-without-a-true-ready-condition">Find nodes without a true Ready condition</h3>
-<pre><code class="language-promql">kube_node_status_condition{job="kube-state-metrics",condition="Ready",status="true"} == 0
+<pre><code class="language-promql">kube_node_status_condition{job=&quot;kube-state-metrics&quot;,condition=&quot;Ready&quot;,status=&quot;true&quot;} == 0
 </code></pre>
 <p>The filter returns zero-valued samples for nodes whose Ready condition is False or Unknown. Ready nodes drop out. To distinguish the two cases, inspect the active condition below.</p>
-<pre><code class="language-promql">kube_node_status_condition{job="kube-state-metrics",condition="Ready",status=~"false|unknown"} == 1
+<pre><code class="language-promql">kube_node_status_condition{job=&quot;kube-state-metrics&quot;,condition=&quot;Ready&quot;,status=~&quot;false|unknown&quot;} == 1
 </code></pre>
 <p>A missing node series appears in neither result. Avoid a bare <code>== bool 0</code> as an alert expression. Alert rules treat <strong>every returned series</strong> as active, including those with value zero.</p>
 <h3 id="regular-container-cpu-requests">Regular container CPU requests</h3>
 <pre><code class="language-promql">sum by (namespace) (
-  kube_pod_container_resource_requests{job="kube-state-metrics",namespace="shop",resource="cpu",unit="core"}
+  kube_pod_container_resource_requests{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,resource=&quot;cpu&quot;,unit=&quot;core&quot;}
 )
 </code></pre>
 <p>This sums exported container requests, including any completed Pods still represented. Effective scheduling demand can also depend on init containers, Pod overhead and Pod-level resources. Compare the same workload population and time interval before interpreting a usage-to-request ratio.</p>
@@ -315,23 +316,23 @@ $reply.data.result | ForEach-Object {
     interval: 1m
     rules:
       - record: job:node_exporter_failed_targets:sum
-        expr: sum by (job) (up{job="node-exporter"} == bool 0)
+        expr: sum by (job) (up{job=&quot;node-exporter&quot;} == bool 0)
       - alert: PrometheusTargetDown
-        expr: up{job="node-exporter"} == 0
+        expr: up{job=&quot;node-exporter&quot;} == 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Scrape failed for {{ $labels.instance }}"
+          summary: &quot;Scrape failed for {{ $labels.instance }}&quot;
       - alert: DeploymentUnavailableReplicas
         expr: |
-          kube_deployment_spec_replicas{job="kube-state-metrics",namespace="shop"}
-          - kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="shop"} &gt; 0
+          kube_deployment_spec_replicas{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;}
+          - kube_deployment_status_replicas_available{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;} &gt; 0
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "Replica shortfall for {{ $labels.namespace }}/{{ $labels.deployment }}"
+          summary: &quot;Replica shortfall for {{ $labels.namespace }}/{{ $labels.deployment }}&quot;
 </code></pre>
 <p>A target removed from discovery can stop matching the down alert once the series goes stale. Pair this rule with coverage checks against expected inventory. For Deployment alerts, account for planned rollouts, label changes, collector outages and maintenance. Verify rule state in Prometheus separately from notification delivery in Alertmanager.</p>
 <h3 id="local-rule-tests">Local rule tests</h3>
@@ -342,9 +343,9 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'up{job="node-exporter",instance="node-a:9100"}'
+      - series: 'up{job=&quot;node-exporter&quot;,instance=&quot;node-a:9100&quot;}'
         values: '1 1 1 1 1 1 1'
-      - series: 'up{job="node-exporter",instance="node-b:9100"}'
+      - series: 'up{job=&quot;node-exporter&quot;,instance=&quot;node-b:9100&quot;}'
         values: '0 0 0 0 0 0 1'
     alert_rule_test:
       - eval_time: 4m
@@ -358,7 +359,7 @@ tests:
               instance: node-b:9100
               severity: warning
             exp_annotations:
-              summary: "Scrape failed for node-b:9100"
+              summary: &quot;Scrape failed for node-b:9100&quot;
       - eval_time: 6m
         alertname: PrometheusTargetDown
         exp_alerts: []
@@ -366,23 +367,23 @@ tests:
       - expr: job:node_exporter_failed_targets:sum
         eval_time: 5m
         exp_samples:
-          - labels: 'job:node_exporter_failed_targets:sum{job="node-exporter"}'
+          - labels: 'job:node_exporter_failed_targets:sum{job=&quot;node-exporter&quot;}'
             value: 1
       - expr: job:node_exporter_failed_targets:sum
         eval_time: 6m
         exp_samples:
-          - labels: 'job:node_exporter_failed_targets:sum{job="node-exporter"}'
+          - labels: 'job:node_exporter_failed_targets:sum{job=&quot;node-exporter&quot;}'
             value: 0
-      - expr: absent_over_time(up{job="node-exporter",instance="node-c:9100"}[5m])
+      - expr: absent_over_time(up{job=&quot;node-exporter&quot;,instance=&quot;node-c:9100&quot;}[5m])
         eval_time: 5m
         exp_samples:
-          - labels: '{job="node-exporter",instance="node-c:9100"}'
+          - labels: '{job=&quot;node-exporter&quot;,instance=&quot;node-c:9100&quot;}'
             value: 1
   - interval: 1m
     input_series:
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="shop",deployment="api"}'
+      - series: 'kube_deployment_spec_replicas{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,deployment=&quot;api&quot;}'
         values: '3+0x11'
-      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="shop",deployment="api"}'
+      - series: 'kube_deployment_status_replicas_available{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,deployment=&quot;api&quot;}'
         values: '2+0x10 3'
     alert_rule_test:
       - eval_time: 9m
@@ -397,16 +398,16 @@ tests:
               deployment: api
               severity: warning
             exp_annotations:
-              summary: "Replica shortfall for shop/api"
+              summary: &quot;Replica shortfall for shop/api&quot;
       - eval_time: 11m
         alertname: DeploymentUnavailableReplicas
         exp_alerts: []
 </code></pre>
 <p>Run locally with a promtool release matching the intended Prometheus deployment.</p>
 <pre><code class="language-powershell">promtool check rules ch057.rules.yml
-if ($LASTEXITCODE -ne 0) { throw "Rule validation failed" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Rule validation failed&quot; }
 promtool test rules ch057.test.yml
-if ($LASTEXITCODE -ne 0) { throw "Rule tests failed" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Rule tests failed&quot; }
 </code></pre>
 <p>Expect both commands to succeed. The tests cover the pending, firing and resolved states, a recorded zero and a missing instance. A passing fixture cannot establish that actual discovery labels, scrape intervals or notification routes match these examples.</p>
 <h2 id="14-troubleshooting-matrix">14. Troubleshooting matrix</h2>
@@ -496,20 +497,20 @@ if ($LASTEXITCODE -ne 0) { throw "Rule tests failed" }
 <p>Record SLI impact, monitoring blind spots, query/rule changes, ownership and follow-up capacity actions.</p>
 <h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
 <ul>
-<li>☐ Metrics Server and Prometheus roles distinguished.</li>
-<li>☐ Metrics API health and <code>kubectl top</code> verified.</li>
-<li>☐ Resource usage compared with requests, limits and allocatable.</li>
-<li>☐ Prometheus targets and scrape health inspected.</li>
-<li>☐ PromQL for CPU, throttling, memory and restarts reviewed.</li>
-<li>☐ kube-state-metrics object-state queries validated.</li>
-<li>☐ Missing-series versus zero-value behavior understood.</li>
-<li>☐ Monitoring gap incident tabletop completed.</li>
-<li>☐ Retention, cardinality, security and HA architecture reviewed.</li>
-<li>☐ Alert and recording rules checked against actual metric labels.</li>
-<li>☐ Incident runbook and SLO acceptance documented.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Metrics Server and Prometheus roles distinguished.</li>
+<li>[ ] Metrics API health and <code>kubectl top</code> verified.</li>
+<li>[ ] Resource usage compared with requests, limits and allocatable.</li>
+<li>[ ] Prometheus targets and scrape health inspected.</li>
+<li>[ ] PromQL for CPU, throttling, memory and restarts reviewed.</li>
+<li>[ ] kube-state-metrics object-state queries validated.</li>
+<li>[ ] Missing-series versus zero-value behavior understood.</li>
+<li>[ ] Monitoring gap incident tabletop completed.</li>
+<li>[ ] Retention, cardinality, security and HA architecture reviewed.</li>
+<li>[ ] Alert and recording rules checked against actual metric labels.</li>
+<li>[ ] Incident runbook and SLO acceptance documented.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent technical review pending.</p>
 <h2 id="17-references">17. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">Kubernetes Resource Metrics Pipeline</a></li>
@@ -529,7 +530,6 @@ if ($LASTEXITCODE -ne 0) { throw "Rule tests failed" }
 <li><a href="https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md">cAdvisor metric definitions</a></li>
 <li><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md">kube-state-metrics node conditions</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="056-kubernetes-metrics-logs-and-events.html">← Previous · 056</a> · <a href="../index.html">Chapter index</a> · <a href="058-grafana-dashboards-and-alertmanager.html">Next · Chapter 058 — Grafana Dashboards and Alertmanager →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/057-metrics-server-and-prometheus.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/057-metrics-server-and-prometheus.md">Markdown source</a></footer></main></div></body></html>

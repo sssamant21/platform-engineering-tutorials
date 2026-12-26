@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 098 — Multi-Cluster Administration and Fleet Management · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 098 — Multi-Cluster Administration and Fleet Management</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-multi-cluster-architecture">1. Multi-cluster architecture</a><a href="#2-fleet-topology-and-tenancy-decisions">2. Fleet topology and tenancy decisions</a><a href="#3-lab-01--safe-fleet-inventory">3. Lab 01 — Safe fleet inventory</a><a href="#4-lab-02--kubeconfig-and-identity-separation">4. Lab 02 — Kubeconfig and identity separation</a><a href="#5-lab-03--fleet-metadata-and-ownership">5. Lab 03 — Fleet metadata and ownership</a><a href="#6-lab-04--fleet-gitops-repository-layout">6. Lab 04 — Fleet GitOps repository layout</a><a href="#7-lab-05--configuration-and-drift-detection">7. Lab 05 — Configuration and drift detection</a><a href="#8-lab-06--policy-consistency-and-security-posture">8. Lab 06 — Policy consistency and security posture</a><a href="#9-lab-07--cross-cluster-networking-and-dns">9. Lab 07 — Cross-cluster networking and DNS</a><a href="#10-lab-08--fleet-observability-and-alert-routing">10. Lab 08 — Fleet observability and alert routing</a><a href="#11-lab-09--upgrade-waves-and-compatibility">11. Lab 09 — Upgrade waves and compatibility</a><a href="#12-lab-10--backup-and-recovery-boundaries">12. Lab 10 — Backup and recovery boundaries</a><a href="#13-lab-11--controlled-cross-cluster-failover-rehearsal">13. Lab 11 — Controlled cross-cluster failover rehearsal</a><a href="#14-lab-12--fleet-incident-lost-api-connectivity">14. Lab 12 — Fleet incident: lost API connectivity</a><a href="#15-lab-13--fleet-incident-configuration-drift">15. Lab 13 — Fleet incident: configuration drift</a><a href="#16-lab-14--capacity-and-finops-across-clusters">16. Lab 14 — Capacity and FinOps across clusters</a><a href="#17-lab-15--fleet-governance-acceptance">17. Lab 15 — Fleet governance acceptance</a><a href="#18-fleet-operations-runbook">18. Fleet operations runbook</a><a href="#19-cleanup-and-production-guardrails">19. Cleanup and production guardrails</a><a href="#references">References</a></aside><main><div class="kicker">Part 20 — Advanced Platform Engineering</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-098--multi-cluster-administration-and-fleet-management">Chapter 098 — Multi-Cluster Administration and Fleet Management</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 20 — Advanced Platform Engineering and Production Operations</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, cloud architects<br/>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-multi-cluster-architecture">1. Multi-cluster architecture</a><a href="#2-fleet-topology-and-tenancy-decisions">2. Fleet topology and tenancy decisions</a><a href="#3-lab-01--safe-fleet-inventory">3. Lab 01 — Safe fleet inventory</a><a href="#4-lab-02--kubeconfig-and-identity-separation">4. Lab 02 — Kubeconfig and identity separation</a><a href="#5-lab-03--fleet-metadata-and-ownership">5. Lab 03 — Fleet metadata and ownership</a><a href="#6-lab-04--fleet-gitops-repository-layout">6. Lab 04 — Fleet GitOps repository layout</a><a href="#7-lab-05--configuration-and-drift-detection">7. Lab 05 — Configuration and drift detection</a><a href="#8-lab-06--policy-consistency-and-security-posture">8. Lab 06 — Policy consistency and security posture</a><a href="#9-lab-07--cross-cluster-networking-and-dns">9. Lab 07 — Cross-cluster networking and DNS</a><a href="#10-lab-08--fleet-observability-and-alert-routing">10. Lab 08 — Fleet observability and alert routing</a><a href="#11-lab-09--upgrade-waves-and-compatibility">11. Lab 09 — Upgrade waves and compatibility</a><a href="#12-lab-10--backup-and-recovery-boundaries">12. Lab 10 — Backup and recovery boundaries</a><a href="#13-lab-11--controlled-cross-cluster-failover-rehearsal">13. Lab 11 — Controlled cross-cluster failover rehearsal</a><a href="#14-lab-12--fleet-incident-lost-api-connectivity">14. Lab 12 — Fleet incident: lost API connectivity</a><a href="#15-lab-13--fleet-incident-configuration-drift">15. Lab 13 — Fleet incident: configuration drift</a><a href="#16-lab-14--capacity-and-finops-across-clusters">16. Lab 14 — Capacity and FinOps across clusters</a><a href="#17-lab-15--fleet-governance-acceptance">17. Lab 15 — Fleet governance acceptance</a><a href="#18-fleet-operations-runbook">18. Fleet operations runbook</a><a href="#19-cleanup-and-production-guardrails">19. Cleanup and production guardrails</a><a href="#references">References</a></aside><main><div class="kicker">Part 20 — Advanced Platform Engineering and Production Operations</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-098--multi-cluster-administration-and-fleet-management">Chapter 098 — Multi-Cluster Administration and Fleet Management</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 20 — Advanced Platform Engineering and Production Operations</strong><br />
+<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
+<strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, cloud architects<br />
 <strong>Prerequisites:</strong> Chapters 006–010, 041–050, 071–090, 091–097; kubectl, PowerShell 7.4 or newer, Git, read access to cloud cluster inventories, and at least two disposable clusters for the labs.</p>
 <h2 id="learning-outcomes">Learning outcomes</h2>
 <p>Verify two independently identified clusters, compare their configuration, route a test request to a known backend and rehearse recovery. Distinguish management access, application availability and data recovery using separate evidence.</p>
@@ -95,12 +93,12 @@ $PSNativeCommandUseErrorActionPreference = $false
 function Read-Ch098Site($site) {
     $entry = [pscustomobject]@{
         Site = $site
-        Id = Read-Host "$site approved fleet ID"
-        File = Read-Host "$site absolute kubeconfig path"
-        Context = Read-Host "$site context name"
-        Server = Read-Host "$site approved HTTPS API URL"
-        Subject = Read-Host "$site expected Kubernetes username"
-        Marker = Read-Host "$site enrolled kube-system UID"
+        Id = Read-Host &quot;$site approved fleet ID&quot;
+        File = Read-Host &quot;$site absolute kubeconfig path&quot;
+        Context = Read-Host &quot;$site context name&quot;
+        Server = Read-Host &quot;$site approved HTTPS API URL&quot;
+        Subject = Read-Host &quot;$site expected Kubernetes username&quot;
+        Marker = Read-Host &quot;$site enrolled kube-system UID&quot;
     }
     if (!$entry.Id -or !$entry.Context -or !$entry.Subject -or !$entry.Marker -or
         $entry.Server -notlike 'https://*' -or !(Test-Path -LiteralPath $entry.File -PathType Leaf)) {
@@ -111,7 +109,7 @@ function Read-Ch098Site($site) {
 }
 function Invoke-Ch098Kube($target) {
     kubectl --kubeconfig $target.File --context $target.Context '--request-timeout=15s' @args
-    if ($LASTEXITCODE -ne 0) { throw "kubectl failed at $($target.Site)" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;kubectl failed at $($target.Site)&quot; }
 }
 function Confirm-Ch098Site($target) {
     $config = Invoke-Ch098Kube $target config view --minify -o json | ConvertFrom-Json
@@ -124,7 +122,7 @@ function Confirm-Ch098Site($target) {
 }
 function Confirm-Ch098Pair($left,$right) {
     foreach ($key in @('Site','Id','File','Server','Marker')) {
-        if ($left.$key -eq $right.$key) { throw "Duplicate $key" }
+        if ($left.$key -eq $right.$key) { throw &quot;Duplicate $key&quot; }
     }
     Confirm-Ch098Site $left
     Confirm-Ch098Site $right
@@ -208,16 +206,16 @@ foreach ($site in $fleet) {
 <pre><code class="language-powershell">function Get-Ch098Baseline($target) {
     Confirm-Ch098Site $target
     $version = Invoke-Ch098Kube $target version -o json | ConvertFrom-Json
-    "version=$($version.serverVersion.gitVersion)"
+    &quot;version=$($version.serverVersion.gitVersion)&quot;
     $crds = Invoke-Ch098Kube $target get crds -o json | ConvertFrom-Json
     foreach ($crd in $crds.items) {
         foreach ($v in $crd.spec.versions) {
-            "crd=$($crd.metadata.name)|$($v.name)|served=$($v.served)|storage=$($v.storage)"
+            &quot;crd=$($crd.metadata.name)|$($v.name)|served=$($v.served)|storage=$($v.storage)&quot;
         }
     }
     $classes = Invoke-Ch098Kube $target get storageclasses -o json | ConvertFrom-Json
     foreach ($sc in $classes.items) {
-        "storage=$($sc.metadata.name)|$($sc.provisioner)|$($sc.reclaimPolicy)|$($sc.volumeBindingMode)"
+        &quot;storage=$($sc.metadata.name)|$($sc.provisioner)|$($sc.reclaimPolicy)|$($sc.volumeBindingMode)&quot;
     }
 }
 Confirm-Ch098Pair $a $b
@@ -312,15 +310,15 @@ spec:
       containers:
         - name: web
           image: busybox@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          command: ["sh", "-ec", "echo $SITE &gt; /tmp/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp"]
+          command: [&quot;sh&quot;, &quot;-ec&quot;, &quot;echo $SITE &gt; /tmp/index.html &amp;&amp; exec httpd -f -p 8080 -h /tmp&quot;]
           env:
             - name: SITE
               valueFrom:
                 fieldRef:
-                  fieldPath: "metadata.labels['site']"
+                  fieldPath: &quot;metadata.labels['site']&quot;
           securityContext:
             allowPrivilegeEscalation: false
-            capabilities: {drop: ["ALL"]}
+            capabilities: {drop: [&quot;ALL&quot;]}
           resources:
             requests: {cpu: 10m, memory: 16Mi}
             limits: {cpu: 100m, memory: 64Mi}
@@ -364,14 +362,26 @@ foreach ($site in $fleet) {
 <p>Use the approved GitOps waves in section 6. Run this check after each sync, first for A, then for B after approval.</p>
 <pre><code class="language-powershell">function Test-Ch098Rollout($target) {
     Confirm-Ch098Site $target
-    kubectl --kubeconfig $target.File --context $target.Context -n ch098 rollout status deployment/demo --timeout=180s
+    $revision = Read-Host 'Approved positive Deployment revision for this site'
+    if ($revision -notmatch '^[1-9][0-9]*$') { throw 'Invalid revision' }
+    $before = Invoke-Ch098Kube $target -n ch098 get deployment/demo -o json | ConvertFrom-Json
+    if (!$before.metadata.uid -or $before.metadata.deletionTimestamp -or
+        $before.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision) { throw 'Check selected revision' }
+    kubectl --kubeconfig $target.File --context $target.Context -n ch098 rollout status deployment/demo &quot;--revision=$revision&quot; --timeout=180s
     if ($LASTEXITCODE -ne 0) { throw 'Hold the wave' }
+    $after = Invoke-Ch098Kube $target -n ch098 get deployment/demo -o json | ConvertFrom-Json
+    if ($after.metadata.uid -cne $before.metadata.uid -or $after.metadata.deletionTimestamp -or
+        $after.metadata.generation -ne $before.metadata.generation -or
+        $after.status.observedGeneration -ne $after.metadata.generation -or
+        $after.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision -or
+        $after.spec.replicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.status.availableReplicas -ne 2) { throw 'Hold for stable two-replica rollout evidence' }
     Invoke-Ch098Kube $target -n ch098 get endpointslices -l kubernetes.io/service-name=demo -o yaml
 }
 Test-Ch098Rollout $a
 </code></pre>
 <ol>
-<li>Verify the pinned revision, ready endpoints and TLS response <code>a</code> from the private A frontend. Repeat with <code>Test-Ch098Rollout $b</code> and expect <code>b</code> from B. Correlate request IDs with frontend logs and the actual backend Pods.</li>
+<li>The requested Deployment revision is a per-cluster rollout number. Verify the pinned Git revision separately, ready endpoints and TLS response <code>a</code> from the private A frontend. Repeat with <code>Test-Ch098Rollout $b</code> and expect <code>b</code> from B. Correlate request IDs with frontend logs and the actual backend Pods.</li>
 <li>Record original routing weights, DNS TTL, error and latency limits, rollback owner and start time. Confirm a fresh client reaches A through the test name. Shift only test traffic to B.</li>
 <li>Check fresh and persistent connections through the test name. Account for DNS caching and connection draining. Stop on mixed responses beyond the agreed window, unhealthy endpoints or SLO breach. Restore the recorded route to healthy A if safe, otherwise isolate the test and escalate.</li>
 <li>Record the first sustained healthy B interval. Return traffic to A and verify responses and routing logs again.</li>
@@ -407,18 +417,18 @@ foreach ($site in $fleet) {
 <p>At an effective $0.25 per node-hour, four continuously running standby nodes cost $720 over 720 hours. Add disks, load balancers, control planes, replication traffic, egress and shared services. Reconcile discounts and commitments against invoices. Before reducing standby capacity, demonstrate that quota, provisioning time, zone distribution, storage attachment and application warm-up still meet the recovery objective.</p>
 <h2 id="17-lab-15--fleet-governance-acceptance">17. Lab 15 — Fleet governance acceptance</h2>
 <ul>
-<li>☐ Every cluster has a unique identity, owner, environment and inventory record.</li>
-<li>☐ Cloud accounts/projects/subscriptions and credentials are segregated.</li>
-<li>☐ GitOps scopes, production approvals and exception process tested.</li>
-<li>☐ Security baselines and justified differences documented.</li>
-<li>☐ Network and DNS paths validated with negative security controls.</li>
-<li>☐ Telemetry and alerts include correct cluster attribution.</li>
-<li>☐ Upgrade waves and add-on compatibility reviewed.</li>
-<li>☐ Backups, keys and data restoration paths verified.</li>
-<li>☐ Cross-cluster failover measured against stated RPO/RTO.</li>
-<li>☐ API connectivity loss and drift recovery rehearsed.</li>
-<li>☐ Shared and per-cluster costs reconciled.</li>
-<li>☐ Runtime evidence and independent technical review recorded.</li>
+<li>[ ] Every cluster has a unique identity, owner, environment and inventory record.</li>
+<li>[ ] Cloud accounts/projects/subscriptions and credentials are segregated.</li>
+<li>[ ] GitOps scopes, production approvals and exception process tested.</li>
+<li>[ ] Security baselines and justified differences documented.</li>
+<li>[ ] Network and DNS paths validated with negative security controls.</li>
+<li>[ ] Telemetry and alerts include correct cluster attribution.</li>
+<li>[ ] Upgrade waves and add-on compatibility reviewed.</li>
+<li>[ ] Backups, keys and data restoration paths verified.</li>
+<li>[ ] Cross-cluster failover measured against stated RPO/RTO.</li>
+<li>[ ] API connectivity loss and drift recovery rehearsed.</li>
+<li>[ ] Shared and per-cluster costs reconciled.</li>
+<li>[ ] Runtime evidence and independent technical review recorded.</li>
 </ul>
 <p>For each item retain the site IDs, UTC window, expected and actual results, sanitized evidence, owner and unresolved risk. Leave untested items open.</p>
 <h2 id="18-fleet-operations-runbook">18. Fleet operations runbook</h2>
@@ -487,7 +497,6 @@ foreach ($site in $fleet) {
 <li><a href="https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/">Multi-Cluster Services API</a></li>
 </ul>
 <p><strong>Draft.</strong> Local API checks cover a subset of these exercises. Full fleet execution and independent review remain pending.</p>
-<hr/>
+<hr />
 <p><a href="097-gpu-scheduling-and-ai-workloads.html">← Previous · 097</a> · <a href="../index.html">Chapter index</a> · <a href="099-production-change-management-and-sre-runbooks.html">Next · Chapter 099 — Production Change Management and SRE Runbooks →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/098-multi-cluster-administration-and-fleet-management.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/098-multi-cluster-administration-and-fleet-management.md">Markdown source</a></footer></main></div></body></html>

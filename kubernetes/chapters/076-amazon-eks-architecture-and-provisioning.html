@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 076 — Amazon EKS Architecture and Provisioning · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 076 — Amazon EKS Architecture and Provisioning</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-objectives">1. Production scenario and objectives</a><a href="#2-eks-architecture-and-responsibility-boundaries">2. EKS architecture and responsibility boundaries</a><a href="#3-lab-1--verify-tools-aws-identity-and-region">3. Lab 1 — Verify tools, AWS identity and region</a><a href="#4-lab-2--inventory-existing-eks-and-aws-prerequisites">4. Lab 2 — Inventory existing EKS and AWS prerequisites</a><a href="#5-lab-3--design-vpc-and-subnet-topology">5. Lab 3 — Design VPC and subnet topology</a><a href="#6-lab-4--understand-eks-api-endpoint-access">6. Lab 4 — Understand EKS API endpoint access</a><a href="#7-lab-5--iam-roles-eks-access-entries-and-authorization">7. Lab 5 — IAM roles, EKS access entries and authorization</a><a href="#8-lab-6--select-compute-managed-nodes-fargate-or-karpenter">8. Lab 6 — Select compute: managed nodes, Fargate or Karpenter</a><a href="#9-lab-7--plan-and-verify-eks-add-ons">9. Lab 7 — Plan and verify EKS add-ons</a><a href="#10-lab-8--provisioning-with-eksctl-design-and-optional-staging-execution">10. Lab 8 — Provisioning with eksctl (design and optional staging execution)</a><a href="#11-lab-9--provisioning-with-terraform-and-iac-governance">11. Lab 9 — Provisioning with Terraform and IaC governance</a><a href="#12-lab-10--validate-cluster-creation-and-kubeconfig">12. Lab 10 — Validate cluster creation and kubeconfig</a><a href="#13-lab-11--test-scheduling-dns-and-internal-http">13. Lab 11 — Test scheduling, DNS and internal HTTP</a><a href="#14-lab-12--production-readiness-and-failure-tabletop">14. Lab 12 — Production readiness and failure tabletop</a><a href="#15-operational-observability-and-cost-controls">15. Operational observability and cost controls</a><a href="#16-eks-production-provisioning-runbook">16. EKS production provisioning runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-safeguards">18. Cleanup and safeguards</a><a href="#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 16 — Amazon EKS Administration</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-076--amazon-eks-architecture-and-provisioning">Chapter 076 — Amazon EKS Architecture and Provisioning</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 16 — Managed Kubernetes on AWS and Azure</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes platform engineers, AWS cloud engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-objectives">1. Production scenario and objectives</a><a href="#2-eks-architecture-and-responsibility-boundaries">2. EKS architecture and responsibility boundaries</a><a href="#3-lab-1--verify-tools-aws-identity-and-region">3. Lab 1 — Verify tools, AWS identity and region</a><a href="#4-lab-2--inventory-existing-eks-and-aws-prerequisites">4. Lab 2 — Inventory existing EKS and AWS prerequisites</a><a href="#5-lab-3--design-vpc-and-subnet-topology">5. Lab 3 — Design VPC and subnet topology</a><a href="#6-lab-4--understand-eks-api-endpoint-access">6. Lab 4 — Understand EKS API endpoint access</a><a href="#7-lab-5--iam-roles-eks-access-entries-and-authorization">7. Lab 5 — IAM roles, EKS access entries and authorization</a><a href="#8-lab-6--select-compute-managed-nodes-fargate-or-karpenter">8. Lab 6 — Select compute: managed nodes, Fargate or Karpenter</a><a href="#9-lab-7--plan-and-verify-eks-add-ons">9. Lab 7 — Plan and verify EKS add-ons</a><a href="#10-lab-8--provisioning-with-eksctl-design-and-optional-staging-execution">10. Lab 8 — Provisioning with eksctl (design and optional staging execution)</a><a href="#11-lab-9--provisioning-with-terraform-and-iac-governance">11. Lab 9 — Provisioning with Terraform and IaC governance</a><a href="#12-lab-10--validate-cluster-creation-and-kubeconfig">12. Lab 10 — Validate cluster creation and kubeconfig</a><a href="#13-lab-11--test-scheduling-dns-and-internal-http">13. Lab 11 — Test scheduling, DNS and internal HTTP</a><a href="#14-lab-12--production-readiness-and-failure-tabletop">14. Lab 12 — Production readiness and failure tabletop</a><a href="#15-operational-observability-and-cost-controls">15. Operational observability and cost controls</a><a href="#16-eks-production-provisioning-runbook">16. EKS production provisioning runbook</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-safeguards">18. Cleanup and safeguards</a><a href="#19-chapter-acceptance-checklist">19. Chapter acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 16 — Amazon EKS Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-076--amazon-eks-architecture-and-provisioning">Chapter 076 — Amazon EKS Architecture and Provisioning</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 16 — Amazon EKS Administration</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes platform engineers, AWS cloud engineers<br />
 <strong>Prerequisites:</strong> Chapters 001–015, 026–030, 061–070; AWS account with approved permissions; Windows PowerShell; AWS CLI v2; kubectl; optional eksctl and Terraform</p>
 <h2 id="1-production-scenario-and-objectives">1. Production scenario and objectives</h2>
 <p>A platform team needs to deploy a new Amazon EKS cluster for a customer-facing application and stateful services. The cluster must use private networking, controlled API access, auditable IAM authentication, supported add-ons, and node capacity across availability zones. The design must support future autoscaling, disaster recovery, cost governance and controlled Kubernetes version upgrades.</p>
@@ -66,11 +64,13 @@ $awsProfile = Read-Host 'Approved staging AWS profile'
 $region = Read-Host 'Approved AWS Region'
 $account = Read-Host 'Expected staging account ID'
 if (!$awsProfile -or !$region -or $account -notmatch '^[0-9]{12}$') { throw 'Check staging inputs' }
+$approvedCaller = Read-Host 'Exact approved STS caller ARN for this session'
+if (!$approvedCaller) { throw 'Approved caller required' }
 function Confirm-Ch076Account {
     $raw = aws sts get-caller-identity --profile $awsProfile --region $region --output json
     if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Check credentials and STS connectivity' }
     $caller = $raw | ConvertFrom-Json
-    if ($caller.Account -ne $account) { throw 'Unexpected AWS account' }
+    if ($caller.Account -ne $account -or $caller.Arn -cne $approvedCaller) { throw 'Unexpected AWS account or session' }
     $caller.Arn
 }
 Confirm-Ch076Account
@@ -82,9 +82,9 @@ aws eks describe-cluster-versions --version-status STANDARD_SUPPORT --region $re
 aws ec2 describe-vpcs --region $region --profile $awsProfile --query 'Vpcs[].{VpcId:VpcId,Cidr:CidrBlock,State:State}' --output table
 $vpcId = Read-Host 'Approved staging VPC ID'
 if ($vpcId -notmatch '^vpc-[0-9a-f]+$') { throw 'Check VPC ID' }
-aws ec2 describe-subnets --region $region --profile $awsProfile --filters "Name=vpc-id,Values=$vpcId" --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,Cidr:CidrBlock,Free:AvailableIpAddressCount}' --output table
-aws ec2 describe-route-tables --region $region --profile $awsProfile --filters "Name=vpc-id,Values=$vpcId"
-aws ec2 describe-vpc-endpoints --region $region --profile $awsProfile --filters "Name=vpc-id,Values=$vpcId"
+aws ec2 describe-subnets --region $region --profile $awsProfile --filters &quot;Name=vpc-id,Values=$vpcId&quot; --query 'Subnets[].{Id:SubnetId,AZ:AvailabilityZone,Cidr:CidrBlock,Free:AvailableIpAddressCount}' --output table
+aws ec2 describe-route-tables --region $region --profile $awsProfile --filters &quot;Name=vpc-id,Values=$vpcId&quot;
+aws ec2 describe-vpc-endpoints --region $region --profile $awsProfile --filters &quot;Name=vpc-id,Values=$vpcId&quot;
 </code></pre>
 <p>Stop on failed inventory. Confirm that the selected version is supported by the provisioning tool, node image and add-ons. Trace each subnet to its actual route table, including implicit main-table associations.</p>
 <h3 id="inventory-worksheet">Inventory worksheet</h3>
@@ -263,25 +263,25 @@ kind: ClusterConfig
 metadata:
   name: ch076-eks-lab
   region: us-east-1
-  version: "REPLACE_VERSION"
+  version: &quot;REPLACE_VERSION&quot;
   tags:
     environment: staging
     owner: platform-team
 accessConfig:
   authenticationMode: API
 vpc:
-  id: "REPLACE_VPC_ID"
+  id: &quot;REPLACE_VPC_ID&quot;
   subnets:
     private:
       us-east-1a:
-        id: "REPLACE_SUBNET_A"
+        id: &quot;REPLACE_SUBNET_A&quot;
       us-east-1b:
-        id: "REPLACE_SUBNET_B"
+        id: &quot;REPLACE_SUBNET_B&quot;
   clusterEndpoints:
     publicAccess: true
     privateAccess: true
   publicAccessCIDRs:
-    - "REPLACE_APPROVED_EGRESS_IPV4/32"
+    - &quot;REPLACE_APPROVED_EGRESS_IPV4/32&quot;
 managedNodeGroups:
   - name: general
     instanceType: t3.large
@@ -299,16 +299,23 @@ managedNodeGroups:
 <p>The Region comes from the file. Check that the AZs support EKS in this account. Validate egress, cluster creator privileges, recovery admin access, required roles, logging and add-on ownership before running. The example relies on eksctl to create supporting resources and does not configure every production control. Two desired nodes do not guarantee one node in each AZ.</p>
 <pre><code class="language-powershell">eksctl version
 $cfg = '.\ch076-eksctl.yaml'
+$reviewHash = $null
+$initialHash = (Get-FileHash -LiteralPath $cfg -Algorithm SHA256 -ErrorAction Stop).Hash
 $design = Get-Content -LiteralPath $cfg -Raw -ErrorAction Stop
 if ($design -match 'REPLACE_|0\.0\.0\.0/0|::/0') { throw 'Resolve placeholders and public exposure' }
-if ($design -notmatch "(?m)^  region: $region\s*$" -or !$design.Contains($vpcId)) { throw 'Reconcile Region and VPC' }
+if ($design -notmatch &quot;(?m)^  region: $region\s*$&quot; -or !$design.Contains($vpcId)) { throw 'Reconcile Region and VPC' }
 Confirm-Ch076Account
+if ($design -cnotmatch '(?m)^  name: ch076-eks-lab[ \t]*\r?$') { throw 'Check the cluster name in metadata' }
+if ($env:AWS_ACCESS_KEY_ID -or $env:AWS_SECRET_ACCESS_KEY -or $env:AWS_SESSION_TOKEN) {
+    throw 'Use a clean profile-based session for the eksctl dry run'
+}
 $savedProfile = $env:AWS_PROFILE
 try {
     $env:AWS_PROFILE = $awsProfile
     eksctl create cluster --config-file $cfg --dry-run
     if ($LASTEXITCODE -ne 0) { throw 'Review eksctl configuration' }
-    $reviewHash = (Get-FileHash -LiteralPath $cfg -Algorithm SHA256).Hash
+    if ((Get-FileHash -LiteralPath $cfg -Algorithm SHA256 -ErrorAction Stop).Hash -cne $initialHash) { throw 'File changed during review' }
+    $reviewHash = $initialHash
 } finally {
     $env:AWS_PROFILE = $savedProfile
 }
@@ -360,6 +367,12 @@ $ctx = 'ch076-staging'
 aws eks update-kubeconfig --name $cluster --region $region --profile $awsProfile --kubeconfig $kube --alias $ctx
 if ($LASTEXITCODE -ne 0) { throw 'Check EKS permissions' }
 function Confirm-Ch076Cluster {
+    Confirm-Ch076Account
+    $fresh = aws eks describe-cluster --name $cluster --region $region --profile $awsProfile --query cluster --output json --no-cli-pager
+    if ($LASTEXITCODE -ne 0 -or !$fresh) { throw 'Cannot verify cluster' }
+    $active = $fresh | ConvertFrom-Json
+    if (!$approvedArn -or $active.arn -cne $approvedArn -or $active.status -ne 'ACTIVE' -or
+        $active.endpoint -cne $eks.endpoint -or $active.resourcesVpcConfig.vpcId -cne $vpcId) { throw 'Cluster changed' }
     $url = kubectl --kubeconfig $kube --context $ctx config view --minify -o 'jsonpath={.clusters[0].cluster.server}'
     if ($LASTEXITCODE -ne 0 -or !$url -or $url -cne $eks.endpoint) { throw 'Unexpected API endpoint' }
 }
@@ -417,8 +430,8 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
-              drop: ["ALL"]
-          command: ["/bin/sh", "-ec"]
+              drop: [&quot;ALL&quot;]
+          command: [&quot;/bin/sh&quot;, &quot;-ec&quot;]
           args:
             - |
               mkdir /tmp/site
@@ -497,12 +510,12 @@ spec:
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:
-          drop: ["ALL"]
-      command: ["/bin/sh", "-ec"]
+          drop: [&quot;ALL&quot;]
+      command: [&quot;/bin/sh&quot;, &quot;-ec&quot;]
       args:
         - |
           reply=$(wget -T 5 -qO- http://web/)
-          test "$reply" = ch076-ok
+          test &quot;$reply&quot; = ch076-ok
           echo ch076-ok
       resources:
         requests:
@@ -521,7 +534,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Inspect DNS, endpoints, network policy and client logs'
 }
 $reply = kubectl --kubeconfig $kube --context $ctx -n ch076 logs check -c client
-if ($LASTEXITCODE -ne 0 -or $reply -cne 'ch076-ok') { throw 'Unexpected HTTP result' }
+if ($LASTEXITCODE -ne 0 -or @($reply).Count -ne 1 -or [string]$reply -cne 'ch076-ok') { throw 'Unexpected HTTP result' }
 </code></pre>
 <p>A pass proves one working in-cluster name and HTTP path. It does not establish traffic distribution, cross-AZ resilience, external ingress or storage durability. For a separate authorized storage check, use a disposable claim, verify the driver and zone, write a unique marker and verify it after remounting on a replacement Pod. Check reclaim policy and charges first. Record storage as untested until that succeeds.</p>
 <h2 id="14-lab-12--production-readiness-and-failure-tabletop">14. Lab 12 — Production readiness and failure tabletop</h2>
@@ -673,22 +686,22 @@ kubectl --kubeconfig $kube --context $ctx -n ch076 get 'pods,services,deployment
 <p><strong>Do not delete an EKS cluster, VPC, node group, KMS key or shared IAM role as routine tutorial cleanup.</strong> A lab-owned cluster can be decommissioned only under a separate reviewed plan that checks PVC reclaim policies, snapshots, load balancers, Terraform state, CloudFormation stacks and residual AWS charges.</p>
 <h2 id="19-chapter-acceptance-checklist">19. Chapter acceptance checklist</h2>
 <ul>
-<li>☐ AWS account/region and short-lived identity verified.</li>
-<li>☐ EKS architecture and responsibility boundaries documented.</li>
-<li>☐ VPC, subnets, routing and Pod IP capacity modeled.</li>
-<li>☐ API endpoint exposure and access paths reviewed.</li>
-<li>☐ IAM roles, access entries and RBAC designed.</li>
-<li>☐ Managed node groups/Fargate/Karpenter selection justified.</li>
-<li>☐ VPC CNI, CoreDNS, kube-proxy and CSI add-ons planned.</li>
-<li>☐ eksctl configuration reviewed or marked not run.</li>
-<li>☐ Terraform/IaC governance and drift strategy documented.</li>
-<li>☐ Cluster/kubeconfig validation performed or marked not run.</li>
-<li>☐ Staging smoke test performed or marked not run.</li>
-<li>☐ Operational alerts, budgets and ownership assigned.</li>
-<li>☐ Failure tabletop and troubleshooting completed.</li>
-<li>☐ Independent technical review and runtime validation completed before marking Lab Validated.</li>
+<li>[ ] AWS account/region and short-lived identity verified.</li>
+<li>[ ] EKS architecture and responsibility boundaries documented.</li>
+<li>[ ] VPC, subnets, routing and Pod IP capacity modeled.</li>
+<li>[ ] API endpoint exposure and access paths reviewed.</li>
+<li>[ ] IAM roles, access entries and RBAC designed.</li>
+<li>[ ] Managed node groups/Fargate/Karpenter selection justified.</li>
+<li>[ ] VPC CNI, CoreDNS, kube-proxy and CSI add-ons planned.</li>
+<li>[ ] eksctl configuration reviewed or marked not run.</li>
+<li>[ ] Terraform/IaC governance and drift strategy documented.</li>
+<li>[ ] Cluster/kubeconfig validation performed or marked not run.</li>
+<li>[ ] Staging smoke test performed or marked not run.</li>
+<li>[ ] Operational alerts, budgets and ownership assigned.</li>
+<li>[ ] Failure tabletop and troubleshooting completed.</li>
+<li>[ ] Independent technical review and runtime validation completed before marking Lab Validated.</li>
 </ul>
-<p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
+<p><strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending.</p>
 <h2 id="20-references">20. References</h2>
 <ul>
 <li><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">Amazon EKS User Guide</a></li>
@@ -714,7 +727,6 @@ kubectl --kubeconfig $kube --context $ctx -n ch076 get 'pods,services,deployment
 <li><a href="https://karpenter.sh/docs/">Karpenter Documentation</a></li>
 <li><a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs">Terraform AWS Provider</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="075-disaster-recovery-simulation-project.html">← Previous · 075</a> · <a href="../index.html">Chapter index</a> · <a href="077-eks-node-groups-and-karpenter.html">Next · Chapter 077 — EKS Node Groups and Karpenter →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/076-amazon-eks-architecture-and-provisioning.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/076-amazon-eks-architecture-and-provisioning.md">Markdown source</a></footer></main></div></body></html>

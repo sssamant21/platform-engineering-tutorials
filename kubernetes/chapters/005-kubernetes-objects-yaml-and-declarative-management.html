@@ -1,8 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 005 — Kubernetes Objects, YAML and Declarative Management · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 005 — Kubernetes Objects, YAML and Declarative Management</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-kubernetes-api-object-model">2. Kubernetes API object model</a><a href="#3-yaml-fundamentals">3. YAML fundamentals</a><a href="#4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</a><a href="#5-prerequisites-and-safety">5. Prerequisites and safety</a><a href="#6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</a><a href="#7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</a><a href="#8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</a><a href="#9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</a><a href="#10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</a><a href="#11-cleanup-and-rollback">11. Cleanup and rollback</a><a href="#12-acceptance-checklist">12. Acceptance checklist</a><a href="#13-knowledge-check">13. Knowledge check</a><a href="#14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</a></aside><main><div class="kicker">Part 01 — Kubernetes Fundamentals</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-005--kubernetes-objects-yaml-and-declarative-management">Chapter 005 — Kubernetes Objects, YAML and Declarative Management</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-kubernetes-api-object-model">2. Kubernetes API object model</a><a href="#3-yaml-fundamentals">3. YAML fundamentals</a><a href="#4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</a><a href="#5-prerequisites-and-safety">5. Prerequisites and safety</a><a href="#6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</a><a href="#7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</a><a href="#8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</a><a href="#9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</a><a href="#10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</a><a href="#11-cleanup-and-rollback">11. Cleanup and rollback</a><a href="#12-acceptance-checklist">12. Acceptance checklist</a><a href="#13-knowledge-check">13. Knowledge check</a><a href="#14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</a></aside><main><div class="kicker">Part 01 — Kubernetes Fundamentals</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-005--kubernetes-objects-yaml-and-declarative-management">Chapter 005 — Kubernetes Objects, YAML and Declarative Management</h1>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 01 — Kubernetes Fundamentals · <strong>Level:</strong> Beginner–Intermediate · <strong>Status:</strong> Draft — hands-on lab not independently executed</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>After completing this chapter, you should be able to:</p>
@@ -259,7 +257,7 @@ metadata:
   labels:
     app: web
 data:
-  MESSAGE: "hello-kubernetes"
+  MESSAGE: &quot;hello-kubernetes&quot;
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -269,7 +267,7 @@ metadata:
   labels:
     app: web
   annotations:
-    training.example.com/owner: "platform-team"
+    training.example.com/owner: &quot;platform-team&quot;
 spec:
   replicas: 2
   selector:
@@ -365,6 +363,7 @@ Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-scaled.yaml
     if (!$env:KUBECTL_EXTERNAL_DIFF -and !(Get-Command diff.exe -CommandType Application -ErrorAction SilentlyContinue)) {
         throw 'Configure a trusted diff executable before continuing'
     }
+    if (!(Test-Path -LiteralPath $labConfig -PathType Leaf)) { throw 'Missing lab configuration' }
     &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 diff -f $file
     $code = $LASTEXITCODE
     if ($code -eq 0) { throw 'No change detected. Check the live and desired counts.' }
@@ -388,8 +387,9 @@ $recovered = $false
 for ($i = 0; $i -lt 36; $i++) {
     $after = (Invoke-Ch005Kubectl --request-timeout=10s -n ch005 get pods -l app=web -o json | ConvertFrom-Json).items
     $new = @($after | Where-Object { $_.metadata.uid -notin $before.metadata.uid })
-    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and $_.status.containerStatuses -and $_.status.containerStatuses[0].ready })
-    if ($after.Count -eq 3 -and $new.Count -eq 1 -and $ready.Count -eq 3) {
+    $ready = @($after | Where-Object { !$_.metadata.deletionTimestamp -and
+            @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1 })
+    if ($before[0].metadata.uid -notin $after.metadata.uid -and $after.Count -eq 3 -and $new.Count -eq 1 -and $ready.Count -eq 3) {
         $recovered = $true
         break
     }
@@ -414,8 +414,8 @@ metadata:
   name: server-side-demo
   namespace: ch005
 data:
-  mode: "declarative"
-  owner: "platform-team"
+  mode: &quot;declarative&quot;
+  owner: &quot;platform-team&quot;
 '@ | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-server-side.yaml
 
 Invoke-Ch005Kubectl apply --server-side --field-manager=chapter005-lab -f .\ch005-server-side.yaml
@@ -429,7 +429,7 @@ Invoke-Ch005Kubectl -n ch005 get configmap server-side-demo -o yaml --show-manag
 <h3 id="compare-two-field-managers-without-overwriting-data">Compare two field managers without overwriting data</h3>
 <p>Create a second proposal for the same ConfigMap. Submit it only as a server dry run with a different manager.</p>
 <pre><code class="language-powershell">$demo = Get-Content -Raw .\ch005-server-side.yaml -ErrorAction Stop
-$demo.Replace('mode: "declarative"','mode: "alternative"') | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-conflict.yaml
+$demo.Replace('mode: &quot;declarative&quot;','mode: &quot;alternative&quot;') | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-conflict.yaml
 &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 apply --server-side --dry-run=server --field-manager=chapter005-review -f .\ch005-conflict.yaml
 if ($LASTEXITCODE -eq 0) { throw 'Expected a field ownership conflict' }
 </code></pre>
@@ -445,7 +445,7 @@ metadata:
   name: invalid-demo
   namespace: ch005
 spec:
-  replicas: "three"
+  replicas: &quot;three&quot;
   selector:
     matchLabels:
       app: invalid-demo
@@ -462,9 +462,9 @@ spec:
 &amp; kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch005 apply --dry-run=server -f .\ch005-invalid.yaml
 if ($LASTEXITCODE -eq 0) { throw 'Expected the string replica count to be rejected' }
 </code></pre>
-<p><strong>Expected:</strong> validation or decoding error because <code>spec.replicas</code> requires an integer, not <code>"three"</code>. The exact error text varies by Kubernetes version.</p>
+<p><strong>Expected:</strong> validation or decoding error because <code>spec.replicas</code> requires an integer, not <code>&quot;three&quot;</code>. The exact error text varies by Kubernetes version. Confirm the error identifies the replica field or its type. A connection, discovery or permission error leaves this test inconclusive.</p>
 <p>Fix the file and validate again:</p>
-<pre><code class="language-powershell">(Get-Content .\ch005-invalid.yaml -Raw) -replace 'replicas: "three"', 'replicas: 1' | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-invalid.yaml
+<pre><code class="language-powershell">(Get-Content .\ch005-invalid.yaml -Raw) -replace 'replicas: &quot;three&quot;', 'replicas: 1' | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-invalid.yaml
 Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-invalid.yaml
 </code></pre>
 <p><strong>Expected:</strong> server-side dry-run succeeds. Neither dry run persists the Deployment. Confirm with <code>Invoke-Ch005Kubectl -n ch005 get deployment invalid-demo --ignore-not-found -o name</code>. Expect no name.</p>
@@ -516,7 +516,7 @@ Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-invalid.yaml
 <tr>
 <td>ConfigMap update not reflected</td>
 <td>Pod env/volume consumption method</td>
-<td>Restart Pods if environment variables must refresh</td>
+<td>For environment variables, replace the Pods through a controlled rollout. Mounted updates propagate eventually except for subPath mounts</td>
 </tr>
 </tbody>
 </table></div>
@@ -562,18 +562,18 @@ Get-ChildItem -LiteralPath $folder.FullName
 <p>Keep your manifests for comparison. If the private kubeconfig remains, confirm the path in the lab folder before removing it with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="12-acceptance-checklist">12. Acceptance checklist</h2>
 <ul>
-<li>☐ Tooling verified and kind context checked.</li>
-<li>☐ Namespace, ConfigMap, Deployment and Service defined declaratively.</li>
-<li>☐ Client and server dry-runs succeeded.</li>
-<li>☐ Deployment reached 2/2 Ready.</li>
-<li>☐ Labels, selectors, status, EndpointSlices and ConfigMap env inspected.</li>
-<li>☐ Diff reviewed and Deployment scaled to 3/3.</li>
-<li>☐ Deleted Pod was replaced by reconciliation.</li>
-<li>☐ Owner references and managed fields inspected.</li>
-<li>☐ Repeated server-side apply and confirmed the conflicting dry run left the original ConfigMap unchanged.</li>
-<li>☐ String replica count rejected during validation and corrected manifest accepted in dry run.</li>
-<li>☐ Saved baseline restored 2/2 ready replicas.</li>
-<li>☐ All lab resources cleaned up.</li>
+<li>[ ] Tooling verified and kind context checked.</li>
+<li>[ ] Namespace, ConfigMap, Deployment and Service defined declaratively.</li>
+<li>[ ] Client and server dry-runs succeeded.</li>
+<li>[ ] Deployment reached 2/2 Ready.</li>
+<li>[ ] Labels, selectors, status, EndpointSlices and ConfigMap env inspected.</li>
+<li>[ ] Diff reviewed and Deployment scaled to 3/3.</li>
+<li>[ ] Deleted Pod was replaced by reconciliation.</li>
+<li>[ ] Owner references and managed fields inspected.</li>
+<li>[ ] Repeated server-side apply and confirmed the conflicting dry run left the original ConfigMap unchanged.</li>
+<li>[ ] String replica count rejected during validation and corrected manifest accepted in dry run.</li>
+<li>[ ] Saved baseline restored 2/2 ready replicas.</li>
+<li>[ ] All lab resources cleaned up.</li>
 </ul>
 <h2 id="13-knowledge-check">13. Knowledge check</h2>
 <ol>
@@ -656,7 +656,6 @@ Get-ChildItem -LiteralPath $folder.FullName
 </tbody>
 </table></div>
 <p>All five chapters have received a first content review. Live lab execution and independent acceptance remain open. See the <a href="../PROGRESS-TRACKER.html">validation tracker</a> for evidence and limitations.</p>
-<hr/>
+<hr />
 <p><a href="004-control-plane-worker-nodes-and-etcd.html">← Previous · 004</a> · <a href="../index.html">Chapter index</a> · <a href="006-kubectl-installation-and-kubeconfig.html">Next · Chapter 006 — kubectl Installation and kubeconfig →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/005-kubernetes-objects-yaml-and-declarative-management.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/005-kubernetes-objects-yaml-and-declarative-management.md">Markdown source</a></footer></main></div></body></html>

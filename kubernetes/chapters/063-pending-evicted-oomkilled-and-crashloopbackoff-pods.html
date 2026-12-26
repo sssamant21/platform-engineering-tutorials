@@ -1,11 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods · Platform Engineering</title><link rel="stylesheet" href="../style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-failure-taxonomy">2. Failure taxonomy</a><a href="#3-safety-and-preflight">3. Safety and preflight</a><a href="#4-lab-1--collect-status-and-termination-evidence">4. Lab 1 — Collect status and termination evidence</a><a href="#5-lab-2--diagnose-pending-pods">5. Lab 2 — Diagnose Pending Pods</a><a href="#6-lab-3--reproduce-a-scheduling-failure-in-staging">6. Lab 3 — Reproduce a scheduling failure in staging</a><a href="#7-lab-4--diagnose-evicted-pods-and-node-pressure">7. Lab 4 — Diagnose Evicted Pods and node pressure</a><a href="#8-lab-5--diagnose-oomkilled">8. Lab 5 — Diagnose OOMKilled</a><a href="#9-lab-6--reproduce-a-controlled-container-oom-in-staging">9. Lab 6 — Reproduce a controlled container OOM in staging</a><a href="#10-lab-7--diagnose-crashloopbackoff">10. Lab 7 — Diagnose CrashLoopBackOff</a><a href="#11-lab-8--reproduce-a-simple-crash-loop-in-staging">11. Lab 8 — Reproduce a simple crash loop in staging</a><a href="#12-lab-9--correlate-application-slis-with-resource-failures">12. Lab 9 — Correlate application SLIs with resource failures</a><a href="#13-lab-10--multi-symptom-production-incident-tabletop">13. Lab 10 — Multi-symptom production incident tabletop</a><a href="#14-mitigation-and-prevention-matrix">14. Mitigation and prevention matrix</a><a href="#15-production-runbook">15. Production runbook</a><a href="#16-evidence-template">16. Evidence template</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 13 — Troubleshooting and Incident Response</div>
-<details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Independent acceptance is pending. Use disposable environments. <a href="../QUALITY-AUDIT.html">Review the quality audit</a>.</details>
-<h1 id="chapter-063--pending-evicted-oomkilled-and-crashloopbackoff-pods">Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 13 — Troubleshooting and Incident Response</strong><br/>
-<strong>Status:</strong> Draft — runtime validation and independent technical review pending<br/>
-<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br/>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-failure-taxonomy">2. Failure taxonomy</a><a href="#3-safety-and-preflight">3. Safety and preflight</a><a href="#4-lab-1--collect-status-and-termination-evidence">4. Lab 1 — Collect status and termination evidence</a><a href="#5-lab-2--diagnose-pending-pods">5. Lab 2 — Diagnose Pending Pods</a><a href="#6-lab-3--reproduce-a-scheduling-failure-in-staging">6. Lab 3 — Reproduce a scheduling failure in staging</a><a href="#7-lab-4--diagnose-evicted-pods-and-node-pressure">7. Lab 4 — Diagnose Evicted Pods and node pressure</a><a href="#8-lab-5--diagnose-oomkilled">8. Lab 5 — Diagnose OOMKilled</a><a href="#9-lab-6--reproduce-a-controlled-container-oom-in-staging">9. Lab 6 — Reproduce a controlled container OOM in staging</a><a href="#10-lab-7--diagnose-crashloopbackoff">10. Lab 7 — Diagnose CrashLoopBackOff</a><a href="#11-lab-8--reproduce-a-simple-crash-loop-in-staging">11. Lab 8 — Reproduce a simple crash loop in staging</a><a href="#12-lab-9--correlate-application-slis-with-resource-failures">12. Lab 9 — Correlate application SLIs with resource failures</a><a href="#13-lab-10--multi-symptom-production-incident-tabletop">13. Lab 10 — Multi-symptom production incident tabletop</a><a href="#14-mitigation-and-prevention-matrix">14. Mitigation and prevention matrix</a><a href="#15-production-runbook">15. Production runbook</a><a href="#16-evidence-template">16. Evidence template</a><a href="#17-acceptance-checklist">17. Acceptance checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 13 — Troubleshooting and Incident Response</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-063--pending-evicted-oomkilled-and-crashloopbackoff-pods">Chapter 063 — Pending, Evicted, OOMKilled and CrashLoopBackOff Pods</h1>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 13 — Troubleshooting and Incident Response</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
 <strong>Prerequisites:</strong> Chapters 061–062; kubectl, Windows PowerShell; approved staging cluster and read-only production access</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A customer-facing API has three Pending replacement Pods, one Evicted Pod, two containers showing OOMKilled in their last termination state and a worker in CrashLoopBackOff. Some nodes report MemoryPressure and the database connection pool is saturated. A single blanket action—restarting everything or raising memory limits—could worsen capacity pressure and obscure the actual causes.</p>
@@ -74,7 +72,7 @@
 <p>Default production investigation is read-only. Avoid deleting Evicted Pods before evidence capture, blindly raising memory limits, disabling probes or force deleting stateful Pods. Review node capacity, PDBs, database quorum, application SLOs and change approvals before remediation.</p>
 <p>Use one read-only PowerShell session for diagnosis. Set the namespace, Pod and regular container to an authorized target. Verify the context before querying. Run the optional staging exercises in a separate session. A tabletop can be completed without a cluster.</p>
 <pre><code class="language-powershell">$ctx = kubectl config current-context
-if ($LASTEXITCODE -ne 0 -or !$ctx) { throw "Missing context" }
+if ($LASTEXITCODE -ne 0 -or !$ctx) { throw &quot;Missing context&quot; }
 $ctx
 $ns = 'REPLACE_WITH_NAMESPACE'
 $pod = 'REPLACE_WITH_POD'
@@ -90,12 +88,12 @@ kubectl --context $ctx auth can-i list events -n $ns
 <h2 id="4-lab-1--collect-status-and-termination-evidence">4. Lab 1 — Collect status and termination evidence</h2>
 <pre><code class="language-powershell">function Get-Ch063Pod {
     $raw = kubectl --context $ctx -n $ns get pod $pod -o json
-    if ($LASTEXITCODE -ne 0) { throw "Cannot read Pod" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Cannot read Pod&quot; }
     $raw | ConvertFrom-Json
 }
 $p = Get-Ch063Pod
 $podUid = $p.metadata.uid
-if (!$podUid) { throw "Missing Pod UID" }
+if (!$podUid) { throw &quot;Missing Pod UID&quot; }
 $p.metadata | Select-Object -Property @('name','uid','creationTimestamp','deletionTimestamp')
 $p.metadata.ownerReferences | Select-Object -Property @('kind','name','uid')
 $p.spec.nodeName
@@ -117,7 +115,7 @@ foreach ($item in $statuses) {
         Ready = $item.ready
     }
 }
-kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+kubectl --context $ctx -n $ns get events --field-selector &quot;involvedObject.uid=$podUid&quot;
 </code></pre>
 <p><strong>Read the record in order.</strong> First check assignment and Pod conditions. Then inspect the init and regular containers separately. A container that has stopped without restarting can have a populated <code>state.terminated</code> and an empty <code>lastState</code>. After a restart the prior termination is usually in <code>lastState.terminated</code>. A later restart can replace that evidence. Save timestamps and compare with retained telemetry. Use Chapter 056 for aggregated Event times. A missing Event cannot exclude a failure.</p>
 <h2 id="5-lab-2--diagnose-pending-pods">5. Lab 2 — Diagnose Pending Pods</h2>
@@ -173,34 +171,34 @@ kubectl --context $ctx get nodes -L topology.kubernetes.io/zone
 <p><strong>Expected:</strong> identify whether the Pod is unscheduled, waiting on storage, or blocked after scheduling. Do not infer scheduling failure from the Pending phase alone.</p>
 <h2 id="6-lab-3--reproduce-a-scheduling-failure-in-staging">6. Lab 3 — Reproduce a scheduling failure in staging</h2>
 <h3 id="shared-setup-for-labs-3-6-and-8">Shared setup for Labs 3, 6 and 8</h3>
-<p>Use an approved disposable Linux cluster with spare capacity. Confirm permission to create and remove the dedicated namespace, create and read Pods, inspect Events and read logs. Do not trigger node pressure to demonstrate eviction. Use the separate staging session throughout and clean up in Section 18 even after a failed test.</p>
+<p>Use an approved disposable Linux cluster with spare capacity. Confirm that no provisioner can create a node for the artificial selector. A negative label query checks only existing nodes. Confirm permission to create and remove the dedicated namespace, create and read Pods, inspect Events and read logs. Do not trigger node pressure to demonstrate eviction. Use the separate staging session throughout and clean up in Section 18 even after a failed test.</p>
 <pre><code class="language-powershell">$lab = 'REPLACE_WITH_VERIFIED_DISPOSABLE_CONTEXT'
 $created = kubectl --context $lab create namespace ch063 -o json
-if ($LASTEXITCODE -ne 0) { throw "Use a fresh namespace" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Use a fresh namespace&quot; }
 $labUid = ($created | ConvertFrom-Json).metadata.uid
-if (!$labUid) { throw "No namespace UID" }
+if (!$labUid) { throw &quot;No namespace UID&quot; }
 
 function Confirm-Ch063Namespace {
     $uid = kubectl --context $lab get namespace ch063 -o 'jsonpath={.metadata.uid}'
-    if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw "Check namespace identity" }
+    if ($LASTEXITCODE -ne 0 -or !$labUid -or $uid -ne $labUid) { throw &quot;Check namespace identity&quot; }
 }
 
 function Start-Ch063Exercise {
     param([ValidateSet('pending','oom','crash')][string]$Case)
     Confirm-Ch063Namespace
-    $file = ".\ch063-$Case.yaml"
+    $file = &quot;.\ch063-$Case.yaml&quot;
     $raw = kubectl --context $lab -n ch063 create -f $file -o json
-    if ($LASTEXITCODE -ne 0) { throw "Inspect admission and context" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Inspect admission and context&quot; }
     $initial = $raw | ConvertFrom-Json
     $id = $initial.metadata.uid
     $name = $initial.metadata.name
-    if (!$id -or !$name) { throw "Missing Pod identity" }
+    if (!$id -or !$name) { throw &quot;Missing Pod identity&quot; }
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
         $raw = kubectl --context $lab -n ch063 '--request-timeout=10s' get pod $name -o json
-        if ($LASTEXITCODE -ne 0) { throw "Cannot read demo Pod" }
+        if ($LASTEXITCODE -ne 0) { throw &quot;Cannot read demo Pod&quot; }
         $obj = $raw | ConvertFrom-Json
-        if ($obj.metadata.uid -ne $id) { throw "Demo Pod changed" }
+        if ($obj.metadata.uid -ne $id) { throw &quot;Demo Pod changed&quot; }
         $c = $obj.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
         $scheduled = $obj.status.conditions | Where-Object { $_.type -eq 'PodScheduled' }
         if ($obj.status.phase -in @('Failed','Succeeded')) { break }
@@ -208,7 +206,7 @@ function Start-Ch063Exercise {
         if ($Case -eq 'crash' -and $c.restartCount -ge 1 -and $c.state.waiting.reason -eq 'CrashLoopBackOff') { break }
         Start-Sleep -Seconds 3
     } while ($timer.Elapsed.TotalSeconds -lt 90)
-    kubectl --context $lab -n ch063 get events --field-selector "involvedObject.uid=$id" | Out-Host
+    kubectl --context $lab -n ch063 get events --field-selector &quot;involvedObject.uid=$id&quot; | Out-Host
     return $obj
 }
 </code></pre>
@@ -224,18 +222,19 @@ spec:
   activeDeadlineSeconds: 180
   restartPolicy: Never
   nodeSelector:
-    ch063.example.com/nonexistent-node-label: "required"
+    kubernetes.io/os: linux
+    ch063.example.com/nonexistent-node-label: &quot;required&quot;
   containers:
     - name: demo
       image: busybox:1.36
-      command: ["/bin/sh", "-c", "sleep 120"]
+      command: [&quot;/bin/sh&quot;, &quot;-c&quot;, &quot;sleep 120&quot;]
       resources:
         requests:
           cpu: 10m
           memory: 16Mi
 </code></pre>
 <pre><code class="language-powershell">$matching = kubectl --context $lab get nodes -l 'ch063.example.com/nonexistent-node-label=required' -o name
-if ($LASTEXITCODE -ne 0 -or $matching) { throw "Cannot confirm an unmatched selector" }
+if ($LASTEXITCODE -ne 0 -or $matching) { throw &quot;Cannot confirm an unmatched selector&quot; }
 $pending = Start-Ch063Exercise -Case pending
 $pending.status.conditions | Select-Object -Property @('type','status','reason','message')
 $pending.spec.nodeName
@@ -248,9 +247,9 @@ $pending.spec.nodeName
 <pre><code class="language-powershell">kubectl --context $ctx -n $ns get pods '--field-selector=status.phase=Failed' -o wide
 $p.status | Select-Object -Property @('phase','reason','message')
 $nodeName = $p.spec.nodeName
-if (!$nodeName) { throw "Select a Pod with an assigned node" }
+if (!$nodeName) { throw &quot;Select a Pod with an assigned node&quot; }
 $raw = kubectl --context $ctx get node $nodeName -o json
-if ($LASTEXITCODE -ne 0) { throw "Request node evidence from the platform owner" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Request node evidence from the platform owner&quot; }
 $node = $raw | ConvertFrom-Json
 $node.status.conditions | Select-Object -Property @('type','status','reason','lastTransitionTime')
 kubectl --context $ctx top node $nodeName
@@ -293,7 +292,7 @@ kubectl --context $ctx top node $nodeName
 <p>Use the Lab 1 record for the affected regular container. For an init container, select the corresponding init specification and status arrays instead.</p>
 <pre><code class="language-powershell">$spec = $p.spec.containers | Where-Object { $_.name -eq $container }
 $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
-if (!$spec -or !$c) { throw "Check container identity and startup state" }
+if (!$spec -or !$c) { throw &quot;Check container identity and startup state&quot; }
 $spec.resources | ConvertTo-Json -Depth 5
 $c.state.terminated | Select-Object -Property @('reason','exitCode','signal','finishedAt')
 $c.lastState.terminated | Select-Object -Property @('reason','exitCode','signal','finishedAt')
@@ -322,6 +321,8 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 180
   restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: python:3.12-alpine
@@ -337,7 +338,7 @@ spec:
                   block[offset] = 1
               chunks.append(block)
               time.sleep(0.1)
-          print("Allocation ended without an OOM kill")
+          print(&quot;Allocation ended without an OOM kill&quot;)
       resources:
         requests:
           cpu: 20m
@@ -357,15 +358,19 @@ $oomState.restartCount
 <h2 id="10-lab-7--diagnose-crashloopbackoff">10. Lab 7 — Diagnose CrashLoopBackOff</h2>
 <p>Use a fresh Lab 1 record for the affected Pod. Read the previous instance first because another restart can replace its logs. The current instance may still be waiting.</p>
 <pre><code class="language-powershell">$c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
-if (!$c) { throw "Check regular container name" }
+if (!$c) { throw &quot;Check regular container name&quot; }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps '--tail=100' '--limit-bytes=32768'
+    if ($LASTEXITCODE -ne 0) { Write-Warning &quot;Log unavailable. Record the gap.&quot; }
 }
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps '--since=15m' '--tail=100' '--limit-bytes=32768'
+if ($LASTEXITCODE -ne 0) { Write-Warning &quot;Log unavailable. Record the gap.&quot; }
 $again = Get-Ch063Pod
 $latest = $again.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($again.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount) {
-    throw "Identity changed. Recheck log attribution."
+if ($again.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
+    $latest.containerID -ne $c.containerID -or
+    $latest.lastState.terminated.containerID -ne $c.lastState.terminated.containerID) {
+    throw &quot;Identity changed. Recheck log attribution.&quot;
 }
 </code></pre>
 <p>The backoff describes the next retry. Check the previous exit reason and whether the process is supposed to stay running. Even a successful short-lived command can loop under Always.</p>
@@ -428,10 +433,12 @@ spec:
   automountServiceAccountToken: false
   activeDeadlineSeconds: 180
   restartPolicy: Always
+  nodeSelector:
+    kubernetes.io/os: linux
   containers:
     - name: demo
       image: busybox:1.36
-      command: ["/bin/sh", "-c", "echo 'ch063 simulated failure'; exit 42"]
+      command: [&quot;/bin/sh&quot;, &quot;-c&quot;, &quot;echo 'ch063 simulated failure'; exit 42&quot;]
       resources:
         requests:
           cpu: 10m
@@ -447,6 +454,13 @@ $crashState.lastState.terminated.exitCode
 $crashState.restartCount
 if ($crashState.restartCount -ge 1) {
     kubectl --context $lab -n ch063 logs crash-demo -c demo --previous --timestamps '--tail=30'
+    if ($LASTEXITCODE -ne 0) { throw &quot;Record missing previous logs and proceed to cleanup&quot; }
+    $raw = kubectl --context $lab -n ch063 get pod crash-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw &quot;Cannot verify crash evidence&quot; }
+    $check = $raw | ConvertFrom-Json
+    $last = $check.status.containerStatuses | Where-Object { $_.name -eq 'demo' }
+    if ($check.metadata.uid -ne $crash.metadata.uid -or $last.restartCount -ne $crashState.restartCount -or
+        $last.lastState.terminated.exitCode -ne 42) { throw &quot;Recollect evidence for the same restart&quot; }
 }
 </code></pre>
 <p><strong>Pass criterion.</strong> Record a restart, previous exit 42, the synthetic failure message and a CrashLoopBackOff observation for the same Pod. If the waiting interval was missed, mark it unobserved. Timing varies by kubelet configuration. Compare this previous termination with the current termination in Lab 6. Complete cleanup after collecting evidence.</p>
@@ -454,20 +468,20 @@ if ($crashState.restartCount -ge 1) {
 <p>Use a single cluster and one deduplicated kube-state-metrics source. Replace the example job and namespace labels. Check the exporter inventory separately. An empty query result can reflect missing telemetry.</p>
 <h3 id="recent-restarts">Recent restarts</h3>
 <pre><code class="language-promql">sum by (namespace, pod, uid, container) (
-  increase(kube_pod_container_status_restarts_total{job="kube-state-metrics",namespace="shop"}[15m])
+  increase(kube_pod_container_status_restarts_total{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;}[15m])
 )
 </code></pre>
 <h3 id="current-and-previous-oom-termination">Current and previous OOM termination</h3>
-<pre><code class="language-promql">kube_pod_container_status_terminated_reason{job="kube-state-metrics",namespace="shop",reason="OOMKilled"} == 1
+<pre><code class="language-promql">kube_pod_container_status_terminated_reason{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,reason=&quot;OOMKilled&quot;} == 1
 </code></pre>
-<pre><code class="language-promql">kube_pod_container_status_last_terminated_reason{job="kube-state-metrics",namespace="shop",reason="OOMKilled"} == 1
+<pre><code class="language-promql">kube_pod_container_status_last_terminated_reason{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,reason=&quot;OOMKilled&quot;} == 1
 </code></pre>
 <h3 id="node-memory-pressure">Node memory pressure</h3>
-<pre><code class="language-promql">kube_node_status_condition{job="kube-state-metrics",condition="MemoryPressure",status="true"} == 1
+<pre><code class="language-promql">kube_node_status_condition{job=&quot;kube-state-metrics&quot;,condition=&quot;MemoryPressure&quot;,status=&quot;true&quot;} == 1
 </code></pre>
 <h3 id="pending-pods">Pending Pods</h3>
 <pre><code class="language-promql">sum by (namespace) (
-  kube_pod_status_phase{job="kube-state-metrics",namespace="shop",phase="Pending"}
+  kube_pod_status_phase{job=&quot;kube-state-metrics&quot;,namespace=&quot;shop&quot;,phase=&quot;Pending&quot;}
 )
 </code></pre>
 <p>The termination gauges describe snapshots. Neither counts OOM events. The restart counter includes other causes and its extrapolated increase can be fractional. Init containers have separate metric families. Match UID, container, node and time to the incident. Sum the Pending indicator directly so a namespace with observed non-Pending Pods can return zero. A namespace with no series returns no value.</p>
@@ -588,18 +602,18 @@ Follow-up owners:
 </code></pre>
 <h2 id="17-acceptance-checklist">17. Acceptance checklist</h2>
 <ul>
-<li>☐ Pod phase versus container waiting/termination state distinguished.</li>
-<li>☐ Pending scheduling and initialization causes classified.</li>
-<li>☐ Evicted Pods correlated with node pressure and eviction evidence.</li>
-<li>☐ OOMKilled confirmed using termination reason and memory evidence.</li>
-<li>☐ CrashLoopBackOff investigated using previous logs and exit code.</li>
-<li>☐ QoS, requests, limits and node allocatable implications understood.</li>
-<li>☐ Pending lab completed or marked not run.</li>
-<li>☐ Optional isolated OOM lab completed or marked not run.</li>
-<li>☐ CrashLoopBackOff lab completed or marked not run.</li>
-<li>☐ Prometheus and customer SLI correlation reviewed.</li>
-<li>☐ Multi-symptom incident tabletop and runbook completed.</li>
-<li>☐ Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Pod phase versus container waiting/termination state distinguished.</li>
+<li>[ ] Pending scheduling and initialization causes classified.</li>
+<li>[ ] Evicted Pods correlated with node pressure and eviction evidence.</li>
+<li>[ ] OOMKilled confirmed using termination reason and memory evidence.</li>
+<li>[ ] CrashLoopBackOff investigated using previous logs and exit code.</li>
+<li>[ ] QoS, requests, limits and node allocatable implications understood.</li>
+<li>[ ] Pending lab completed or marked not run.</li>
+<li>[ ] Optional isolated OOM lab completed or marked not run.</li>
+<li>[ ] CrashLoopBackOff lab completed or marked not run.</li>
+<li>[ ] Prometheus and customer SLI correlation reviewed.</li>
+<li>[ ] Multi-symptom incident tabletop and runbook completed.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="18-cleanup">18. Cleanup</h2>
 <p>Delete only the isolated training namespace after preserving approved evidence:</p>
@@ -611,7 +625,7 @@ kubectl --context $lab -n ch063 get pods
 kubectl --context $lab delete namespace ch063 '--timeout=120s'
 </code></pre>
 <p>Do not remove production failed Pods, node logs or monitoring data as part of training cleanup.</p>
-<p><strong>Status:</strong> Draft — runtime validation and technical review pending.</p>
+<p><strong>Status:</strong> Draft — full runtime validation and independent review pending.</p>
 <h2 id="19-references">19. References</h2>
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Kubernetes Pod Lifecycle</a></li>
@@ -629,7 +643,6 @@ kubectl --context $lab delete namespace ch063 '--timeout=120s'
 <li><a href="https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/cluster/node-metrics.md">kube-state-metrics Node metrics</a></li>
 <li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions</a></li>
 </ul>
-<hr/>
+<hr />
 <p><a href="062-container-startup-and-image-pull-failures.html">← Previous · 062</a> · <a href="../index.html">Chapter index</a> · <a href="064-node-network-dns-and-control-plane-failures.html">Next · Chapter 064 — Node, Network, DNS and Control Plane Failures →</a></p>
-
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/54fd795505d1b7d9af88999e085b6efb76a0ad92/kubernetes/chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.md">Markdown source</a></footer></main></div></body></html>
