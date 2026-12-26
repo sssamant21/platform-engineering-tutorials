@@ -112,6 +112,12 @@
 
 **Documentation review — 105 / 105 chapters (100%)** across 21 parts as of 2026-12-25. The [section reports](QUALITY-AUDIT.md#section-reports) cover all 1,999 second-level headings. The log below preserves the initial reviews and their original test environments. Consult the reports for subsequent corrections.
 
+## Lab records
+
+**Isolated execution for Chapters 001–010.** The [lab record](LAB-001-010.md) lists live Linux results, the BusyBox DNS correction, platform substitutions and outstanding acceptance steps. The historical log below records earlier runs.
+
+**Isolated execution for Chapters 011–020.** The [lab record](LAB-011-020.md) covers Linux workload tests, the Chapter 015 scale-down correction and remaining platform checks. Full acceptance stays open.
+
 **Isolated execution for Chapters 021–030.** The [lab record](LAB-021-030.md) covers scheduler event compatibility, TLS reconciliation and the open Cilium enforcement checks. Full platform acceptance stays open.
 
 **Isolated execution for Chapters 031–040.** The [lab record](LAB-031-040.md) covers storage, configuration, credential rotation and rollback exercises. Full platform acceptance stays open.
@@ -129,10 +135,6 @@
 **Isolated execution for Chapters 091–100.** The [lab record](LAB-091-100.md) covers policy evaluation, quotas, CRDs, two-cluster rollout and recovery. **Tenant isolation failed in Chapters 093 and 095** on the bridge CNI. Repeat with enforcement. Live GitOps, admission controllers, operator and GPU checks remain open.
 
 **Offline checks for Chapters 101–105.** The [capstone report](LAB-101-105.md) and [repeatable checks](check_capstones.py) cover manifest relationships, data recovery models, version arithmetic and assessment scoring. Live exercises and independent assessment remain open. All 105 chapters have review records, including partial and failed checks.
-
-**Isolated execution for Chapters 011–020.** The [lab record](LAB-011-020.md) covers Linux workload tests, the Chapter 015 scale-down correction and remaining platform checks. Full acceptance stays open.
-
-**Isolated execution for Chapters 001–010.** The [lab record](LAB-001-010.md) lists live Linux results, the BusyBox DNS correction, platform substitutions and outstanding acceptance steps. The historical log below records earlier runs.
 
 **Final acceptance — 0 / 105 chapters.** All chapters remain Draft. Individual checks and limitations appear below. The [quality audit](QUALITY-AUDIT.md) records the offline results, limitations and release recommendation. The final assessment has not been administered.
 
