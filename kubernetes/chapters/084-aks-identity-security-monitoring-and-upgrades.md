@@ -607,7 +607,7 @@ Do not delete shared Azure role assignments, managed identities, Key Vault resou
 - [AKS Managed Identities](https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview)
 - [AKS Key Vault Secrets Store CSI](https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver)
 - [AKS Monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
-- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [AKS Node Image Upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [Kubernetes Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)

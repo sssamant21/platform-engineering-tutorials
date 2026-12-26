@@ -836,7 +836,7 @@ Leave namespace retirement to the owner after full inventory. Retire the dedicat
 - [AKS Microsoft Entra](https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication)
 - [AKS Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
 - [AKS Monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
-- [AKS Upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [AKS Key Vault Secrets Store CSI](https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver)
 - [AKS address planning](https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning)
 - [Node pool rollback](https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version)

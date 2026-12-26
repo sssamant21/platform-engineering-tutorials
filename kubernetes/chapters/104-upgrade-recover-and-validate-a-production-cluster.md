@@ -423,6 +423,8 @@ Distinguish:
 4. **Control-plane forward-fix:** repair compatible components when downgrade is unsupported.
 5. **Cluster rebuild:** provision a new supported cluster, restore configuration and data, then validate traffic cutover.
 
+**Provider checks.** For EKS, verify eligibility for a control-plane rollback to the preceding minor version and initiate it within seven days of upgrade completion. For AKS, check the recorded previous node pool version and the seven-day window after that pool’s upgrade. A pool rollback leaves the AKS control plane in place. Check the current provider restrictions before selecting either path.
+
 For each path, document decision owner, last safe rollback point, data/schema compatibility, RTO/RPO and expected impact. **Do not claim `terraform apply` or Helm rollback can reverse a completed managed control-plane or database data-format upgrade.**
 
 **Decision exercise.** The API upgrade completed and a canary cannot mount its test volume. Pause the remaining pools. Inspect claim binding, attachment events, node driver registration and the compatibility matrix. If an approved driver release supports both states, repair the canary and repeat persistence tests. If no supported bridge exists, preserve the healthy pool and escalate to the rebuild owner. Keep the old database writer fenced before allowing writes at a recovery site.
@@ -518,8 +520,10 @@ Keep a separate decision record for each upgrade wave. A successful version chan
 - [Deprecated API migration](https://kubernetes.io/docs/reference/using-api/deprecation-guide/)
 - [CRD version migration](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/)
 - [Admission webhooks](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
+- [EKS control-plane rollback](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html)
+- [AKS node pool rollback](https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version)
 - [EKS upgrades](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
-- [AKS upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [GKE upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
 - [kubeadm upgrades](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/)
 - [Safe node drain](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)

@@ -203,7 +203,7 @@ DNS and hybrid name resolution:
 
 ## 8. Lab 6 — Private control-plane access and DNS
 
-Private nodes have no external node IPs. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.
+Private nodes have no external node IPs. Check for Standard node pool or Autopilot workload overrides before applying the cluster default to every workload. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.
 
 ```powershell
 if ($existing.Count -eq 1) {
@@ -660,7 +660,7 @@ Do not automatically delete shared GKE clusters, node pools, VPCs, firewall rule
 - [GKE Standard and Autopilot](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
 - [GKE Regional Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters)
 - [VPC-native Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
-- [GKE Private Clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation)
+- [GKE network isolation and private nodes](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation)
 - [GKE Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [GKE Authentication](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
 - [GKE Release Channels](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels)

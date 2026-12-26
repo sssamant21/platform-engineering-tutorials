@@ -86,9 +86,11 @@ kubectl --context $sourceLab get '--raw=/readyz?verbose'
 On an authorized Linux host for **stacked kubeadm only**, inspect selected configuration paths. Keep credentials and manifest contents out of tickets.
 
 ```bash
-sudo grep -E -- '--(name|data-dir|listen-client-urls|advertise-client-urls|initial-advertise-peer-urls|initial-cluster|cert-file|key-file|trusted-ca-file|peer-trusted-ca-file)=' /etc/kubernetes/manifests/etcd.yaml
+sudo grep -E -- '--(name|data-dir|listen-client-urls|advertise-client-urls|initial-advertise-peer-urls|initial-cluster|cert-file|key-file|trusted-ca-file|peer-trusted-ca-file|client-cert-auth|peer-client-cert-auth)(=|[[:space:]]*$)' /etc/kubernetes/manifests/etcd.yaml
 sudo grep -E -- '--(etcd-servers|etcd-cafile|etcd-certfile|etcd-keyfile|encryption-provider-config)=' /etc/kubernetes/manifests/kube-apiserver.yaml
 ```
+
+Check `--client-cert-auth` for incoming client connections and `--peer-client-cert-auth` for member connections. Match each to its own trusted CA setting. This filter assumes one unquoted flag per line. If output is missing or ambiguous, inspect the effective configuration locally before relying on mutual TLS.
 
 Trace volume mounts to host paths. Distinguish client URLs (typically 2379) from member peer URLs (typically 2380). A serving certificate is not the operator's client credential. Verify the running membership separately from bootstrap flags.
 

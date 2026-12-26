@@ -119,7 +119,7 @@ swapon --show
 
 ### Step A2 — Enable kernel modules and sysctl settings
 
-These settings target the bridge-based lab. Inspect existing files before writing. Stop if either file contains settings you need to preserve. A built-in kernel feature may be absent from `lsmod`, so verify the effective settings too.
+This IPv4 lab assumes Flannel’s bridge delegate and kube-proxy in `iptables` mode. Flannel requires `br_netfilter` and `net.bridge.bridge-nf-call-iptables=1` for that combination and for the bridge with IPVS. Since Kubernetes 1.30, kubeadm skips this check. Verify the settings yourself before joining nodes. For an nftables proxy or another delegate, check the selected release’s prerequisites before applying these settings. Inspect existing files before writing. Stop if either file contains settings you need to preserve. A built-in kernel feature may be absent from `lsmod`, so verify the effective settings too.
 
 ```bash
 cat <<'EOF' | sudo tee /etc/modules-load.d/k8s.conf
@@ -132,7 +132,6 @@ sudo modprobe br_netfilter
 
 cat <<'EOF' | sudo tee /etc/sysctl.d/99-kubernetes-cri.conf
 net.bridge.bridge-nf-call-iptables = 1
-net.bridge.bridge-nf-call-ip6tables = 1
 net.ipv4.ip_forward = 1
 EOF
 
@@ -141,7 +140,7 @@ lsmod | grep -E 'overlay|br_netfilter'
 sysctl net.ipv4.ip_forward net.bridge.bridge-nf-call-iptables
 ```
 
-**Expected:** required modules loaded and IPv4 forwarding enabled. CNI implementations may have additional requirements; do not assume these settings are sufficient for every dataplane.
+**Expected:** both sysctl values are 1 and the required kernel features are available. For an IPv6 bridge using the same proxy modes, also check `net.bridge.bridge-nf-call-ip6tables=1`. CNI implementations may have additional requirements; do not assume these settings are sufficient for every dataplane.
 
 ### Step A3 — Install containerd
 

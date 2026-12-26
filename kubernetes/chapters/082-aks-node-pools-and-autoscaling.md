@@ -611,7 +611,7 @@ Record final settings, Ready nodes, application health and residual charges. Ass
 - [AKS Cluster Autoscaler](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler)
 - [AKS Spot Node Pools](https://learn.microsoft.com/en-us/azure/aks/spot-node-pool)
 - [AKS Node Image Upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image)
-- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [AKS Networking Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
 - [Kubernetes Cluster Autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/)
 - [Kubernetes Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
