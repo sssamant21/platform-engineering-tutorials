@@ -166,7 +166,16 @@ Reviewed sections 1–16 against Chapters 011–014 in [d28f7ac](https://github.
 - Rejected the synthetic policy violation, missing artifact transfer and three independently altered package files. Corruption tests ran with Python optimization enabled. Tested cold and copied cache states and supplied variable values. Three local merges restored the exact baseline tree.
 - All five Part 03 chapters have content reviews. Live acceptance is open for CI Lint, actual runner scheduling and blocking, MR approvals, UI reports, cache and artifact services, protected variables, queue measurements, SLOs and reviewed recovery. No GitLab deployment or publication.
 
-Next review starts at Chapter 016.
+## Chapter 016 findings · 2026-12-26
+
+Reviewed sections 1–13 in [8e790c3](https://github.com/sssamant21/platform-engineering-tutorials/commit/8e790c374e8c43760f509082d649b719d6ee38db). Added 20 official references and checked adjacent chapter links.
+
+- Sections 1–5 distinguish runner scopes, managers, protections and executor isolation. Replaced duplicated command-line token handling with one interactive registration. Clarified rotation and concurrency settings.
+- Sections 6–13 correct a YAML command parsed as a mapping, check the assigned runner in both jobs, isolate the tag mismatch, add independent probes and unregister a UI-created runner’s manager before deleting its server object.
+- Linux, Python 3.12.16 and Git 2.56.1. Parsed three YAML blocks and one sanitized TOML excerpt. Syntax checked all seven Bash blocks. Executed three repository blocks using a local bare remote. Both job scripts accepted the expected synthetic ID and rejected absent and incorrect IDs. Wrong assertion and missing test failed, followed by successful recovery. Eight modeled event cases and all three local probe scripts passed.
+- Docker and GitLab Runner binaries were absent. No real registration, service checks, retirement or cloud operations ran. CI Lint, executor isolation, runner eligibility, pause/resume, concurrency, queue timing and token lifecycle require live validation. Local probes do not establish runner capacity.
+
+Next review starts at Chapter 017.
 
 ## Chapter status
 
@@ -187,7 +196,7 @@ Next review starts at Chapter 016.
 | [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Pending | Unverified |
+| [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Reviewed and corrected | Local scripts passed, runner lifecycle pending |
 | [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Pending | Unverified |
 | [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Pending | Unverified |
 | [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Pending | Unverified |
