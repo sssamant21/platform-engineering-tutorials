@@ -137,7 +137,16 @@ Reviewed sections 1–12 in [59f043c](https://github.com/sssamant21/platform-eng
 - Calculated the expected 12, 7 and 9 minute paths from the example durations. Confirmed the comparison configuration changes only unit_tests and package. These are modeled times.
 - Pending on GitLab — CI Lint, actual scheduling and gate enforcement, artifact transfer and retention, retries, cancellation, runner permissions and measured benchmark results. No publishing or deployment.
 
-Next review starts at Chapter 013.
+## Chapter 013 findings · 2026-12-26
+
+Reviewed sections 1–12 in [ca9b5bf](https://github.com/sssamant21/platform-engineering-tutorials/commit/ca9b5bf013d423a602390c2b89a40b6b8c29747d). Added 13 GitLab references and verified both adjacent chapter links.
+
+- Sections 1–6 distinguish variable eligibility, precedence, expansion and typed inputs. Clarified protected MR access, file variables and protected default-branch push conditions for the separate OIDC example.
+- Sections 7–12 correct two script commands parsed as mappings. The lab now checks project versus job and global values, file contents, job isolation and positive and negative environment and protected-variable cases. Unexpected exposure fails the job.
+- All four YAML examples and the combined lab configuration parsed locally. All three Bash examples ran against a disposable bare remote. Thirty-two local cases passed with synthetic inputs, including missing and overridden values, malformed file contents, dummy token presence, scope failures and report recovery. The synthetic canary was absent from captured output and reports.
+- The harness supplied effective values. CI Lint, actual precedence, variable injection, masking, protected ref controls, environment scoping, runner behavior, artifact transfer and OIDC exchange remain unverified on GitLab. No production credentials or deployments were used.
+
+Next review starts at Chapter 014.
 
 ## Chapter status
 
@@ -155,7 +164,7 @@ Next review starts at Chapter 013.
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Pending | Unverified |
+| [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Pending | Unverified |
 | [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Pending | Unverified |
 | [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Pending | Unverified |
