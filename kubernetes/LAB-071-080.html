@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes 071–080 · Isolated execution record</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#recovery-exercises">Recovery exercises</a><a href="#eks-exercises">EKS exercises</a></aside><main><div class="kicker">Kubernetes lab evidence</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-071080--isolated-execution-record">Kubernetes 071–080 · Isolated execution record</h1>
+<p><a href="PROGRESS-TRACKER.html">Acceptance tracker</a> · <a href="REVIEW-071-080.html">Technical review</a></p>
+<p>On 26 December 2026 we checked the ten chapter files against the review branch. All ten matched the copies used for the tests. Evidence includes saved Kubernetes v1.37.0 lab logs and repeat offline tests. The original clusters were no longer running at recheck. Both lab contexts used single workers and separate API endpoints. Local volumes supplied storage.</p>
+<h2 id="recovery-exercises">Recovery exercises</h2>
+<div style="overflow-x:auto" tabindex="0"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Evidence</th>
+<th>Remaining work</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>071</td>
+<td>Inventory showed a bound source claim. Repeating the PowerShell calculation gave a two-minute data gap within the five-minute RPO and a 120-minute recovery outside the 60-minute RTO. The snapshot schema and restore claim reference checked out.</td>
+<td>Create a CSI snapshot, wait for readiness and verify a restored claim.</td>
+</tr>
+<tr>
+<td>072</td>
+<td>A single-member etcd exercise wrote “before”, captured a snapshot, then wrote “after”. A wrong digest was rejected. The recovered member returned “before”. Repeating the offline restore with etcdutl 3.6.5, a 3,600,000 revision bump and compaction yielded revision 3,600,002 again.</td>
+<td>Rehearse multi-member control plane recovery and API reconciliation.</td>
+</tr>
+<tr>
+<td>073</td>
+<td>The API accepted Velero Backup and Restore objects in server dry runs. An independent tar copy recovered the source marker into a fresh local claim in another namespace.</td>
+<td>Run Velero controllers and node agents against a backup store and verify completed transfers.</td>
+</tr>
+<tr>
+<td>074</td>
+<td>The same archive reached the second cluster. The target identity, Pod identity, marker checksum and absence of the later file passed the verification script.</td>
+<td>Exercise Velero backup synchronization, restore mapping and provider storage.</td>
+</tr>
+<tr>
+<td>075</td>
+<td>A separate target read matched the recorded digest. The Python scenario rejected branch A and accepted branch B at 95 minutes. Boundary tests covered missing and stale points, invalid times, consistency and daylight-saving transitions.</td>
+<td>Measure recovery of a fenced application with dependent services and business probes.</td>
+</tr>
+</tbody></table>
+</div><p>The source marker, archive member and both destination reads shared SHA-256 <code>10979619a971a4b99e51318d033a60f75795ca67c95a751a93589ff2763c50aa</code>. The archive contained only marker.txt. Absence of a later file alone cannot establish point-in-time recovery. The 95-minute scenario uses example timestamps.</p>
+<h2 id="eks-exercises">EKS exercises</h2>
+<div style="overflow-x:auto" tabindex="0"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Evidence</th>
+<th>Remaining work</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>076</td>
+<td>The eksctl configuration passed a schema check with fixture values. Service selectors and ports matched. Worker logs recorded two web Pods starting.</td>
+<td>Provision an EKS cluster and verify network and identity settings.</td>
+</tr>
+<tr>
+<td>077</td>
+<td>EC2NodeClass and NodePool schemas passed with a sample AMI alias. The local elastic-demo rollout reached three available replicas.</td>
+<td>Observe Karpenter provisioning, disruption and scale-in on EC2.</td>
+</tr>
+<tr>
+<td>078</td>
+<td>Two web Pods started. The worker mounted local-78 and started the writer. The Pod referenced the intended claim.</td>
+<td>Verify AWS load balancer health, EBS provisioning and persistence after reattachment.</td>
+</tr>
+<tr>
+<td>079</td>
+<td>All seven authorization checks matched. The account could get, list and watch namespace Pods. Pod logs, Secrets, Deployment deletion and reading default-namespace Pods were denied. Six synthetic PromQL cases passed in promtool.</td>
+<td>Verify AWS access entries, audit delivery, actual monitoring and upgrade behavior.</td>
+</tr>
+<tr>
+<td>080</td>
+<td>Writer and reader logs matched the expected checkpoint digest. BusyBox tests repeated the missing-file, initial-write, overwrite-rejection and readback cases.</td>
+<td>Run the integrated EKS project including external traffic, storage recovery and cleanup.</td>
+</tr>
+</tbody></table>
+</div><p>Chapter 080 checkpoint SHA-256 was <code>46fe11482d683e5534fc1ad022aa5d7feca4d62fbf0c4370a7d54ac3aa79d6e6</code>. The saved offline AWS checks examined 77 command occurrences against service models and compiled 18 query expressions. These checks cannot establish IAM permissions, service availability or successful AWS execution.</p>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/63464e2c28674011baeb186a0c82ebfac2301f62/kubernetes/LAB-071-080.md">Markdown source</a></footer></main></div></body></html>
