@@ -189,7 +189,7 @@ docker exec k8s-admin-ch009-worker grep cgroupDriver /var/lib/kubelet/config.yam
 docker exec k8s-admin-ch009-worker crictl --runtime-endpoint unix:///run/containerd/containerd.sock info
 ```
 
-**Expected:** inspect `RuntimeReady` and `NetworkReady` in the CRI response. Both should be true on this initialized worker. Compare the runc options with the kubelet’s configured cgroup driver. A configuration dump shows settings read from disk. A running process might use a different configuration path or a runtime-detected driver. Missing grep output is inconclusive. Some kind node images may store runtime configuration in a different location; inspect the installed version before interpreting a missing config file.
+**Expected:** inspect `RuntimeReady` and `NetworkReady` in the CRI response. Both should be true on this initialized worker. When the kubelet detects the driver via the CRI `RuntimeConfig` RPC, the runtime supplies the effective choice. Compare the runc options with the kubelet startup logs and check the versions in use. Older runtimes such as containerd 1.x lack this RPC. Check whether your kubelet still supports fallback before relying on the configured value. A configuration dump shows settings read from disk. A running process might use a different configuration path or a runtime-detected driver. Missing grep output is inconclusive. Some kind node images may store runtime configuration in a different location; inspect the installed version before interpreting a missing config file.
 
 ### Step B2 — Compare CRI and containerd views
 

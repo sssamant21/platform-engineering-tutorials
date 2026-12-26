@@ -328,7 +328,7 @@ Get-Ch004WorkerState
 Invoke-Ch004Kubectl -n ch004 get deployment worker-web
 ```
 
-Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Repeat the state check after 15 seconds to confirm the Lease advances. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
+Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Run `Get-Ch004WorkerState` again after 15 seconds. Compare both post-restart renewal timestamps and require the second to be later. If the renewal interval differs, sample over at least two configured intervals. Record recovery separately from the disruption observation. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
 
 ### Step C4 — Compare with a scheduler-friendly placement policy
 

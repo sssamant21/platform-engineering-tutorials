@@ -324,10 +324,18 @@ If the control-plane node stays NotReady, inspect Flannel events, the interface 
 Check the SHA-256 digest of the cluster CA public key against the `sha256:` value printed by init. Use a trusted channel to convey the verified digest and endpoint to the worker. The hash pins the expected CA. The temporary bootstrap token allows the worker to request credentials. Keep the token private.
 
 ```bash
-sudo openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
-  openssl pkey -pubin -outform DER |
-  openssl dgst -sha256
+(
+  set -o pipefail
+  digest=$(sudo openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
+    openssl pkey -pubin -outform DER |
+    openssl dgst -sha256 -r) || { echo 'CA extraction failed. Stop.' >&2; exit 1; }
+  hash=${digest%% *}
+  [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid digest. Stop.' >&2; exit 1; }
+  printf 'sha256:%s\n' "$hash"
+)
 ```
+
+Stop if the pipeline fails, produces no pin or differs from the trusted init output. A downstream digest process can hash an empty stream after a failed certificate read. The subshell checks all pipeline stages before displaying a pin.
 
 If the original token expired, generate a short-lived replacement on the **control plane only**. Skip this block while the original is valid.
 

@@ -279,7 +279,7 @@ Invoke-Ch003Kubectl -n ch003 get events --field-selector involvedObject.name=uns
 | `PodScheduled=False` with reason `Unschedulable` | The scheduler evaluated the Pod and found no feasible node. |
 | `FailedScheduling` mentions node affinity or selectors | Compare the required label with the node inventory. Adding CPU cannot fix a missing label. |
 
-If the wait times out, run the read-only diagnostics above. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.
+The wait checks the condition value only. Verify the reason and the failed scheduling event before changing the manifest. A timeout stops the helper. In that case, run the three read-only commands after the wait separately. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.
 
 ### Recover safely
 

@@ -284,7 +284,27 @@ Invoke-Ch010Kubectl -n ch010 wait --for=condition=Ready pod/client --timeout=180
 
 ### Step C3 — Verify DNS and HTTP
 
+For this selector-based Service, compare the set of ready, non-terminating Pod UIDs across all EndpointSlices with the expected Pods. A target can appear in more than one slice during an update. The helper counts each UID once. It requires an explicit ready condition for this lab. HTTP is a separate check of the actual traffic path.
+
 ```powershell
+function Assert-Ch010Endpoints([string[]]$ExpectedUids) {
+    if (!$ExpectedUids -or $ExpectedUids -contains '') { throw 'Missing expected Pod UID' }
+    for ($attempt = 0; $attempt -lt 15; $attempt++) {
+        $slices = (Invoke-Ch010Kubectl --request-timeout=10s -n ch010 get endpointslices -l kubernetes.io/service-name=web -o json | ConvertFrom-Json).items
+        $ids = @(foreach ($slice in $slices) {
+            foreach ($ep in $slice.endpoints) {
+                if ($ep.conditions.ready -eq $true -and !$ep.conditions.terminating) {
+                    if ($ep.targetRef.kind -ne 'Pod' -or !$ep.targetRef.uid) { throw 'Unexpected web endpoint target' }
+                    $ep.targetRef.uid
+                }
+            }
+        })
+        $unique = @($ids | Sort-Object -Unique)
+        if ($unique.Count -eq $ExpectedUids.Count -and !(Compare-Object $ExpectedUids $unique)) { return }
+        Start-Sleep -Seconds 2
+    }
+    throw 'Ready Service targets did not converge to the expected Pod UIDs. Inspect the slices and repeat the observation.'
+}
 function Test-Ch010Web {
     Invoke-Ch010Kubectl -n ch010 get deployment web
     Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,NODE:.spec.nodeName,READY:.status.containerStatuses[0].ready,IMAGE:.status.containerStatuses[0].imageID'
@@ -310,7 +330,11 @@ Record both UIDs. Delete only a disposable web Pod and wait for two ready replic
 
 ```powershell
 $before = (Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o json | ConvertFrom-Json).items
-if ($before.Count -ne 2) { throw 'Check initial replica count' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 2 -or $stable.Count -ne 2) { throw 'Wait for 2 Ready Pods with no deletion in progress, then repeat the baseline.' }
 $before.metadata | Select-Object name,uid
 $pod = $before[0].metadata.name
 Invoke-Ch010Kubectl -n ch010 delete pod $pod --timeout=90s
@@ -413,7 +437,6 @@ try {
     Invoke-Ch010Kubectl -n ch010 get pods -l app=web -o wide
     Invoke-Ch010Kubectl -n ch010 describe pods -l app=web
     Invoke-Ch010Kubectl -n ch010 get events --sort-by=.metadata.creationTimestamp
-    Test-Ch010Web
     $survivors = @($items | Where-Object {
         !$_.metadata.deletionTimestamp -and $_.spec.nodeName -eq 'k8s-admin-ch010-worker2' -and
         @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
@@ -421,6 +444,8 @@ try {
     if ($items.Count -ne 2 -or $blocked.Count -ne 1 -or $survivors.Count -ne 1) {
         throw 'A11 inconclusive. Capture one Ready survivor and one unschedulable replacement before marking a pass.'
     }
+    Assert-Ch010Endpoints -ExpectedUids @($survivors[0].metadata.uid)
+    Test-Ch010Web
 } finally {
     Invoke-Ch010Kubectl uncordon $target
 }
@@ -441,6 +466,7 @@ $workers = @('k8s-admin-ch010-worker','k8s-admin-ch010-worker2')
 if ($recovered.Count -ne 2 -or (Compare-Object $workers @($recovered.spec.nodeName))) {
     throw 'A12 requires a web Pod on each worker'
 }
+Assert-Ch010Endpoints -ExpectedUids @($recovered.metadata.uid)
 Test-Ch010Web
 ```
 

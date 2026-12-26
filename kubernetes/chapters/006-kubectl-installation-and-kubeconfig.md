@@ -225,7 +225,7 @@ kubectl --kubeconfig $labConfig --context $labContext auth can-i list pods -n ch
 kubectl --kubeconfig $labConfig --context $labContext auth can-i create deployments.apps -n ch006
 ```
 
-**Expected:** identity details and yes/no permission results. `auth whoami` requires server support for SelfSubjectReview; if unsupported, use `auth can-i` and record that the identity remains unverified. A successful `can-i` checks permission only. `get pods` without a name lists the collection, while `get pod NAME` uses the `get` verb.
+**Expected:** identity details and yes/no permission results. The experimental `auth whoami` command requires client support and a server that supports SelfSubjectReview. Check `kubectl auth whoami --help` locally first. If either side is missing, skip the identity command and record identity as unverified. Use `auth can-i` for the separate permission checks. A successful `can-i` checks permission only. `get pods` without a name lists the collection, while `get pod NAME` uses the `get` verb.
 
 ### Step C2 — Inspect API health
 
