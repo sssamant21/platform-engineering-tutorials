@@ -156,7 +156,17 @@ Reviewed sections 1–12 in [ed2abd5](https://github.com/sssamant21/platform-eng
 - Rejected a missing transfer and independent changes to the archive, checksum and manifest. Verified recovery, cold and copied cache marker behavior and a locally supplied dotenv value.
 - Pending on GitLab — CI Lint, actual gate enforcement, UI report ingestion, coverage, job token access, artifact transfer and expiration, dotenv injection and cache backend behavior. The separate dependency installation example was parsed only. No release or deployment performed.
 
-Next review starts at Chapter 015.
+## Chapter 015 findings · 2026-12-26
+
+Reviewed sections 1–16 against Chapters 011–014 in [d28f7ac](https://github.com/sssamant21/platform-engineering-tutorials/commit/d28f7accdf43a54aa351732308793d9635881aa8). Added 16 official references and checked the adjacent chapter targets.
+
+- Sections 1–9 fix the reproduced policy self-match and Python 3.12 duration recorder crash. Verification now checks archive contents and pipeline identity without relying on Python assertions.
+- Sections 10–16 add isolated cache, variable, and recovery exercises. Queue p95 uses reported queued duration. Observed pipeline data remains required.
+- Parsed four YAML blocks including fragments. Ran eight Bash blocks using a local bare remote, five job scripts in isolated clones, and five JUnit cases covering success, failure, missing method, skip and recovery. Confirmed the three required packaging dependencies and modeled eight event cases.
+- Rejected the synthetic policy violation, missing artifact transfer and three independently altered package files. Corruption tests ran with Python optimization enabled. Tested cold and copied cache states and supplied variable values. Three local merges restored the exact baseline tree.
+- All five Part 03 chapters have content reviews. Live acceptance is open for CI Lint, actual runner scheduling and blocking, MR approvals, UI reports, cache and artifact services, protected variables, queue measurements, SLOs and reviewed recovery. No GitLab deployment or publication.
+
+Next review starts at Chapter 016.
 
 ## Chapter status
 
@@ -176,7 +186,7 @@ Next review starts at Chapter 015.
 | [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [013](03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [014](03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Pending | Unverified |
+| [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Pending | Unverified |
 | [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Pending | Unverified |
 | [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Pending | Unverified |
