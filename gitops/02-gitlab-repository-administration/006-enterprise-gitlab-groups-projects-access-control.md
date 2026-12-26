@@ -50,7 +50,7 @@ GitLab project permissions, GitOps approvals, Argo CD RBAC and Kubernetes RBAC a
 
 ### Group
 
-A group organizes projects, memberships, runners, settings, access tokens and governance. Membership may be inherited by subgroups and projects.
+A group organizes projects, memberships, runners, settings, access tokens and governance. A standard role granted at a parent flows down to its subgroups and projects. Keep broad grants away from the common parent when production requires separate membership.
 
 ### Subgroup
 
@@ -63,7 +63,7 @@ A project holds Git repositories, merge requests, CI/CD configuration, registrie
 ### Visibility
 
 - **Private:** Access limited to authorized members; recommended default for internal enterprise projects.
-- **Internal:** May expose projects to a broader authenticated population on eligible GitLab deployments; do not use without an explicit policy.
+- **Internal:** On GitLab Self-Managed and Dedicated, signed-in internal users can generally clone an internal project even without direct membership. External users are excluded from this default. GitLab.com does not offer this visibility for new projects.
 - **Public:** Suitable only for intentionally public content, with no confidential files or secrets.
 
 **Governance:** Set a restrictive default visibility, prevent unauthorized visibility changes, and audit external sharing.
@@ -74,13 +74,20 @@ Common GitLab roles include Guest, Planner (where available), Reporter, Develope
 
 | Role | Illustrative purpose | Guidance |
 | --- | --- | --- |
-| Guest / Planner | Limited collaboration | Avoid granting broader source access than needed |
-| Reporter | Read-only analysis, logs and reports | Review artifact and registry exposure |
+| Guest | Issue collaboration | Standard Guest access does not permit cloning a private project |
+| Planner | Planning and tracking | Check repository permissions separately for the installed version |
+| Reporter | Read source, create issues and view reports | Review artifact and registry exposure |
 | Developer | Branch development and merge requests | No direct protected production push |
 | Maintainer | Project administration and approvals | Small, accountable set |
-| Owner | Group-level administration | Very restricted, audited |
+| Owner | Broad group or project administration | Very restricted, audited |
 
 **Do not rely on this table as a permission matrix.** Consult the GitLab version's role-permissions reference and verify effective access. Inherited membership, shared groups, custom roles and project settings can change what an individual can do.
+
+### Worked example — two routes to one project
+
+Suppose Mina has Developer access in `applications` and Reporter access through a group invited to `demo-app`. She retains Developer capabilities through the parent. Removing the invitation will not remove her inherited access. To reduce access, change the grant at its source after reviewing the impact on every descendant.
+
+For a project shared with a group, the share contributes the lower of the member’s role in that group and the share’s maximum role. An independent, stronger grant still applies. Check specialized and custom roles by capability. A protected branch can restrict writes even when the user has project-level Developer access.
 
 ### Effective-access investigation
 
@@ -108,6 +115,18 @@ For each sensitive project, review:
 - Enforce independent reviewers for production GitOps paths.
 - Maintain break-glass access with time limits, logging and post-incident review.
 
+### Choose an automation identity
+
+| Mechanism | Suitable use | Review during offboarding |
+| --- | --- | --- |
+| CI job token | Supported GitLab operations during the job | Triggering user, target allowlist and endpoint permissions |
+| Project or group access token | Automation with a scoped bot identity | Bot role, scopes, expiry and inherited reach of a group token |
+| Service account | A dedicated non-human identity with explicit memberships | Memberships, owner, credentials and rotation |
+| Deploy token | Repository reads or registry operations within granted scopes | Expiration, consumers and allowed registries |
+| Deploy key | SSH repository access, optionally writable | Enabled projects, branch grants and key revocation |
+
+Removing the person who created a deploy key can leave that key usable. Inventory these credentials separately. Confirm replacement consumers are working before retiring a shared credential during routine offboarding.
+
 ### Why CI identities need special treatment
 
 Pipeline code is executable code. A token available to an untrusted merge-request job can be stolen or abused. A protected branch alone is insufficient if untrusted pipeline configuration can be executed with privileged credentials. Verify runner isolation, protected variables, pipeline source, merge request provenance and token permissions.
@@ -132,7 +151,7 @@ Pipeline code is executable code. A token available to an untrusted merge-reques
 ### GitOps repository
 
 - Separate directories for environment desired state.
-- Protected production paths and CODEOWNERS.
+- Protected target branch with required Code Owner review for production paths where supported. Directories alone do not restrict repository reads. Use separate projects when read access must differ.
 - Production image digests and chart versions pinned.
 - Release approval distinct from application code approval.
 - Argo CD Project restrictions and controlled production synchronization.
@@ -144,7 +163,9 @@ Pipeline code is executable code. A token available to an untrusted merge-reques
 ### Prerequisites
 
 - GitLab test instance or a disposable group where you have permission to manage memberships.
-- Two test identities (for example, one Developer and one Reporter) authorized for training.
+- A lab administrator, Developer A and Reporter B using separate authorized test sessions. The administrator can act as the independent reviewer for A if eligible. Use a separate reviewer if the policy requires one.
+- An isolated runner accepting untagged jobs with a Docker or Kubernetes executor, no production credentials and no privileged access.
+- Bash and Git for the branch exercise. Python 3.12 is optional for the inventory example.
 - No production projects, secrets or real users should be modified.
 - The lab assumes GitLab web UI; labels may vary by version.
 
@@ -169,7 +190,7 @@ training-platform/helm-charts/demo-app-chart
 training-platform/gitops/platform-environments
 ```
 
-If your organization prohibits top-level group creation, use an authorized disposable subgroup under an existing training group.
+Keep all three projects private and initialize each with a README on `main`. If top-level group creation is restricted, use an authorized disposable training subgroup. Inspect all ancestors and shares before assigning roles. If either test account already has elevated access, use another clean training identity or record the exercise as blocked. Do not modify shared parent memberships.
 
 ### Step B — Configure membership
 
@@ -178,57 +199,72 @@ If your organization prohibits top-level group creation, use an authorized dispo
 - Do **not** grant either test user access to `gitops/platform-environments` unless needed for a specific read-only test.
 - Keep group/project Owner access limited to the lab administrator.
 
-Inspect the **Members** page for each project and verify whether access is direct or inherited.
+Inspect each project’s **Members** page. Record direct, inherited and shared routes. For the baseline, A and B should have direct access only to the application. Do not put either identity in the common parent.
 
 ### Step C — Protect the default branch
 
 In `applications/demo-app`, configure a protected `main` branch:
 
-1. No direct pushes for ordinary Developers.
-2. Merge requests required.
-3. Passing pipeline required where applicable.
-4. Independent reviewer required by your policy.
-5. Force-push disabled.
-
-Configure a simple validation pipeline if the project does not already have one:
+1. Under **Settings → Repository → Branch rules**, set **Allowed to push and merge** to **No one** explicitly. Set **Allowed to merge** to **Maintainers** and disable force pushes. Check overlapping wildcard and group rules because more permissive grants can apply.
+2. Require independent review. GitLab Free approvals are optional. On Premium or Ultimate configure a required approval rule, prevent author approval and confirm reviewer eligibility. Record any unavailable enforcement as unverified.
+3. As administrator, introduce the following root `.gitlab-ci.yml` through a setup MR. Use GitLab CI Lint, verify the MR pipeline, obtain review and merge. Confirm a passing default-branch pipeline. Keep existing protections intact.
 
 ```yaml
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages: [validate]
 
 validate:
   stage: validate
-  image: alpine:3.21
+  image: alpine:3.23
   script:
     - echo "Validating training repository"
-    - test -f README.md
+    - test -s README.md
 ```
 
-Ensure an authorized runner is available before making successful pipeline execution a required merge condition.
+4. Under **Settings → Merge requests**, enable **Pipelines must succeed** and leave skipped pipelines disallowed. The training tag can move. Pin a reviewed image digest in production.
 
 ### Step D — Test effective permissions
 
-As **Developer A**:
-- Clone the application project.
-- Create a feature branch and push it.
-- Open a merge request.
-- Attempt a direct push to protected `main`; it should be rejected under the configured rules.
-- Verify that access to the private GitOps project is denied if no inherited or shared permission exists.
+Use separate authenticated sessions. Verify the account and the training project before each check. Never copy a token into a command, URL or evidence file.
 
-As **Reporter B**:
-- Verify repository read access.
-- Verify that repository pushes and merges are not allowed.
+**Developer A.** In a fresh workspace, replace the placeholder URL and stop on errors. Check that the remote is the private application project before pushing.
 
-As the lab administrator:
-- Confirm no parent-group membership unintentionally grants broader access.
-- Review protected branch rules, runner assignments, project tokens and CI variables.
+```bash
+git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git switch -c feature/ch006-access-check
+printf '\nTraining access check\n' >> README.md
+git add README.md
+git diff --cached --check
+git diff --cached
+```
 
-**Important:** Use separate test sessions or identities to avoid accidentally testing with the administrator's cached credentials. Never test bypasses against production repositories.
+After reviewing the change, run the following from the same directory.
+
+```bash
+git commit -m "docs: exercise application review"
+git push -u origin feature/ch006-access-check
+```
+
+Open an MR to `main`. Check that the validation job runs. As the reviewer, inspect merge checks before approving. Observe the pipeline gate while pending and the approval gate after CI passes. If a state changes too quickly to observe, record it as unverified.
+
+**Read-only branch checks.** Use the branches endpoint in Section 8 as each named user with an approved authenticated client. The response field `can_push` describes the caller. An administrator’s response cannot establish A’s or B’s rights. Use the existing feature branch for both identities.
+
+| Identity | Application read | Feature branch can_push | main can_push | Private GitOps read |
+| --- | --- | --- | --- | --- |
+| A, Developer | Yes | true | false | Denied |
+| B, Reporter | Yes | false | false | Denied |
+
+As B, open the README and confirm the MR cannot be merged by B. For both users, confirm the GitOps project is inaccessible using its verified URL. A 404 alone can mean an incorrect path. Have the administrator confirm that the same project exists, and verify each test session can still read the application. Authentication failures and network errors are inconclusive. These branch responses establish reported permissions only. Do not record a rejected push unless one occurred.
+
+**Inheritance exercise.** After recording the baseline, grant B Reporter in the disposable `applications` subgroup only. Confirm the inherited membership before removing B’s direct application grant. If the UI does not allow duplicate grants, remove the direct grant first, verify loss of access, then grant Reporter in the subgroup. B should now be able to read the application through the subgroup while remaining unable to read the sibling GitOps project. Remove only the temporary subgroup grant and verify loss of application access in a fresh session. An existing local clone remains readable.
 
 ### Step E — Collect evidence
 
@@ -239,8 +275,9 @@ Capture:
 [ ] Private visibility settings
 [ ] Direct and inherited membership inventory
 [ ] Developer feature-branch push succeeds
-[ ] Developer direct main push rejected
-[ ] Reporter write attempt rejected
+[ ] A and B show can_push=false on main
+[ ] B can read the application but cannot push the feature branch or merge
+[ ] B retains inherited read access and loses it after final removal
 [ ] Private GitOps access denied for unauthorized user
 [ ] Merge request approvals and pipeline status
 [ ] Runner scope and privileged token inventory
@@ -250,7 +287,7 @@ An unexpected permission grant is a failed test. Investigate inherited roles, sh
 
 ### Step F — Cleanup
 
-Remove test users from the disposable projects and delete only the training resources you created, after verifying no shared resources depend on them. Do not delete a group or project that other teams use.
+Close the training MR if it will not be merged. Remove the feature branch after review. Remove the remaining lab grants at their source, verify revocation and retain only sanitized evidence. Delete a disposable project or group only after confirming authorization, ownership and absence of shared dependencies.
 
 ## 8. Optional read-only GitLab API inventory
 
@@ -259,13 +296,52 @@ For authorized projects, an administrator may inventory project membership and p
 Example endpoints (replace placeholders and authenticate through your approved secure method):
 
 ```text
+GET /api/v4/projects/:id/members
 GET /api/v4/projects/:id/members/all
+GET /api/v4/projects/:id/repository/branches/:branch
 GET /api/v4/projects/:id/protected_branches
 GET /api/v4/projects/:id/access_tokens
+GET /api/v4/groups/:id/members
 GET /api/v4/groups/:id/members/all
 ```
 
-API visibility and endpoint permissions depend on GitLab version and role. Never publish token values or full membership exports containing personal information in public tutorial repositories.
+Use the numeric ID of the relevant project or group. Encode the branch as one URL path segment, for example `feature%2Fch006-access-check`. For lists, follow the server’s next-page links until exhausted. Check every status code before parsing. An unavailable endpoint, insufficient access or incomplete pagination is an evidence gap.
+
+- `members` lists direct members. `members/all` adds inherited and visible invited memberships. Duplicate ancestor grants can collapse to the highest access level, so inspect the ancestor groups and shares to reconstruct the routes.
+- The project access-token list covers project tokens only. Review group tokens, personal credentials, deploy tokens, deploy keys and job token permissions separately. Never publish raw membership or token inventories.
+- Use the following offline example to compare two **synthetic** membership lists. It highlights accounts needing investigation. It cannot identify a particular ancestor, detect every equal-level grant or establish branch permissions.
+
+```python
+def compare_members(direct, effective):
+    def index(rows):
+        result = {}
+        for row in rows:
+            uid, level = row["id"], row["access_level"]
+            if type(uid) is not int or type(level) is not int or uid in result:
+                raise ValueError("Invalid or duplicate membership row")
+            result[uid] = level
+        return result
+
+    local = index(direct)
+    visible = index(effective)
+    if local.keys() - visible.keys():
+        raise ValueError("Recheck snapshot timing, visibility and pagination")
+    return {
+        "only_in_all": sorted(visible.keys() - local.keys()),
+        "different_level": sorted(
+            uid for uid in local if local[uid] != visible[uid]
+        ),
+    }
+
+
+if __name__ == "__main__":
+    direct = [{"id": 101, "access_level": 20}]
+    effective = [{"id": 101, "access_level": 30},
+                 {"id": 102, "access_level": 20}]
+    print(compare_members(direct, effective))
+```
+
+Expect 102 under `only_in_all` and 101 under `different_level`. For 101, investigate which path supplies Developer (30) instead of the direct Reporter (20). For 102, look for an indirect grant.
 
 ## 9. Troubleshooting runbook
 
@@ -275,7 +351,8 @@ API visibility and endpoint permissions depend on GitLab version and role. Never
 | Developer cannot push feature branch | Role, branch rule, token scope | Check effective permissions and push rules |
 | Developer can push to `main` | Branch protection misconfigured | Verify allowed-to-push policy |
 | CODEOWNERS not enforced | Tier, file location, approval settings | Confirm required approval rule |
-| Pipeline cannot run | Runner unavailable or restricted | Inspect runner tags, scope and protection |
+| Pipeline absent | Event excluded or configuration invalid | Inspect workflow rules and CI Lint |
+| Job pending | Runner unavailable or restricted | Inspect runner tags, scope and protection |
 | Bot token can modify production | Excessive role or token scope | Revoke/rotate and reduce permissions |
 | GitOps repo inaccessible to Argo CD | Repository credential or project restriction | Check repository credentials and Argo CD Project policy |
 | Access persists after removal | Other inherited/share membership or active tokens | Inventory all access paths; revoke as needed |
@@ -306,6 +383,35 @@ API visibility and endpoint permissions depend on GitLab version and role. Never
 
 ## 12. Completion criteria
 
-**Pass:** You can create an authorized group/project hierarchy, verify inherited versus direct access, demonstrate successful and denied operations using distinct test identities, enforce branch protections, and document a least-privilege release governance model.
+**Pass:** You can create an authorized group/project hierarchy, verify inherited versus direct access, demonstrate application access, GitOps denial and the effect of removing inherited access using distinct test identities, enforce branch protections, and document a least-privilege release governance model.
 
-**Next: Chapter 007 — GitLab Protected Branches, Tags, CODEOWNERS and Approval Policies.**
+Keep the lab open if a required control is unverified. Distinguish observed operations, API-reported capabilities and manual review in the evidence record.
+
+## Official references
+
+- [Roles and permissions](https://docs.gitlab.com/user/permissions/)
+- [Membership sources](https://docs.gitlab.com/user/project/members/)
+- [Visibility levels](https://docs.gitlab.com/user/public_access/)
+- [Branch rules](https://docs.gitlab.com/user/project/repository/branches/protected/)
+- [Approval tiers](https://docs.gitlab.com/user/project/merge_requests/approvals/)
+- [Code Owners](https://docs.gitlab.com/user/project/codeowners/)
+- [Project members API](https://docs.gitlab.com/api/project_members/)
+- [Protected branches API](https://docs.gitlab.com/api/protected_branches/)
+- [Project access tokens API](https://docs.gitlab.com/api/project_access_tokens/)
+- [REST pagination and encoding](https://docs.gitlab.com/api/rest/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [Runner configuration](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [CI job tokens](https://docs.gitlab.com/ci/jobs/ci_job_token/)
+- [Pipeline merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [Subgroups](https://docs.gitlab.com/user/group/subgroups/)
+- [Deploy tokens](https://docs.gitlab.com/user/project/deploy_tokens/)
+- [Deploy keys](https://docs.gitlab.com/user/project/deploy_keys/)
+- [Service accounts](https://docs.gitlab.com/user/profile/service_accounts/)
+- [Project access tokens](https://docs.gitlab.com/user/project/settings/project_access_tokens/)
+- [Group access tokens](https://docs.gitlab.com/user/group/settings/group_access_tokens/)
+- [Group members API](https://docs.gitlab.com/api/group_members/)
+- [Branches API](https://docs.gitlab.com/api/branches/)
+- [Group sharing and role limits](https://docs.gitlab.com/user/project/members/sharing_projects_groups/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+
+[Previous — Chapter 005](../01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) · [Next — Chapter 007 · Protected branches, tags, Code Owners and approval policies](007-gitlab-protected-branches-tags-codeowners-approval-policies.md)
