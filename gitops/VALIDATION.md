@@ -262,7 +262,15 @@ Reviewed sections 1–21 in [ef7f6e8](https://github.com/sssamant21/platform-eng
 - Three application tests and six loopback HTTP checks passed with both flag states and no synthetic token in responses. Nine Bash blocks and the CI script parsed. Seven simulated kubectl and four simulated Helm cases passed.
 - Actual image build, cluster admission, ConfigMap rollout, provider sync, rotation, RBAC, CNI enforcement, Helm rendering, GitLab and Argo CD integration remain unverified. Upstream schemas do not establish installed cluster compatibility.
 
-Next review starts at Chapter 028.
+## Chapter 028 findings · 2026-12-26
+
+Reviewed sections 1–21 with 20 references in [1112db2](https://github.com/sssamant21/platform-engineering-tutorials/commit/1112db226c17990cd9f1113f8ae132c91c9d1ee4). Restored Markdown and added a restricted, digest-pinned client. Separated direct Service IP, DNS and HTTP checks. Corrected Ingress dry-run expectations, Gateway listener attachment versus ReferenceGrant, paired NetworkPolicy flows and rolling-update failure observations.
+
+- Pandoc recognized 23 fenced blocks. Seven Kubernetes resources passed offline Kubernetes 1.34.0 strict schemas and HTTPRoute passed the Gateway API v1.4.0 v1 structural schema. Eight invalid mutations were rejected. Checked selectors, ports and client identity, plus syntax of 11 Bash blocks and the CI script.
+- Seven diagnostic cases passed against the Chapter 027 loopback server with simulated DNS and transport conditions. Seven stubbed kubectl setup cases passed. No cluster or public endpoint was created.
+- Live admission, EndpointSlices, dual-stack routing, DNS, CNI enforcement, TLS, Gateway and Ingress behavior, CI and recovery exercises remain pending. Schema validation cannot prove controller or network behavior.
+
+Next review starts at Chapter 029.
 
 ## Chapter status
 
@@ -295,7 +303,7 @@ Next review starts at Chapter 028.
 | [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Reviewed and corrected | Offline lab passed, live capstone pending |
 | [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Reviewed and corrected | Offline schema checks passed, live cluster pending |
 | [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Reviewed and corrected | Offline checks passed, live integration pending |
-| [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Pending | Unverified |
+| [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Reviewed and corrected | Offline checks passed, live networking pending |
 | [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Pending | Unverified |
 | [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Pending | Unverified |
 | [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Pending | Unverified |
