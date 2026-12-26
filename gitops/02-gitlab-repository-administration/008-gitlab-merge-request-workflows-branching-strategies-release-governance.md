@@ -20,33 +20,17 @@ After completing this chapter, you will be able to:
 6. Trace an approved change from commit to release candidate and deployment decision.
 7. Collect operational evidence and validate release governance.
 
-## 2. Architecture: branches are not environments
+## 2. Branches and environments
 
-```text
-APPLICATION SOURCE REPOSITORY
-feature/* -- MR --> protected main --> trusted build --> image@sha256:...
-                   |                                   |
-             review + CI                               |
-                                                       v
-GITOPS REPOSITORY                           promotion MRs / approvals
-environments/dev/      <------------------------- digest update
-environments/test/     <------------------------- same digest
-environments/staging/  <------------------------- same digest
-environments/prod/     <------------------------- same digest + production approval
-                                                       |
-                                                       v
-                                                Argo CD sync
-                                                       |
-                                shared Kubernetes cluster (four namespaces)
-```
+A short-lived feature branch carries a proposed change. A merge request (MR) integrates the change into protected `main` after review and CI. A trusted build produces the image digest. In the GitOps repository, separate promotion MRs update the desired state under `environments/dev/`, `test/`, `staging/` and `prod/` using that same digest. Argo CD reconciles the approved revision for each environment.
 
-**Policy:** Do not maintain long-lived `dev`, `test`, `staging`, `prod` source branches merely to represent deployment environments. Environment state belongs in reviewed GitOps configuration, and the same immutable image digest moves through promotion gates.
+A maintenance branch represents a supported software version. In this architecture environment directories represent deployment state. Production promotion requires its own approval.
 
 ## 3. Branching strategy trade-offs
 
 | Strategy | Advantages | Risks | Best fit |
 | --- | --- | --- | --- |
-| Trunk-based, short-lived feature branches | Fast integration, smaller changes, simpler promotion | Requires good automated tests and feature flags | Recommended default for continuously delivered services |
+| Trunk-based, short-lived feature branches | Fast integration, smaller changes, simpler promotion | Needs fast tests and a way to isolate unfinished changes | Recommended default for continuously delivered services |
 | GitFlow (`develop`, `release/*`, `hotfix/*`) | Explicit release stabilization | Long-lived divergence, merge complexity | Products with infrequent coordinated releases |
 | Release branches from `main` | Supports patching supported versions | Backport overhead | Multi-version supported software |
 | Direct commits to `main` | Minimal branching | Weak review/audit when unrestricted | Not recommended for enterprise protected source |
@@ -76,18 +60,7 @@ These conventions improve traceability but do not replace required review.
 
 ## 4. Merge request lifecycle
 
-```text
-Issue/change request
-      |
-      v
-Feature branch -> Draft MR -> CI validation -> Reviewer feedback
-                                           -> Security / owner approval
-                                           -> Merge gate verification
-                                           -> Merge into protected main
-                                           -> Release candidate metadata
-                                           -> GitOps promotion MR
-                                           -> Controlled Argo CD sync
-```
+Link an issue, open a draft MR and request feedback. Resolve discussions, rerun CI on the latest change and check the required approvals before marking the change ready for integration. After merge, record the integrated revision and its pipeline separately from the MR pipeline.
 
 ### Required MR contents
 
@@ -128,28 +101,42 @@ Describe the problem and proposed change.
 - [ ] CODEOWNERS / platform / security reviewers when required
 ```
 
-A template is documentation; enforce approvals and pipelines through GitLab project settings.
+Commit the template on the default branch before opening the feature MR. Select **Standard** in the description template menu. Checkboxes document the review. Configure enforceable requirements in project settings.
 
 ## 5. Enterprise merge policy
 
 | Control | Recommended policy |
 | --- | --- |
-| Protected default branch | Ordinary developers cannot push directly |
+| Protected default branch | Set Allowed to push and merge to No one, and restrict Allowed to merge |
 | Review | Independent review before merge |
 | CODEOWNERS | Required owner approval for sensitive paths, where supported |
 | Pipeline | Required passing MR checks |
 | Discussions | Resolve blocking discussions |
 | Approval freshness | Re-evaluate after new commits according to policy |
-| Merge method | Squash for short-lived feature branches when audit policy permits |
+| Merge method | Select merge commit, semi-linear history or fast-forward according to audit needs |
+| Squashing | Configure separately and retain the mapping from MR commits to the integrated revision |
 | Merge trains | Consider for high-concurrency repositories |
 | Release tags | Restricted creation, verified provenance |
 | Emergency changes | Time-limited exception, documented authorization, retrospective |
 
 GitLab capabilities differ by tier and version. **Do not mark CODEOWNERS or approval enforcement as passing until verified with negative tests.** Overlapping protected branch rules and privileged tokens can create unexpected bypass paths.
 
-## 6. Release governance: build once, promote the digest
+### Which revision passed CI?
 
-A code merge is an integration event, not a production deployment approval.
+| Pipeline | What GitLab tests |
+| --- | --- |
+| Standard MR | Source branch contents, without automatically combining the current target |
+| Merged results | Temporary merge of the source and target when they can merge cleanly |
+| Merge train | Proposed integration including earlier queued changes |
+| Default-branch push | The revision that actually landed |
+
+Merged results and merge trains require Premium or Ultimate. If the branches conflict, GitLab can run a standard MR pipeline instead of a merged results pipeline. Confirm the pipeline type and SHA before interpreting a green result.
+
+A merge commit records both parents. Semi-linear merging additionally requires that a fast-forward be possible. Fast-forward merging advances the target without adding a merge commit. Squashing can produce a single new commit or a squash commit plus a merge commit, depending on the method. Inspect the actual history before choosing a revert.
+
+## 6. Release governance and digest promotion
+
+The lab ends at source integration and recovery. In a production workflow, a separate release decision follows integration.
 
 1. The default-branch pipeline produces a single immutable container image and records its digest.
 2. Trusted build jobs perform scanning, SBOM generation, signing and provenance controls (implemented in later chapters).
@@ -158,21 +145,32 @@ A code merge is an integration event, not a production deployment approval.
 5. A separate production GitOps MR receives authorized release approval.
 6. Argo CD reconciles the approved production desired state under controlled sync policy.
 
-**Rollback:** Restore a previously approved digest through a reviewed GitOps revert or rollback commit; do not rebuild an older version and assume it is byte-for-byte identical.
+**Rollback.** Check schema and configuration compatibility first. Restore a previously approved digest and compatible configuration through a reviewed GitOps change, then verify sync, health and service metrics. Reverting source alone does not change a running deployment or restore data.
 
 **Shared-cluster risk:** Namespace separation is not a full security or failure boundary. Enforce RBAC, resource quotas, network policies, Pod Security, admission policy and appropriate node isolation. For highly critical production systems, consider dedicated clusters.
 
 ## 7. Hands-on lab — complete MR workflow
 
-### Prerequisites
+### Step 1 — Prepare a passing baseline on main
 
-- Git installed; Git Bash or PowerShell on Windows is supported.
-- Disposable private GitLab project `https://gitlab.example.com/training/demo-app`.
-- Developer and independent Reviewer test accounts.
-- Nonprivileged GitLab runner.
-- Protected `main`, pipeline merge gate and approvals configured as in Chapters 006–007.
+Use a fresh private training project, Git 2.23 or later, Bash (Git Bash on Windows), Python 3.12 and an isolated unprivileged Docker or Kubernetes runner accepting untagged jobs. Use separate Developer, reviewer and authorized merger sessions. Apply the controls from Chapters 006–007. Use **Merge commit** with squashing disabled for this exercise. Keep auto-merge off. Do not change shared project settings.
 
-### Step 1 — Create application files
+Have the maintainer prepare the following files on main through the approved setup process. Include the Standard template from Section 4, empty `src/__init__.py` and `tests/__init__.py`, and a root `CODEOWNERS` with a real eligible reviewer group in place of the placeholder. Use a fresh project so the examples cannot replace other labs’ checks.
+
+`README.md` must initially contain exactly this line.
+
+```text
+Health response: status
+```
+
+`CODEOWNERS`
+
+```text
+/CODEOWNERS @platform-reviewers
+/.gitlab-ci.yml @platform-reviewers
+/src/ @platform-reviewers
+/tests/ @platform-reviewers
+```
 
 `src/app.py`:
 
@@ -197,15 +195,13 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-Create empty `src/__init__.py`.
-
 `.gitlab-ci.yml`:
 
 ```yaml
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -223,107 +219,182 @@ validate:
 unit_tests:
   stage: test
   script:
-    - python -m unittest discover -s tests -v
+    - python -m unittest -v tests.test_app.HealthTests.test_health
 ```
 
-### Step 2 — Create feature branch
+Use CI Lint and confirm the default-branch pipeline passes before starting. This workflow admits MR events and default-branch pushes. The test job requires the named test even if the rest of the suite is empty. Pin a reviewed image digest for production. The example implements a Python function only. It starts no HTTP server.
+
+### Step 2 — Add a version field
+
+Replace the example URL with your disposable project. Work in one Bash session from a fresh directory. Stop on errors except for the deliberate merge conflict in Step 5. Check the remote, branch and README before changing files.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
+git clone https://gitlab.example.com/training/demo-app.git demo-app
 cd demo-app
+git remote -v
 git switch main
 git pull --ff-only origin main
-git switch -c feature/health-endpoint
-# Add the files above using your editor
-git add src/ .gitlab-ci.yml tests/
-git commit -m "feat: add health endpoint"
-git push -u origin feature/health-endpoint
+cat README.md
+git switch -c feature/health-version
 ```
 
-If the project already contains a CI file, update it intentionally instead of blindly overwriting existing jobs.
+Change the function in `src/app.py` to the following.
 
-### Step 3 — Open MR
-
-Create a merge request from `feature/health-endpoint` to `main`.
-
-- Use the Standard MR template.
-- Link a training issue or change request.
-- Assign an independent reviewer.
-- Verify the MR pipeline passes.
-- Confirm merge is blocked while required approvals are missing.
-
-### Step 4 — Review iteration
-
-The reviewer requests a test for a missing condition. Add a regression test or update the change as appropriate, then commit and push:
-
-```bash
-git add src/ tests/
-git commit -m "test: strengthen health endpoint coverage"
-git push
+```python
+def health():
+    return {"status": "ok", "version": "1"}
 ```
 
-Verify the pipeline reruns and required approvals are re-evaluated according to configured policy.
+Run `python -B -m unittest -v tests.test_app.HealthTests.test_health` before updating the test. Expect an assertion failure because the response gained a field. Replace the method inside `HealthTests` with this version.
 
-### Step 5 — Simulate and resolve a conflict
-
-In a **separate disposable training branch**, modify the same README line on `main` through an approved MR. Then update the feature branch:
+```python
+    def test_health(self):
+        self.assertEqual(health(), {"status": "ok", "version": "1"})
+```
 
 ```bash
-git switch feature/health-endpoint
+printf 'Health response: status and version\n' > README.md
+python -B -m unittest -v tests.test_app.HealthTests.test_health
+git add README.md src/app.py tests/test_app.py
+git diff --cached --check
+git diff --cached
+```
+
+After inspecting the diff, publish only the feature branch.
+
+```bash
+git commit -m "feat: include version in health response"
+git push -u origin feature/health-version
+```
+
+### Step 3 — Open the MR
+
+Open a draft MR from `feature/health-version` to `main`. Select Standard, link the training issue and document the new field and compatibility impact. Request an independent review. Verify CI and owner eligibility. On GitLab Free approvals are optional. Record unavailable gates as unverified. Keep the MR open through Step 5.
+
+### Step 4 — Respond to feedback
+
+The reviewer asks whether one caller can change the next caller’s result. Replace the test method with this version.
+
+```python
+    def test_health(self):
+        first = health()
+        self.assertEqual(first, {"status": "ok", "version": "1"})
+        first["status"] = "changed"
+        self.assertEqual(health(), {"status": "ok", "version": "1"})
+```
+
+```bash
+python -B -m unittest -v tests.test_app.HealthTests.test_health
+git add tests/test_app.py
+git commit -m "test: check that health responses are independent"
+git push origin feature/health-version
+```
+
+Confirm the new pipeline SHA. If an approval was previously given, check the configured reset behavior.
+
+### Step 5 — Produce and resolve a real conflict
+
+Start a second branch from the original main, without the feature changes. This branch edits the same README line.
+
+```bash
 git fetch origin
-git merge origin/main
+git switch -c docs/health-format origin/main
+printf 'JSON health response: status\n' > README.md
+git add README.md
+git commit -m "docs: identify JSON health format"
+git push -u origin docs/health-format
 ```
 
-If a conflict occurs, inspect the marked files, resolve them, run tests, then:
+Open a separate documentation MR. Review it, run CI and merge it first. Keep the original feature MR open. Pause other lab merges until the revert is complete. Confirm that `origin/main` now contains the JSON wording.
 
 ```bash
-git add <resolved-file>
-git commit
-git push
+git fetch origin
+git show origin/main:README.md
+git switch feature/health-version
+git status --short
 ```
 
-Use the actual resolved filename. If no conflict occurs, the merge completes normally. Never fabricate a conflict or force-push protected history. Rebase is an alternative for private branches but may require a carefully authorized force-with-lease push; prefer merge when collaborating on the same feature branch.
+Start from a clean working tree. The next command should exit with a conflict in README only.
+
+```bash
+git merge --no-edit origin/main
+```
+
+```bash
+git diff --name-only --diff-filter=U
+git diff -- README.md
+```
+
+Stop if the unmerged list differs from `README.md`. To cancel an in-progress merge, use `git merge --abort`. After reviewing both versions, preserve both edits in the single-line file.
+
+```bash
+printf 'JSON health response: status and version\n' > README.md
+git add README.md
+git diff --cached --check
+python -B -m unittest -v tests.test_app.HealthTests.test_health
+git commit -m "merge: retain JSON format and version documentation"
+git push origin feature/health-version
+git rev-parse HEAD
+```
+
+**Private rebase practice.** Use an unpublished scratch branch to see how rebase changes a commit ID. These commands replay one local file addition from the original main onto the new main. Do not push this scratch branch. If rebase stops unexpectedly, inspect the state and use `git rebase --abort` for an active rebase.
+
+```bash
+git switch -c practice/local-rebase main
+printf 'Local exercise only\n' > rebase-note.txt
+git add rebase-note.txt
+git commit -m "docs: practice local rebase"
+git rev-parse HEAD
+git rebase origin/main
+git rev-parse HEAD
+git switch feature/health-version
+```
 
 ### Step 6 — Merge and capture evidence
 
-After all required approvals and a passing pipeline, merge through GitLab. Record:
-
-```text
-MR URL:
-Source commit SHA:
-Merge commit or squash commit SHA:
-Pipeline ID:
-Reviewer(s):
-CODEOWNERS check:
-Risk/rollback note:
-Release candidate identifier:
-```
-
-Then verify locally:
+Mark the feature MR ready. Check the latest CI run and current approvals. Confirm that the draft state and unresolved discussions are cleared. Record the feature SHA, MR URL, pipeline type, tested SHA, reviewer decisions and rollback plan. Merge through GitLab using the configured merge commit method.
 
 ```bash
 git switch main
 git pull --ff-only origin main
-git log --oneline --decorate -8
+git show -s --format='%H %P' HEAD
+git show HEAD^1:README.md
+git diff HEAD^1 HEAD -- README.md src/app.py tests/test_app.py
 ```
 
-### Step 7 — Practice safe revert
+Find the line from `git show` containing three full commit IDs after the pull output. It lists the resulting commit followed by its parents. Confirm this commit matches GitLab’s merge result, its first parent is the integrated documentation revision and its second parent is the recorded feature tip. Verify the main pipeline and record its ID independently. No image is produced by this lab.
 
-In the disposable project, create a revert MR using GitLab's revert action, or for a regular commit:
+### Step 7 — Revert only the feature
+
+Continue only after the parent checks above. A fast-forward, squash-only commit or a newer unrelated change requires a different target analysis. This exercise relies on the outer merge into main, not the conflict-resolution commit inside the feature.
+
+```bash
+target=$(git rev-parse HEAD)
+git switch -c revert/health-version
+git revert --no-edit -m 1 "$target"
+git diff --exit-code "$target^1" HEAD
+cat README.md
+python -B -m unittest -v tests.test_app.HealthTests.test_health
+```
+
+Stop on conflicts. Use `git revert --abort` to cancel an in-progress revert. The diff must be empty and the README must say `JSON health response: status`. The baseline test must pass. Reverting a merge affects what future merges can reintroduce. Review any follow-up fix as a new change.
+
+```bash
+git push -u origin revert/health-version
+```
+
+Open a separate revert MR. Obtain review and passing CI, then merge it through GitLab. Verify the restored main tree in the same session.
 
 ```bash
 git switch main
 git pull --ff-only origin main
-git switch -c revert/health-endpoint
-git revert <COMMIT_SHA>
-git push -u origin revert/health-endpoint
+git diff --exit-code "$target^1" HEAD
+python -B -m unittest -v tests.test_app.HealthTests.test_health
 ```
-
-For a merge commit, use the GitLab revert UI or explicitly determine the correct parent before `git revert -m 1`. Verify CI and obtain review before merging the revert.
 
 ### Step 8 — Cleanup
 
-Delete disposable branches after merge/revert verification. Do not remove shared projects, protected tags or production environments.
+After confirming all three MR results, remove only the merged training branches in GitLab. The local rebase exercise remains unpublished and unmerged. Inspect it before discarding the disposable clone. Preserve review evidence separately.
 
 ## 8. Hotfix workflow and incident controls
 
@@ -336,7 +407,7 @@ For urgent production defects:
 5. Obtain designated emergency approval.
 6. Build and publish a new immutable artifact once.
 7. Promote the artifact through the authorized emergency GitOps path.
-8. Verify service health and SLOs; rollback if needed.
+8. Verify service health and SLOs. Roll back if needed.
 9. Reconcile the hotfix into the primary development line and document the incident.
 
 **Do not bypass GitOps governance merely because the incident is urgent.** Use a pre-approved emergency procedure with auditability.
@@ -357,7 +428,9 @@ For urgent production defects:
 
 ## 10. Acceptance checklist
 
-- [ ] Default branch protected; ordinary direct pushes rejected.
+Record the observed evidence for each control. The source lab does not publish an image or perform a deployment. Mark release and promotion checks pending until a release exercise supplies evidence.
+
+- [ ] Default branch protected; direct push permissions verified.
 - [ ] Short-lived feature branches and MR templates used.
 - [ ] Independent approval and CI checks enforced.
 - [ ] CODEOWNERS effective for sensitive paths.
@@ -383,4 +456,29 @@ For urgent production defects:
 
 **Pass:** You can create, review, validate and merge a feature MR, handle a conflict, practice a reviewed revert, and explain the distinction between application merge approval and production GitOps promotion approval.
 
-**Next: Chapter 009 — GitLab Repository Security, Audit Events, Compliance and Secret Protection.**
+## Official references
+
+- [Merge methods](https://docs.gitlab.com/user/project/merge_requests/methods/)
+- [Squash and merge](https://docs.gitlab.com/user/project/merge_requests/squash_and_merge/)
+- [Description templates](https://docs.gitlab.com/user/project/description_templates/)
+- [Reverting changes in GitLab](https://docs.gitlab.com/user/project/merge_requests/revert_changes/)
+- [MR pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [Merged results pipelines](https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/)
+- [Merge trains](https://docs.gitlab.com/ci/pipelines/merge_trains/)
+- [Approval settings](https://docs.gitlab.com/user/project/merge_requests/approvals/settings/)
+- [Approval tiers](https://docs.gitlab.com/user/project/merge_requests/approvals/)
+- [Code Owners](https://docs.gitlab.com/user/project/codeowners/)
+- [Pipeline merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Branching strategies](https://docs.gitlab.com/user/project/repository/branches/strategies/)
+- [Git merge](https://git-scm.com/docs/git-merge)
+- [Git rebase](https://git-scm.com/docs/git-rebase)
+- [Git revert](https://git-scm.com/docs/git-revert)
+- [Git diff](https://git-scm.com/docs/git-diff)
+- [Git pull](https://git-scm.com/docs/git-pull)
+- [Python unittest](https://docs.python.org/3.12/library/unittest.html)
+- [Python compileall](https://docs.python.org/3.12/library/compileall.html)
+- [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+
+[Previous — Chapter 007](007-gitlab-protected-branches-tags-codeowners-approval-policies.md) · [Next — Chapter 009 · Security, audit and secret protection](009-gitlab-repository-security-audit-compliance-secret-protection.md)
