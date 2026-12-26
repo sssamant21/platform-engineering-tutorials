@@ -1,6 +1,6 @@
 # Chapter 078 — EKS Networking, Load Balancers and Storage
 
-**Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
+**Track:** Kubernetes Administration · **Part 16 — Amazon EKS Administration**  
 **Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, AWS network and storage engineers  
 **Prerequisites:** Chapters 026–030, 036–040, 076–077; AWS CLI v2, kubectl, Windows PowerShell; approved EKS staging cluster; appropriate IAM permissions

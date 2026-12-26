@@ -1,6 +1,6 @@
 # Chapter 076 — Amazon EKS Architecture and Provisioning
 
-**Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
+**Track:** Kubernetes Administration · **Part 16 — Amazon EKS Administration**  
 **Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes platform engineers, AWS cloud engineers  
 **Prerequisites:** Chapters 001–015, 026–030, 061–070; AWS account with approved permissions; Windows PowerShell; AWS CLI v2; kubectl; optional eksctl and Terraform

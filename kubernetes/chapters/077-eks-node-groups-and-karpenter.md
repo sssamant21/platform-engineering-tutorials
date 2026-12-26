@@ -1,6 +1,6 @@
 # Chapter 077 — EKS Node Groups and Karpenter
 
-**Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
+**Track:** Kubernetes Administration · **Part 16 — Amazon EKS Administration**  
 **Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes administrators, AWS platform and FinOps engineers  
 **Prerequisites:** Chapter 076; scheduling and resource management (Chapters 021–025); AWS CLI v2, kubectl, Windows PowerShell; approved EKS staging cluster; optional Karpenter installation and Helm

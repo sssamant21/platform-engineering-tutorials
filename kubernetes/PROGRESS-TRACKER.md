@@ -110,7 +110,7 @@
 | 104 | 21 | Upgrade, Recover and Validate a Production Cluster | Draft |
 | 105 | 21 | Kubernetes Administrator and SRE Final Assessment | Draft |
 
-**First content review — 105 / 105 chapters (100%)** across 21 parts as of 2026-12-25.
+**Documentation review — 105 / 105 chapters (100%)** across 21 parts as of 2026-12-25. The [section reports](QUALITY-AUDIT.md#section-reports) cover all 1,999 second-level headings. The log below preserves the initial reviews and their original test environments. Consult the reports for subsequent corrections.
 
 **Final acceptance — 0 / 105 chapters.** All chapters remain Draft. Individual checks and limitations appear below. The [quality audit](QUALITY-AUDIT.md) records the offline results, limitations and release recommendation. The final assessment has not been administered.
 

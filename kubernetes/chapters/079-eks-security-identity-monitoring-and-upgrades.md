@@ -1,6 +1,6 @@
 # Chapter 079 — EKS Security, Identity, Monitoring and Upgrades
 
-**Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure**  
+**Track:** Kubernetes Administration · **Part 16 — Amazon EKS Administration**  
 **Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, Kubernetes platform engineers, cloud security and observability teams  
 **Prerequisites:** Chapters 061–070 and 076–078; AWS CLI v2, kubectl, PowerShell; approved EKS staging environment; approved AWS and Kubernetes inventory access including CloudTrail. Sections 6 and 18 require separate staging write and impersonation permissions

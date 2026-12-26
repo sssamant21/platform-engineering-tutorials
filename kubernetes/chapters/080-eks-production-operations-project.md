@@ -1,6 +1,6 @@
 # Chapter 080 — EKS Production Operations Project
 
-**Track:** Kubernetes Administration · **Part 16 — Managed Kubernetes on AWS and Azure (final capstone)**  
+**Track:** Kubernetes Administration · **Part 16 — Amazon EKS Administration (final capstone)**  
 **Status:** Draft — documentation reviewed, full runtime validation and independent review pending  
 **Audience:** SRE, DBRE, cloud platform, security, networking and application engineering teams  
 **Prerequisites:** Chapters 076–079; approved EKS staging cluster; AWS CLI v2, kubectl, Windows PowerShell; optional Karpenter, AWS Load Balancer Controller, EBS CSI and Prometheus

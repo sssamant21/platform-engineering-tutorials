@@ -571,7 +571,7 @@ For the internal passthrough frontend, compare a same-region test with the faili
 
 For the Pod, identify whether the destination resolves to a Private Service Connect endpoint, a Google API VIP or a public address. Test TCP and TLS using the intended hostname before diagnosing API authorization.
 
-### Investigation
+### Investigation of hybrid connectivity
 
 1. Verify source network, VPC, region and service frontend IP.
 2. Inspect Cloud VPN/Interconnect routes and advertised prefixes.
@@ -590,7 +590,7 @@ For the Pod, identify whether the destination resolves to a Private Service Conn
 
 **Scenario:** a database Pod has only zone B candidates while its bound disk is in zone A. Correct PV affinity normally blocks scheduling before attachment. For an assigned Pod, inspect FailedAttachVolume and FailedMount separately.
 
-### Investigation
+### Investigation of zonal disk placement
 
 ```powershell
 Invoke-Ch086Kube get pods -A '--field-selector=status.phase=Pending'

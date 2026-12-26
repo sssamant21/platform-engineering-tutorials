@@ -56,7 +56,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 029 — Ingress Controllers and Gateway API](chapters/029-ingress-controllers-and-gateway-api.md)
 - [Chapter 030 — Kubernetes NetworkPolicies and Network Security](chapters/030-kubernetes-networkpolicies-and-network-security.md)
 
-### Part 07 — Storage Administration (Chapters 031–035)
+### Part 07 — Kubernetes Storage (Chapters 031–035)
 
 - [Chapter 031 — Kubernetes Volumes, PersistentVolumes and PersistentVolumeClaims](chapters/031-kubernetes-volumes-pvs-and-pvcs.md)
 - [Chapter 032 — StorageClasses and CSI Drivers](chapters/032-storageclasses-and-csi-drivers.md)
@@ -64,7 +64,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 034 — Volume Expansion, Snapshots and Storage Lifecycle](chapters/034-volume-expansion-snapshots-and-storage-lifecycle.md)
 - [Chapter 035 — Storage Failure and Recovery Lab](chapters/035-storage-failure-and-recovery-lab.md)
 
-### Part 08 — Configuration and Application Packaging (Chapters 036–040)
+### Part 08 — Configuration Management (Chapters 036–040)
 
 - [Chapter 036 — ConfigMaps and Secrets](chapters/036-configmaps-and-secrets.md)
 - [Chapter 037 — Secret Management and Rotation](chapters/037-secret-management-and-rotation.md)
@@ -72,7 +72,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 039 — Kustomize and Environment Overlays](chapters/039-kustomize-and-environment-overlays.md)
 - [Chapter 040 — Configuration Management and Rollback Lab](chapters/040-configuration-management-and-rollback-lab.md)
 
-### Part 09 — Security Administration (Chapters 041–045)
+### Part 09 — Kubernetes Security (Chapters 041–045)
 
 - [Chapter 041 — Kubernetes Authentication and RBAC](chapters/041-kubernetes-authentication-and-rbac.md)
 - [Chapter 042 — ServiceAccounts and Workload Identity](chapters/042-serviceaccounts-and-workload-identity.md)
@@ -80,7 +80,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 044 — Admission Policies and Image Security](chapters/044-admission-policies-and-image-security.md)
 - [Chapter 045 — Kubernetes Security Hardening Project](chapters/045-kubernetes-security-hardening-project.md)
 
-### Part 10 — Node and Cluster Lifecycle (Chapters 046–050)
+### Part 10 — Node Operations and Troubleshooting (Chapters 046–050)
 
 - [Chapter 046 — Node Architecture, Kubelet and Node Conditions](chapters/046-node-architecture-kubelet-and-node-conditions.md)
 - [Chapter 047 — Cordon, Drain and Node Maintenance](chapters/047-cordon-drain-and-node-maintenance.md)
@@ -88,7 +88,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 049 — Certificate Management and Rotation](chapters/049-certificate-management-and-rotation.md)
 - [Chapter 050 — Cluster Upgrade and Maintenance Project](chapters/050-cluster-upgrade-and-maintenance-project.md)
 
-### Part 11 — High Availability and Resilience (Chapters 051–055)
+### Part 11 — High Availability and Disaster Recovery (Chapters 051–055)
 
 - [Chapter 051 — High Availability Control Plane Design](chapters/051-high-availability-control-plane-design.md)
 - [Chapter 052 — etcd Operations, Quorum and Recovery](chapters/052-etcd-operations-quorum-and-recovery.md)
@@ -96,7 +96,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 054 — Multi-Zone Availability and Failure Domains](chapters/054-multi-zone-availability-and-failure-domains.md)
 - [Chapter 055 — High Availability Failure Simulation Project](chapters/055-high-availability-failure-simulation-project.md)
 
-### Part 12 — Monitoring and Observability (Chapters 056–060)
+### Part 12 — Observability and Monitoring (Chapters 056–060)
 
 - [Chapter 056 — Kubernetes Metrics, Logs and Events](chapters/056-kubernetes-metrics-logs-and-events.md)
 - [Chapter 057 — Metrics Server and Prometheus](chapters/057-metrics-server-and-prometheus.md)
@@ -112,7 +112,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 064 — Node, Network, DNS and Control Plane Failures](chapters/064-node-network-dns-and-control-plane-failures.md)
 - [Chapter 065 — Production Incident Investigation Project](chapters/065-production-incident-investigation-project.md)
 
-### Part 14 — Performance and Autoscaling (Chapters 066–070)
+### Part 14 — Autoscaling and Capacity Management (Chapters 066–070)
 
 - [Chapter 066 — Horizontal Pod Autoscaler](chapters/066-horizontal-pod-autoscaler.md)
 - [Chapter 067 — Vertical Pod Autoscaler](chapters/067-vertical-pod-autoscaler.md)
@@ -120,7 +120,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 069 — CPU, Memory, Network and Storage Capacity Planning](chapters/069-cpu-memory-network-and-storage-capacity-planning.md)
 - [Chapter 070 — Kubernetes Performance and Scaling Project](chapters/070-kubernetes-performance-and-scaling-project.md)
 
-### Part 15 — Backup and Disaster Recovery (Chapters 071–075)
+### Part 15 — Backup, Disaster Recovery and Business Continuity (Chapters 071–075)
 
 - [Chapter 071 — Kubernetes Backup Strategy and RPO/RTO](chapters/071-kubernetes-backup-strategy-and-rpo-rto.md)
 - [Chapter 072 — etcd Backup and Restore](chapters/072-etcd-backup-and-restore.md)
@@ -136,7 +136,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 079 — EKS Security, Identity, Monitoring and Upgrades](chapters/079-eks-security-identity-monitoring-and-upgrades.md)
 - [Chapter 080 — EKS Production Operations Project](chapters/080-eks-production-operations-project.md)
 
-### Part 17 — Azure AKS Administration (Chapters 081–085)
+### Part 17 — Azure Kubernetes Service (Chapters 081–085)
 
 - [Chapter 081 — Azure AKS Architecture and Provisioning](chapters/081-azure-aks-architecture-and-provisioning.md)
 - [Chapter 082 — AKS Node Pools and Autoscaling](chapters/082-aks-node-pools-and-autoscaling.md)
@@ -144,7 +144,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 084 — AKS Identity, Security, Monitoring and Upgrades](chapters/084-aks-identity-security-monitoring-and-upgrades.md)
 - [Chapter 085 — AKS Production Operations Project](chapters/085-aks-production-operations-project.md)
 
-### Part 18 — Google GKE Administration (Chapters 086–090)
+### Part 18 — Google Kubernetes Engine (Chapters 086–090)
 
 - [Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning](chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md)
 - [Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling](chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.md)
@@ -152,7 +152,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 089 — GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades](chapters/089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.md)
 - [Chapter 090 — GKE Production Administration, Troubleshooting and Recovery Project](chapters/090-gke-production-administration-troubleshooting-and-recovery-project.md)
 
-### Part 19 — GitOps, Governance and FinOps (Chapters 091–095)
+### Part 19 — GitOps and Platform Automation (Chapters 091–095)
 
 - [Chapter 091 — GitOps with Argo CD and Flux](chapters/091-gitops-with-argo-cd-and-flux.md)
 - [Chapter 092 — Policy as Code with Kyverno and Gatekeeper](chapters/092-policy-as-code-with-kyverno-and-gatekeeper.md)
@@ -160,7 +160,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 094 — Kubernetes Cost Management and FinOps](chapters/094-kubernetes-cost-management-and-finops.md)
 - [Chapter 095 — GitOps and Governance Project](chapters/095-gitops-and-governance-project.md)
 
-### Part 20 — Advanced Platform Engineering (Chapters 096–100)
+### Part 20 — Advanced Platform Engineering and Production Operations (Chapters 096–100)
 
 - [Chapter 096 — CRDs, Operators and Custom Controllers](chapters/096-crds-operators-and-custom-controllers.md)
 - [Chapter 097 — GPU Scheduling and AI Workloads](chapters/097-gpu-scheduling-and-ai-workloads.md)
@@ -168,7 +168,7 @@ Install, secure, operate, observe, troubleshoot, scale, upgrade, back up and rec
 - [Chapter 099 — Production Change Management and SRE Runbooks](chapters/099-production-change-management-and-sre-runbooks.md)
 - [Chapter 100 — Advanced Production Recovery Project](chapters/100-advanced-production-recovery-project.md)
 
-### Part 21 — Final Production Capstone Projects (Chapters 101–105)
+### Part 21 — Final Enterprise Kubernetes Capstone (Chapters 101–105)
 
 - [Chapter 101 — Build a Production-Ready Kubernetes Cluster](chapters/101-build-a-production-ready-kubernetes-cluster.md)
 - [Chapter 102 — Deploy a Highly Available Stateful Application](chapters/102-deploy-a-highly-available-stateful-application.md)

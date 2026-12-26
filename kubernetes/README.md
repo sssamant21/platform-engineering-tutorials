@@ -2,7 +2,7 @@
 
 **105 chapters / 21 parts** — from Kubernetes fundamentals to production SRE capstones, with dedicated Amazon EKS, Azure AKS and Google GKE modules.
 
-**Review status** — All 105 chapters have had a first content review. Labs have varying levels of test coverage. Full operational qualification and independent acceptance remain open. Use disposable environments and review the [quality audit](QUALITY-AUDIT.md) before starting.
+**Review status** — All 105 chapters have completed documentation review. The [section reports](QUALITY-AUDIT.md#section-reports) link each topic to its supporting sources or identify it as a course decision. Lab coverage varies. Full operational qualification and independent acceptance remain open. Use disposable environments and review the [quality audit](QUALITY-AUDIT.md) before starting.
 
 - [Complete chapter roadmap](MASTER-PLAN.md)
 - [Chapter progress tracker](PROGRESS-TRACKER.md)

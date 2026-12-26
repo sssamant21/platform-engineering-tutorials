@@ -25,14 +25,33 @@ def require(ok, detail):
         errors.append(detail)
 
 
+def heading_id(label):
+    return re.sub(r"[^\w -]", "", label.lower()).replace(" ", "-")
+
+
+# Use parsed headings so sample reports inside fences cannot satisfy a link.
+def headings(tokens):
+    for opening, body in zip(tokens, tokens[1:]):
+        if opening.type == "heading_open":
+            yield opening.tag, heading_id("".join(child.content for child in body.children))
+
+
 def anchors(path):
-    for h in re.findall(r"^#{1,6} (.+)$", path.read_text(encoding="utf-8"), re.M):
-        yield re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
+    return {anchor for _, anchor in headings(parser.parse(path.read_text(encoding="utf-8")))}
+
+
+reports = sorted(root.glob("REVIEW-*.md"))
+inventory = root / "REFERENCE-AUDIT.md"
+section_targets = []
+section_links = []
+references = {}
+linked_reports = set()
 
 
 def schema(obj, location):
     try:
-        kv.validate(obj, "1.34.0", strict=True)
+        for version in ("1.34.0", "1.37.0"):
+            kv.validate(obj, version, strict=True)
         counts["strict schema"] += 1
     except kv.SchemaNotFoundError:
         counts["outside schema set"] += 1
@@ -53,8 +72,11 @@ def merge_patch(base, patch):
             base[key] = value
 
 
+plan = files[1].read_text(encoding="utf-8")
+require(len(re.findall(r"^### Part ", plan, re.M)) == 21, "part count")
 require(len(chapters) == 105, "chapter count")
-for path in files + chapters:
+require(len(reports) == 11, "expected eleven review reports")
+for path in files + chapters + reports + [inventory]:
     text = path.read_text(encoding="utf-8")
     links = []
     is_chapter = path in chapters
@@ -63,11 +85,24 @@ for path in files + chapters:
         prefix = f"{number:03}"
         require(path.name.startswith(prefix + "-") and text.startswith("# Chapter " + prefix + " — "), path.name)
         title = text.splitlines()[0][2:]
+        part = (number-1)//5 + 1
+        label = re.search(r"Part[:* ]*(\d+)(?: — |:\*\* )([^*·|(]+)", text.splitlines()[2])
+        require(label and int(label[1]) == part and
+                f"### Part {part:02} — {label[2].strip()} (Chapters {5*part-4:03}–{5*part:03})" in plan,
+                (prefix, "part number, title or range"))
         for index in files[:2]:
             require(f"[{title}](chapters/{path.name})" in index.read_text(encoding="utf-8"), (index, title))
         require(f"| {prefix} | {(number-1)//5+1} | {title.split(' — ',1)[1]} | " in files[2].read_text(encoding="utf-8"), title)
     require(len(re.findall(r"^\x60\x60\x60", text, re.M)) % 2 == 0, path.name)
-    for token in parser.parse(text):
+    tokens = parser.parse(text)
+    if is_chapter:
+        section_ids = list(headings(tokens))
+        require(len({slug for _, slug in section_ids}) == len(section_ids), (prefix, "duplicate heading ID"))
+        section_targets.extend(f"chapters/{path.name}#{slug}" for tag, slug in section_ids if tag == "h2")
+    if path in reports:
+        for ref_id, destination in re.findall(r"\[(R[0-9]{3})\]\((https://[^)]+)\)", text):
+            require(references.setdefault(ref_id, destination) == destination, (path, ref_id, "conflicting source"))
+    for token in tokens:
         for child in token.children or []:
             if child.type not in ("link_open", "image"):
                 continue
@@ -79,7 +114,12 @@ for path in files + chapters:
                 continue
             name, _, fragment = unquote(href).partition("#")
             target = path.parent / name if name else path
-            require(target.is_file() and (not fragment or fragment in anchors(target)), (path.name, href))
+            if path in reports and name.startswith("chapters/"):
+                section_links.append(unquote(href))
+            else:
+                require(target.is_file() and (not fragment or fragment in anchors(target)), (path.name, href))
+            if path == files[3]:
+                linked_reports.add(target)
             counts["internal links"] += 1
         if token.type != "fence" or not is_chapter:
             continue
@@ -132,6 +172,15 @@ for path in files + chapters:
             require(sum(maxima[i-1] for i in ids) == int(limit), group)
         require(len(groups) == 9 and sorted(seen) == list(range(1, 17)), "domain coverage")
 
+require(set(reports + [inventory]) <= linked_reports, "quality audit must link all reports")
+require(len(set(section_targets)) == len(section_targets), "duplicate chapter section anchor")
+if section_links != section_targets:
+    missing = Counter(section_targets) - Counter(section_links)
+    extra = Counter(section_links) - Counter(section_targets)
+    errors.append(f"Review links differ in order or coverage. Missing {missing}, extra {extra}")
+require(set(references.values()) == urls, "review references differ from chapter destinations")
+require(set(references) == {f"R{i:03}" for i in range(1, len(urls)+1)}, "incomplete reference IDs")
+print("Reviewed sections", len(section_targets), "reports", len(reports))
 print(dict(counts), "distinct chapter URLs", len(urls))
 if errors:
     raise SystemExit(str(errors))

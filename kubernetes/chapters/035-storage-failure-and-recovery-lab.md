@@ -647,9 +647,9 @@ For each row record Pass, Fail, Blocked, Skipped or Not Run. Include timestamps,
 4. **Does RWO prevent overlapping database writers?** Multiple Pods on one node may use that volume. Keep application fencing in place.
 5. **Did the exercise establish a production RPO?** No. It verified a single file without a transaction stream.
 
-### Knowledge check and answers
+### Recovery decisions
 
-1. **Why can one claim be Pending while the application reads successfully?** The application references a different, bound claim. Follow the Pod volume reference before interpreting namespace-wide events.
+1. **Which claim should you inspect first during an outage?** Follow the affected Pod’s volume reference to the claim and its bound volume. Then correlate events using the object UIDs.
 2. **Why require both exit code 42 and the original checksum?** The application can report a missing path even when the alternate file is wrong. Comparing the checksum detects that case.
 3. **What if the recovered Pod is Ready but its checksum differs?** Stop the exercise, preserve both copies and investigate storage identity and the recovery point. Do not recreate the marker.
 4. **Does meeting the exercise RTO establish production readiness?** No. Database startup, log replay, traffic routing and application-level health need separate timing and validation.
