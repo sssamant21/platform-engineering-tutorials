@@ -215,7 +215,15 @@ Reviewed sections 1–15 in [3a10e0e](https://github.com/sssamant21/platform-eng
 - With simulated Docker and curl responses, verified one success and ten failure paths covering user, response body, target confirmation, empty token, login, push, malformed receipt, changed tag, unexpected platform image and dirty checkout. Checked dummy token handling and logout calls.
 - Docker, Buildx and kubectl were unavailable. Image build, container restrictions, actual registry authentication, push, digest pull, tag immutability, retention, GitLab CI Lint and live execution, Kubernetes admission and scanner policy remain pending. No remote image or deployment was created.
 
-Next review starts at Chapter 022.
+## Chapter 022 findings · 2026-12-26
+
+Reviewed sections 1–18 in [9f55705](https://github.com/sssamant21/platform-engineering-tutorials/commit/9f55705c5bf0946fa56984beee935b7439c6644b) with 14 references. Restored Markdown fences and separated local inventory from registry digest and platform evidence. Distinguished disallowed findings from insufficient evidence, including mismatched targets, empty inventories and unrated findings. Restricted the illustrative CI gate to protected default-branch pushes in a separate scanning project.
+
+- Pandoc recognized 15 fenced blocks. Parsed GitLab YAML, checked nine Bash blocks plus two job scripts and ran the fixture harness.
+- Passed 32 synthetic policy cases, six SBOM header and inventory cases and nine simulated CI cases with a scanner stub. Tests covered missing and malformed reports, duplicate keys, severity handling, absent findings, target and repository mismatches, and scanner failure.
+- Trivy, Syft and Docker were unavailable. Real image scanning, tool-version compatibility, schema validation, database freshness, SBOM completeness, registry permissions and live GitLab enforcement remain pending. A passing fixture cannot establish release readiness.
+
+Next review starts at Chapter 023.
 
 ## Chapter status
 
@@ -242,7 +250,7 @@ Next review starts at Chapter 022.
 | [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Reviewed and corrected | Local checks passed, GitLab pending |
 | [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Reviewed and corrected | Local checks passed, live capstone pending |
 | [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Reviewed and corrected | Local checks passed, container and registry pending |
-| [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Pending | Unverified |
+| [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Reviewed and corrected | Local checks passed, live scanners pending |
 | [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Pending | Unverified |
 | [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Pending | Unverified |
 | [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Pending | Unverified |
