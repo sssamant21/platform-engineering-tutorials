@@ -39,7 +39,18 @@ Reviewed sections 1–10 in [908e6f6](https://github.com/sssamant21/platform-eng
 - Seven modeled workflow cases matched intent. MR events and main pushes were admitted. Feature pushes, tags, schedules, API and web runs were excluded. This model is independent of GitLab’s evaluator.
 - Pending on GitLab — CI Lint, runner and image execution, pipeline creation and duplicate prevention, actual downstream blocking, artifact upload and retention. No publication.
 
-Next review starts at Chapter 004.
+## Chapter 004 findings · 2026-12-25
+
+Reviewed sections 1–11 in [c662ec3](https://github.com/sssamant21/platform-engineering-tutorials/commit/c662ec3d5693e766141f556defd08e72f080a235). The chapter links to 15 GitLab and Python references.
+
+- Sections 1–5 explain variable precedence, file paths, protected MR access, environment scopes, manual job behavior, OIDC trust checks and artifact download defaults.
+- Section 6 now creates the feature branch before editing files. The lab checks two harmless project variables, exercises a cache marker, runs the required test once and preserves its report and exit status. The original checksum included dist/ twice at verification time. Both jobs now operate inside dist when handling the manifest.
+- Sections 7–11 distinguish trusted releases from lab outputs, document failure evidence and preserve the project variables until the dependent checks are retired.
+- Parsed both YAML blocks and ran all three Bash blocks using an isolated local Git remote. Executed scripts in separate local workspaces with synthetic inputs. Two token-presence checks and five variable cases passed, including missing and invalid inputs. No credentials or broker used.
+- Cold and restored cache simulations, an assertion failure and recovery all produced the expected test report and exit code. Confirmed a single source file with byte-identical contents. Verification accepted the intact copy and rejected altered and missing archives. Seven locally modeled workflow events matched the intended rules.
+- Pending on GitLab — CI Lint, runner execution, actual file-variable injection and precedence, protected access, failure propagation, cache transfer, artifact uploads and expiry. Identity federation remains illustrative and untested.
+
+Next review starts at Chapter 005.
 
 ## Chapter status
 
@@ -48,7 +59,7 @@ Next review starts at Chapter 004.
 | [001](01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) | Reviewed and corrected | Unverified |
 | [002](01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md) | Reviewed and corrected | Local Git passed, GitLab pending |
 | [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Pending | Unverified |
+| [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Pending | Unverified |
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Pending | Unverified |
 | [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Pending | Unverified |
