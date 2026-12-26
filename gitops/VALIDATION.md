@@ -238,7 +238,15 @@ Reviewed sections 1–18 in [363363b](https://github.com/sssamant21/platform-eng
 - All 20 unit tests and three extracted CI job scripts passed locally. All 18 single-field omissions were denied. Checked four missing or malformed input cases and 12 scan-age cases across four environments. Pandoc recognized 14 fenced blocks.
 - Manual substitution of the image values matched the fixture. Neither Helm nor a Go compiler was available. Helm rendering, live GitLab enforcement, registry retention, real approver identity, signed evidence, admission and Argo CD reconciliation remain pending. Self-reported training records cannot authorize deployment.
 
-Next review starts at Chapter 025.
+## Chapter 025 findings · 2026-12-26
+
+Reviewed sections 1–22 against 12 references in [22c8344](https://github.com/sssamant21/platform-engineering-tutorials/commit/22c8344e6d9aa4557667c7e07f1a2e784ca03c61). Reproduced unintended acceptance of arbitrary roles, an unrelated repository, a changed commit and an empty release ID. Restored Markdown fences and aligned the build, platform-specific evidence, signing and promotion steps with Chapters 021–024.
+
+- Offline policy lab complete. All 26 unit tests, three loopback HTTP checks and four locally executed CI job scripts passed. The synthetic plan contained the same repository and digest across Dev, Test, Staging and Production in order.
+- No plan was emitted in 34 rejection cases covering 17 missing fields, 12 stage mutations, the rejected fixture, malformed JSON, duplicate keys, NaN and a missing file. Pandoc recognized 22 fenced blocks. Manual substitution matched the image reference.
+- Part 05 documentation review covers Chapters 021–025. Full scoring remains pending. Live image builds, registry retention, scanner and SBOM output, signing, GitLab execution, Helm rendering, admission and Argo CD require integration validation. No deployment or publication performed.
+
+Next review starts at Chapter 026.
 
 ## Chapter status
 
@@ -268,7 +276,7 @@ Next review starts at Chapter 025.
 | [022](05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.md) | Reviewed and corrected | Local checks passed, live scanners pending |
 | [023](05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md) | Reviewed and corrected | Local checks passed, live signing pending |
 | [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Reviewed and corrected | Local policy checks passed, integrations pending |
-| [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Pending | Unverified |
+| [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Reviewed and corrected | Offline lab passed, live capstone pending |
 | [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Pending | Unverified |
 | [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Pending | Unverified |
 | [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Pending | Unverified |
