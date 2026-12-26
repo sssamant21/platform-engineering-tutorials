@@ -254,7 +254,15 @@ Reviewed sections 1–21 in [9dd6716](https://github.com/sssamant21/platform-eng
 - Passed syntax checks for 14 Bash blocks and the CI script. Simulated seven preflight/create cases and five revision inputs with stubbed kubectl. No live API requests were made.
 - The example digest remains a placeholder. Live kubectl, kubeconform and GitLab CI execution, admission, scheduling, probes, Service traffic, failure drills, rollback and cleanup remain pending. Schema checks cannot establish live cluster behavior.
 
-Next review starts at Chapter 027.
+## Chapter 027 findings · 2026-12-26
+
+Reviewed sections 1–21 in [ef7f6e8](https://github.com/sssamant21/platform-engineering-tutorials/commit/ef7f6e849ab425d1ebe24ed8828a029f4f3cf131) with 16 official references. Restored Markdown and the Chapter 021 response interface, selected the dedicated ServiceAccount and aligned selectors. Replaced the Secret read with ESO status checks. Clarified volume refresh, ownership, deletion, Pod network policy and four-environment CI checks.
+
+- Pandoc recognized 25 fenced blocks. Six Kubernetes objects passed offline 1.34.0 strict schema checks and the ExternalSecret passed structural checks against the upstream ESO v1 CRD. Seven invalid mutations were rejected. Verified selectors, ports, identity, ConfigMap and environment references.
+- Three application tests and six loopback HTTP checks passed with both flag states and no synthetic token in responses. Nine Bash blocks and the CI script parsed. Seven simulated kubectl and four simulated Helm cases passed.
+- Actual image build, cluster admission, ConfigMap rollout, provider sync, rotation, RBAC, CNI enforcement, Helm rendering, GitLab and Argo CD integration remain unverified. Upstream schemas do not establish installed cluster compatibility.
+
+Next review starts at Chapter 028.
 
 ## Chapter status
 
@@ -286,7 +294,7 @@ Next review starts at Chapter 027.
 | [024](05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md) | Reviewed and corrected | Local policy checks passed, integrations pending |
 | [025](05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md) | Reviewed and corrected | Offline lab passed, live capstone pending |
 | [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Reviewed and corrected | Offline schema checks passed, live cluster pending |
-| [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Pending | Unverified |
+| [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Reviewed and corrected | Offline checks passed, live integration pending |
 | [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Pending | Unverified |
 | [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Pending | Unverified |
 | [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Pending | Unverified |
