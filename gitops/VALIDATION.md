@@ -270,7 +270,15 @@ Reviewed sections 1–21 with 20 references in [1112db2](https://github.com/sssa
 - Seven diagnostic cases passed against the Chapter 027 loopback server with simulated DNS and transport conditions. Seven stubbed kubectl setup cases passed. No cluster or public endpoint was created.
 - Live admission, EndpointSlices, dual-stack routing, DNS, CNI enforcement, TLS, Gateway and Ingress behavior, CI and recovery exercises remain pending. Schema validation cannot prove controller or network behavior.
 
-Next review starts at Chapter 029.
+## Chapter 029 findings · 2026-12-26
+
+Reviewed sections 1–23 with 15 references in [1ccb47f](https://github.com/sssamant21/platform-engineering-tutorials/commit/1ccb47f85f7dc30427c0433a0a5af34b705d6ad5). Corrected terminating Pod and surge accounting, readiness versus availability, liveness timing, quota failures, HPA ownership and PDB eviction semantics. Added a bounded Service sampler and guarded image change and rollback commands.
+
+- Pandoc recognized 20 fenced blocks. Validated Deployment, Service, HPA, PDB and the Deployment with topology spread against Kubernetes 1.34.0 strict schemas. Five unknown-field mutations were rejected. Cross-checked selectors, probes, CPU scaling arithmetic, surge resources and steady-state eviction budgets.
+- Ten Bash blocks parsed. Eight HTTP sampler cases passed with a loopback server and simulated errors, plus nine stubbed kubectl cases. Local checks do not measure cluster SLOs.
+- Live Kubernetes admission, rollout, graceful shutdown, HPA scale and recovery, PDB enforcement, Helm rendering and GitOps rollback remain pending. No cluster was changed.
+
+Next review starts at Chapter 030.
 
 ## Chapter status
 
@@ -304,7 +312,7 @@ Next review starts at Chapter 029.
 | [026](06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.md) | Reviewed and corrected | Offline schema checks passed, live cluster pending |
 | [027](06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.md) | Reviewed and corrected | Offline checks passed, live integration pending |
 | [028](06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md) | Reviewed and corrected | Offline checks passed, live networking pending |
-| [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Pending | Unverified |
+| [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Reviewed and corrected | Offline checks passed, live rollout pending |
 | [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Pending | Unverified |
 | [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Pending | Unverified |
 | [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Pending | Unverified |
