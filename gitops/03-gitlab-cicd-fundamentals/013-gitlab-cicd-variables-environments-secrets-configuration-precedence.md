@@ -21,38 +21,7 @@ After completing this chapter, you will be able to:
 
 ## 2. Enterprise configuration architecture
 
-```text
-GitLab group/project settings
-  |-- nonsecret variables
-  |-- protected/masked secrets (only where unavoidable)
-  |-- CI identity / OIDC configuration
-  |
-  v
-GitLab pipeline
-  |-- MR jobs: untrusted, no production credentials
-  |-- protected main jobs: trusted build identity
-  |-- release automation: restricted, approved identity
-  |
-  v
-Immutable image digest
-  |
-  v
-Reviewed GitOps environment change
-  |-- environments/dev/
-  |-- environments/test/
-  |-- environments/staging/
-  +-- environments/prod/
-  |
-  v
-Argo CD Applications and AppProjects
-  |
-  v
-Shared Kubernetes cluster
-  |-- demo-dev
-  |-- demo-test
-  |-- demo-staging
-  +-- demo-prod
-```
+A merge request (MR) runs on an isolated runner using synthetic or non-sensitive configuration. A reviewed build on a protected ref can request a scoped identity only when the external issuer and trust policy allow it. Promotion updates the same image digest through separate GitOps reviews. Argo CD reconciles each approved change in its target namespace.
 
 **Do not confuse:** GitLab's `environment:` keyword records deployment environments in GitLab; it does not create Kubernetes namespaces, enforce cluster RBAC or make an Argo CD deployment happen.
 
@@ -60,27 +29,37 @@ Shared Kubernetes cluster
 
 | Source | Example | Guidance |
 | --- | --- | --- |
-| Predefined | `CI_COMMIT_SHA`, `CI_PIPELINE_ID` | Read-only pipeline context; avoid overriding |
-| YAML global | `variables: APP_NAME: demo-app` | Nonsecret defaults |
+| Predefined | `CI_COMMIT_SHA`, `CI_PIPELINE_ID` | GitLab-provided context. Avoid overrides |
+| YAML global | `variables: {APP_NAME: "demo-app"}` | Nonsecret defaults |
 | YAML job | Job-level `variables:` | Nonsecret job-specific settings |
 | Project | GitLab project CI/CD settings | Scoped project configuration |
 | Group / subgroup | Group CI/CD settings | Inherited; review scope and overrides |
 | Instance | Administrator configuration | Centrally governed |
-| Pipeline / trigger inputs | Manual/API/trigger values | Restrict who can override |
+| Pipeline variables | Manual/API/trigger values | Restrict who can override |
 | Policy variables | Security/execution policies | Higher-precedence governed values where applicable |
 | Dotenv artifact | Produced during CI | Nonsecret cross-job metadata only |
 
 ### Precedence matters
 
-GitLab variable precedence is **not** simply “job beats project.” In current GitLab documentation, pipeline execution policy and scan execution policy variables can outrank pipeline variables; pipeline variables can outrank project/group/instance variables; job YAML variables override top-level YAML defaults; dotenv variables have their own precedence position.
+First determine which values are eligible for the job. Then resolve duplicate keys. For the common sources below, read from higher to lower precedence.
 
-**Operational rule:** Consult the variable-precedence reference for your deployed GitLab version and record the effective result with a harmless synthetic test. Be especially cautious with manual pipeline variables and downstream trigger forwarding, which can override expected values. GitLab supports controls on who may use pipeline variables; consider typed pipeline inputs where appropriate.
+1. Applicable execution policy variables for jobs added by the policy, then manual job variables and pipeline variables such as scheduled, API and forwarded values.
+2. Project variables, then group variables (closest subgroup first), then instance variables.
+3. Dotenv reports inherited from earlier jobs. Their values arrive too late to determine pipeline creation.
+4. Job rule variables, job variables, workflow rule variables and top-level YAML defaults, in that order.
+5. Deployment variables and predefined variables.
+
+Confirm the order against your installed version. Restrict who can supply pipeline variables. Typed inputs are validated during configuration processing and remain fixed for the pipeline. They do not automatically become job environment variables. Never let caller-supplied values authorize a release.
+
+### Expansion and precedence are separate
+
+Precedence decides which value wins. Expansion decides whether a reference inside that value is substituted. Since GitLab 18.6, expansion for UI variables is disabled by default. Check **Expand variable reference** explicitly. For example, a UI value of `$LAB_REGION` with expansion disabled remains literal when the shell expands the containing variable once. YAML expansion has separate controls. Quote numeric-looking YAML values to preserve strings.
 
 ## 4. Protected, masked, hidden and file-type variables
 
 ### Protected
 
-Protected variables are intended for pipelines on eligible protected branches/tags. Availability to merge-request and merged-results pipelines depends on project configuration, ref protection and GitLab behavior. Never assume all MRs are safe consumers.
+Protected variables normally require protected branches or tags. From GitLab 18.1, MR access to protected resources can be enabled when both branches are protected, belong to the same project and the triggering user has push or merge access to the target. Fork MRs cannot access these protected resources. Keep this setting off for the exercise.
 
 ### Masked
 
@@ -88,15 +67,15 @@ Masking attempts to redact matching variable values in job logs. It does **not**
 
 ### Hidden
 
-Where supported, hidden variables prevent later display of their values in the GitLab UI. Hiding is not runtime isolation: an authorized job can still access the value.
+Choose **Masked and hidden** when creating an eligible variable. Existing variables cannot be switched to hidden in place. Hiding prevents later UI disclosure, but the receiving job still has access.
 
 ### File-type
 
-File-type variables expose a temporary file path to a job rather than embedding a multi-line credential directly into the environment variable. Restrict file permissions and lifecycle; the job still has access to the file content.
+File-type variables expose a temporary file path to a job rather than embedding a multi-line credential directly into the environment variable. YAML-defined variables cannot directly declare this type. Restrict file permissions and lifecycle because the job still has access to the file content.
 
 ### Environment scope
 
-GitLab CI/CD variables can be limited to environments such as `staging` or `production` where supported. Environment scope is not an independent authentication boundary. A job must be authorized and correctly mapped to the environment; use separate trusted identities and GitOps approvals for production.
+GitLab CI/CD variables can be limited to environments such as `staging` or `production` where supported. Environment scope is not an independent authentication boundary. Avoid using environment-scoped variables in `rules` or `include` because they may be unavailable during pipeline creation. A job must be authorized and correctly mapped to the environment; use separate trusted identities and GitOps approvals for production.
 
 ## 5. Recommended enterprise variable policy
 
@@ -113,22 +92,24 @@ GitLab CI/CD variables can be limited to environments such as `staging` or `prod
 
 A trusted job may request an OIDC ID token from GitLab and exchange it for narrowly scoped, short-lived cloud credentials through an identity provider. This requires explicit trust configuration in AWS, Azure or Google Cloud; **declaring `id_tokens` alone grants no cloud access**.
 
-Illustrative configuration only:
+Separate example for a trusted, isolated project. Keep this job out of the MR lab.
 
 ```yaml
+stages: [validate]
+
 trusted_identity_example:
   stage: validate
   id_tokens:
     CLOUD_ID_TOKEN:
       aud: https://identity.example.com
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
   script:
-    - test -n "$CLOUD_ID_TOKEN"
+    - test -n "${CLOUD_ID_TOKEN:-}"
     - echo "ID token issued; do not print token contents"
 ```
 
-Use this only with a trusted runner and approved identity configuration. Production implementations must validate issuer, audience, subject/ref/project claims, expiry and least-privilege roles; never print or persist the token. This example validates token presence but does not perform an exchange.
+Use this only with a trusted runner and approved identity configuration. Production implementations must verify the signature with trusted keys and validate issuer, audience, subject/ref/project claims, expiry and least-privilege roles; never print or persist the token. This example validates token presence but does not perform an exchange.
 
 For Kubernetes applications, use supported external secret controllers and workload identities to fetch runtime secrets; GitOps should hold **references**, not plaintext production secret values.
 
@@ -140,7 +121,8 @@ For Kubernetes applications, use supported external secret controllers and workl
 - Authorized access to project CI/CD variable settings.
 - Nonprivileged runner with Python 3.12 image support.
 - No real secret values.
-- GitLab version and edition recorded.
+- GitLab version and edition recorded. Use Bash, Git and an isolated container runner accepting untagged jobs.
+- Initialize a fresh project with a README on protected `main`. Use an unprotected same-project feature branch. Check for inherited keys with the same names and disable MR access to protected resources. Never use a project with real staging secrets.
 
 ### Step A — Configure synthetic project variables
 
@@ -150,11 +132,24 @@ In the GitLab project CI/CD variable settings, add:
 | --- | --- | --- | --- |
 | `LAB_REGION` | `project-region` | Variable | No |
 | `LAB_OVERRIDE` | `project-level` | Variable | No |
+| `LAB_CONFIG_FILE` | `mode=training` | File | No |
 | `LAB_PRIVATE_MARKER` | `synthetic-value-only-12345` | Variable | No |
 
-Mark `LAB_PRIVATE_MARKER` masked only if your GitLab version accepts the value and requirements; **do not print it**. Do not mark these variables protected for the initial MR lab, because the feature branch may not be protected.
+Use environment scope `*` and disable expansion. Select Masked for the synthetic marker if supported. Never log it to test masking. For the other harmless keys use Visible. The baseline checks only the marker’s presence. It verifies the exact region, override and file contents.
 
 ### Step B — Create files
+
+Replace the URL, verify the remote and work from a fresh clone. Stop on unexpected errors.
+
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch013-variables
+mkdir -p scripts
+```
 
 ```text
 demo-app/
@@ -178,27 +173,25 @@ Synthetic GitLab variable precedence and environment-scope lab.
 import os
 from pathlib import Path
 
-required = ["CI_COMMIT_SHA", "CI_PIPELINE_ID", "LAB_REGION", "LAB_OVERRIDE"]
-missing = [key for key in required if not os.environ.get(key)]
-if missing:
-    raise SystemExit(f"FAIL: missing variables: {missing}")
-
-expected = os.environ["LAB_EXPECTED_OVERRIDE"]
-actual = os.environ["LAB_OVERRIDE"]
-if actual != expected:
-    raise SystemExit("FAIL: override value does not match expected precedence")
-
-if not os.environ.get("LAB_PRIVATE_MARKER"):
-    raise SystemExit("FAIL: synthetic private marker missing")
-
-print("PASS: required variables available")
-print("PASS: LAB_OVERRIDE precedence matches expectation")
-print("PASS: private marker exists (value intentionally not printed)")
-print("PASS: pipeline context present")
-Path("reports").mkdir(exist_ok=True)
-Path("reports/summary.txt").write_text(
-    "Synthetic configuration checks passed\n", encoding="utf-8"
-)
+report = Path("reports/summary.txt")
+report.parent.mkdir(exist_ok=True)
+report.write_text("Validation incomplete\n", encoding="utf-8")
+required = ("CI_COMMIT_SHA", "CI_PIPELINE_ID", "LAB_PRIVATE_MARKER",
+            "LAB_CONFIG_FILE", "LAB_REGION", "LAB_OVERRIDE")
+if any(not os.environ.get(key) for key in required):
+    raise SystemExit("FAIL: missing configuration")
+if os.environ["LAB_REGION"] != "project-region":
+    raise SystemExit("FAIL: region precedence")
+if os.environ["LAB_OVERRIDE"] != "project-level":
+    raise SystemExit("FAIL: override precedence")
+try:
+    content = Path(os.environ["LAB_CONFIG_FILE"]).read_bytes()
+except (OSError, ValueError):
+    raise SystemExit("FAIL: unreadable file variable") from None
+if content.rstrip(b"\r\n") != b"mode=training":
+    raise SystemExit("FAIL: file variable content")
+report.write_text("Synthetic configuration checks passed\n", encoding="utf-8")
+print("PASS: precedence, metadata, file and marker presence")
 ```
 
 ### Step C — Create pipeline
@@ -209,7 +202,7 @@ Path("reports/summary.txt").write_text(
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -222,10 +215,12 @@ default:
 variables:
   LAB_REGION: "yaml-region"
   LAB_OVERRIDE: "yaml-global"
-  LAB_EXPECTED_OVERRIDE: "project-level"
+  LAB_JOB_SCOPE: "global-default"
 
 check_precedence:
   stage: validate
+  variables:
+    LAB_OVERRIDE: "yaml-job"
   script:
     - python scripts/inspect_config.py
   artifacts:
@@ -237,33 +232,41 @@ check_precedence:
 check_job_scope:
   stage: validate
   variables:
-    LAB_JOB_ONLY: "job-specific"
+    LAB_JOB_SCOPE: "job-specific"
   script:
-    - python -c 'import os; assert os.environ["LAB_JOB_ONLY"]=="job-specific"; print("PASS: job variable")'
+    - test "${LAB_JOB_SCOPE:-}" = "job-specific"
 
 check_metadata:
   stage: report
+  needs:
+    - job: check_precedence
+      artifacts: true
+    - job: check_job_scope
+      artifacts: false
   script:
-    - python -c 'import os; print("Pipeline metadata present:", bool(os.environ.get("CI_PIPELINE_ID")))'
+    - test -n "${CI_PIPELINE_ID:-}"
+    - test "${LAB_JOB_SCOPE:-}" = "global-default"
+    - grep -Fxq 'Synthetic configuration checks passed' reports/summary.txt
 ```
 
-**Expected precedence:** The project-level `LAB_OVERRIDE=project-level` overrides the YAML global value `yaml-global` in this lab, unless another higher-precedence value has been set. The same applies to `LAB_REGION`. This demonstrates why YAML job variables are not necessarily the final value.
+The eligible project override wins over both job and global YAML values. The region comes from the project. In contrast, `LAB_JOB_SCOPE` changes in just one job. The reporting job verifies the global default and reads the sanitized artifact. The report says validation is incomplete on ordinary check failures. Artifact upload can still fail if the runner stops. Pin a reviewed image digest in production.
 
-### Step D — Run merge-request pipeline
+### Step D — Run the MR pipeline
+
+Validate the complete configuration with CI Lint and review the staged diff. The workflow admits MR events and default-branch pushes. Use a new MR pipeline after each settings change, not the web **New pipeline** action, which this workflow excludes. You can push a harmless README edit to the open MR to trigger each fresh run.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch013-variables
-# Add the files above using your editor
-git add .gitlab-ci.yml README.md scripts/
+git add .gitlab-ci.yml README.md scripts/inspect_config.py
+git diff --cached --check
+git diff --cached
+```
+
+```bash
 git commit -m "ci: validate variable precedence safely"
 git push -u origin feature/ch013-variables
 ```
 
-Open an MR. Validate CI YAML with GitLab CI Lint.
+Open an MR to main. Keep it open through the negative tests and disable auto-merge.
 
 Expected:
 
@@ -291,22 +294,37 @@ Expected: the check fails without printing the value. Restore the synthetic mark
 
 ### Step G — Protected-variable isolation test
 
-Create a separate synthetic variable `LAB_PROTECTED_ONLY` with **Protected** enabled. In a feature-branch MR pipeline, add a test that reports only presence:
+Create `LAB_PROTECTED_ONLY` as a nonempty synthetic project variable with scope `*` and protection enabled. Append this job to the root YAML. The unprotected MR must have no key, even an empty one. A push to protected main must receive the dummy value.
 
 ```yaml
 check_protected_scope:
   stage: validate
   script:
-    - python -c 'import os; print("Protected marker present:", "LAB_PROTECTED_ONLY" in os.environ)'
+    - |
+      python - <<'PY'
+      import os
+      env = os.environ
+      key = "LAB_PROTECTED_ONLY"
+      if env.get("CI_PIPELINE_SOURCE") == "merge_request_event":
+          if key in env:
+              raise SystemExit("FAIL: protected key exposed to MR")
+      elif (env.get("CI_PIPELINE_SOURCE") == "push"
+            and env.get("CI_COMMIT_BRANCH")
+            and env.get("CI_COMMIT_BRANCH") == env.get("CI_DEFAULT_BRANCH")
+            and env.get("CI_COMMIT_REF_PROTECTED") == "true"):
+          if not env.get(key):
+              raise SystemExit("FAIL: expected protected marker missing")
+      else:
+          raise SystemExit("FAIL: unexpected pipeline context")
+      print("PASS: protected variable scope")
+      PY
 ```
 
-Verify whether the variable is absent or available based on your actual GitLab configuration, ref protections and MR pipeline settings. The desired security outcome for an untrusted feature MR is **absent**. If present unexpectedly, stop and investigate before using any real protected secrets.
+Stop and investigate unexpected exposure. The test observes synthetic values in this configuration. Untrusted contributors can modify CI code, so the job cannot enforce platform isolation.
 
-On a trusted protected default-branch pipeline, verify eligible availability without printing its value. Remove the temporary check afterward.
+### Step H — Verify environment scope in both directions
 
-### Step H — Environment scope concept test
-
-If environment-scoped project variables are supported, create a synthetic variable `LAB_ENV_LABEL` with environment scope `staging` and value `staging-only`. Add a job:
+Create `LAB_ENV_LABEL` with exact environment scope `staging`, protection off and value `staging-only`. Use only synthetic data. Append both jobs below. If environment scoping is unavailable, omit this pair and mark the exercise unverified.
 
 ```yaml
 check_staging_scope:
@@ -315,14 +333,21 @@ check_staging_scope:
     name: staging
     action: prepare
   script:
-    - python -c 'import os; assert os.environ.get("LAB_ENV_LABEL")=="staging-only"; print("PASS: staging-scoped value")'
+    - test "${LAB_ENV_LABEL:-}" = "staging-only"
+
+check_outside_staging:
+  stage: validate
+  script:
+    - test -z "${LAB_ENV_LABEL+x}"
 ```
 
-This job records/prepares a **GitLab environment**; it does not deploy anything. Depending on GitLab version and project environment protection settings, permission checks may apply. Test in the disposable project and record actual behavior.
+The second job declares no environment and fails even if the key is present with an empty value. The prepare action associates the job with staging without creating a deployment. Verify environment permissions separately. No Kubernetes resources are created.
+
+Commit the additional jobs to the feature branch after CI Lint. Inspect each result individually. The report job only needs the two baseline checks, so it may succeed even when a scope check fails. Require the entire pipeline to pass. After independent review, merge through GitLab and check the new protected main **push** pipeline. Record the source, SHA, job results and pipeline ID for each run. A closed, unmerged MR leaves the main check unverified.
 
 ### Step I — Cleanup
 
-Remove all synthetic project variables, temporary test jobs, feature branches and disposable environment records when no longer needed. Keep nonsecret acceptance evidence. Do not modify production CI settings.
+Retire the lab pipeline in a reviewed change before deleting the variables it requires. For an unmerged lab, close the MR first. Remove only disposable variables, branches and environment records you created. Retain sanitized evidence.
 
 ## 8. Environment naming and GitOps separation
 
@@ -378,4 +403,20 @@ Do not assume creating a GitLab environment creates a namespace, cluster role or
 
 **Pass:** You demonstrate synthetic variable precedence, safe failure on missing values, observed protected-variable isolation and environment-scoped behavior, and can explain how production identity is separated from untrusted MR execution.
 
-**Next: Chapter 014 — GitLab CI/CD Artifacts, Caching, Reports and Pipeline Data Flow.**
+## Official references
+
+- [GitLab variable types and precedence](https://docs.gitlab.com/ci/variables/)
+- [Variable expansion](https://docs.gitlab.com/ci/variables/where_variables_can_be_used/)
+- [Typed inputs](https://docs.gitlab.com/ci/inputs/)
+- [Environment scopes](https://docs.gitlab.com/ci/environments/)
+- [Protected resources in MR pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [OIDC ID tokens](https://docs.gitlab.com/ci/secrets/id_token_authentication/)
+- [CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/)
+- [Predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Pipeline security](https://docs.gitlab.com/ci/pipeline_security/)
+- [Dotenv reports](https://docs.gitlab.com/ci/variables/dotenv_variables/)
+
+[Previous — Chapter 012](012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) · [Next — Chapter 014 · Artifacts, caching and reports](014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md)
