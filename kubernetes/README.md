@@ -4,6 +4,8 @@
 
 **Review status** — All 105 chapters have completed documentation review. The [section reports](QUALITY-AUDIT.md#section-reports) link each topic to its supporting sources or identify it as a course decision. Lab coverage varies. Full operational qualification and independent acceptance remain open. Use disposable environments and review the [quality audit](QUALITY-AUDIT.md) before starting.
 
+**Lab status** — All 105 chapters have [lab records](PROGRESS-TRACKER.md#lab-records). Final acceptance remains open for all 105. In [Chapters 026 and 030](LAB-021-030.md) and [Chapters 093 and 095](LAB-091-100.md), traffic that should have been blocked reached its destination. Repeat those tests with a network plugin that enforces NetworkPolicy before relying on tenant isolation.
+
 - [Complete chapter roadmap](MASTER-PLAN.md)
 - [Chapter progress tracker](PROGRESS-TRACKER.md)
 
