@@ -183,7 +183,15 @@ Reviewed sections 1–18 in [e335a0e](https://github.com/sssamant21/platform-eng
 - Passed syntax checks for 19 Bash blocks, parsed six YAML examples and embedded TOML, and checked identity and security settings. Exercised Git steps against a local bare remote. Both job scripts passed all eight combined positive and negative cases as UID 1000, including two passing Python smoke tests.
 - Stubbed commands checked dummy and empty token handling, five rollback inputs and nine authorization requests. Actual RBAC decisions, chart rendering and installation, GitLab scheduling, admission, network enforcement, scaling, rollback and cleanup still require a live lab.
 
-Next review starts at Chapter 018.
+## Chapter 018 findings · 2026-12-26
+
+Reviewed sections 1–14 in [c9a2bcf](https://github.com/sssamant21/platform-engineering-tutorials/commit/c9a2bcf6e2bbd54e4e6e887e14421f78c0ac6b24). Added eight official GitLab references. Corrected the self-matching policy, child command YAML, MR job rules, GitLab 18.2 mirror prerequisite, variable forwarding and artifact checks.
+
+- Parsed eight YAML blocks locally with a custom loader for the GitLab reference tag. Checked three Bash blocks, exercised Git against a local bare remote and ran all six job scripts in separate clones with Python 3.12.16. All three unit tests passed.
+- Eight expected failures confirmed locally including missing artifacts, failed contract, marker, missing source, three altered artifact files and wrong commit. Checked recovery with restored artifacts under optimized Python.
+- Local artifact copying and script execution do not validate GitLab scheduling. Project CI Lint, live MR and child creation, runner artifact transfer, status mirroring and server-side negative tests remain pending.
+
+Next review starts at Chapter 019.
 
 ## Chapter status
 
@@ -206,7 +214,7 @@ Next review starts at Chapter 018.
 | [015](03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [016](04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.md) | Reviewed and corrected | Local scripts passed, runner lifecycle pending |
 | [017](04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md) | Reviewed and corrected | Local checks passed, cluster pending |
-| [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Pending | Unverified |
+| [018](04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md) | Reviewed and corrected | Local checks passed, GitLab pending |
 | [019](04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md) | Pending | Unverified |
 | [020](04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md) | Pending | Unverified |
 | [021](05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md) | Pending | Unverified |
