@@ -83,7 +83,7 @@ package:
     - python scripts/package.py
 ```
 
-This makes package creation depend on all four checks. The protected branch must also require a successful pipeline and approved merge request; `needs` alone is not governance.
+This makes package creation depend on all four checks. For the protected default branch, set **Allowed to push and merge** to **No one** and grant **Allowed to merge** only to authorized reviewers. Enable **Pipelines must succeed**, keep skipped pipelines blocking and configure required approvals where supported. Review overlapping branch rules and enforce mandatory checks independently of contributor-editable YAML. A `needs` edge controls job scheduling, not merge permissions.
 
 ### Failure behavior
 
@@ -91,7 +91,7 @@ This makes package creation depend on all four checks. The protected branch must
 - `allow_failure: true` is suitable only for explicitly informational checks, never an enforcement gate.
 - Use `retry` for transient runner/system failures, not deterministic test regressions.
 - Use `timeout` to bound hangs.
-- Use `artifacts: when: always` for nonsecret diagnostic/test reports.
+- Set `when: always` under `artifacts` for ordinary diagnostic paths on success and failure. GitLab attempts to upload report artifacts regardless of job success. Timeouts, runner loss or a missing XML file can still leave no evidence. Keep secrets out of reports.
 - Avoid automatic deployment on a green MR; production promotion remains a reviewed GitOps operation.
 
 ## 5. Real security scanning integration
@@ -115,14 +115,16 @@ include:
   - template: Jobs/SAST.gitlab-ci.yml
 ```
 
+The SAST template normally needs a `test` stage. Verify MR support and analyzer rules in your installed release. Inspect the expanded configuration and confirm that an analyzer ran on the intended commit. The lab’s `security_check` dependency only covers the synthetic marker. Adding a template creates no dependency from `package` to the analyzer or its findings policy.
+
 Do not add this illustrative include to the executable standard-library lab unless you have confirmed the analyzer support and runner capacity. Do not use a homegrown text search as a replacement for an actual scanner.
 
 ## 6. Hands-on lab — gated pipeline with failure evidence
 
 ### Prerequisites
 
-- Disposable private project `https://gitlab.example.com/training/demo-app`.
-- Nonprivileged runner supporting `python:3.12-slim`.
+- Fresh private training project initialized with a README on `main`, separate from Chapter 018. Replace the example URL below. Use Python 3.12 locally.
+- Nonprivileged runner supporting `python:3.12-slim` and untagged MR and default-branch jobs. For a tagged training runner, set `tags` under `default` to its approved tag.
 - GitLab CI Lint access and merge request permissions.
 - No real credentials or privileged cluster access.
 
@@ -138,6 +140,7 @@ demo-app/
 ├── tests/
 │   └── test_service.py
 └── scripts/
+    ├── __init__.py
     ├── run_tests.py
     ├── policy_check.py
     ├── security_check.py
@@ -145,7 +148,17 @@ demo-app/
     └── verify.py
 ```
 
-Create empty `src/__init__.py`.
+```bash
+git clone https://gitlab.example.com/training/demo-app.git
+cd demo-app
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch019-quality-gates
+mkdir -p src tests scripts
+touch src/__init__.py scripts/__init__.py
+```
+
+Keep both `__init__.py` files empty. Save the examples below and run commands from the project root.
 
 `README.md`:
 
@@ -204,53 +217,61 @@ from pathlib import Path
 
 
 class RecordingResult(unittest.TextTestResult):
-    pass
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.passed = []
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.passed.append(test)
 
 
+required = {
+    "test_service.ServiceTests.test_normalize",
+    "test_service.ServiceTests.test_empty",
+    "test_service.ServiceTests.test_status",
+}
 suite = unittest.defaultTestLoader.discover("tests")
-cases = []
-
-
-def collect(item):
-    if isinstance(item, unittest.TestSuite):
-        for child in item:
-            collect(child)
-    else:
-        cases.append(item)
-
-
-collect(suite)
 result = unittest.TextTestRunner(resultclass=RecordingResult, verbosity=2).run(suite)
-failures = {case.id(): details for case, details in result.failures}
-errors = {case.id(): details for case, details in result.errors}
-skips = {case.id(): reason for case, reason in result.skipped}
+missing = required - {case.id() for case in result.passed}
+root = ET.Element("testsuite", name="demo-app")
 
-root = ET.Element("testsuite", {
-    "name": "demo-app",
-    "tests": str(result.testsRun),
-    "failures": str(len(result.failures)),
-    "errors": str(len(result.errors)),
-    "skipped": str(len(result.skipped)),
-})
-for case in cases:
-    name = case.id()
-    node = ET.SubElement(root, "testcase", {
-        "classname": case.__class__.__module__ + "." + case.__class__.__name__,
-        "name": case._testMethodName,
-    })
-    if name in failures:
-        ET.SubElement(node, "failure", message="assertion failed").text = failures[name]
-    if name in errors:
-        ET.SubElement(node, "error", message="test error").text = errors[name]
-    if name in skips:
-        ET.SubElement(node, "skipped", message=skips[name])
+
+def record(case_id, kind=None, detail=""):
+    classname, _, name = case_id.rpartition(".")
+    node = ET.SubElement(root, "testcase", classname=classname, name=name)
+    if kind:
+        ET.SubElement(node, kind, message=kind).text = detail
+
+
+for case in result.passed:
+    record(case.id())
+for case, details in result.failures:
+    record(case.id(), "failure", details)
+for case, details in result.errors:
+    record(case.id(), "error", details)
+for case, reason in result.skipped:
+    record(case.id(), "skipped", reason)
+for case, details in result.expectedFailures:
+    record(case.id(), "skipped", details)
+for case in result.unexpectedSuccesses:
+    record(case.id(), "failure", "unexpected success")
+if missing:
+    message = "Required tests did not pass: " + ", ".join(sorted(missing))
+    print(message, file=sys.stderr)
+    record("policy.required_tests", "failure", message)
+
+root.set("tests", str(len(root)))
+for kind in ("failure", "error", "skipped"):
+    key = "skipped" if kind == "skipped" else kind + "s"
+    root.set(key, str(len(root.findall("testcase/" + kind))))
 
 Path("reports").mkdir(exist_ok=True)
 ET.ElementTree(root).write("reports/junit.xml", encoding="utf-8", xml_declaration=True)
-sys.exit(0 if result.wasSuccessful() else 1)
+sys.exit(0 if result.wasSuccessful() and not missing else 1)
 ```
 
-The report reflects actual test results; the script exits nonzero when tests fail. Use a maintained JUnit reporter for large production test suites.
+Run `python -m scripts.run_tests` from the repository root so `src` is importable without a custom `PYTHONPATH`. JUnit XML displays results. The exit code controls the job. This small reporter adds a separate `policy.required_tests` failure when any named test fails, skips or disappears, including zero discovered tests. Update the reviewed list when renaming tests. Use a maintained JUnit reporter for large production test suites.
 
 ### Step C — Policy and synthetic security checks
 
@@ -262,7 +283,12 @@ from pathlib import Path
 required = [
     Path("README.md"),
     Path(".gitlab-ci.yml"),
+    Path("src/__init__.py"),
     Path("src/service.py"),
+    Path("scripts/__init__.py"),
+    Path("scripts/run_tests.py"),
+    Path("scripts/package.py"),
+    Path("scripts/verify.py"),
     Path("tests/test_service.py"),
 ]
 missing = [str(path) for path in required if not path.is_file()]
@@ -300,7 +326,11 @@ out = Path("dist")
 out.mkdir(exist_ok=True)
 archive = out / "demo-app.tar.gz"
 with tarfile.open(archive, "w:gz") as tar:
-    tar.add("src", arcname="src")
+    for name in ("src/__init__.py", "src/service.py"):
+        path = Path(name)
+        if path.is_symlink() or not path.is_file():
+            raise SystemExit(f"Invalid source: {name}")
+        tar.add(path, arcname=name, recursive=False)
 
 sha = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "SHA256SUMS").write_text(f"{sha}  {archive.name}\n", encoding="utf-8")
@@ -318,19 +348,27 @@ print("PASS: package created")
 ```python
 import hashlib
 import json
+import os
 from pathlib import Path
 
 out = Path("dist")
 archive = out / "demo-app.tar.gz"
 manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-assert digest == manifest["sha256"], "archive digest mismatch"
-assert (out / "SHA256SUMS").read_text(encoding="utf-8").strip() == (
-    f"{digest}  {archive.name}"
-), "checksum manifest mismatch"
-assert manifest["application"] == "demo-app"
+expected = {
+    "application": "demo-app",
+    "commit": os.getenv("CI_COMMIT_SHA", "local"),
+    "pipeline": os.getenv("CI_PIPELINE_ID", "local"),
+    "sha256": digest,
+}
+if manifest != expected:
+    raise SystemExit("package manifest mismatch")
+if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
+    raise SystemExit("checksum file mismatch")
 print("PASS: package integrity")
 ```
+
+A matching checksum detects accidental changes. A compromised producer can replace the archive and its metadata together. Treat MR artifacts as untrusted and verify independently signed provenance before release.
 
 ### Step E — GitLab CI configuration
 
@@ -338,9 +376,9 @@ print("PASS: package integrity")
 
 ```yaml
 workflow:
-  rules:
+  rules: &lab_rules
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages: [validate, test, package, verify]
@@ -353,6 +391,7 @@ variables:
   PYTHONDONTWRITEBYTECODE: "1"
 
 lint:
+  rules: *lab_rules
   stage: validate
   script:
     - python -m compileall -q src tests scripts
@@ -360,22 +399,25 @@ lint:
   timeout: 5m
 
 policy_check:
+  rules: *lab_rules
   stage: validate
   script:
     - python scripts/policy_check.py
 
 security_check:
+  rules: *lab_rules
   stage: validate
   script:
     - python scripts/security_check.py
 
 unit_tests:
+  rules: *lab_rules
   stage: test
   needs:
     - job: lint
       artifacts: false
   script:
-    - python scripts/run_tests.py
+    - python -m scripts.run_tests
   timeout: 10m
   retry:
     max: 1
@@ -390,6 +432,7 @@ unit_tests:
     expire_in: 7 days
 
 package:
+  rules: *lab_rules
   stage: package
   needs:
     - job: lint
@@ -410,6 +453,7 @@ package:
     expire_in: 7 days
 
 verify:
+  rules: *lab_rules
   stage: verify
   needs:
     - job: package
@@ -418,18 +462,25 @@ verify:
     - python scripts/verify.py
 ```
 
+The YAML anchor applies the same MR and default-branch push rules to the workflow and all six jobs. A feature push without an open MR is excluded. Tests can start once lint succeeds while the other two validation jobs are still running. Only `runner_system_failure` on `unit_tests` gets one automatic retry.
+
 **Enforcement:** `package` cannot run until all four mandatory checks pass. No job has `allow_failure: true`; no job deploys or publishes to production.
 
 ### Step F — Local validation
 
 ```bash
+(
+set -e
 python -m compileall -q src tests scripts
 python scripts/policy_check.py
 python scripts/security_check.py
-python scripts/run_tests.py
+python -m scripts.run_tests
 python scripts/package.py
 python scripts/verify.py
+)
 ```
+
+Check the exit status before continuing. A failed run can leave older local output in `dist/`. Use a clean checkout for each failure experiment.
 
 Expected:
 
@@ -445,18 +496,14 @@ PASS: package integrity
 ### Step G — MR pipeline
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch019-quality-gates
-# Add lab files above
-git add .gitlab-ci.yml README.md src/ tests/ scripts/
+git add .gitlab-ci.yml README.md src/*.py tests/*.py scripts/*.py
+git diff --cached --stat
+# Stop if any unexpected files are staged.
 git commit -m "ci: implement mandatory quality gates and recovery tests"
 git push -u origin feature/ch019-quality-gates
 ```
 
-Open an MR and validate with GitLab CI Lint.
+Open an MR into `main` and validate the configuration with GitLab CI Lint. Default-branch push simulation cannot establish MR behavior. Check the actual MR pipeline before accepting the result.
 
 Expected:
 
@@ -473,6 +520,8 @@ Inspect the DAG graph and the JUnit report. Record pipeline ID, job durations, a
 
 ## 7. Failure-injection experiments
 
+Use disposable MRs only. Push one change per experiment, capture the job states and evidence, then push the restoration and confirm a green pipeline. Never merge these experiments.
+
 ### Experiment 1 — Unit-test regression
 
 Change the expected normalized result in `test_normalize` from `"demo"` to `"wrong"`. Commit and push.
@@ -487,17 +536,17 @@ Expected: `security_check` fails and blocks packaging. Remove marker and rerun.
 
 ### Experiment 3 — Missing artifact
 
-In a separate disposable branch, temporarily set `verify.needs[0].artifacts` to `false`.
+In a separate disposable MR with a clean runner checkout and no cached or tracked `dist/`, temporarily set `verify.needs[0].artifacts` to `false`.
 
 Expected: verification fails due to missing `dist` files. Restore `true` and confirm recovery.
 
 ### Experiment 4 — Runner outage
 
-Use a deliberately unmatched runner tag on a harmless job in the disposable project, or pause **only a disposable runner**. Expected: job pending. Diagnose eligibility and restore. Do not disable production/shared runners.
+Give `lint` a unique tag that no project, group or instance runner matches. Confirm the job stays pending, inspect runner eligibility, cancel that pipeline and restore the tag configuration. This simulates unavailable capacity without pausing runners. A pending job has not started and does not exercise the job retry policy.
 
 ### Experiment 5 — Gate bypass attempt
 
-In a disposable feature branch, remove `security_check` from `package.needs`. Observe that packaging may run before the security check completes; this demonstrates why CI configuration review is critical. Restore the edge.
+In a disposable MR, assign only `security_check` the unmatched tag from Experiment 4. Confirm `package` waits. Cancel that run, then remove only the `security_check` edge from `package.needs` and push again. With sufficient runner capacity the other three gates can finish and `package` can run while the security job remains pending. The overall pipeline still cannot succeed. Cancel the experiment and restore both the tag configuration and dependency.
 
 **Important:** A contributor able to edit `.gitlab-ci.yml` can alter MR checks. Protected branch rules, required approvals, centrally governed security policies and trusted release validation must defend against such modifications.
 
@@ -617,5 +666,19 @@ Open risks and owners:
 ## 15. Completion
 
 **Pass:** You validate a six-job pipeline, demonstrate mandatory quality gates with controlled failures, verify artifacts, distinguish scanning from enforcement, and document an actionable recovery procedure.
+
+## Official references
+
+- [GitLab CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)
+- [Unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
+- [Job rules](https://docs.gitlab.com/ci/jobs/job_rules/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/)
+- [GitLab SAST](https://docs.gitlab.com/user/application_security/sast/)
+- [Merge checks](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [Runner configuration](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Job dependencies](https://docs.gitlab.com/ci/yaml/needs/)
+- [Protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
+- [Python 3.12 unittest](https://docs.python.org/3.12/library/unittest.html)
 
 **Next: Chapter 020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone**, completing Part 04.
