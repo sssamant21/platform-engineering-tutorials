@@ -351,7 +351,7 @@ $batch = @(
 Send-Ch058Batch -Batch $batch
 ```
 
-Expect the parent and critical control to reach the receiver. Verify the warning child's inhibition in Alertmanager before classifying an absent notification as intentional. A child in a different exercise must remain eligible. For a separate silence exercise, match the exact exercise ID, alert name and instance, set a short expiry and confirm the control instance remains visible. Remove the test silence afterward.
+Expect the parent and critical control to reach the receiver. Verify the warning child's inhibition in Alertmanager before classifying an absent notification as intentional. Check the status of each alert in each webhook. A later group update can include a resolved child even when its firing notification was inhibited. Record the suppression state while the parent is active. A child in a different exercise must remain eligible. For a separate silence exercise, match the exact exercise ID, alert name and instance, set a short expiry and confirm the control instance remains visible. Remove the test silence afterward.
 
 ### Verify the evaluator separately
 
