@@ -294,7 +294,15 @@ Extracted the chart and four overlays from Markdown. Helm 3.22.2 and 4.3.3 passe
 
 Helm 4 client install dry run succeeded. Helm 3 client install dry run attempted Kubernetes discovery and could not reach a cluster. GitLab runner execution, registry verification, admission, live installation, upgrade, rollback, cleanup and Argo CD reconciliation remain unverified.
 
-Next review starts at Chapter 032.
+## Chapter 032 findings · 2026-12-26
+
+Reviewed sections 1–25 in [e86f0d5](https://github.com/sssamant21/platform-engineering-tutorials/commit/e86f0d5a23ead2355dd2d5714fd586d8576154dc). Both Helm versions reproduced the original ConfigMap parse failure caused by a trimmed newline. Fixed label rendering, restored explicit namespaces and Chapter 031 validation, aligned release names and added fixed and autoscaled disruption budget guards. Clarified additive NetworkPolicy behavior and the stricter existing ServiceAccount requirement.
+
+Applied the Markdown examples to a copy of Chapter 031. Helm 3.22.2 and 4.3.3 passed strict lint and four overlay renders, the extracted CI script and 17 rejection cases each (six in the chapter and eleven additional checks). Validated 20 overlay objects plus two NetworkPolicy variants per CLI against strict Kubernetes 1.34 schemas. Checked selectors, environments, HPA targets and replica ownership, PDB floors, ServiceAccount reuse, extra labels and checksum behavior.
+
+Live metrics, scaling, eviction, CNI traffic enforcement, image pulls, GitLab runner execution and Argo CD reconciliation and recovery remain unverified.
+
+Next review starts at Chapter 033.
 
 ## Chapter status
 
@@ -331,7 +339,7 @@ Next review starts at Chapter 032.
 | [029](06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md) | Reviewed and corrected | Offline checks passed, live rollout pending |
 | [030](06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone pending |
 | [031](07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
-| [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Pending | Unverified |
+| [032](07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.md) | Reviewed and corrected | Local Helm checks passed, cluster pending |
 | [033](07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md) | Pending | Unverified |
 | [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Pending | Unverified |
 | [035](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) | Pending | Unverified |
