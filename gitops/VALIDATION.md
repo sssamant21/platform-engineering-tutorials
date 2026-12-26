@@ -14,14 +14,27 @@ Reviewed sections 1–10 in [5aba0a1](https://github.com/sssamant21/platform-eng
 - Sections 7–10 retain the acceptance checklist and learning checks. Image pull troubleshooting now starts with events and registry credentials used for pulls.
 - All six Bash blocks passed bash -n. A shell stub recorded four creation attempts on success, zero on authorization denial and two when creation of demo-test failed. Requests after context selection used the explicit context. These checks do not validate actual kubectl flags, API behavior or admission policies.
 
-Live Kubernetes, GitLab, Helm, Argo CD and cloud integration testing remains pending. No cloud-specific deployment was attempted. Next review starts at Chapter 002.
+Live Kubernetes, GitLab, Helm, Argo CD and cloud integration testing remains pending. No cloud-specific deployment was attempted.
+
+## Chapter 002 findings · 2026-12-25
+
+Reviewed sections 1–11 in [aa8f768](https://github.com/sssamant21/platform-engineering-tutorials/commit/aa8f7682765f24288c3104de0ad8c10cc86c5b05). The chapter includes 12 official Git, GitLab and Argo CD references.
+
+- Sections 1–5 clarify application and promotion approvals, tier limitations, branch rules and ownership of the actual lab path.
+- Section 6 starts with a passing baseline so a revert preserves the CI check. The clone destination is explicit. Recovery distinguishes a single parent from a verified first parent of a merge.
+- Sections 7–11 distinguish missing pipelines from pending jobs and separate fetch from local inspection. Completion requires evidence of enforcement.
+- Git 2.56.1 on Linux. All 10 Bash blocks passed syntax checks. Used a local bare remote and a second checkout for merges, replacing the URL and simulating the maintainer actions. Both squash and two-parent merge paths passed through revert, push, reintegration, exact tree comparison and clean worktree verification.
+- Parsed the YAML and executed its script locally with sh. The baseline passed and three invalid inputs (empty, extended heading and missing Markdown marker) failed as expected. The changed and restored files passed in both Git runs.
+- Still unverified on GitLab — CI Lint, runner image, event rules, effective permissions, approval gates and MR audit trail. No live GitLab or Kubernetes changes.
+
+Next review starts at Chapter 003.
 
 ## Chapter status
 
 | Chapter | Content review | Live lab |
 | --- | --- | --- |
 | [001](01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) | Reviewed and corrected | Unverified |
-| [002](01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md) | Pending | Unverified |
+| [002](01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md) | Reviewed and corrected | Local Git passed, GitLab pending |
 | [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Pending | Unverified |
 | [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Pending | Unverified |
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Pending | Unverified |
