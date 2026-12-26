@@ -84,7 +84,18 @@ Reviewed sections 1–12 in [514c07d](https://github.com/sssamant21/platform-eng
 - Parsed YAML and verified the owned-file edits preserved its configuration. Five local script cases passed with valid files, either file empty or either missing. A simple path model matched four ownership examples. It covers only the literal paths and directory prefixes in this example.
 - Still pending on GitLab — CI Lint, actual runner execution, Developer branch permissions, protected tag denial, group eligibility, approval enforcement and reset behavior. The local hook and path model cannot establish these controls.
 
-Next review starts at Chapter 008.
+## Chapter 008 findings · 2026-12-25
+
+Reviewed sections 1–12 in [cc28bb4](https://github.com/sssamant21/platform-engineering-tutorials/commit/cc28bb4f641c17e0bb9aac9027e51060c917e66d). Added 22 official references and verified both neighboring chapter targets.
+
+- Sections 1–6 distinguish merge method from squashing, explain source-only versus integrated pipeline revisions, and separate release authorization from source review.
+- Section 7 starts from a passing baseline on main, including the MR template. Two branches edit the same README line. The lab resolves their conflict, demonstrates an unpublished rebase, checks both parents of the outer merge and reverts only the feature.
+- Sections 8–12 retain hotfix controls and distinguish lab evidence from pending image and deployment checks.
+- Git 2.56.1 and Python 3.12.16 on Linux. All 14 Bash blocks passed syntax checks and ran with a local bare remote. A second clone simulated three approved merges. Confirmed a README-only conflict, both edits after resolution, changed local rebase commit ID and no remote practice branch. After the revert, the Git tree matched the documentation revision exactly.
+- Both CI job scripts passed on the baseline and three integrated revisions. The old test caught the extra field and the revised test caught shared mutable state. Seven modeled workflow events matched the rules.
+- Pending on GitLab — CI Lint, runner execution, template selection, MR approvals, Code Owner gates, merge checks and actual pipeline metadata. No image build, promotion or Argo CD sync performed.
+
+Next review starts at Chapter 009.
 
 ## Chapter status
 
@@ -97,7 +108,7 @@ Next review starts at Chapter 008.
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
-| [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Pending | Unverified |
+| [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Reviewed and corrected | Local Git and scripts passed, GitLab pending |
 | [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Pending | Unverified |
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Pending | Unverified |
 | [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Pending | Unverified |
