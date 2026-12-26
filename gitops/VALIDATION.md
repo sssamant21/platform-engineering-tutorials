@@ -27,7 +27,19 @@ Reviewed sections 1–11 in [aa8f768](https://github.com/sssamant21/platform-eng
 - Parsed the YAML and executed its script locally with sh. The baseline passed and three invalid inputs (empty, extended heading and missing Markdown marker) failed as expected. The changed and restored files passed in both Git runs.
 - Still unverified on GitLab — CI Lint, runner image, event rules, effective permissions, approval gates and MR audit trail. No live GitLab or Kubernetes changes.
 
-Next review starts at Chapter 003.
+## Chapter 003 findings · 2026-12-25
+
+Reviewed sections 1–10 in [908e6f6](https://github.com/sssamant21/platform-engineering-tutorials/commit/908e6f6693b036af03377f3c945a0734d7d59a53). The chapter includes 18 official GitLab and Python references.
+
+- Sections 1–3 distinguish runner isolation from scheduling and explain workflow, job inclusion, dependencies and artifact transfer.
+- Section 4 creates the branch first, limits default-branch runs to push events, separates compilation from linting, requires a named test and archives only the intended source. An optional job rule demonstrates how to omit MR packaging.
+- Sections 5–10 cover runner trust, promotion boundaries, connectivity versus service health, troubleshooting and acceptance evidence.
+- Local Linux checks with Python 3.12.16 and PyYAML 6.0.3 parsed both YAML blocks. All four Bash blocks passed syntax checks and ran locally with a disposable Git remote and local archive.
+- Executed the main job scripts in separate clean workspaces. Baseline and recovery passed with one test and a byte-identical single-file archive. An incorrect assertion and missing test failed at unit testing. Invalid syntax failed compilation. The local harness stopped on failure.
+- Seven modeled workflow cases matched intent. MR events and main pushes were admitted. Feature pushes, tags, schedules, API and web runs were excluded. This model is independent of GitLab’s evaluator.
+- Pending on GitLab — CI Lint, runner and image execution, pipeline creation and duplicate prevention, actual downstream blocking, artifact upload and retention. No publication.
+
+Next review starts at Chapter 004.
 
 ## Chapter status
 
@@ -35,7 +47,7 @@ Next review starts at Chapter 003.
 | --- | --- | --- |
 | [001](01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.md) | Reviewed and corrected | Unverified |
 | [002](01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.md) | Reviewed and corrected | Local Git passed, GitLab pending |
-| [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Pending | Unverified |
+| [003](01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [004](01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.md) | Pending | Unverified |
 | [005](01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.md) | Pending | Unverified |
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Pending | Unverified |
