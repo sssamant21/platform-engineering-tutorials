@@ -27,7 +27,11 @@ After completing this chapter, you will be able to:
 | Argo CD | GitOps reconciliation controller | Detect drift, compare and synchronize applications |
 | Kubernetes | Runtime orchestration | Deployments, Services, namespaces, scheduling |
 
-**GitLab is not GitOps.** GitLab can host source and GitOps repositories and run CI/CD; Argo CD continuously reconciles the approved desired state into Kubernetes.
+**Continuous integration (CI)** tests changes as developers integrate them. **Continuous delivery** keeps a tested release ready for deployment, which may require manual approval. **Continuous deployment** automatically releases passing changes to production.
+
+**GitOps** describes how the system is managed. Desired state is declarative, versioned with immutable history, pulled automatically by an agent and continuously reconciled. Here GitLab hosts the history and runs CI. Argo CD uses Helm to render manifests and compares them with live resources. A difference can appear as `OutOfSync` while the application remains healthy.
+
+For example, Git declares three replicas and someone manually changes the live count to two. With manual sync, an operator can review and apply the change back to three. Automated sync handles eligible revision changes. Enable `selfHeal` with automated sync to correct live-only drift automatically. Automatic deletion of resources removed from Git requires separate pruning configuration. Review diffs and ownership before enabling either option.
 
 ## 2. Production reference architecture
 
@@ -59,7 +63,7 @@ Developer -> GitLab Merge Request
         policies, quotas and identities
 ```
 
-GitLab CI must not deploy production workloads directly with privileged `kubectl apply` or `helm upgrade`. It should publish immutable artifacts and propose an audited GitOps change. Argo CD reconciles only after the required environment-specific approval and sync gates.
+In this design, GitLab CI must not deploy production workloads directly with privileged `kubectl apply` or `helm upgrade`. It should publish immutable artifacts and propose an audited GitOps change. Enforce merge approvals in GitLab before updating the tracked revision. Argo CD can compare state continuously. Restrict who can sync production or change the Application and its sources.
 
 ### Cloud-specific considerations
 
@@ -118,19 +122,19 @@ platform-gitops/
   policies/
 ```
 
-Use Argo CD multi-source Applications when charts and environment values live in separate repositories. Pin chart versions and image digests. Protect production GitOps paths with code ownership and approval rules.
+Use Argo CD multi-source Applications when charts and environment values live in separate repositories. Pin chart versions and image digests. Pin the values revision too. For external Helm values, set `ref: values` on the Git source and start the value file path with `$values/` relative to that repository’s root. Protect the target branch, block direct pushes and require Code Owner approval where your GitLab tier supports it. A CODEOWNERS file alone does not enforce review.
 
 ## 5. Release lifecycle
 
 1. Developer submits a GitLab merge request.
 2. CI runs lint, unit tests, SAST and dependency checks.
-3. CI builds a container image, scans it, generates an SBOM and signs the artifact.
-4. CI publishes the immutable image and versioned chart.
+3. CI builds a container image, scans it, and generates a software bill of materials (SBOM).
+4. CI pushes the image, signs its registry digest and publishes the versioned chart. Verify the signature and expected signer before deployment.
 5. Automation proposes an environment-specific GitOps merge request.
-6. Required reviewers approve the change; the promotion policy is evaluated.
+6. Required reviewers approve the change; the merge proceeds only after promotion checks pass.
 7. Argo CD detects the desired-state update and syncs according to the environment policy.
 8. Smoke tests, health checks and SLO signals validate the rollout.
-9. On failure, halt promotion and revert the GitOps change or execute the tested rollback procedure.
+9. On failure, halt promotion. Review a revert to the last known good configuration, merge it, sync and verify recovery. Check database compatibility first. A Git revert cannot restore lost data. Argo CD’s rollback operation requires automated sync to be disabled.
 
 Production releases should support progressive delivery, explicit abort criteria, incident escalation and traceability from deployed digest to source commit.
 
@@ -138,60 +142,67 @@ Production releases should support progressive delivery, explicit abort criteria
 
 ### Prerequisites
 
-- Non-production Kubernetes cluster access and `kubectl`.
-- Permission to list namespaces.
-- Namespace creation permission **only if performing the optional creation step**.
-- No production modifications are needed for this chapter.
+Use Bash and kubectl with a dedicated, disposable training cluster. You need permission to list namespaces and the resources inspected below. Creation is optional. If you only have read access, use a prepared lab with the four namespaces. Stop if you cannot independently verify the lab API endpoint.
 
-### Step A — Verify context (read-only)
+### Step A — Verify the target before connecting
 
 ```bash
 kubectl config current-context
-kubectl cluster-info
-kubectl get namespaces
-kubectl auth can-i create namespaces
+kubectl config get-contexts
 ```
 
-**Safety check:** Verify that the context points to your disposable lab cluster before creating resources. If you are connected to production, stop after the read-only checks.
-
-### Step B — Create example namespaces (optional, lab cluster only)
+Compare the selected context and server with your lab inventory. Replace the placeholder below with the verified lab context. Keep the same shell open. Every cluster request uses this explicit context even if your default changes.
 
 ```bash
-kubectl create namespace demo-dev
-kubectl create namespace demo-test
-kubectl create namespace demo-staging
-kubectl create namespace demo-prod
+LAB_CONTEXT='REPLACE_WITH_LAB_CONTEXT'
+kubectl --context="$LAB_CONTEXT" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
 ```
 
-These are **illustrative** namespaces. Creating them does not by itself make the cluster production-ready.
-
-### Step C — Verify namespaces and workloads
+Only after confirming the displayed server, continue.
 
 ```bash
-kubectl get namespaces -o wide
-kubectl get all -n demo-dev
-kubectl get all -n demo-test
-kubectl get all -n demo-staging
-kubectl get all -n demo-prod
+labctl() { kubectl --context="${LAB_CONTEXT:?Set the verified lab context}" "$@"; }
+labctl get namespaces
 ```
 
-### Step D — Inspect available policy and access controls
+### Step B — Create namespaces only on a fresh lab cluster
+
+Skip this step for a prepared lab. If any demo name already exists on a fresh cluster, stop and investigate. The following subshell stops on denial or the first failed creation. Earlier successful creations remain.
 
 ```bash
-kubectl get resourcequota,limitrange,networkpolicy -n demo-prod
-kubectl get role,rolebinding -n demo-prod
-kubectl auth can-i create deployments -n demo-prod
+(
+  set -e
+  labctl auth can-i create namespaces
+  for ns in demo-dev demo-test demo-staging demo-prod; do
+    labctl create namespace "$ns"
+  done
+)
 ```
 
-An empty policy list is a **gap to address**, not a passing security result. Real network isolation requires a CNI that enforces NetworkPolicy, verified ingress/egress policies, and tests.
-
-### Step E — Cleanup (only namespaces created by this lab)
+### Step C — Inspect workloads
 
 ```bash
-kubectl delete namespace demo-dev demo-test demo-staging demo-prod
+for ns in demo-dev demo-test demo-staging demo-prod; do
+  labctl get namespace "$ns"
+  labctl get deployments,statefulsets,daemonsets,pods,services -n "$ns"
+done
 ```
 
-**Destructive action:** Namespace deletion removes namespaced resources and may trigger storage cleanup. Run this command only on disposable lab namespaces that you created and verified are empty of valuable resources. Never use it against shared or production namespaces.
+Expect four Active namespaces. An empty workload list is normal on a new lab. A Forbidden response means access is missing. Neither this selection nor `kubectl get all` inventories every resource.
+
+### Step D — Check policy and access
+
+```bash
+labctl get resourcequota,limitrange,networkpolicy -n demo-prod
+labctl get role,rolebinding -n demo-prod
+labctl auth can-i create deployments.apps -n demo-prod
+```
+
+The authorization check applies to your current identity. A **no** can be correct for a read-only learner. ClusterRoleBindings can grant access even when local bindings are absent. Investigate missing policies and test allowed and denied traffic with a network plugin that enforces NetworkPolicy. Listing objects cannot establish isolation.
+
+### Step E — Finish safely
+
+Read-only learners have nothing to remove. For a disposable cluster, use the lab provider’s teardown procedure after confirming the cluster identity and ownership. Never bulk-delete namespaces by example name. Deleting a namespace can remove workloads and storage claims, including resources created by others.
 
 ## 7. Production acceptance checklist
 
@@ -215,7 +226,7 @@ kubectl delete namespace demo-dev demo-test demo-staging demo-prod
 | Argo CD OutOfSync | Desired vs live diff, revision, sync policy |
 | Argo CD Degraded | Kubernetes events, probes, pod status |
 | Workload Pending | Quotas, requests, node capacity, scheduling constraints |
-| ImagePullBackOff | Registry access, image digest, workload identity |
+| ImagePullBackOff | Pod events, image reference, node registry credentials or imagePullSecrets |
 | Promotion blocked | Required approvals, security gates, environment protection |
 
 ## 9. Knowledge checks
@@ -230,4 +241,19 @@ kubectl delete namespace demo-dev demo-test demo-staging demo-prod
 
 You can explain the complete delivery chain, verify a Kubernetes context, inspect the four environment namespaces, describe the required security boundaries, and identify the GitOps promotion and rollback process.
 
-**Next: Chapter 002 — Git, GitLab Repositories, Branching and Enterprise Merge Request Governance.**
+## Official references
+
+- [OpenGitOps principles](https://opengitops.dev/)
+- [Argo CD automated sync, pruning and self-healing](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [Argo CD multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)
+- [GitLab Code Owners](https://docs.gitlab.com/user/project/codeowners/)
+- [kubectl delete](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_delete/)
+- [Kubernetes images and registry authentication](https://kubernetes.io/docs/concepts/containers/images/)
+- [Kubernetes multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+- [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
+- [Argo CD and Helm](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
+- [Kubernetes namespace walkthrough](https://kubernetes.io/docs/tasks/administer-cluster/namespaces/)
+- [GitLab CI/CD](https://docs.gitlab.com/ci/)
+- [kubectl create namespace](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_namespace/)
+
+[Next — Chapter 002 · Git and merge request governance](002-git-gitlab-repositories-branching-merge-request-governance.md)
