@@ -486,7 +486,7 @@ Record alert detection delay, notification latency, false positives, duplicate p
 ## 16. References
 
 - [Grafana Documentation](https://grafana.com/docs/grafana/latest/)
-- [Grafana Dashboard Variables](https://grafana.com/docs/grafana/latest/dashboards/variables/)
+- [Grafana Dashboard Variables](https://grafana.com/docs/grafana/latest/visualizations/dashboards/variables/)
 - [Prometheus Alerting Rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [Prometheus Recording Rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/)
 - [Alertmanager Configuration](https://prometheus.io/docs/alerting/latest/configuration/)

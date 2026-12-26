@@ -368,12 +368,12 @@ Next review date:
 
 ## References
 
-- [Kubernetes probes](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/)
+- [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
 - [Pod disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
 - [Authorization](https://kubernetes.io/docs/reference/access-authn-authz/authorization/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [DNS for Services and Pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
 - [Volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [PostgreSQL replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)

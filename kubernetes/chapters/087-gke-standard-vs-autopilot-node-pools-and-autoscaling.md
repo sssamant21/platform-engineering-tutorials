@@ -608,16 +608,16 @@ Leave namespace retirement to its owner after full inventory. Even when the work
 
 ## 20. References
 
-- [Choose a GKE Cluster Mode](https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
-- [GKE Standard Node Pools](https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools)
-- [GKE Cluster Autoscaler](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
-- [GKE Autopilot Overview](https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
-- [GKE Spot VMs](https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms)
-- [GKE Release Channels](https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
-- [GKE Node Auto-upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/node-auto-upgrades)
-- [Kubernetes HPA](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Choose a GKE Cluster Mode](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
+- [GKE Standard Node Pools](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pools)
+- [GKE Cluster Autoscaler](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
+- [GKE Autopilot Overview](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
+- [GKE Spot VMs](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/spot-vms)
+- [GKE Release Channels](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
+- [GKE Node Auto-upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/node-auto-upgrades)
+- [Kubernetes HPA](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-- [gcloud container node-pools](https://cloud.google.com/sdk/gcloud/reference/container/node-pools)
+- [gcloud container node-pools](https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools)
 - [Node pool update CLI](https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools/update)
 - [Autopilot resource admission](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests)
 - [Vertical Pod autoscaling](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/verticalpodautoscaler)
@@ -625,7 +625,7 @@ Leave namespace retirement to its owner after full inventory. Even when the work
 - [Node upgrade strategies](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies)
 - [Per-zone and total scaling limits](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler)
 - [GKE upgrade and recovery options](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
-- [GKE billing models](https://docs.cloud.google.com/kubernetes-engine/pricing)
+- [GKE billing models](https://cloud.google.com/kubernetes-engine/pricing)
 - [Disruption budget examples](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 
 ---

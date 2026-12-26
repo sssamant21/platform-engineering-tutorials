@@ -538,7 +538,7 @@ Use Chapter 074 section 19 for the target and Chapter 073 section 18 for the sou
 - [Velero CSI Snapshot Data Movement](https://velero.io/docs/v1.18/csi-snapshot-data-movement/)
 - [etcd Disaster Recovery](https://etcd.io/docs/v3.6/op-guide/recovery/)
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
-- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
+- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models)
 
 ---
 

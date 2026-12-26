@@ -691,7 +691,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [Cilium installation on kind](https://docs.cilium.io/en/stable/installation/kind/)
 - [kind networking configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
-- [Calico documentation](https://docs.tigera.io/calico/latest/)
+- [Calico documentation](https://docs.tigera.io/calico/latest/about)
 
 **Part 06 checkpoint:** Chapters 026–030 received a first content review. Runtime validation remains pending.
 

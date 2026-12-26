@@ -528,7 +528,7 @@ Wait for one Ready worker, a ready Service endpoint and numeric CPU utilization 
 
 Save `ch070-load.yaml`. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.
 
-The load loop runs for up to about 180 seconds. The [Pod active deadline](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/) counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see `DeadlineExceeded`, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.
+The load loop runs for up to about 180 seconds. The [Pod active deadline](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/) counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see `DeadlineExceeded`, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.
 
 ```yaml
 apiVersion: v1
@@ -816,7 +816,7 @@ Confirm no demo objects remain. Do not delete cluster autoscaler, Karpenter, VPA
 
 ## 21. References
 
-- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Vertical Pod Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler)
 - [Cluster Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler)
 - [Karpenter Documentation](https://karpenter.sh/docs/)

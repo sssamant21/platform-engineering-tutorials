@@ -779,7 +779,7 @@ Record cluster and client versions, UTC timestamps and sanitized evidence. Mark 
 - [Pod topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [Deployment rollout strategy](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Taints, tolerations and dedicated nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
-- [Pod API and namespace selection](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)
+- [Pod API and namespace selection](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/)
 
 ### Validation status
 

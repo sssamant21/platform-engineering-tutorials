@@ -467,7 +467,7 @@ Restore original test routing and remove temporary faults first. Confirm clients
 - [Kubeconfig](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
 - [kubectl auth whoami](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/)
 - [kubectl auth can-i](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [Services](https://kubernetes.io/docs/concepts/services-networking/service/)
 - [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)

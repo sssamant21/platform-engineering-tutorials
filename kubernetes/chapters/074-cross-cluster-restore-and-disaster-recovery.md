@@ -574,7 +574,7 @@ After staging owner approval, remove only the verified demo Pod and its target c
 - [Kubernetes Persistent Volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes Disaster Recovery Considerations](https://kubernetes.io/docs/concepts/cluster-administration/)
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
-- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-multi-region)
+- [Azure AKS Business Continuity and DR](https://learn.microsoft.com/en-us/azure/aks/reliability-multi-region-deployment-models)
 
 ---
 

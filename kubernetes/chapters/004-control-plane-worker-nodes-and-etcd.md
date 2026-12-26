@@ -465,7 +465,7 @@ Verify no lab nodes remain. Keep the manifests for comparison. If the private ku
 - [Docker stop behavior](https://docs.docker.com/reference/cli/docker/container/stop/)
 - [EKS upgrades](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
 - [AKS automatic upgrades](https://learn.microsoft.com/en-us/azure/aks/auto-upgrade-cluster)
-- [GKE upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [GKE upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 - [kind node configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
 - [Kubernetes architecture](https://kubernetes.io/docs/concepts/architecture/)
 - [Kubernetes certificate paths](https://kubernetes.io/docs/setup/best-practices/certificates/)

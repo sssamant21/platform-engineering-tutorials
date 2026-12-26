@@ -514,7 +514,7 @@ If the optional drain lab cordoned a node, confirm it is restored to the intende
 - [Termination of Pods](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/)
 - [Budget configuration and rounding](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 - [API-initiated eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)
-- [PDB API fields](https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/)
+- [PDB API fields](https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/)
 - [kubectl drain options](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/)
 - [kubectl authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [Disruptions and PodDisruptionBudgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)

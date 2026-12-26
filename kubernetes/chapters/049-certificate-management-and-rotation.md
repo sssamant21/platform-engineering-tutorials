@@ -294,7 +294,7 @@ Invoke-Ch049Kubectl -n $appNs get events --field-selector "involvedObject.uid=$u
 | kubeadm | Authorized control-plane operators can inventory locally managed expiry with `kubeadm certs check-expiration` on each control-plane node. Check kubelet rotation separately. Identify external CA dependencies. After manual renewal, follow the release-specific restart procedure because some components do not dynamically reload certificates. |
 | Amazon EKS | Use the [managed control-plane boundary](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html) and provider diagnostics. Inventory customer-operated ingress, webhook and add-on certificates separately. |
 | Azure AKS | Review [AKS certificate rotation](https://learn.microsoft.com/en-us/azure/aks/certificate-rotation) for the cluster configuration. Distinguish automatic renewal from manual CA and client credential changes. Plan node and client impact. |
-| Google GKE | Follow the [GKE credential rotation workflow](https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation). Inventory clients and endpoints that must move before completing rotation. |
+| Google GKE | Follow the [GKE credential rotation workflow](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation). Inventory clients and endpoints that must move before completing rotation. |
 
 Do not use kubeadm renewal commands on a provider-managed control plane. On self-managed HA systems, protect etcd and PKI backups and coordinate one failure domain at a time. A blanket renewal is inappropriate for a single webhook trust error. kubeadm does not provide general CA rotation through its leaf renewal workflow.
 

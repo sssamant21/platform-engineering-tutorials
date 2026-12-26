@@ -494,7 +494,7 @@ Confirm the demo resources are gone. Do not uninstall cluster-wide VPA component
 - [Vertical Pod Autoscaler (Autoscaler repository)](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler)
 - [VPA README and deployment guidance](https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/README.md)
 - [Resource Management for Pods and Containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
-- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [In-place Pod Resize](https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/)
 

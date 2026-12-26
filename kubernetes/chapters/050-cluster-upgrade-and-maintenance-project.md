@@ -761,8 +761,8 @@ Keep the lab kubeconfig private. If it remains, confirm the path before removing
 - [Kubernetes PKI](https://kubernetes.io/docs/setup/best-practices/certificates/)
 - [Kubeadm Certificate Management](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/)
 - [EKS Update Cluster](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
-- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster)
-- [GKE Cluster Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-options)
+- [GKE Cluster Upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 
 ---
 

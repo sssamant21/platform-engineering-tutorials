@@ -179,7 +179,24 @@ if section_links != section_targets:
     extra = Counter(section_links) - Counter(section_targets)
     errors.append(f"Review links differ in order or coverage. Missing {missing}, extra {extra}")
 require(set(references.values()) == urls, "review references differ from chapter destinations")
-require(set(references) == {f"R{i:03}" for i in range(1, len(urls)+1)}, "incomplete reference IDs")
+# IDs are stable across redirects. Only these reviewed pairs may share a URL.
+aliases = {
+    "R041": "R137",
+    "R044": "R143",
+    "R245": "R248",
+    "R251": "R331",
+    "R397": "R441",
+    "R436": "R315",
+    "R457": "R462",
+    "R473": "R481",
+    "R478": "R479",
+    "R480": "R482",
+    "R496": "R498",
+}
+require(set(references) == {f"R{i:03}" for i in range(1, 586)}, "incomplete reference IDs")
+for alias, primary in aliases.items():
+    require(references.get(alias) == references.get(primary), (alias, primary, "reference alias changed"))
+require(len(references) - len(aliases) == len(urls), "unexpected duplicate reference destination")
 print("Reviewed sections", len(section_targets), "reports", len(reports))
 print(dict(counts), "distinct chapter URLs", len(urls))
 if errors:

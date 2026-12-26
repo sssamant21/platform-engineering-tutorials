@@ -514,13 +514,13 @@ Keep a separate decision record for each upgrade wave. A successful version chan
 
 ## References
 
-- [Kubernetes version skew](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Kubernetes version skew](https://kubernetes.io/releases/version-skew-policy/)
 - [Deprecated API migration](https://kubernetes.io/docs/reference/using-api/deprecation-guide/)
 - [CRD version migration](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/)
 - [Admission webhooks](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
 - [EKS upgrades](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
-- [AKS upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster)
-- [GKE upgrades](https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
+- [AKS upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
+- [GKE upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
 - [kubeadm upgrades](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/)
 - [Safe node drain](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
 - [Eviction API](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)

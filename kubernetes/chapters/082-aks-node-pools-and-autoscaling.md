@@ -607,16 +607,16 @@ Record final settings, Ready nodes, application health and residual charges. Ass
 
 ## 20. References
 
-- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools)
+- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/create-node-pools)
 - [AKS Cluster Autoscaler](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler)
 - [AKS Spot Node Pools](https://learn.microsoft.com/en-us/azure/aks/spot-node-pool)
-- [AKS Node Image Upgrades](https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade)
-- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster)
+- [AKS Node Image Upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image)
+- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [AKS Networking Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
-- [Kubernetes Cluster Autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/)
-- [Kubernetes Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Kubernetes Cluster Autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/)
+- [Kubernetes Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-- [Azure CLI AKS Nodepool](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool)
+- [Azure CLI AKS Nodepool](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest)
 - [System pool requirements](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)
 - [AKS autoscaler behavior and zones](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview)
 - [AKS IP address planning](https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning)

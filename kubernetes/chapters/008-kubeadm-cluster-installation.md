@@ -546,7 +546,7 @@ For a clean rerun, power down both disposable VMs and revert both to their pre-l
 - [Reset limitations](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/)
 - [Required ports](https://kubernetes.io/docs/reference/networking/ports-and-protocols/)
 - [Debugging with crictl](https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [DNS troubleshooting](https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/)
 - [Flannel installation and prerequisites](https://github.com/flannel-io/flannel)
 - [Supported Kubernetes releases](https://kubernetes.io/releases/)

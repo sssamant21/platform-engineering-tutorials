@@ -524,7 +524,7 @@ Have the platform owner retire the verified quota and namespace after complete i
 
 - [Kubernetes GPU scheduling](https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/)
 - [Device plugins](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/)
-- [Dynamic Resource Allocation](https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/)
+- [Dynamic Resource Allocation](https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/)
 - [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
 - [Resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
 - [Container resources](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)

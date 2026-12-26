@@ -769,7 +769,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Deployment revisions](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 - [Owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)
 - [kind configuration](https://kind.sigs.k8s.io/docs/user/quick-start/)
-- [RFC 6902 JSON Patch](https://www.rfc-editor.org/rfc/rfc6902)
+- [RFC 6902 JSON Patch](https://www.rfc-editor.org/info/rfc6902/)
 
 ## 20. Part 03 checkpoint and next chapter
 

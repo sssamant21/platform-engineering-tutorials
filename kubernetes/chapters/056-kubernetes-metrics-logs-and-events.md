@@ -480,7 +480,7 @@ Capture timeline, contributing factors, root-cause confidence, missing telemetry
 - [kubectl top](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
 - [kubectl logs](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/)
 - [Debug Running Pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/)
-- [Kubernetes Events](https://kubernetes.io/docs/reference/kubernetes-api/cluster-resources/event-v1/)
+- [Kubernetes Events](https://kubernetes.io/docs/reference/kubernetes-api/core/event-v1/)
 - [Prometheus Documentation](https://prometheus.io/docs/introduction/overview/)
 - [Event field selectors](https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/)
 - [Container log retention](https://kubernetes.io/docs/concepts/cluster-administration/logging/)

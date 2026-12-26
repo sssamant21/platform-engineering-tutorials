@@ -493,7 +493,7 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 ### Official references
 
 - [Install kubectl on Windows](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [Kubeconfig merging and trust](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
 - [Check authorization](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [Inspect authenticated identity](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/)
@@ -504,8 +504,8 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 - [kind quick start](https://kind.sigs.k8s.io/docs/user/quick-start/)
 - [AWS CLI update-kubeconfig](https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html)
 - [Azure CLI AKS commands](https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest)
-- [Google Cloud get-credentials](https://cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials)
-- [GKE authentication plugin](https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
+- [Google Cloud get-credentials](https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials)
+- [GKE authentication plugin](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
 - [AKS kubelogin](https://learn.microsoft.com/en-us/azure/aks/kubelogin-authentication)
 
 ## 17. Chapter status and next chapter

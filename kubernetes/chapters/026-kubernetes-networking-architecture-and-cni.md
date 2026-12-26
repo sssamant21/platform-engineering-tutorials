@@ -848,8 +848,8 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [CNI specification](https://www.cni.dev/docs/spec/)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [AKS networking](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
-- [GKE VPC-native addressing](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
-- [GKE Dataplane V2](https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
+- [GKE VPC-native addressing](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [GKE Dataplane V2](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
 - [kind network configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
 
 ### Validation status

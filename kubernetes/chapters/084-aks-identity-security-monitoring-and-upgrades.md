@@ -601,10 +601,10 @@ Do not delete shared Azure role assignments, managed identities, Key Vault resou
 
 ## 20. References
 
-- [AKS Microsoft Entra Authentication](https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id)
-- [Azure RBAC for Kubernetes Authorization](https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac)
+- [AKS Microsoft Entra Authentication](https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication)
+- [Azure RBAC for Kubernetes Authorization](https://learn.microsoft.com/en-us/azure/aks/entra-id-authorization)
 - [AKS Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
-- [AKS Managed Identities](https://learn.microsoft.com/en-us/azure/aks/use-managed-identity)
+- [AKS Managed Identities](https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview)
 - [AKS Key Vault Secrets Store CSI](https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver)
 - [AKS Monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
 - [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
@@ -618,7 +618,7 @@ Do not delete shared Azure role assignments, managed identities, Key Vault resou
 - [Kubernetes access reviews](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [PromQL filtering and aggregation](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 - [Managed Prometheus default metrics](https://learn.microsoft.com/en-us/azure/azure-monitor/containers/prometheus-metrics-scrape-default)
-- [Federated credential CLI](https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential)
+- [Federated credential CLI](https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest)
 - [AKS cluster authorization](https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization)
 - [AKS node pool rollback](https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version)
 

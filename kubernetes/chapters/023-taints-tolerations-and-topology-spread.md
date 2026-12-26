@@ -881,7 +881,7 @@ Capture UTC times, cluster version and sanitized output. Use Pass, Fail, Blocked
 
 - [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
 - [Pod topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
-- [Pod API and inclusion policies](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/)
+- [Pod API and inclusion policies](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/)
 - [Node assignment](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
 - [kubectl taint](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_taint/)
 - [DaemonSet tolerations](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)

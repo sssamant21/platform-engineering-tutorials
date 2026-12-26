@@ -726,7 +726,7 @@ Retire the dedicated local kubeconfig under the workstation policy when finished
 - [EKS VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [EKS Add-ons](https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html)
 - [eksctl dry-run and profile selection](https://docs.aws.amazon.com/eks/latest/eksctl/dry-run.html)
-- [eksctl Documentation](https://eksctl.io/)
+- [eksctl Documentation](https://docs.aws.amazon.com/eks/latest/eksctl/what-is-eksctl.html)
 - [Karpenter Documentation](https://karpenter.sh/docs/)
 - [Terraform AWS Provider](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
 

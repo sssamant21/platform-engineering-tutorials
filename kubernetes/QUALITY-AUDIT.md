@@ -56,7 +56,11 @@ The expanded source checker resolved 2,741 internal links including the report s
 
 ## Reference follow-up
 
-The [original destination inventory](REFERENCE-AUDIT.md) preserves the earlier URLs, line numbers and HTTP results. On 25 December 2026 a web reader retrieved the two previously unresolved Chapter 043 manual pages for [mount information](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html) and [process status](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html). Direct access may vary by network.
+The [26 December recheck](REFERENCE-AUDIT.md#26-december-2026-recheck) covered the 585 published reference destinations. It replaced 64 redirects with verified direct links. Eleven destinations already appeared in other citations. The updated chapters therefore use 574 distinct URLs and the section reports retain all 585 IDs. The earlier counts below describe the original checks.
+
+### Earlier retrieval history
+
+The [original destination inventory](REFERENCE-AUDIT.md#destination-inventory) preserves the earlier URLs, line numbers and HTTP results. On 25 December 2026 a web reader retrieved the two previously unresolved Chapter 043 manual pages for [mount information](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html) and [process status](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html). Direct access may vary by network.
 
 Ten destinations changed since that inventory. R156 now links directly to the NVIDIA installation guide. R048–R055 and R190 now use CloudNativePG 1.31 documentation and its v1.31.0 schema. Use the section reports for the current links. The retrieval evidence spans the review series. A simultaneous fresh HTTP check of every destination was outside this final regression.
 

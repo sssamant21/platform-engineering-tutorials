@@ -572,7 +572,7 @@ Verify provider inventories for disks, load balancers, snapshots, addresses, log
 - [Volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [kubectl top](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
 - [Service accounts](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/)
 - [Gateway API](https://kubernetes.io/docs/concepts/services-networking/gateway/)

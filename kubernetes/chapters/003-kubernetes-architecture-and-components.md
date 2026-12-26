@@ -425,7 +425,7 @@ Keep the two manifests for comparison. If the dedicated kubeconfig remains, veri
 - [kind cluster configuration](https://kind.sigs.k8s.io/docs/user/quick-start/)
 - [Amazon EKS security responsibilities](https://docs.aws.amazon.com/eks/latest/userguide/security.html)
 - [AKS core concepts](https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts)
-- [GKE shared responsibility](https://cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility)
+- [GKE shared responsibility](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility)
 - [kubectl wait conditions](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
 
 ## 17. Status and next chapter

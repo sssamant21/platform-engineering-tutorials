@@ -717,7 +717,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [API dry runs](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 - [Disruptions and budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Field ownership](https://kubernetes.io/docs/reference/using-api/server-side-apply/)
-- [Horizontal Pod autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Horizontal Pod autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 
 ### Validation status
 

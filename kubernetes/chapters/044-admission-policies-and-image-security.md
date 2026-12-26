@@ -553,7 +553,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Namespace name label](https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/)
 - [Docker Buildx image inspection](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)
 - [Sigstore](https://docs.sigstore.dev/)
-- [Kyverno](https://kyverno.io/docs/)
+- [Kyverno](https://kyverno.io/docs/introduction/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
 
 ---
