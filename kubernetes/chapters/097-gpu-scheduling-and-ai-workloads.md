@@ -381,7 +381,7 @@ Invoke-Ch097Kube -n $ns logs deployment/model-server -c server '--since=20m' '--
 if ($apis -contains 'pods.metrics.k8s.io') { Invoke-Ch097Kube -n $ns top pods '--containers' }
 ```
 
-From an authorized in-cluster client, check http://model-server.ch097.svc:8000/v2/models/demo/ready. Then POST an approved synthetic request to /v2/models/demo/infer using the exact input names, data types and shapes from the model metadata. Verify output names, shape and values against a known fixture with a defined tolerance. Confirm the loaded backend used the intended GPU with model configuration and correlated device telemetry. HTTP readiness alone cannot establish inference correctness.
+From an authorized in-cluster client, check `http://model-server.ch097.svc:8000/v2/models/demo/ready`. Then POST an approved synthetic request to /v2/models/demo/infer using the exact input names, data types and shapes from the model metadata. Verify output names, shape and values against a known fixture with a defined tolerance. Confirm the loaded backend used the intended GPU with model configuration and correlated device telemetry. HTTP readiness alone cannot establish inference correctness.
 
 Set concurrency, input distribution, warm-up duration and SLO thresholds before testing. Separate cold-start from steady-state latency. Record p50/p95, queue time, throughput, errors and model quality. Include first-token latency and token throughput only for applicable generative models. kubectl top supplies CPU and host memory metrics, not VRAM.
 
