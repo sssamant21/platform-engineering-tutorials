@@ -95,7 +95,18 @@ Reviewed sections 1–12 in [cc28bb4](https://github.com/sssamant21/platform-eng
 - Both CI job scripts passed on the baseline and three integrated revisions. The old test caught the extra field and the revised test caught shared mutable state. Seven modeled workflow events matched the rules.
 - Pending on GitLab — CI Lint, runner execution, template selection, MR approvals, Code Owner gates, merge checks and actual pipeline metadata. No image build, promotion or Argo CD sync performed.
 
-Next review starts at Chapter 009.
+## Chapter 009 findings · 2026-12-25
+
+Reviewed sections 1–11 in [4f7400a](https://github.com/sssamant21/platform-engineering-tutorials/commit/4f7400a797b1a8014fb06c4e294eaffc9f3f8d18). Added 18 GitLab references and verified both neighboring chapter targets.
+
+- Sections 1–5 distinguish secret push protection, pipeline detection and merge enforcement. Clarified audit event coverage, stored event retention, streaming, runner authentication tokens and evidence collection.
+- Section 6 reproduced a clean baseline failure. The checker detected the literal marker in its own source. It now constructs the marker at runtime and checks its own file along with the rest of the small lab checkout. Owner rules precede the feature MR.
+- Sections 7–11 distinguish job termination from revocation of longer-lived credentials and require evidence for live controls.
+- Local Linux tests with Git 2.56.1 and Python 3.12.16. Parsed the YAML and executed all six Bash blocks against a disposable bare remote. In three fresh clones the policy passed initially, rejected the fixture without printing its value and passed after removal. Repeated fixture creation refused to overwrite the file.
+- Eleven further checks passed — missing and whitespace-only README, CODEOWNERS and CI files, oversized file, file and directory symlinks, marker in an extensionless binary file and exclusion of root Git metadata.
+- Pending on GitLab — CI Lint and runner execution, branch and approval enforcement, native scanners, push protection, audit event delivery, live credential controls and production integration. Only synthetic data was used.
+
+Next review starts at Chapter 010.
 
 ## Chapter status
 
@@ -109,7 +120,7 @@ Next review starts at Chapter 009.
 | [006](02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [007](02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [008](02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.md) | Reviewed and corrected | Local Git and scripts passed, GitLab pending |
-| [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Pending | Unverified |
+| [009](02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.md) | Reviewed and corrected | Local scripts passed, GitLab pending |
 | [010](02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.md) | Pending | Unverified |
 | [011](03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md) | Pending | Unverified |
 | [012](03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.md) | Pending | Unverified |
