@@ -22,31 +22,12 @@ After this chapter, you should be able to:
 
 ## 2. GitLab Runner architecture
 
-```text
-Developer -> GitLab repository / merge request
-                       |
-                       v
-                GitLab CI scheduler
-                       |
-            Eligible pending jobs
-                       |
-        +--------------+--------------+
-        |              |              |
-        v              v              v
-    MR runners    Trusted build   Release runners
-    unprivileged  restricted      protected/approved
-        |              |              |
-   Docker executor   Docker/K8s     Kubernetes executor
-        |              |              |
-        +--------------+--------------+
-                       |
-                 Job logs/status
-                       |
-                       v
-             GitLab pipeline results
-```
+1. GitLab evaluates the pipeline and determines which jobs are ready. A runner manager requests work from GitLab.
+2. GitLab matches an eligible job to a runner using project availability, protection and tags. The runner must have every tag the job requests. Extra runner tags are permitted.
+3. The manager uses its configured executor to prepare the workspace and run the job. A tag such as `training-docker` is a label. GitLab does not infer Docker compatibility from the label.
+4. The runner reports status and sends logs and configured artifacts back to GitLab. A successful assignment can still fail during executor setup or image pull.
 
-GitLab coordinates pipelines and job eligibility. GitLab Runner polls for and executes eligible jobs according to configuration, runner availability, tags, protected status, capacity and executor capabilities.
+**Runner and manager.** The runner is the configuration in GitLab. A manager is the process on a host that requests jobs using the runner authentication token. Several managers can share a runner ID. Record the manager system ID when distinguishing hosts.
 
 **Trust boundary:** A runner executes repository-controlled code. Treat jobs from unreviewed branches and external contributors as untrusted.
 
@@ -57,8 +38,8 @@ GitLab coordinates pipelines and job eligibility. GitLab Runner polls for and ex
 | Instance runner | Central platform team | Broad blast radius; enforce trust boundaries |
 | Group runner | Team/platform group | Inherited availability; review project access |
 | Project runner | Project owner | Smaller scope; easier isolation |
-| Protected runner | Trusted refs | Only eligible protected-ref jobs; verify GitLab settings |
-| Dedicated release runner | Platform/release team | Restrict projects, identities, network and credentials |
+
+**Protection** is a setting on a runner. It restricts job eligibility to protected refs, with conditional MR access depending on project settings. A **release pool** is an operational grouping of runners assigned to trusted projects. Neither adds a fourth runner scope.
 
 Runner *scope* is not equivalent to isolation. A shared executor host can leak information through unsafe mounts, caches, privileged mode or poor tenant boundaries. Prefer separate runner infrastructure for materially different trust levels.
 
@@ -70,6 +51,8 @@ Runner *scope* is not equivalent to isolation. A shared executor host can leak i
 | Docker | Jobs run in containers | General CI with unprivileged configuration |
 | Kubernetes | Jobs execute in cluster pods | Scalable platform CI with hardened namespace and RBAC |
 | SSH | Remote execution | Specialized legacy workflows; tightly restrict |
+| Docker Autoscaler | Provisions instances for Docker jobs | Elastic fleets with an approved autoscaler plugin |
+| Instance | Provisions instances for direct job execution | Workloads requiring host access on dedicated capacity |
 | Custom | Organization-defined executor | Advanced use with operational ownership |
 
 ### Docker executor
@@ -94,19 +77,11 @@ Modern GitLab versions use a runner-creation workflow in the GitLab UI/API, whic
 
 **Use the workflow supported by your GitLab version.** Create the runner in the authorized GitLab UI, set its description, tags, project/group scope and protection policy, and copy the authentication token securely. Never commit it or paste it into chat, screenshots or job logs.
 
-Typical Linux registration:
+Use the interactive command in Section 6 once, after creating the project runner. Configure tags, untagged-job handling, scope and protection in GitLab. Supply the executor and fallback image during registration. The modern workflow stores an authentication token in the manager’s local configuration. Restrict access to that file and any backups. A CI job token has a separate purpose and lifetime.
 
-```bash
-sudo gitlab-runner register \
-  --non-interactive \
-  --url "https://gitlab.example.com" \
-  --token "$GITLAB_RUNNER_TOKEN" \
-  --executor "docker" \
-  --docker-image "python:3.12-slim" \
-  --description "training-docker-runner"
-```
+### Rotation and incident response
 
-Here `GITLAB_RUNNER_TOKEN` is supplied securely in the operator's local shell, not stored in repository files. Avoid passing real token values in shell history. The GitLab UI manages runner metadata in the modern workflow; not all legacy registration options apply to runner authentication tokens.
+When an administrator configures authentication token expiry, supported managers request a replacement before expiration. Check that the manager stays online and processes a known test job after rotation. If several managers share a token, verify each one independently. For suspected compromise isolate the host, revoke the affected credential through the approved reset or replacement process and rebuild from a trusted host. Pausing alone leaves the credential valid.
 
 ### Inspect configuration
 
@@ -114,29 +89,32 @@ Typical location on a Linux service install: `/etc/gitlab-runner/config.toml`.
 
 ```toml
 concurrent = 2
-check_interval = 0
+check_interval = 3
 
 [[runners]]
   name = "training-docker-runner"
   url = "https://gitlab.example.com"
   executor = "docker"
   limit = 2
+  request_concurrency = 1
   [runners.docker]
     image = "python:3.12-slim"
     privileged = false
-    volumes = ["/cache"]
+    disable_cache = true
 ```
 
 This is an **illustrative sanitized excerpt**. A real configuration includes runner identity and token fields; never copy them into documentation. Preserve generated fields when editing the real file. Some runner settings may be managed centrally in GitLab rather than via `config.toml`.
+
+Here `concurrent` caps running jobs across the manager’s runner entries. The entry’s `limit` caps jobs for that entry. With one entry and two available slots, at most two jobs can run on this manager. `request_concurrency` limits concurrent requests for new jobs, not running jobs. The polling interval is in seconds and zero selects the default. Long polling also affects pickup latency. Docker’s `disable_cache` disables automatically created local cache volumes. Check distributed cache and explicit volumes independently.
 
 ## 6. Hands-on lab — isolated Docker runner
 
 ### Prerequisites
 
 - An authorized disposable GitLab project: `https://gitlab.example.com/training/demo-app`.
-- Linux VM with Docker Engine and GitLab Runner installed, or a similarly isolated training host.
+- Dedicated disposable Linux VM with Docker Engine and a system-mode GitLab Runner service. Use Bash and Git for the repository commands.
 - Outbound HTTPS access to GitLab and a container registry.
-- Runner operator access to the GitLab project.
+- Maintainer or Owner access to create a project runner. Use a separate Developer account for the MR.
 - A nonprivileged runner with no host Docker socket passed to jobs.
 
 **Install GitLab Runner using the vendor's supported package/repository procedure for your Linux distribution and version.** Verify the installed binary before proceeding:
@@ -146,7 +124,7 @@ gitlab-runner --version
 docker version
 ```
 
-Do not assume installation commands for one distribution apply to another.
+Use the official Linux package instructions linked below. Confirm the runner service identity can reach the Docker daemon. A successful operator check alone does not establish service access. Docker daemon access is powerful. Keep it on the dedicated manager host and outside the job containers.
 
 ### Step 1 — Create runner in GitLab
 
@@ -159,27 +137,17 @@ In the project, navigate to **Settings → CI/CD → Runners** (UI labels vary).
 - Lock to current project / restrict scope as supported
 - No privileged credentials
 
-Record runner ID and configuration, **not** its authentication token.
+Record the numeric runner ID and settings. Keep authentication material out of evidence. Verify that no other eligible project, group or instance runner has the lab tag. If another does, choose a unique lab tag and substitute it consistently in the settings and YAML. Do not disable shared runners.
 
 ### Step 2 — Register on the isolated host
 
-Set `GITLAB_RUNNER_TOKEN` through a secure local mechanism, then register using the command in Section 5. For example, in an interactive shell with history disabled for the session:
+On the isolated host, use a private terminal with recording and tracing disabled. Use the system-mode command once. Do not repeat registration to troubleshoot an existing entry.
 
 ```bash
-read -r -s -p "Runner authentication token: " GITLAB_RUNNER_TOKEN
-printf '\n'
-export GITLAB_RUNNER_TOKEN
-sudo --preserve-env=GITLAB_RUNNER_TOKEN gitlab-runner register \
-  --non-interactive \
-  --url "https://gitlab.example.com" \
-  --token "$GITLAB_RUNNER_TOKEN" \
-  --executor "docker" \
-  --docker-image "python:3.12-slim" \
-  --description "training-docker-runner"
-unset GITLAB_RUNNER_TOKEN
+sudo gitlab-runner register
 ```
 
-**Operator note:** The command-line token argument can be visible briefly to local process inspection. For high-security environments use the supported runner setup procedure and secret-handling controls for your installation method. Never place tokens in source control. The `sudo --preserve-env` behavior depends on local sudo policy; if blocked, use a supported protected environment-file or service deployment mechanism rather than weakening policy.
+Respond to the prompts for the GitLab instance URL (for example `https://gitlab.example.com`), runner authentication token, unique local name `training-docker-runner`, executor `docker` and default image `python:3.12-slim`. Follow your installed version’s prompt order. Keep the token out of shell arguments and history. Inspect the generated entry privately. Confirm privileged mode is off and no Docker socket or sensitive host directory is mounted into builds. Use the training tag only for lab work. Pin a reviewed image digest in production.
 
 ### Step 3 — Check runner health
 
@@ -189,15 +157,29 @@ sudo gitlab-runner status
 sudo systemctl status gitlab-runner --no-pager
 ```
 
-Commands depend on installation type; `systemctl` applies to service-managed Linux installations. `verify` checks registration connectivity, not full executor functionality.
+Commands depend on installation type; `systemctl` applies to service-managed Linux installations. `verify` checks whether registered managers can connect to GitLab. Confirm the service is using the intended configuration and the manager appears online in the project. Treat status output as potentially sensitive. Only a real job tests image pulls and execution.
 
 ### Step 4 — Create sample repository
+
+Initialize a fresh disposable project with a README on protected main. Replace the placeholder URL and check the remote before editing. Stop on unexpected errors.
+
+```bash
+git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch016-runner-lab
+mkdir -p tests
+touch tests/__init__.py
+```
 
 ```text
 demo-app/
 ├── .gitlab-ci.yml
 ├── README.md
 └── tests/
+    ├── __init__.py
     └── test_smoke.py
 ```
 
@@ -224,13 +206,13 @@ if __name__ == "__main__":
 Disposable GitLab Runner architecture and lifecycle lab.
 ```
 
-`.gitlab-ci.yml`:
+In `.gitlab-ci.yml`, replace `12345` with the runner ID recorded in Step 1. Both jobs check the assignment. This is a diagnostic check. Job-controlled variables and scripts cannot enforce runner authorization.
 
 ```yaml
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -241,74 +223,85 @@ default:
   image: python:3.12-slim
   tags:
     - training-docker
+  before_script:
+    - test "${CI_RUNNER_ID:-}" = "12345"
 
 runner_environment:
   stage: validate
   script:
     - python --version
-    - python -c 'import os; assert os.environ.get("CI_RUNNER_ID"); print("PASS: runner assigned")'
+    - python -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)'
 
 smoke_tests:
   stage: test
   needs:
     - runner_environment
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m unittest -v tests.test_smoke.SmokeTests.test_runner
 ```
 
 Expected: both jobs run on the eligible training runner.
 
 ### Step 5 — Push and open an MR
 
+Validate the full configuration with CI Lint and review the staged changes.
+
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch016-runner-lab
-# Add the sample files above
-git add .gitlab-ci.yml README.md tests/
+git add .gitlab-ci.yml README.md tests/__init__.py tests/test_smoke.py
+git diff --cached --check
+git diff --cached
+```
+
+```bash
 git commit -m "ci: validate isolated training runner"
 git push -u origin feature/ch016-runner-lab
 ```
 
-Create an MR. Validate YAML with GitLab CI Lint. Confirm job details show the expected runner ID, tag and executor.
+Open a merge request (MR) targeting main. The workflow admits MR events and default-branch pushes. Keep the MR open during the exercises. Compare both job records with the registered runner ID and manager system ID. Inspect the executor and image in the job trace. Expect one passing smoke test.
 
 ### Step 6 — Negative test: unmatched tag
 
-Temporarily change the job tag to:
+After confirming the test tag is unused, temporarily add the following inside `smoke_tests`, at the same indentation as `stage`. Job tags replace the default list. Do not add a top-level job named `tags`.
 
 ```yaml
-tags:
-  - training-runner-tag-not-configured
+  tags:
+    - training-runner-tag-not-configured
 ```
 
-Expected: job remains pending because no runner matches. Capture job status and runner eligibility information. Restore `training-docker`, push and confirm recovery.
+Commit and push. Expect the environment job to succeed and the smoke job to wait if no runner is eligible. Record the diagnostic message and elapsed time. Cancel the pending pipeline promptly. Remove the override and push a new commit to restore the default tag. Verify both jobs pass.
 
-Do not disable shared runners to create this failure.
+### Step 7 — Pause and resume
 
-### Step 7 — Negative test: runner pause
+Wait for active jobs to finish. Pause only the disposable runner in GitLab. Push a harmless README edit to the open MR. With no other eligible runner, expect the first job to wait and the dependent job to remain blocked. Resume promptly, even if the observation fails. Check both job results. Pausing prevents new assignments and does not cancel active jobs.
 
-Pause **only the disposable runner** in the GitLab UI. Trigger a new MR pipeline and observe pending jobs. Resume the runner and confirm processing recovers. Do not pause any production or shared runner.
+### Step 8 — Observe concurrency
 
-### Step 8 — Concurrency observation
+The original two jobs have a dependency and cannot demonstrate overlap. If the VM can safely support two concurrent jobs, append this temporary job and push a new commit. All three instances inherit the default tag and runner ID check.
 
-Create multiple disposable pipelines or add harmless independent test jobs. Record pending time and execution overlap. Compare observed concurrency with global `concurrent`, runner `limit`, executor constraints and GitLab runner settings.
+```yaml
+observe_slots:
+  stage: test
+  needs: [runner_environment]
+  parallel: 3
+  script:
+    - echo "Probe $CI_NODE_INDEX of $CI_NODE_TOTAL"
+    - sleep 10
+```
 
-Do not overload the host; keep CPU and memory use bounded.
+Record each job’s runner and manager, start and finish timestamps and Jobs API `queued_duration`. Count all overlapping jobs including the smoke job. For the single manager in Section 5, two running jobs is the configured ceiling. Image pulls, other workloads and scheduling overhead may prevent reaching it. Multiple managers can raise the aggregate above that ceiling. Remove the probes and confirm the two-job baseline passes.
 
 ### Step 9 — Retirement and cleanup
 
-After completing the lab:
+1. Close the training MR without merging if the project will outlive the runner. If testing the protected-main push, merge through review, confirm the main pipeline and retire or migrate its runner-specific configuration before removing capacity.
+2. Pause the dedicated project runner, drain active jobs and confirm no other project or manager relies on it. If compromise is suspected, follow the incident procedure immediately.
+3. Verify the local name is unique and matches the intended registration in the system configuration. Do not run the next command on a shared host or if the identity is uncertain. It changes the local configuration.
 
-1. Pause the disposable runner.
-2. Ensure no jobs are running.
-3. Remove/delete the runner using the GitLab UI/API supported by your version.
-4. Remove the local runner configuration through supported administrative commands, only for this disposable runner.
-5. Revoke/rotate the runner authentication token if exposure is suspected.
-6. Remove the disposable VM/container and associated caches securely.
+```bash
+sudo gitlab-runner unregister --name training-docker-runner
+```
 
-**Do not assume `gitlab-runner unregister` always deletes the server-side runner object**, especially when using the modern runner-creation workflow. Verify removal in GitLab.
+4. For a runner created through the UI or Runners API, unregistering removes the manager. Delete the remaining disposable runner object in GitLab after checking its numeric ID. Legacy registration can behave differently.
+5. Confirm both the local entry and server-side object are absent. Record sanitized evidence and retire the dedicated VM, credentials and lab caches using the approved process.
 
 ## 7. Production runner-pool design
 
@@ -338,8 +331,8 @@ Track:
 
 | Metric | Why it matters |
 | --- | --- |
-| Pending job age (p95/p99) | Detect insufficient runner capacity |
-| Job start latency | Detect scheduling and polling issues |
+| Age of jobs still pending (p95/p99) | Detect insufficient runner capacity |
+| Completed queue waits | Track `queued_duration` separately from pipeline creation-to-start delays |
 | Runner online/offline state | Detect service outages |
 | Job failure by cause | Separate application failures from infrastructure failures |
 | Concurrent job utilization | Right-size fleet |
@@ -406,7 +399,9 @@ Unmatched-tag negative test:
 Pause/resume test:
 Observed pending time:
 Observed concurrency:
-Runner retirement verified:
+Manager system ID and overlap evidence:
+Token rotation policy and last observed result:
+Local unregister and server deletion evidence:
 Reviewer:
 Risks and follow-up:
 ```
@@ -425,4 +420,27 @@ Risks and follow-up:
 
 **Pass:** You register an authorized disposable runner, execute a real MR pipeline, diagnose and recover from tag mismatch and runner pause, document security boundaries and retire the runner cleanly.
 
-**Next: Chapter 017 — GitLab Runner Security, Isolation, Autoscaling and Kubernetes Executors.**
+## Official references
+
+- [Register a runner](https://docs.gitlab.com/runner/register/)
+- [Runner commands and unregister behavior](https://docs.gitlab.com/runner/commands/)
+- [Advanced configuration](https://docs.gitlab.com/runner/configuration/advanced-configuration/)
+- [Executor comparison](https://docs.gitlab.com/runner/executors/)
+- [Docker executor](https://docs.gitlab.com/runner/executors/docker/)
+- [Kubernetes executor](https://docs.gitlab.com/runner/executors/kubernetes/)
+- [Self-managed runner security](https://docs.gitlab.com/runner/security/)
+- [Runner monitoring](https://docs.gitlab.com/runner/monitoring/)
+- [Tags, protection and token rotation](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Runner management](https://docs.gitlab.com/ci/runners/runners_scope/)
+- [Predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/)
+- [Workflow rules](https://docs.gitlab.com/ci/yaml/workflow/)
+- [CI Lint](https://docs.gitlab.com/ci/yaml/lint/)
+- [MR pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/)
+- [Linux packages](https://docs.gitlab.com/runner/install/linux-repository/)
+- [Jobs API](https://docs.gitlab.com/api/jobs/)
+- [Runner creation workflow](https://docs.gitlab.com/ci/runners/new_creation_workflow/)
+- [EKS workload identity](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)
+- [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
+- [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+
+[Previous — Chapter 015](../03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.md) · [Next — Chapter 017 · Security, isolation and autoscaling](017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md)
