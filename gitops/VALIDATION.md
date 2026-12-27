@@ -398,7 +398,15 @@ Eight Bash blocks passed syntax checks. CRD schema checks passed for the Applica
 
 The Git pin, image and URLs are offline fixtures. Published package provenance, actual repository access, external values resolution, controller generation, admission, live sync and recovery remain unverified. No cluster changes.
 
-Next review starts at Chapter 045.
+## Chapter 045 findings · 2026-12-27
+
+Reviewed sections 1–26 in [ff57283](https://github.com/sssamant21/platform-engineering-tutorials/commit/ff57283dc43ee544076c9f3492dd3ac292d5e7eb). Aligned Project, List, sources and package layout with Chapter 044. Added strict overlay and template validation, controller UID and source checks, separate approvals and the release pin update required after a values revert. Clarified stale child containment and assessment outcomes.
+
+Both linked chapters resolved and seven Bash blocks passed syntax checks. Project and parent matched Chapter 044. CRD checks passed for both and all four locally rendered children. Go rejected a missing key. Python under optimization rejected 17 altered inputs and passed offline, synthetic pinned and restored fixtures. jq accepted the expected inventory and rejected 11 altered states. Helm 3.22.2 and 4.3.3 each reproduced 20 distinct baseline resources and rejected missing values and malformed digest cases. Assessment weights sum to 100.
+
+Part 09 content review complete. The live capstone remains INCOMPLETE. Repository and artifact verification, controller admission and reconciliation, permissions, promotion, HTTP SLOs, incident drills, recovery and reviewer sign-off remain unverified. No cluster changes or operational score.
+
+Next review starts at Chapter 046.
 
 ## Chapter status
 
@@ -448,7 +456,7 @@ Next review starts at Chapter 045.
 | [042](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) | Reviewed and corrected | Offline template and ownership checks passed, live generation pending |
 | [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Reviewed and corrected | Offline inventory and template checks passed, live discovery pending |
 | [044](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) | Reviewed and corrected | Offline package, source and mock sync checks passed, live execution pending |
-| [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Pending | Unverified |
+| [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live assessment incomplete |
 | [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Pending | Unverified |
 | [047](10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) | Pending | Unverified |
 | [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Pending | Unverified |
