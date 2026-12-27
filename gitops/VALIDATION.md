@@ -366,7 +366,15 @@ Checked the Project and four Applications against v3.6.7 CRD schemas and syntax 
 
 Part 08 documentation reviewed through Chapter 040. Live acceptance remains INCOMPLETE. No live installation, identity-provider verification, remote GitLab change, Argo CD synchronization, drift recovery, restore drill or SLO validation was performed in this capstone.
 
-Next review starts at Chapter 041.
+## Chapter 041 findings · 2026-12-27
+
+Reviewed sections 1–24 in [f35666c](https://github.com/sssamant21/platform-engineering-tutorials/commit/f35666c64cc79660c2902a34defef3c41eb5e2d5). Both Helm versions rejected the original environment key. Restored the Chapter 040 paths, values, release names, six-kind Project allowlist and reviewed Dev sync procedure. Clarified namespace defaults, shared branch promotion, native OCI and Helm OCI sources, multi-source precedence, tracking and deletion safeguards.
+
+Checked the Project, four Applications and variants for multiple sources, both OCI forms and FailOnSharedResource against v3.6.7 CRD schemas. Verified four cross-chapter links and Bash syntax. Helm 3.22.2 and 4.3.3 each rendered 20 distinct resource identities and detected six faults covering missing or incorrect paths, a wrong destination, a missing overlay and duplicate Services within and across Applications. Clean preflight passed after restoration.
+
+No live Argo CD sync, repository authentication, OCI retrieval, multi-source rendering, admission, ownership enforcement, runtime or recovery checks were performed. Schema acceptance alone does not establish controller behavior.
+
+Next review starts at Chapter 042.
 
 ## Chapter status
 
@@ -412,7 +420,7 @@ Next review starts at Chapter 041.
 | [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Reviewed and corrected | Local CLI, RBAC and rendering checks passed, live access pending |
 | [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Reviewed and corrected | Offline sync and drift checks passed, live exercise pending |
 | [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Reviewed and corrected | Offline preflight and Git revert passed, live acceptance incomplete |
-| [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Pending | Unverified |
+| [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Reviewed and corrected | Offline source and ownership checks passed, live sync pending |
 | [042](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) | Pending | Unverified |
 | [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Pending | Unverified |
 | [044](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) | Pending | Unverified |
