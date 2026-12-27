@@ -48,6 +48,11 @@ inventory = root / "REFERENCE-AUDIT.md"
 section_targets = []
 section_links = []
 references = {}
+chapter_citations = set()
+section_sources = {}
+audit_claims = []
+citation = re.compile(r"\[(R[0-9]{3})\]\((https://[^)]+)\)")
+section_row = re.compile(r"^\| \[.*?\]\((chapters/(\d{3})-[^#]+#[^)]+)\)")
 linked_reports = set()
 
 
@@ -201,6 +206,18 @@ for path in pages:
         require([int(n) for n, _ in rows] == list(range(start, end+1)), (path, "lab coverage"))
         require(all(row.strip(" |") for _, row in rows), (path, "empty lab evidence"))
         counts["lab rows"] += len(rows)
+    if path in reports or path == files[3]:
+        for line in text.splitlines():
+            match = section_row.match(line)
+            if not match:
+                continue
+            anchor, chapter = match.groups()
+            sources = set(citation.findall(line))
+            if path in reports:
+                section_sources[anchor] = sources
+            elif re.match(r"^\| \[\d{3}\]", line):
+                require(line.startswith(f"| [{chapter}]("), ("wrong claim chapter", anchor))
+                audit_claims.append((chapter, anchor, sources))
     if path in reports:
         for ref_id, destination in re.findall(r"\[(R[0-9]{3})\]\((https://[^)]+)\)", text):
             require(references.setdefault(ref_id, destination) == destination, (path, ref_id, "conflicting source"))
@@ -213,6 +230,7 @@ for path in pages:
             if href.startswith("https://"):
                 if is_chapter:
                     urls.add(href)
+                    chapter_citations.add((prefix, href))
                 continue
             name, _, fragment = unquote(href).partition("#")
             target = path.parent / name if name else path
@@ -283,6 +301,16 @@ if section_links != section_targets:
     missing = Counter(section_targets) - Counter(section_links)
     extra = Counter(section_links) - Counter(section_targets)
     errors.append(f"Review links differ in order or coverage. Missing {missing}, extra {extra}")
+# A URL cited by a chapter must be mapped within that chapter. Reports may
+# also draw on additional sources from elsewhere in the curriculum.
+mapped = {(Path(anchor).name[:3], url) for anchor, refs in section_sources.items() for _, url in refs}
+require(chapter_citations <= mapped, ("unmapped chapter citations", sorted(chapter_citations - mapped)))
+require([n for n, _, _ in audit_claims] == [p.name[:3] for p in chapters], "claim order or coverage")
+for n, anchor, sources in audit_claims:
+    require(sources and sources <= section_sources.get(anchor, set()), ("claim source mismatch", anchor))
+    require(all((n, url) in chapter_citations for _, url in sources), ("missing chapter source", n))
+print("Indexed claims", len(audit_claims), "chapter/URL pairs", len(chapter_citations),
+      "sections with sources", sum(bool(refs) for refs in section_sources.values()))
 require(set(references.values()) == urls, "review references differ from chapter destinations")
 # IDs are stable across redirects. Only these reviewed pairs may share a URL.
 aliases = {

@@ -126,7 +126,7 @@ Use an approved load generator such as k6, Locust, or your organization's standa
 | Peak | 10 min | 3× | Measure SLO and capacity |
 | Recovery | 10 min | 1× | Observe scale-down and stabilization |
 
-For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. If the generator drops iterations, report the shortfall separately. A low error rate at reduced demand cannot prove peak capacity.
+For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. With a k6 arrival-rate executor, record `dropped_iterations` separately. A scheduled iteration that never started produced no HTTP attempt. For this one-request exercise, 90,000 scheduled iterations with 500 dropped and no other interruptions yield 89,500 attempts. Use actual attempts for the HTTP error fraction and report the 500-iteration load shortfall separately. A low error rate at reduced demand cannot prove peak capacity.
 
 **Abort immediately** if staging crosses agreed error, latency, memory, DB pool or spend limits; the thresholds must be set before execution. Keep test data isolated and clean up safely.
 

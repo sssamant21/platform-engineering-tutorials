@@ -166,7 +166,9 @@ With one initial Standard node in each of three selected zones, the initial tota
 
 ## 7. Lab 5 — VPC-native networking and IP capacity
 
-In a typical IPv4 VPC-native design, nodes use primary subnet addresses and Pods receive alias addresses from a secondary range. GKE Standard 1.29 and later and Autopilot 1.27 and later default to the GKE-managed Service range `34.118.224.0/20`. An explicitly selected subnet secondary range for Services is another option. Inspect the actual IP allocation policy. The section 10 template deliberately uses two preallocated secondary ranges.
+This worksheet assumes IPv4. In a typical IPv4 VPC-native design, nodes use primary subnet addresses and Pods receive alias addresses from a secondary range. Dual-stack clusters also use alias ranges for IPv4. In a single-stack IPv6 cluster, GKE allocates node and Pod subranges directly from the subnet CIDR. Do not apply the IPv4 secondary-range worksheet to that design.
+
+For IPv4 Services, GKE Standard 1.29 and later and Autopilot 1.27 and later default to the GKE-managed Service range `34.118.224.0/20`. An explicitly selected subnet secondary range for Services is another option. Inspect the actual IP allocation policy. The section 10 template deliberately uses two preallocated secondary ranges.
 
 ```powershell
 $network = Read-Host 'Approved VPC name in this project'
