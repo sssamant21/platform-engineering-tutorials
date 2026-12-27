@@ -52,7 +52,8 @@ function Get-Ch049Setting($field) {
 }
 $server = Get-Ch049Setting 'server'
 $uri = [uri]$server
-if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo) { throw 'Review endpoint' }
+if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo -or
+    !$uri.Host -or $uri.Port -lt 1 -or $uri.Query -or $uri.Fragment) { throw 'Review endpoint' }
 $connectHost = $uri.DnsSafeHost
 $tlsName = Get-Ch049Setting 'tls-server-name'
 if (!$tlsName) { $tlsName = $connectHost }
@@ -92,7 +93,13 @@ from datetime import datetime, timezone
 
 
 def verify(address, port, name, ca_file=None):
-    if not name.strip() or not address.strip() or not 1 <= port <= 65535:
+    for field in (address, name):
+        if not field or any(ch.isspace() or ch in "/?#@[]" or ord(ch) < 32 for ch in field):
+            raise ValueError("Use a bare host or unbracketed IP, without a URL or credentials")
+        if ":" in field:
+            from ipaddress import IPv6Address
+            IPv6Address(field)
+    if not 1 <= port <= 65535:
         raise ValueError("Expected an address, a TLS identity and a port from 1 to 65535")
     context = ssl.create_default_context(cafile=ca_file)
     context.hostname_checks_common_name = False

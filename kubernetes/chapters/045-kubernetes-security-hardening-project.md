@@ -243,6 +243,8 @@ function Test-Ch045Boundary {
         Test-Ch045Access $account no list secrets
         Test-Ch045Access $account no watch secrets
         Test-Ch045Access $account no create pods
+        Test-Ch045Access $account no get pods/diagnostic ch045 exec
+        Test-Ch045Access $account no create pods/diagnostic ch045 exec
         Test-Ch045Access $account no create "serviceaccounts/$account" ch045 token
     }
 }
@@ -326,7 +328,7 @@ $clientCode = (Get-Content .\verify.py -Raw -ErrorAction Stop).Replace('ch042','
 if (!$clientCode.Contains('system:serviceaccount:ch045:app-reader') -or
     !$clientCode.Contains('/namespaces/ch045/configmaps/')) { throw 'Review verifier version' }
 function Test-Ch045Client {
-    $clientCode | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 -n ch045 exec -i diagnostic -- python -
+    $clientCode | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 -n ch045 exec -i diagnostic -c client -- python -
     if ($LASTEXITCODE -ne 0) { throw 'Diagnostic access failed' }
 }
 Test-Ch045Client
@@ -335,7 +337,7 @@ Test-Ch045Client
 Expect the server-confirmed app-reader identity, HTTP 200 on app-settings and 403 on other-settings. To verify rotation, repeat with the rotate argument. The client checks for a changed credential in memory for up to 15 minutes and repeats the API tests.
 
 ```powershell
-$clientCode | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 -n ch045 exec -i diagnostic -- python - rotate
+$clientCode | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch045 -n ch045 exec -i diagnostic -c client -- python - rotate
 if ($LASTEXITCODE -ne 0) { throw 'Record rotation as unverified and investigate' }
 ```
 
@@ -433,18 +435,25 @@ function Test-Ch045Web($name) {
     $ready = @($obj.status.conditions | Where-Object type -eq Ready)
     if (!$obj.metadata.uid -or $obj.metadata.deletionTimestamp -or $ready.Count -ne 1 -or
         $ready[0].status -ne 'True') { throw 'Expected a Ready web Pod' }
-    if ($obj.spec.serviceAccountName -ne 'app-identity' -or $obj.spec.automountServiceAccountToken -ne $false -or
-        $obj.spec.containers[0].image -cne $approved -or !$obj.status.podIP) { throw 'Inspect the admitted Pod' }
-    Invoke-Ch045Kubectl -n ch045 exec $name '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
-    Invoke-Ch045Kubectl -n ch045 exec $name '--' id
-    Invoke-Ch045Kubectl -n ch045 exec $name '--' grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status
-    Invoke-Ch045Kubectl -n ch045 exec $name '--' python -c 'from pathlib import Path; print([r.split()[5] for r in Path("/proc/self/mountinfo").read_text().splitlines() if r.split()[4] == "/"])'
+    $webSpec = @($obj.spec.containers | Where-Object name -eq web)
+    $before = @($obj.status.containerStatuses | Where-Object name -eq web)
+    if ($webSpec.Count -ne 1 -or $before.Count -ne 1 -or !$before[0].containerID -or !$before[0].ready -or
+        $obj.spec.serviceAccountName -ne 'app-identity' -or $obj.spec.automountServiceAccountToken -ne $false -or
+        $webSpec[0].image -cne $approved -or !$obj.status.podIP) { throw 'Inspect the admitted Pod' }
+    Invoke-Ch045Kubectl -n ch045 exec $name -c web '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
+    Invoke-Ch045Kubectl -n ch045 exec $name -c web '--' id
+    Invoke-Ch045Kubectl -n ch045 exec $name -c web '--' grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+    Invoke-Ch045Kubectl -n ch045 exec $name -c web '--' python -c 'from pathlib import Path; print([r.split()[5] for r in Path("/proc/self/mountinfo").read_text().splitlines() if r.split()[4] == "/"])'
     $url = "http://$($obj.status.podIP):8080/health"
-    $body = Invoke-Ch045Kubectl -n ch045 exec diagnostic '--' python -c 'import sys,urllib.request; print(urllib.request.urlopen(sys.argv[1],timeout=5).read().decode())' $url
+    $body = Invoke-Ch045Kubectl -n ch045 exec diagnostic -c client '--' python -c 'import sys,urllib.request; print(urllib.request.urlopen(sys.argv[1],timeout=5).read().decode())' $url
     $again = Invoke-Ch045Kubectl -n ch045 get pod $name -o json | ConvertFrom-Json
-    if ($again.metadata.uid -ne $obj.metadata.uid -or $again.metadata.deletionTimestamp -or
+    $after = @($again.status.containerStatuses | Where-Object name -eq web)
+    $stillReady = @($again.status.conditions | Where-Object type -eq Ready)
+    if ($stillReady.Count -ne 1 -or $stillReady[0].status -ne 'True' -or
+        $after.Count -ne 1 -or !$after[0].ready -or $after[0].containerID -cne $before[0].containerID -or
+        $again.metadata.uid -ne $obj.metadata.uid -or $again.metadata.deletionTimestamp -or
         $again.status.podIP -ne $obj.status.podIP) { throw 'Web target changed during probe' }
-    if ($body -cne 'ready') { throw 'Unexpected response' }
+    if (@($body).Count -ne 1 -or $body -cne 'ready') { throw 'Unexpected response' }
     "$name returned ready"
 }
 $PSNativeCommandArgumentPassing = 'Standard'

@@ -79,7 +79,10 @@ $versions.serverVersion.gitVersion
 $nodes = Invoke-Ch048Kubectl get nodes -o json | ConvertFrom-Json
 foreach ($node in $nodes.items) {
     $info = $node.status.nodeInfo
-    $ready = $node.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    $ready = @($node.status.conditions | Where-Object { $_.type -eq 'Ready' })
+    $eligible = $node.metadata.uid -and !$node.metadata.deletionTimestamp -and
+        $ready.Count -eq 1 -and $ready[0].status -eq 'True' -and !$node.spec.unschedulable -and
+        ![string]::IsNullOrWhiteSpace($info.kubeletVersion)
     [pscustomobject]@{
         Name = $node.metadata.name
         UID = $node.metadata.uid
@@ -89,12 +92,14 @@ foreach ($node in $nodes.items) {
         OS = $info.osImage
         Architecture = $info.architecture
         Ready = $ready.status
+        ReviewRequired = !$eligible
+        Deleting = [bool]$node.metadata.deletionTimestamp
         Cordoned = ($node.spec.unschedulable -eq $true)
     }
 }
 ```
 
-A server version response identifies the API endpoint that answered. It cannot prove every HA replica has converged. Consult provider operation status or the self-managed control-plane inventory. Map nodes to pools using provider metadata and include pools scaled to zero, node templates and autoscaler launch settings. A Node list alone omits those pools.
+Reconcile missing workers against the expected pool inventory. Investigate every ReviewRequired row, including intentionally cordoned workers. A clear row still requires pressure, capacity, disruption and compatibility checks. A server version response identifies the API endpoint that answered. It cannot prove every HA replica has converged. Consult provider operation status or the self-managed control-plane inventory. Map nodes to pools using provider metadata and include pools scaled to zero, node templates and autoscaler launch settings. A Node list alone omits those pools.
 
 ### Record an upgrade inventory
 
