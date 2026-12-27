@@ -5,6 +5,7 @@ This executes that chapter's Python example. No Kubernetes credentials are neede
 """
 from pathlib import Path
 from itertools import product
+from types import MappingProxyType
 import re
 import sqlite3
 import yaml
@@ -99,6 +100,16 @@ for n, marker in [(103, "ch103-run01"), (104, "ch104-wave01")]:
     src.execute(statement[statement.index("INSERT INTO"):].split(";")[0])
     assert src.execute("SELECT count(*) FROM ha102.markers WHERE request_id=?", (marker,)).fetchone() == (1,)
 assert src.execute("SELECT count(*) FROM ha102.markers").fetchone() == (6,)
+wave_check = next(b for b in blocks(104, "sql") if "AS rows_seen" in b)
+marker_query, sample_query, _ = wave_check.split(";")
+assert src.execute(marker_query).fetchall() == [("ch104-wave01", "canary verified")]
+assert src.execute(sample_query).fetchone() == (1000, 1, 1000, 500500, 0)
+src.execute("SAVEPOINT range_test")
+for old, new in [(1, -1), (1000, 1002)]:
+    src.execute("UPDATE ha102.sample SET id=?, payload=? WHERE id=?", (new, f"record-{new}", old))
+assert src.execute(sample_query).fetchone() == (1000, -1, 1002, 500500, 0)
+src.execute("ROLLBACK TO range_test")
+src.execute("RELEASE range_test")
 src.execute("UPDATE ha102.sample SET payload='wrong' WHERE id=500")
 assert src.execute(check).fetchone()[3] == 1
 src.close()
@@ -156,3 +167,30 @@ for i, maximum in enumerate(maxima):
             continue
         raise AssertionError((i, invalid))
 print("2424 scoring decisions, 16 missing marks and 64 invalid marks passed")
+
+# Cross-check the published item weights and the domain table independently.
+exercises = re.split(r"^## \d+\. Exercise \d+ .*?$", docs[105], flags=re.M)[1:]
+assert len(exercises) == len(maxima)
+for body, maximum in zip(exercises, maxima):
+    points = re.findall(r"^- \*\*(\d+) points?\*\*", body.split("\n## ")[0], re.M)
+    assert sum(map(int, points)) == maximum
+domains = re.findall(r"^\| [^|]+ \| (\d\d(?:, \d\d)*) \| (\d+) \|$", docs[105], re.M)
+assert len(domains) == 9
+covered = []
+for ids, weight in domains:
+    numbers = list(map(int, ids.split(", ")))
+    assert sum(maxima[n-1] for n in numbers) == int(weight)
+    covered.extend(numbers)
+assert sorted(covered) == list(range(1, 17))
+
+for invalid_oral in (MappingProxyType(dict.fromkeys(range(1, 6))), bytearray(range(1, 6)),
+                     memoryview(bytes(range(1, 6))), 5, [1, 2, 3, 4, True],
+                     [1, 2, 3, 4, 13], [0, 1, 2, 3, 4], "12345"):
+    try:
+        assess(maxima, **dict(options, oral=invalid_oral))
+    except ValueError:
+        continue
+    raise AssertionError(invalid_oral)
+assert assess(maxima, **dict(options, oral=iter(range(1, 6)))) == ("Pass", 100)
+assert assess(maxima, **dict(options, oral=None)) == ("Not assessed", None)
+print("16 item totals, 9 domain weights and 10 oral input cases passed")

@@ -75,7 +75,7 @@ function Show-Ch103Web {
     Invoke-Ch101 get deployment/web101 service/web101 -n $app103 -o wide
     Invoke-Ch101 get pods -n $app103 -l app=ch101-demo -o wide
     Invoke-Ch101 get endpointslices -n $app103 -l kubernetes.io/service-name=web101 -o yaml
-    Invoke-Ch101 get events -n $app103 --sort-by=.metadata.creationTimestamp
+    Invoke-Ch101 get events -n $app103 '--sort-by=.metadata.creationTimestamp'
 }
 Show-Ch103Web
 Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
@@ -131,8 +131,8 @@ Use a dedicated disposable worker pool with one approved, short CPU-only test Jo
 ```powershell
 Confirm-Ch103
 Invoke-Ch101 get 'jobs,pods,resourcequota' -n $lab103
-Invoke-Ch101 get events -n $lab103 --sort-by=.metadata.creationTimestamp
-Invoke-Ch101 api-resources --api-group=metrics.k8s.io
+Invoke-Ch101 get events -n $lab103 '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch101 api-resources '--api-group=metrics.k8s.io'
 ```
 
 Where supported, sample `Invoke-Ch101 top pods -n $lab103`. A usage sample cannot prove CPU throttling. Check throttled periods against total periods over the same interval in container telemetry. Check container termination reasons for OOMKilled, Pod status for eviction, and node conditions for pressure. A Pending Pod may have consumed no CPU at all.
@@ -174,7 +174,7 @@ spec:
 Confirm-Ch103
 $matchingNodes103 = Invoke-Ch101 get nodes -l lab.example.com/ch103=absent -o name
 if ($matchingNodes103) { throw 'Selector already matches a node' }
-Invoke-Ch101 create --dry-run=server -n $lab103 -f ./scheduling-fault.yaml
+Invoke-Ch101 create '--dry-run=server' -n $lab103 -f ./scheduling-fault.yaml
 ```
 
 Server dry-run leaves no object to describe. After approval sync the actual fixture through its dedicated GitOps path. Start an external cleanup timer. The Pod active deadline does not bound time waiting for initial scheduling.
@@ -251,10 +251,10 @@ spec:
 Confirm-Ch103
 Invoke-Ch101 get pods -n $lab103 --show-labels
 Invoke-Ch101 get networkpolicy -n $lab103 -o yaml
-Invoke-Ch101 create --dry-run=server -n $lab103 -f ./isolation.yaml
+Invoke-Ch101 create '--dry-run=server' -n $lab103 -f ./isolation.yaml
 ```
 
-NetworkPolicies are additive. An existing allow rule can keep the control client connected. With approval sync the fixture and repeat new TCP connections to the same target. Require success from the allowed client and a confirmed policy drop for the control client using CNI evidence. A timeout or stored policy alone proves nothing about enforcement. Revert only this rule and confirm the original access matrix.
+NetworkPolicies are additive. An existing allow rule can keep the control client connected. Record the namespace UID, server and client Pod UIDs, IPs, labels, container restart counts and the expected response body. Use ordinary Pod networking and a fixed server Pod IP on TCP 8080. With approval sync the fixture. Allow bounded time for policy propagation. Open fresh connections in this order — allowed client, control client, allowed client again. Require the expected body twice. Match the denied flow to the control Pod IP and destination in CNI logs. Recheck identities, labels, IPs and restart counts before accepting the result. Repeat from baseline if a Pod changed or restarted. A timeout or stored policy alone proves nothing about enforcement. Revert only this rule and confirm the original access matrix.
 
 ## 11. Lab 10 — Storage provisioning and attachment diagnosis
 
@@ -275,7 +275,7 @@ spec:
 Confirm-Ch103
 Invoke-Ch101 get storageclass
 Invoke-Ch101 get pv
-Invoke-Ch101 create --dry-run=server -n $lab103 -f ./missing-class.yaml
+Invoke-Ch101 create '--dry-run=server' -n $lab103 -f ./missing-class.yaml
 ```
 
 After approval sync only the test claim. Inspect `Invoke-Ch101 describe pvc invalid-class-test -n $lab103`. An admission denial is a separate outcome. With an active volume controller expect an unbound claim and evidence of the missing class. For a valid WaitForFirstConsumer class, Pending before scheduling may be normal.
@@ -321,7 +321,7 @@ SELECT pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn();
 
 Temporarily withdraw **one verified non-primary** through the supported staging procedure. Leave the primary and healthy standby untouched. A disconnected sender can disappear from the view. A missing row or NULL lag is not zero lag. A connected receiver with stalled replay is a different fault. Slot distance measures a WAL position difference, not disk consumption. Check actual free space and archive health independently.
 
-Through the verified writer, commit one unique marker under autocommit and record the client acknowledgement and subsequent position. Use a fresh ID on each run.
+Use one direct session to the verified writer for both statements. Record its system identifier and timeline before and after. Commit one unique marker under autocommit and record the client acknowledgement and subsequent position. Use a fresh ID on each run.
 
 ```sql
 INSERT INTO ha102.markers (request_id, detail)
@@ -380,6 +380,7 @@ Confirm-Reader101
 kubectl @reader101 get pods -n ch101
 if ($LASTEXITCODE -ne 0) { throw 'Expected permitted collection read' }
 Test-ReaderDenial101 list pods ch103
+Test-ReaderList101
 ```
 
 A missing local context differs from failed authentication, an authenticated authorization denial and an unreachable server. Check the effective principal, TLS and independent probe health. Restore approved credentials through the identity owner. Do not change shared identity services or broaden permissions to clear an expected denial.

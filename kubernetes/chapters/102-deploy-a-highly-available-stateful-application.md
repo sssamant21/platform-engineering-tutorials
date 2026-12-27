@@ -88,7 +88,7 @@ Verify the Kubernetes, PostgreSQL, operator, image architecture, storage and bac
 ```powershell
 Confirm-Ch102
 Invoke-Ch101 get crd clusters.postgresql.cnpg.io
-Invoke-Ch101 explain cluster.spec.affinity --api-version=postgresql.cnpg.io/v1
+Invoke-Ch101 explain cluster.spec.affinity '--api-version=postgresql.cnpg.io/v1'
 Invoke-Ch101 auth can-i get clusters.postgresql.cnpg.io -n $ns102
 Invoke-Ch101 get deployments -A
 Invoke-Ch101 get 'validatingwebhookconfigurations,mutatingwebhookconfigurations'
@@ -132,7 +132,7 @@ These lab requests total 1.5 CPU, 3 GiB memory and 60 GiB of requested data stor
 
 ```powershell
 Confirm-Ch102
-Invoke-Ch101 create -n $ns102 --dry-run=server --validate=strict -f ./postgres-cluster.yaml
+Invoke-Ch101 create -n $ns102 '--dry-run=server' '--validate=strict' -f ./postgres-cluster.yaml
 ```
 
 Use the preview before first creation. Inspect defaulted fields under the actual admission chain and stop on conflicts. This manifest does not configure a backup repository or synchronous replication. Add the approved backup integration from section 17, TLS trust, application credential delivery and monitoring through the reviewed pipeline. Sync the complete configuration. Do not begin disruptive drills until a separate restore has passed.
@@ -141,7 +141,7 @@ Use the preview before first creation. Inspect defaulted fields under the actual
 Confirm-Ch102
 Invoke-Ch101 get clusters.postgresql.cnpg.io ledger -n $ns102 -o yaml
 Invoke-Ch101 get 'pods,pvc,svc' -n $ns102 -o wide
-Invoke-Ch101 get events -n $ns102 --sort-by=.metadata.creationTimestamp
+Invoke-Ch101 get events -n $ns102 '--sort-by=.metadata.creationTimestamp'
 ```
 
 Expect a healthy reported cluster, one identified primary and three ready instances. Check actual Service endpoints and database roles. Event creation order can differ from recent repeat occurrences. Redact sensitive details in evidence.
@@ -218,7 +218,7 @@ COMMIT;
 SELECT pg_current_wal_insert_lsn() AS after_commit;
 ```
 
-Use a direct session on the same writer for the transaction and position query. Save the returned position after the client observes COMMIT. Record the PostgreSQL system identifier and timeline from the database operator’s inventory. A numeric LSN is comparable only on the same WAL history. It can include unrelated WAL. On the same primary timeline wait until **each** standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.
+Use a direct session on the same writer for the transaction and position query. Save the returned position after the client observes COMMIT. Record the PostgreSQL system identifier and timeline from the database operator’s inventory. A numeric LSN is comparable only on the same WAL history. It can include unrelated WAL. The insert position alone cannot prove that WAL reached durable storage, a standby or the backup archive. With a quiet source, allow time for WAL transmission and inspect sender flush and receiver progress if replay stalls. On the same primary timeline wait until **each** standby’s replay position reaches or passes this position. Poll with fresh statements and a preapproved deadline. Stop and re-establish the baseline if promotion occurs. A replica Service can select the same instance twice.
 
 Run the following on the writer and each standby in a fresh snapshot after replay.
 
@@ -265,7 +265,7 @@ Require exactly one row with same_request true and an acknowledged COMMIT before
 Confirm-Ch102
 Invoke-Ch101 get pods -n $ns102 -o wide
 Invoke-Ch101 get pdb -n $ns102 -o wide
-Invoke-Ch101 get events -n $ns102 --sort-by=.metadata.creationTimestamp
+Invoke-Ch101 get events -n $ns102 '--sort-by=.metadata.creationTimestamp'
 ```
 
 Inspect operator-owned probe configuration and PDB selectors, healthy counts and allowed disruptions. Check which Pods actually back each Service. A TCP connection alone cannot identify the writer. Respect operator maintenance procedures and stop if a required eviction is blocked. A PDB constrains voluntary eviction through the eviction API. It cannot prevent a zone loss or guarantee database quorum.
@@ -320,11 +320,11 @@ SELECT pg_create_restore_point('ha102_run01') AS target_lsn;
 
 ```sql
 INSERT INTO ha102.markers VALUES ('after-target', 'source only');
-SELECT request_id FROM ha102.markers ORDER BY request_id;
+SELECT request_id, detail FROM ha102.markers ORDER BY request_id;
 ```
 
 4. Use the operator’s supported recovery bootstrap for a **new** cluster with distinct storage, identity, client routing and archive destination. Specify the source backup, correct timeline and named target using the version-matched recovery configuration. For CloudNativePG 1.31 object-store recovery set `spec.bootstrap.recovery.source` to the configured external cluster and supply both `recoveryTarget.backupID` and `recoveryTarget.targetName` under that recovery stanza. A named target requires the explicit backup ID. Use the actual completed backup ID and the identical restore point name. If named targets are unavailable, redesign the test around a supported target before starting. Isolate clients, outbound side effects and source archive writes.
-5. Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. For this initial run, require exactly seed, retry-001 and before-target with their original details on the restored copy. For subsequent drills record any earlier markers and use new IDs for both boundary writes. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.
+5. Check recovery logs for the target, repeat section 10’s read-only checks and compare the independent request log. For this initial run, pause other marker writers before step 1. Require the source to contain all four rows including after-target with detail `source only`. Require exactly seed, retry-001 and before-target with their original details on the restored copy. For subsequent drills record any earlier markers and use new IDs for both boundary writes. The after-target marker must be absent there and still present on the source. Verify business invariants and a sandbox transaction. Stop on a missing WAL segment, an unreached target or any mismatch.
 6. Time recovery from simulated impact through verified application service. Compare the latest consistent recoverable commit to the simulated loss time for RPO. A deliberately earlier target tests historical recovery precision. It cannot by itself establish the freshest achievable recovery point.
 
 Storage snapshots require application-aware consistency and a verified restore path. A successful backup job alone does not demonstrate PITR.
