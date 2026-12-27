@@ -249,7 +249,7 @@ A cluster with two nodes each offering one free GPU cannot fit a single Pod that
 
 ## 8. Lab 07 — CUDA runtime verification
 
-The smoke Pod runs the test embedded in section 5. It lists devices, checks the CUDA build and visible device count, then computes 2² + 3² on cuda:0 and synchronizes before reading the result. Missing nvidia-smi can reflect the image or missing utility capability even when compute libraries are available.
+Record the runtime image ID alongside the reviewed image reference. Check the named container termination result as well as the log marker. An image ID can refer to a platform-specific artifact. The smoke Pod runs the test embedded in section 5. It lists devices, checks the CUDA build and visible device count, then computes 2² + 3² on cuda:0 and synchronizes before reading the result. Missing nvidia-smi can reflect the image or missing utility capability even when compute libraries are available.
 
 ```powershell
 Confirm-Ch097Lab
@@ -271,10 +271,14 @@ Invoke-Ch097Kube -n $ns wait '--for=jsonpath={.status.phase}=Succeeded' pod/gpu-
 $smoke = Get-Ch097Smoke
 $lines = Invoke-Ch097Kube -n $ns logs gpu-smoke-test -c check
 $verified = Get-Ch097Smoke
-if ($verified.metadata.deletionTimestamp -or $verified.status.phase -cne 'Succeeded' -or
+$result = @($verified.status.containerStatuses | Where-Object name -eq check)
+if ($result.Count -ne 1 -or $result[0].restartCount -ne 0 -or !$result[0].state.terminated -or
+    $result[0].state.terminated.exitCode -ne 0 -or !$result[0].imageID -or
+    $verified.metadata.deletionTimestamp -or $verified.status.phase -cne 'Succeeded' -or
     $verified.spec.containers.Count -ne 1 -or $verified.spec.containers[0].image -cne $image -or
     @($lines | Where-Object { $_ -cmatch '^CUDA_CHECK_OK .+' }).Count -ne 1) { throw 'Unverified GPU result' }
 $smoke.spec.nodeName
+$result[0].imageID
 $lines
 ```
 
