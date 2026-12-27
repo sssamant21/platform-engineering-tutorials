@@ -237,7 +237,7 @@ For a multi-member restoration use the same verified snapshot, membership map, r
 
 ## 11. Lab 8 — Restore member files on a disposable VM
 
-**Offline exercise only.** Use a dedicated Linux VM with no running etcd, kubelet or API server. Bring in only a synthetic lab snapshot using the approved transfer process. Place it at `$HOME/etcd-lab-input/snapshot.db` inside a private encrypted workspace. Retrieve the expected lowercase SHA-256 from the independent record in section 8. Read section 12 before accepting the example bump.
+**Offline exercise only.** Use a dedicated Linux VM with Python 3 and no running etcd, kubelet or API server. Bring in only a synthetic lab snapshot using the approved transfer process. Place it at `$HOME/etcd-lab-input/snapshot.db` inside a private encrypted workspace. Retrieve the expected lowercase SHA-256 from the independent record in section 8. Read section 12 before accepting the example bump.
 
 ```bash
 set -euo pipefail
@@ -259,8 +259,10 @@ Stop if version, snapshot ID, revision or expected markers differ from the drill
 work=$(mktemp -d "$HOME/ch072-restore.XXXXXXXX")
 peer=https://127.0.0.1:32380
 bump=3600000
+[[ -f "$input" && -s "$input" && ! -L "$input" ]] || { echo 'Recheck lab input' >&2; exit 1; }
 verified=$(sha256sum "$input")
 [[ -n ${expected:-} && "${verified%% *}" == "$expected" ]] || { echo 'Input changed' >&2; exit 1; }
+etcdutl snapshot status "$input" -w json > "$work/source.json"
 etcdutl snapshot restore "$input" \
   --name recovery-1 \
   --data-dir "$work/member-1" \
@@ -270,7 +272,22 @@ etcdutl snapshot restore "$input" \
   --bump-revision "$bump" \
   --mark-compacted
 test -s "$work/member-1/member/snap/db"
-etcdutl snapshot status "$work/member-1/member/snap/db" -w json
+etcdutl snapshot status "$work/member-1/member/snap/db" -w json > "$work/restored.json"
+python3 - "$work/source.json" "$work/restored.json" "$bump" <<'PYTHON'
+import json, sys
+
+def revision(path):
+    with open(path, encoding="utf-8") as stream:
+        value = json.load(stream)["revision"]
+    if type(value) is not int or value < 0:
+        raise ValueError("Unexpected snapshot revision")
+    return value
+
+before, after = map(revision, sys.argv[1:3])
+if after != before + int(sys.argv[3]):
+    raise SystemExit("Restored revision differs from the expected increment")
+print("Source revision", before, "restored revision", after)
+PYTHON
 printf 'Offline member directory: %s\n' "$work/member-1"
 ```
 

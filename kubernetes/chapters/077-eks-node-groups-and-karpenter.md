@@ -397,13 +397,27 @@ $demoUid = kubectl --kubeconfig $kube --context $ctx -n ch077 create -f $file -o
 if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check Deployment creation' }
 kubectl --kubeconfig $kube --context $ctx -n ch077 rollout status deployment/elastic-demo '--timeout=300s'
 if ($LASTEXITCODE -ne 0) { Write-Warning 'Rollout incomplete. Inspect events and follow section 17.' }
+Confirm-Ch077Namespace
+$raw = kubectl --kubeconfig $kube --context $ctx -n ch077 get deployment elastic-demo -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot verify Deployment' }
+$live = $raw | ConvertFrom-Json -ErrorAction Stop
+$actual = $live.spec.template.spec
+if ($live.metadata.uid -cne $demoUid -or $live.metadata.deletionTimestamp -or
+    $actual.nodeSelector.'karpenter.sh/nodepool' -cne $pool -or @($actual.containers).Count -ne 1 -or
+    $actual.containers[0].image -cne $spec.containers[0].image -or $live.spec.replicas -ne 3) {
+    throw 'Live Deployment differs from reviewed demand. Reassess capacity and cost.'
+}
+$rolloutReady = $live.metadata.generation -and $live.status.observedGeneration -eq $live.metadata.generation -and
+    $live.status.replicas -eq 3 -and $live.status.updatedReplicas -eq 3 -and
+    $live.status.readyReplicas -eq 3 -and $live.status.availableReplicas -eq 3
+if (!$rolloutReady) { Write-Warning 'Do not score placement until the current rollout is available.' }
 kubectl --kubeconfig $kube --context $ctx -n ch077 get pods -o wide
 kubectl --kubeconfig $kube --context $ctx -n ch077 get events '--sort-by=.metadata.creationTimestamp'
 kubectl --kubeconfig $kube --context $ctx get nodeclaims.karpenter.sh -l "karpenter.sh/nodepool=$pool" -o wide
 kubectl --kubeconfig $kube --context $ctx get nodes -l "karpenter.sh/nodepool=$pool" -L 'karpenter.sh/capacity-type,topology.kubernetes.io/zone'
 ```
 
-Compare each scheduled node with the pool list. Record three Ready Pods on the intended pool as a placement pass. If suitable capacity already existed, record new provisioning as untested. To demonstrate provisioning, compare claim IDs and timestamps before and after, map the new provider ID to EC2 and verify the following conditions.
+Compare each scheduled node with the pool list. Require a current, available rollout and three Ready Pods on the intended pool for a placement pass. If suitable capacity already existed, record new provisioning as untested. To demonstrate provisioning, compare claim IDs and timestamps before and after, map the new provider ID to EC2 and verify the following conditions.
 
 | Stage | Evidence | If stalled |
 |---|---|---|
