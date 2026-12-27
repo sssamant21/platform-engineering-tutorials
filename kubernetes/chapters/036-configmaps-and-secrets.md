@@ -276,7 +276,8 @@ function Get-Ch036Consumer {
     if ($active.Count -ne 1) { throw 'Expected one active consumer' }
     $p = $active[0]
     $app = @($p.status.containerStatuses | Where-Object name -eq app)
-    if ($app.Count -ne 1 -or !$app[0].ready -or !$app[0].containerID) { throw 'Consumer not ready' }
+    $ready = @($p.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+    if (!$p.metadata.uid -or $ready.Count -ne 1 -or $app.Count -ne 1 -or !$app[0].ready -or !$app[0].containerID) { throw 'Consumer not ready' }
     return [pscustomobject]@{Name=$p.metadata.name; Uid=$p.metadata.uid; Container=$app[0].containerID}
 }
 function Assert-Ch036Same {
@@ -288,8 +289,8 @@ function Assert-Ch036Same {
 }
 Invoke-Ch036Kubectl -n ch036 rollout status deployment/consumer --timeout=180s
 $first = Get-Ch036Consumer
-Invoke-Ch036Kubectl -n ch036 exec $first.Name '--' printenv APP_MODE
-Invoke-Ch036Kubectl -n ch036 exec $first.Name '--' printenv CFG_LOG_LEVEL
+Invoke-Ch036Kubectl -n ch036 exec $first.Name -c app '--' printenv APP_MODE
+Invoke-Ch036Kubectl -n ch036 exec $first.Name -c app '--' printenv CFG_LOG_LEVEL
 ```
 
 Expect staging and info. The prefix applies to bulk imports. Only the password key is referenced from the Secret. An environment variable is accessible to the consuming process and can leak through diagnostics.
@@ -302,9 +303,9 @@ The projected volume combines selected keys from two objects. Each has a distinc
 function Test-Ch036Config {
     param($Pod, [string]$EnvLevel, [string]$LiveLevel, [string]$FixedLevel)
     Assert-Ch036Same $Pod
-    $startup = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name '--' printenv CFG_LOG_LEVEL
-    $live = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name '--' cat /etc/lab-live/level
-    $fixed = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name '--' cat /etc/lab-fixed
+    $startup = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name -c app '--' printenv CFG_LOG_LEVEL
+    $live = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name -c app '--' cat /etc/lab-live/level
+    $fixed = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name -c app '--' cat /etc/lab-fixed
     Assert-Ch036Same $Pod
     Write-Host "Environment=$startup projected=$live subPath=$fixed"
     if ($startup -cne $EnvLevel -or $live -cne $LiveLevel -or $fixed -cne $FixedLevel) {
@@ -315,12 +316,12 @@ function Get-Ch036Comparison {
     param($Pod)
     $script = 'set -e; test -n "$DB_PASSWORD"; test -s /etc/lab-live/password; value=$(cat /etc/lab-live/password); if test "$DB_PASSWORD" = "$value"; then echo equal; else echo different; fi'
     Assert-Ch036Same $Pod
-    $result = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name '--' sh -c $script
+    $result = Invoke-Ch036Kubectl -n ch036 exec $Pod.Name -c app '--' sh -c $script
     Assert-Ch036Same $Pod
     if ($result -notin 'equal','different') { throw 'Comparison failed' }
     return $result
 }
-Invoke-Ch036Kubectl -n ch036 exec $first.Name '--' cat /etc/lab-files/feature-flags.yaml
+Invoke-Ch036Kubectl -n ch036 exec $first.Name -c app '--' cat /etc/lab-files/feature-flags.yaml
 Test-Ch036Config $first info info info
 if ((Get-Ch036Comparison $first) -ne 'equal') { throw 'Secret baseline failed' }
 ```
@@ -339,7 +340,7 @@ if ($apiLevel -cne 'debug') { throw 'ConfigMap update missing' }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 do {
     Assert-Ch036Same $first
-    $live = Invoke-Ch036Kubectl -n ch036 exec $first.Name '--' cat /etc/lab-live/level
+    $live = Invoke-Ch036Kubectl -n ch036 exec $first.Name -c app '--' cat /etc/lab-live/level
     if ($live -ceq 'debug') { break }
     Start-Sleep 5
 } while ($watch.Elapsed.TotalSeconds -lt 240)
@@ -465,7 +466,7 @@ If the message differs by version, compare Pod events with the exact key referen
 Invoke-Ch036Kubectl -n ch036 patch configmap app-settings --type=merge --patch-file .\repair.json
 Invoke-Ch036Kubectl -n ch036 wait --for=condition=Ready pod/broken-consumer --timeout=180s
 $recovered = Invoke-Ch036Kubectl -n ch036 get pod broken-consumer -o jsonpath='{.metadata.uid}'
-$setting = Invoke-Ch036Kubectl -n ch036 exec broken-consumer '--' printenv REQUIRED_SETTING
+$setting = Invoke-Ch036Kubectl -n ch036 exec broken-consumer -c app '--' printenv REQUIRED_SETTING
 if ($recovered -ne $broken.metadata.uid -or $setting -cne 'ready') { throw 'Recovery not verified' }
 Test-Ch036Config $third debug debug debug
 ```

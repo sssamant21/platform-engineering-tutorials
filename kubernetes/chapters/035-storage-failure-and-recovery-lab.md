@@ -616,6 +616,13 @@ if ($policy -eq 'Delete') {
     Invoke-Ch035Kubectl wait --for=delete "pv/$pvName" --timeout=300s
 } elseif ($policy -eq 'Retain') {
     Invoke-Ch035Kubectl wait '--for=jsonpath={.status.phase}=Released' "pv/$pvName" --timeout=180s
+    $retained = Invoke-Ch035Kubectl get pv $pvName -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($retained.metadata.deletionTimestamp -or $retained.status.phase -ne 'Released' -or
+        $retained.metadata.uid -ne $pvUid -or $retained.spec.claimRef.uid -ne $claimUid -or
+        $retained.spec.persistentVolumeReclaimPolicy -ne 'Retain' -or
+        $retained.spec.csi.volumeHandle -cne $handle) {
+        throw 'Retained volume changed. Stop and reconcile the provider inventory.'
+    }
     Invoke-Ch035Kubectl get pv $pvName -o wide
 }
 ```
