@@ -1,8 +1,27 @@
 # Kubernetes curriculum quality audit
 
-**26 December 2026 · 105 chapters · 21 parts · Educational draft**
+**27 December 2026 · 105 chapters · 21 parts · Educational draft**
 
-**Recommendation — Ready for release review.** All chapters completed documentation review. None has final lab acceptance. Use disposable environments and obtain authorization before provisioning infrastructure, incurring cloud charges or testing failures. The [progress tracker](PROGRESS-TRACKER.md) keeps lab acceptance separate from editorial progress.
+**Recommendation — Review for educational draft publication only.** All chapters completed documentation review. None has final lab acceptance. Use disposable environments and obtain authorization before provisioning infrastructure, incurring cloud charges or testing failures. The [progress tracker](PROGRESS-TRACKER.md) keeps lab acceptance separate from editorial progress.
+
+## Release review · 27 December 2026
+
+The local Kubernetes candidate includes the Chapter 101–105 changes at cfd4d00. The comparison used main at 63464e2 and the openshift-pages snapshot at 667b5b8. No chapter has independent sign-off. Publication requires a separate decision and verification of the deployed revision.
+
+| Regression | Result |
+|---|---|
+| Coverage | The checker now includes all 11 lab records. It verified 132 curriculum pages, 105 ordered evidence rows, 1,999 section targets and 2,907 internal links. The 585 source IDs map to 574 distinct chapter URLs. No new external availability scan was performed. |
+| Examples | Parsed 202 YAML blocks. Checked 219 objects against strict Kubernetes 1.34 and 1.37 schemas. Another 29 objects outside those schemas and 35 other YAML documents received parsing only. All 40 Bash, 13 Python and 64 PromQL blocks passed syntax checks. |
+| NetworkPolicy | Nine additional objects embedded in PowerShell passed both schema versions. Across Chapters 026, 030, 093 and 095, 51 model cases checked ingress, egress, DNS and tenant boundaries. The model assumes the documented labels and ports. It cannot verify actual traffic, Service translation or CNI enforcement. |
+| Negative controls | A temporary copy with a duplicate lab row, broken lab link, altered Chapter 026 selector and changed Chapter 095 port failed all four checks as expected. |
+| Capstones | Passed 15,379 version combinations and 2,424 scoring decisions, plus missing and invalid marks, oral inputs and domain sums. The PostgreSQL 16.2 rerun verified standby catch-up after a restart and recovery to a named restore point. See the capstone lab record below. |
+| PowerShell | The native PowerShell 7.4.22 parser on Linux accepted all 1,560 blocks. This resolves the earlier third-party grammar warnings. Extracted functions passed 24 simulated worker checks, 16 namespace checks and 18 reader authorization cases. The Chapter 104 helper matched the independent pairwise rules for 15,379 combinations. These simulations used mock responses. Windows and live cluster execution remain open. |
+
+### Local Pages rehearsal
+
+The rehearsal resolved 5,708 local links and assets across the root and 132 Kubernetes pages. All 264 Chromium checks at 390 and 1,440 pixels passed with one main title, no broken images and no page-level horizontal overflow. All 86 OpenShift files matched the Pages snapshot byte for byte. The 14 existing diagram sources matched the chapter examples.
+
+Use the existing Pages shell, stylesheet, diagram assets and keyboard-focusable scrolling wrappers around tables. Omitting the wrappers caused horizontal overflow in the first local rendering. Preserve the OpenShift tree and root navigation. Refresh source footers from the approved GitHub commit during the deployment build. The local preview uses a review footer and local checker files. Verify both source links and checker links again after deployment.
 
 ## Technical source checks — 26 December 2026
 
@@ -152,7 +171,7 @@ The [lab records](PROGRESS-TRACKER.md#lab-records) cover all 105 chapters in 11 
 | [Fundamentals](LAB-001-010.md), [workloads](LAB-011-020.md), [storage](LAB-031-040.md) and [security](LAB-041-050.md) | Retain the Linux lab substitutions and the outstanding Windows, storage, identity and upgrade checks in the published records. |
 | [Monitoring](LAB-051-060.md) and [scaling](LAB-061-070.md) | Chapter 058 recorded both firing and resolution at a local receiver. External delivery and receiver outages remain open. Chapters 066 and 070 recovered to one Ready replica. |
 | [Recovery and EKS](LAB-071-080.md) and [AKS and GKE](LAB-081-090.md) | Keep local volume checks separate from live CSI, Velero and managed cloud validation. |
-| [Capstones](LAB-101-105.md) | The latest batch used offline models. The earlier PostgreSQL run below is separate evidence. Live capstone execution and independent assessment remain open. |
+| [Capstones](LAB-101-105.md) | The offline models and local PostgreSQL runs cover separate parts of the exercises. Live capstone execution and independent assessment remain open. |
 
 The 26 December source audit rendered 132 Kubernetes Markdown pages locally, including the 11 lab records. All three chapter lists matched, all 1,999 section links followed the chapter order and all 585 distinct HTTPS destinations matched the review inventory. Local links and fragments resolved. The audit also parsed 202 YAML blocks, checked Bash and Python syntax and repeated the capstone checks. It did not refresh external HTTP results or rerun strict Kubernetes schemas.
 
@@ -189,12 +208,12 @@ Ten destinations changed since that inventory. R156 now links directly to the NV
 Run from the repository root with Python 3.12 and Bash in a disposable environment.
 
 ```bash
-python -m pip install markdown-it-py==4.4.0 PyYAML==6.0.3 kubernetes-validate==1.37.0
+python -m pip install markdown-it-py==4.4.0 PyYAML==6.0.3 kubernetes-validate==1.37.0 promql-parser==0.12.0
 python kubernetes/check_curriculum.py
 python kubernetes/check_capstones.py
 ```
 
-The [checker](check_curriculum.py) checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The [capstone checker](check_capstones.py) tests assessment behavior and offline models. Run it only after reviewing the embedded Python. PowerShell, Prometheus, diagram, live database and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.
+The [checker](check_curriculum.py) checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The [capstone checker](check_capstones.py) tests assessment behavior and offline models. Run it only after reviewing the embedded Python. PowerShell execution, live Prometheus queries, diagram rendering, database and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.
 
 ## Release checklist
 
