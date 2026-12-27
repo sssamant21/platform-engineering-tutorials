@@ -382,7 +382,15 @@ Validated the List and generator variants against v3.6.7 CRD schemas. Go 1.27.5 
 
 The CLI preview requires an Argo CD server. Local template tests do not exercise actual controller generation, Git discovery, controller permissions, synchronization, garbage collection or workload recovery. No cluster changes.
 
-Next review starts at Chapter 043.
+## Chapter 043 findings · 2026-12-27
+
+Reviewed sections 1–28 in [31f29bd](https://github.com/sssamant21/platform-engineering-tutorials/commit/31f29bdd8777ea163b2013c1a0d44f4413f3b25a). Restored Markdown fences, aligned the Git examples with Chapters 041–042 and replaced removable Python assertions with explicit checks for exact inventory, paths and template output. Clarified globbing, cluster selection, ownership and recovery of retained Applications.
+
+Six Bash blocks passed syntax checks and three chapter links resolved. Checked four ApplicationSet variants and rendered Applications against Argo CD CRD schemas. Local Go rendering with file and simulated directory inputs matched all four reference definitions. A simulated fleet input produced the expected name and server. A missing key failed. Python -O rejected 16 invalid fixtures and accepted the restored baseline. The jq check accepted one valid inventory and rejected five invalid cases. Helm 3.22.2 and 4.3.3 each rendered 20 distinct resources.
+
+Live GitLab discovery, selector membership, Argo CD preview and reconciliation, sync, deletion and incident recovery remain unverified. No cluster changes.
+
+Next review starts at Chapter 044.
 
 ## Chapter status
 
@@ -430,7 +438,7 @@ Next review starts at Chapter 043.
 | [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Reviewed and corrected | Offline preflight and Git revert passed, live acceptance incomplete |
 | [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Reviewed and corrected | Offline source and ownership checks passed, live sync pending |
 | [042](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) | Reviewed and corrected | Offline template and ownership checks passed, live generation pending |
-| [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Pending | Unverified |
+| [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Reviewed and corrected | Offline inventory and template checks passed, live discovery pending |
 | [044](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) | Pending | Unverified |
 | [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Pending | Unverified |
 | [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Pending | Unverified |
