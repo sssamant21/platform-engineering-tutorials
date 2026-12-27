@@ -144,12 +144,19 @@ function Confirm-Ch084Lab {
 }
 Confirm-Ch084Lab
 Invoke-Ch081Kube -n ch084 create '--dry-run=server' -f .\ch084-rbac.yaml
-Invoke-Ch081Kube -n ch084 create -f .\ch084-rbac.yaml
-$objects = @('serviceaccount/readonly','role/pod-reader','rolebinding/pod-reader')
 $uids = @{}
-foreach ($obj in $objects) {
-    $uids[$obj] = Invoke-Ch081Kube -n ch084 get $obj -o 'jsonpath={.metadata.uid}'
+$objects = @('serviceaccount/readonly','role/pod-reader','rolebinding/pod-reader')
+$records = Invoke-Ch081Kube -n ch084 create -f .\ch084-rbac.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant()
+    if (!$value -or $key -notin $objects -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $objects.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $objects) { $uids[$key] = $seen[$key] }
 function Test-Ch084Permission($verb, $resource, $ns, $expected) {
     Confirm-Ch084Lab
     $PSNativeCommandUseErrorActionPreference = $false
@@ -158,9 +165,9 @@ function Test-Ch084Permission($verb, $resource, $ns, $expected) {
         '--as-group=system:authenticated')
     $extra = @()
     $targetResource = $resource
-    if ($resource -eq 'pods/log') {
+    if ($resource -in 'pods/log','pods/exec') {
         $targetResource = 'pods'
-        $extra = @('--subresource=log')
+        $extra = @("--subresource=$($resource.Split('/')[1])")
     }
     $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $targetResource -n $ns @who @extra
     $code = $LASTEXITCODE
@@ -172,11 +179,19 @@ Test-Ch084Permission list pods ch084 yes
 Test-Ch084Permission watch pods ch084 yes
 Test-Ch084Permission get pods/log ch084 no
 Test-Ch084Permission get secrets ch084 no
+Test-Ch084Permission list secrets ch084 no
+Test-Ch084Permission watch secrets ch084 no
+Test-Ch084Permission get pods/exec ch084 no
+Test-Ch084Permission create pods/exec ch084 no
 Test-Ch084Permission delete deployments.apps ch084 no
 Test-Ch084Permission get pods default no
+foreach ($obj in $objects) {
+    $uid = Invoke-Ch081Kube -n ch084 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $uids[$obj]) { throw 'Identity changed during authorization review' }
+}
 ```
 
-**Expected outcome.** Pod get, list and watch in ch084 succeed. Pod log reads, Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
+**Expected outcome.** Pod get, list and watch in ch084 succeed. Pod log reads, both exec verbs, Secret get/list/watch, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.
 
 ## 6. Lab 4 — Audit managed identities and AKS Workload Identity
 
