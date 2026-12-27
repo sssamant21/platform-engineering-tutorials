@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 096 — CRDs, Operators and Custom Controllers</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-desired-state-and-reconciliation">1. Architecture: desired state and reconciliation</a><a href="#2-key-api-design-principles">2. Key API design principles</a><a href="#3-lab-01--discover-installed-api-extensions">3. Lab 01 — Discover installed API extensions</a><a href="#4-lab-02--define-a-safe-sample-crd">4. Lab 02 — Define a safe sample CRD</a><a href="#5-lab-03--create-and-validate-a-custom-resource">5. Lab 03 — Create and validate a custom resource</a><a href="#6-lab-04--understand-spec-status-and-generations">6. Lab 04 — Understand spec, status and generations</a><a href="#7-lab-05--reconciliation-algorithm-walkthrough">7. Lab 05 — Reconciliation algorithm walkthrough</a><a href="#8-lab-06--owner-references-and-garbage-collection">8. Lab 06 — Owner references and garbage collection</a><a href="#9-lab-07--finalizers-and-deletion-lifecycle">9. Lab 07 — Finalizers and deletion lifecycle</a><a href="#10-lab-08--controller-deployment-and-rbac">10. Lab 08 — Controller deployment and RBAC</a><a href="#11-lab-09--operator-installation-and-lifecycle">11. Lab 09 — Operator installation and lifecycle</a><a href="#12-lab-10--controller-observability">12. Lab 10 — Controller observability</a><a href="#13-lab-11--failure-injection-and-recovery">13. Lab 11 — Failure injection and recovery</a><a href="#14-lab-12--crd-versioning-and-conversion">14. Lab 12 — CRD versioning and conversion</a><a href="#15-lab-13--gitops-and-operator-interactions">15. Lab 13 — GitOps and operator interactions</a><a href="#16-lab-14--security-and-supply-chain-review">16. Lab 14 — Security and supply-chain review</a><a href="#17-lab-15--upgrade-and-rollback-rehearsal">17. Lab 15 — Upgrade and rollback rehearsal</a><a href="#18-lab-16--production-style-troubleshooting-runbook">18. Lab 16 — Production-style troubleshooting runbook</a><a href="#19-operational-acceptance">19. Operational acceptance</a><a href="#20-cleanup">20. Cleanup</a><a href="#references">References</a></aside><main><div class="kicker">Part 20 — Advanced Platform Engineering and Production Operations</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-096--crds-operators-and-custom-controllers">Chapter 096 — CRDs, Operators and Custom Controllers</h1>
+<div class="layout"><aside><b>On this page</b><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-desired-state-and-reconciliation">1. Architecture: desired state and reconciliation</a><a href="#2-key-api-design-principles">2. Key API design principles</a><a href="#3-lab-01--discover-installed-api-extensions">3. Lab 01 — Discover installed API extensions</a><a href="#4-lab-02--define-a-safe-sample-crd">4. Lab 02 — Define a safe sample CRD</a><a href="#5-lab-03--create-and-validate-a-custom-resource">5. Lab 03 — Create and validate a custom resource</a><a href="#6-lab-04--understand-spec-status-and-generations">6. Lab 04 — Understand spec, status and generations</a><a href="#7-lab-05--reconciliation-algorithm-walkthrough">7. Lab 05 — Reconciliation algorithm walkthrough</a><a href="#8-lab-06--owner-references-and-garbage-collection">8. Lab 06 — Owner references and garbage collection</a><a href="#9-lab-07--finalizers-and-deletion-lifecycle">9. Lab 07 — Finalizers and deletion lifecycle</a><a href="#10-lab-08--controller-deployment-and-rbac">10. Lab 08 — Controller deployment and RBAC</a><a href="#11-lab-09--operator-installation-and-lifecycle">11. Lab 09 — Operator installation and lifecycle</a><a href="#12-lab-10--controller-observability">12. Lab 10 — Controller observability</a><a href="#13-lab-11--failure-injection-and-recovery">13. Lab 11 — Failure injection and recovery</a><a href="#14-lab-12--crd-versioning-and-conversion">14. Lab 12 — CRD versioning and conversion</a><a href="#15-lab-13--gitops-and-operator-interactions">15. Lab 13 — GitOps and operator interactions</a><a href="#16-lab-14--security-and-supply-chain-review">16. Lab 14 — Security and supply-chain review</a><a href="#17-lab-15--upgrade-and-rollback-rehearsal">17. Lab 15 — Upgrade and rollback rehearsal</a><a href="#18-lab-16--production-style-troubleshooting-runbook">18. Lab 16 — Production-style troubleshooting runbook</a><a href="#19-operational-acceptance">19. Operational acceptance</a><a href="#20-cleanup">20. Cleanup</a><a href="#references">References</a></aside><main><h1 id="chapter-096--crds-operators-and-custom-controllers">Chapter 096 — CRDs, Operators and Custom Controllers</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 20 — Advanced Platform Engineering and Production Operations</strong><br />
 <strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
 <strong>Audience:</strong> Kubernetes administrators, SREs, platform engineers, operator developers<br />
@@ -10,7 +10,7 @@
 <p><strong>Two separate exercises.</strong> Sections 3–10 use a dedicated disposable cluster and an AppConfig API without a controller. Section 7 also runs offline. Sections 11–17 use a separately approved operator and its own resource type where live behavior is required. Record unexecuted work as Not run. Never install an operator to watch the teaching API.</p>
 <h2 id="1-architecture-desired-state-and-reconciliation">1. Architecture: desired state and reconciliation</h2>
 <p>A team commits an AppConfig requesting two replicas. The API returns success, but no Pods appear. Which component was supposed to create them?</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Layer</th>
@@ -200,7 +200,7 @@ spec:
   image: registry.example.com/lab/demo:v1
 </code></pre>
 <p>Before persisting demo, create independent copies for the following tests. Keep the original name and namespace. A new name is unnecessary because every preview is nonpersistent.</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>File</th>
@@ -264,16 +264,18 @@ Invoke-Ch096Kube -n $ns get deployments
 </code></pre>
 <h2 id="6-lab-04--understand-spec-status-and-generations">6. Lab 04 — Understand spec, status and generations</h2>
 <p>With the status subresource enabled, the main resource endpoint ignores status writes. The status endpoint isolates controller reporting from desired state. For this schema, changing spec increments generation. Metadata-only and status-only changes do not. resourceVersion is an opaque concurrency token and can change on either kind of write.</p>
-<p><strong>Approved staging change.</strong> Change the replica intent once with an optimistic concurrency check. Use a merge patch file named <code>replicas.json</code> generated from the current object. Run in a clean working directory.</p>
+<p><strong>Approved staging change.</strong> Change the replica intent once with an optimistic concurrency check. Use a merge patch file named <code>replicas.json</code> generated from the current object. Run in a clean working directory. Include the original UID and resourceVersion. If the server reports a conflict, read the object again, compare identity and intent and obtain a fresh review before retrying. Never increment the token yourself.</p>
 <pre><code class="language-powershell">$before = Get-Ch096Demo
 if ($before.spec.replicas -ne 2 -or $before.metadata.deletionTimestamp) { throw 'Review current state' }
-if (!$before.metadata.resourceVersion) { throw 'Missing concurrency token' }
-$patch = @{ metadata = @{ resourceVersion = $before.metadata.resourceVersion }; spec = @{ replicas = 3 } }
+if (!$before.metadata.generation -or !$before.metadata.resourceVersion) { throw 'Missing concurrency token' }
+$patch = @{ metadata = @{ uid = $demoUid; resourceVersion = $before.metadata.resourceVersion }; spec = @{ replicas = 3 } }
 $patch | ConvertTo-Json -Depth 4 | Out-File -LiteralPath './replicas.json' -Encoding utf8NoBOM -NoClobber
 Confirm-Ch096Lab
 Invoke-Ch096Kube -n $ns patch $type demo '--type=merge' '--patch-file=replicas.json'
 $after = Get-Ch096Demo
-if ($after.spec.replicas -ne 3 -or $after.metadata.generation -ne ($before.metadata.generation + 1)) { throw 'Unexpected generation' }
+if ($after.metadata.deletionTimestamp -or !$after.metadata.resourceVersion -or
+    $after.metadata.resourceVersion -ceq $before.metadata.resourceVersion -or
+    $after.spec.replicas -ne 3 -or $after.metadata.generation -ne ($before.metadata.generation + 1)) { throw 'Unexpected generation' }
 $after.status
 </code></pre>
 <p>Expect no controller-written status. On conflict, inspect the live object and writer before preparing a new patch. In a controller-backed API, compare observedGeneration with the generation just read. A current generation means the controller observed that intent. Require a current Ready condition and domain checks before declaring success. Preserve lastTransitionTime when the condition status has not changed.</p>
@@ -433,7 +435,7 @@ $definition.status.storedVersions
 <p>For CRDs supplied in a Helm chart’s crds directory, plan a separate lifecycle. Helm skips existing CRDs and does not upgrade or delete them through that mechanism. Check whether the vendor manages CRDs differently.</p>
 <p>Run the vendor-supported upgrade path and validate existing CRs, controller health and child resources. <strong>Helm rollback alone may not revert CRDs or persisted custom-resource schema/data.</strong> Treat rollback as a separately tested plan.</p>
 <h2 id="18-lab-16--production-style-troubleshooting-runbook">18. Lab 16 — Production-style troubleshooting runbook</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -548,4 +550,4 @@ Invoke-Ch096Kube get $crd '--ignore-not-found'
 <p><strong>Status — Draft.</strong> Full operator execution, upgrade and recovery rehearsals and independent technical review remain pending.</p>
 <hr />
 <p><a href="095-gitops-and-governance-project.html">← Previous · 095</a> · <a href="../index.html">Chapter index</a> · <a href="097-gpu-scheduling-and-ai-workloads.html">Next · Chapter 097 — GPU Scheduling and AI Workloads →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/096-crds-operators-and-custom-controllers.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/096-crds-operators-and-custom-controllers.md">Markdown source</a></footer></main></div></body></html>

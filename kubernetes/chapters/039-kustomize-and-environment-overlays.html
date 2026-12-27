@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 039 — Kustomize and Environment Overlays</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-from-source-files-to-running-pods">2. From source files to running Pods</a><a href="#3-lab-setup-and-repository-layout">3. Lab setup and repository layout</a><a href="#4-lab-1--build-a-reusable-base">4. Lab 1 — Build a reusable base</a><a href="#5-lab-2--staging-overlay-with-strategic-merge-patch">5. Lab 2 — Staging overlay with strategic merge patch</a><a href="#6-lab-3--production-overlay-with-a-different-capacity-profile">6. Lab 3 — Production overlay with a different capacity profile</a><a href="#7-lab-4--json-6902-patch-and-image-transformer">7. Lab 4 — JSON 6902 patch and image transformer</a><a href="#8-lab-5--prove-configuration-propagation">8. Lab 5 — Prove configuration propagation</a><a href="#9-lab-6--reject-an-unsafe-candidate">9. Lab 6 — Reject an unsafe candidate</a><a href="#10-lab-7--distinguish-drift-repair-from-rollback">10. Lab 7 — Distinguish drift repair from rollback</a><a href="#11-kustomize-versus-helm">11. Kustomize versus Helm</a><a href="#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a><a href="#13-production-best-practices">13. Production best practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><div class="kicker">Part 08 — Configuration Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-039--kustomize-and-environment-overlays">Chapter 039 — Kustomize and Environment Overlays</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-from-source-files-to-running-pods">2. From source files to running Pods</a><a href="#3-lab-setup-and-repository-layout">3. Lab setup and repository layout</a><a href="#4-lab-1--build-a-reusable-base">4. Lab 1 — Build a reusable base</a><a href="#5-lab-2--staging-overlay-with-strategic-merge-patch">5. Lab 2 — Staging overlay with strategic merge patch</a><a href="#6-lab-3--production-overlay-with-a-different-capacity-profile">6. Lab 3 — Production overlay with a different capacity profile</a><a href="#7-lab-4--json-6902-patch-and-image-transformer">7. Lab 4 — JSON 6902 patch and image transformer</a><a href="#8-lab-5--prove-configuration-propagation">8. Lab 5 — Prove configuration propagation</a><a href="#9-lab-6--reject-an-unsafe-candidate">9. Lab 6 — Reject an unsafe candidate</a><a href="#10-lab-7--distinguish-drift-repair-from-rollback">10. Lab 7 — Distinguish drift repair from rollback</a><a href="#11-kustomize-versus-helm">11. Kustomize versus Helm</a><a href="#12-production-troubleshooting-runbook">12. Production troubleshooting runbook</a><a href="#13-production-best-practices">13. Production best practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-references">16. References</a></aside><main><h1 id="chapter-039--kustomize-and-environment-overlays">Chapter 039 — Kustomize and Environment Overlays</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 08 — Configuration Management</strong><br />
 <strong>Status:</strong> Draft — documentation and offline checks complete, live validation and independent review pending<br />
 <strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br />
@@ -20,7 +20,7 @@
 </ol>
 <h2 id="2-from-source-files-to-running-pods">2. From source files to running Pods</h2>
 <p>A <strong>base</strong> contains shared resources and a kustomization.yaml file. Each <strong>overlay</strong> imports the base and changes only the fields that vary. A transformer applies a rule such as a name prefix across resources. A patch changes selected fields on targeted objects.</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Input</th>
@@ -209,7 +209,10 @@ function Set-Ch039Overlay($dir, $ns, $name, $count) {
     Invoke-Ch039Kubectl -n $ns apply -k $dir
     Invoke-Ch039Kubectl -n $ns rollout status deployment/$name --timeout=180s
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
-    if ($d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
+        $d.spec.replicas -ne $count -or $d.status.readyReplicas -ne $count -or
         $d.status.updatedReplicas -ne $count) { throw 'Inspect rollout and replica counts' }
     Invoke-Ch039Kubectl -n $ns get 'deployment,service,pods' -o wide
     Invoke-Ch039Kubectl -n $ns get endpointslices -l &quot;kubernetes.io/service-name=$name&quot;
@@ -312,9 +315,23 @@ images:
 Show-Ch039Plan $prod ch039-production
 </code></pre>
 <p>In each render compare the generated ConfigMap name with the Deployment reference. Both should have the environment prefix and matching hash suffix within that namespace. The following check reads only the two dummy variables. They demonstrate environment injection and do not configure nginx logging.</p>
-<pre><code class="language-powershell">function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
+<pre><code class="language-powershell">function Get-Ch039Runtime($pod) {
+    $ready = @($pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
+    $app = @($pod.status.containerStatuses | Where-Object name -eq nginx)
+    if (!$pod.metadata.uid -or $pod.metadata.deletionTimestamp -or $ready.Count -ne 1 -or
+        $app.Count -ne 1 -or !$app[0].ready -or !$app[0].containerID) { throw 'Check nginx readiness' }
+    return &quot;$($pod.metadata.uid)/$($app[0].containerID)&quot;
+}
+function Get-Ch039Settings($ns, $name, $mode, $level, $count) {
     $d = Invoke-Ch039Kubectl -n $ns get deployment $name -o json | ConvertFrom-Json
-    $ref = $d.spec.template.spec.containers[0].envFrom[0].configMapRef.name
+    $apps = @($d.spec.template.spec.containers | Where-Object name -eq nginx)
+    if ($apps.Count -ne 1) { throw 'Expected one nginx container' }
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne $count -or $d.status.availableReplicas -ne $count -or
+        $d.spec.replicas -ne $count -or
+        $d.status.updatedReplicas -ne $count -or $d.status.readyReplicas -ne $count) { throw 'Rollout changed' }
+    $ref = $apps[0].envFrom[0].configMapRef.name
     if (!$ref) { throw 'Missing ConfigMap reference' }
     $cm = Invoke-Ch039Kubectl -n $ns get configmap $ref -o json | ConvertFrom-Json
     if ($cm.data.APP_MODE -cne $mode -or $cm.data.LOG_LEVEL -cne $level) { throw 'Wrong configuration' }
@@ -327,7 +344,10 @@ Show-Ch039Plan $prod ch039-production
         if ($nginx.Count -ne 1 -or $nginx[0].envFrom[0].configMapRef.name -cne $ref) {
             throw &quot;Stale or unexpected ConfigMap reference in $podName&quot;
         }
+        $runtime = Get-Ch039Runtime $pod
         $actual = @(Invoke-Ch039Kubectl -n $ns exec $podName -c nginx '--' printenv APP_MODE LOG_LEVEL)
+        $fresh = Invoke-Ch039Kubectl -n $ns get pod $podName -o json | ConvertFrom-Json
+        if ((Get-Ch039Runtime $fresh) -cne $runtime) { throw 'nginx changed during inspection' }
         if ($actual.Count -ne 2 -or $actual[0] -cne $mode -or $actual[1] -cne $level) {
             throw &quot;Unexpected environment in $podName&quot;
         }
@@ -398,7 +418,7 @@ Compare-Ch039Stage $stage 0
 </code></pre>
 <p>A clean diff covers the supplied objects. It does not prove that obsolete ConfigMaps are gone. In GitOps, revert the faulty source commit and verify reconciliation. A standalone rollout undo can be overwritten by the controller and cannot restore deleted configuration or external data.</p>
 <h3 id="acceptance-evidence">Acceptance evidence</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Check</th>
@@ -445,7 +465,7 @@ Compare-Ch039Stage $stage 0
 </tbody>
 </table></div>
 <h2 id="11-kustomize-versus-helm">11. Kustomize versus Helm</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Dimension</th>
@@ -509,7 +529,7 @@ Compare-Ch039Stage $stage 0
 <li><strong>Close</strong> — Capture timeline, rendered diff, owner, contributing factors and prevention.</li>
 </ol>
 <h3 id="troubleshooting-matrix">Troubleshooting matrix</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -624,4 +644,4 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <hr />
 <p><a href="038-helm-installation-charts-and-releases.html">← Previous · 038</a> · <a href="../index.html">Chapter index</a> · <a href="040-configuration-management-and-rollback-lab.html">Next · Chapter 040 — Configuration Management and Rollback Lab →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/039-kustomize-and-environment-overlays.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/039-kustomize-and-environment-overlays.md">Markdown source</a></footer></main></div></body></html>

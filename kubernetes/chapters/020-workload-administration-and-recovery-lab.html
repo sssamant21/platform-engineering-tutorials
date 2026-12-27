@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 020 — Workload Administration and Recovery Lab</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-scenario">1. Mission and scenario</a><a href="#2-outcomes">2. Outcomes</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-acceptance-matrix">5. Acceptance matrix</a><a href="#6-phase-1--establish-the-application-baseline">6. Phase 1 — Establish the application baseline</a><a href="#7-phase-2--simulate-a-stalled-deployment-rollout">7. Phase 2 — Simulate a stalled Deployment rollout</a><a href="#8-phase-3--init-container-failure-and-recovery">8. Phase 3 — Init-container failure and recovery</a><a href="#9-phase-4--liveness-failure-versus-application-crash">9. Phase 4 — Liveness failure versus application crash</a><a href="#10-phase-5--controller-reconciliation-and-pod-identity">10. Phase 5 — Controller reconciliation and Pod identity</a><a href="#11-phase-6--statefulset-identity-and-persistence">11. Phase 6 — StatefulSet identity and persistence</a><a href="#12-phase-7--daemonset-node-coverage">12. Phase 7 — DaemonSet node coverage</a><a href="#13-phase-8--failed-job-and-controlled-retry">13. Phase 8 — Failed Job and controlled retry</a><a href="#14-phase-9--cronjob-scheduling-and-controlled-execution">14. Phase 9 — CronJob scheduling and controlled execution</a><a href="#15-phase-10--evidence-collection-and-operational-assessment">15. Phase 10 — Evidence collection and operational assessment</a><a href="#16-production-incident-response-runbook">16. Production incident-response runbook</a><a href="#17-production-safeguards-and-common-anti-patterns">17. Production safeguards and common anti-patterns</a><a href="#18-cleanup-and-rollback">18. Cleanup and rollback</a><a href="#19-final-acceptance-checklist">19. Final acceptance checklist</a><a href="#20-part-04-writing-milestone-and-next-chapter">20. Part 04 writing milestone and next chapter</a></aside><main><div class="kicker">Part 04 — Pods and Workload Controllers</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-020--workload-administration-and-recovery-lab">Chapter 020 — Workload Administration and Recovery Lab</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-scenario">1. Mission and scenario</a><a href="#2-outcomes">2. Outcomes</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-acceptance-matrix">5. Acceptance matrix</a><a href="#6-phase-1--establish-the-application-baseline">6. Phase 1 — Establish the application baseline</a><a href="#7-phase-2--simulate-a-stalled-deployment-rollout">7. Phase 2 — Simulate a stalled Deployment rollout</a><a href="#8-phase-3--init-container-failure-and-recovery">8. Phase 3 — Init-container failure and recovery</a><a href="#9-phase-4--liveness-failure-versus-application-crash">9. Phase 4 — Liveness failure versus application crash</a><a href="#10-phase-5--controller-reconciliation-and-pod-identity">10. Phase 5 — Controller reconciliation and Pod identity</a><a href="#11-phase-6--statefulset-identity-and-persistence">11. Phase 6 — StatefulSet identity and persistence</a><a href="#12-phase-7--daemonset-node-coverage">12. Phase 7 — DaemonSet node coverage</a><a href="#13-phase-8--failed-job-and-controlled-retry">13. Phase 8 — Failed Job and controlled retry</a><a href="#14-phase-9--cronjob-scheduling-and-controlled-execution">14. Phase 9 — CronJob scheduling and controlled execution</a><a href="#15-phase-10--evidence-collection-and-operational-assessment">15. Phase 10 — Evidence collection and operational assessment</a><a href="#16-production-incident-response-runbook">16. Production incident-response runbook</a><a href="#17-production-safeguards-and-common-anti-patterns">17. Production safeguards and common anti-patterns</a><a href="#18-cleanup-and-rollback">18. Cleanup and rollback</a><a href="#19-final-acceptance-checklist">19. Final acceptance checklist</a><a href="#20-part-04-writing-milestone-and-next-chapter">20. Part 04 writing milestone and next chapter</a></aside><main><h1 id="chapter-020--workload-administration-and-recovery-lab">Chapter 020 — Workload Administration and Recovery Lab</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 04:</strong> Pods and Workload Controllers · <strong>Type:</strong> Integrated capstone · <strong>Status:</strong> Draft — first content review complete, runtime acceptance pending</p>
 <h2 id="1-mission-and-scenario">1. Mission and scenario</h2>
 <p>You are the on-call platform engineer for a Kubernetes application namespace. A web application has a stalled rollout, a batch workload is failing, and a node-level telemetry agent needs a coverage check. A stateful service must retain its data through a Pod replacement. Your job is to diagnose each condition, recover service without unsafe deletion, and produce a reproducible incident report.</p>
@@ -20,7 +20,7 @@
 <li>Preserve evidence, document incident timeline and apply explicit acceptance criteria.</li>
 </ol>
 <h2 id="3-reference-architecture">3. Reference architecture</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Workload</th>
@@ -94,7 +94,7 @@ $claimUid = $null
 $pvName = $null
 </code></pre>
 <h2 id="5-acceptance-matrix">5. Acceptance matrix</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>ID</th>
@@ -301,6 +301,7 @@ spec:
 Invoke-Ch020Kubectl apply -f .\client.yaml
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Ready pod/client --timeout=180s
 Invoke-Ch020Kubectl -n ch020 exec client '--' nslookup web.ch020.svc.cluster.local
+# This lab uses a selector-based Service. Require Pod identity for every ready target.
 function Wait-Ch020Web {
     param([int]$Count = 3)
     $deadline = (Get-Date).AddSeconds(180)
@@ -314,8 +315,13 @@ function Wait-Ch020Web {
         })
         $ids = @($ready | ForEach-Object { $_.metadata.uid } | Sort-Object -Unique)
         $targets = @($slices.items | ForEach-Object { $_.endpoints } | Where-Object {
-            $_.conditions.ready -eq $true -and !$_.conditions.terminating -and $_.targetRef.kind -eq 'Pod'
-        } | ForEach-Object { $_.targetRef.uid } | Sort-Object -Unique)
+            $_.conditions.ready -eq $true -and !$_.conditions.terminating
+        } | ForEach-Object {
+            if ($_.targetRef.kind -ne 'Pod' -or !$_.targetRef.uid) {
+                throw 'Ready endpoint lacks an identifiable Pod target. Inspect the lab Service and all slices.'
+            }
+            $_.targetRef.uid
+        } | Sort-Object -Unique)
         if ($ids.Count -eq $Count -and $targets.Count -eq $Count -and
             !(Compare-Object $ids $targets)) {
             Invoke-Ch020Kubectl -n ch020 exec client '--' wget -T 5 -t 1 -qO- http://web/ | Out-Host
@@ -883,17 +889,30 @@ do {
             $_.controller -and $_.uid -eq $cron.metadata.uid
         })
     })
-    if ($scheduled.Count -gt 0) { break }
+    if ($scheduled.Count -gt 0) {
+        $duplicates = @($scheduled | Group-Object { $_.metadata.annotations.$stampKey } | Where-Object Count -gt 1)
+        if ($duplicates.Count) { throw 'Multiple Jobs for one scheduled instant. Review execution history and task idempotency.' }
+        break
+    }
     if ((Get-Date) -ge $deadline) { throw 'Inspect CronJob events, version and scheduling' }
     Start-Sleep 5
 } while ($true)
+# Compare the original schedule with the manifest, independently of actual Job start time.
 $run = $scheduled[0].metadata.name
-$scheduled[0].metadata.annotations.$stampKey
+$rawStamp = $scheduled[0].metadata.annotations.$stampKey
+if ($rawStamp -is [datetime]) {
+    $stamp = $rawStamp.ToUniversalTime()
+} else {
+    $stamp = [DateTimeOffset]::Parse([string]$rawStamp, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+if (($stamp.Minute % 5) -ne 0 -or $stamp.Second -ne 0) { throw 'Check the original scheduled time against the five-minute UTC schedule' }
+$stamp.ToString('o')
 Invoke-Ch020Kubectl -n ch020 wait --for=condition=Complete &quot;job/$run&quot; --timeout=180s
 $scheduledLog = Invoke-Ch020Kubectl -n ch020 logs &quot;job/$run&quot;
 $scheduledLog
 if ($scheduledLog -notcontains 'periodic-check-ok') { throw 'Check scheduled output' }
 </code></pre>
+<p>The timestamp records the intended trigger. Job creation and Pod startup can occur later. This check can detect duplicates only among Jobs still present in the same sample. Use an idempotent task and durable execution records for production.</p>
 <p>Suspend future starts before the manual test. Suspension leaves existing Jobs running. A manually created Job can still run from the template.</p>
 <pre><code class="language-powershell">'{&quot;spec&quot;:{&quot;suspend&quot;:true}}' | Set-Content -ErrorAction Stop -Encoding ascii .\suspend.json
 Invoke-Ch020Kubectl -n ch020 patch cronjob periodic-check --type=merge --patch-file .\suspend.json
@@ -968,7 +987,7 @@ Cleanup confirmation:
 Final reviewer decision:
 </code></pre>
 <h3 id="153-scoring-and-pass-criteria">15.3 Scoring and pass criteria</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Category</th>
@@ -1101,7 +1120,7 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <li>[ ] Disposable resources cleaned up safely.</li>
 </ul>
 <h2 id="20-part-04-writing-milestone-and-next-chapter">20. Part 04 writing milestone and next chapter</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Chapter</th>
@@ -1161,4 +1180,4 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <hr />
 <p><a href="019-statefulsets-daemonsets-jobs-and-cronjobs.html">← Previous · 019</a> · <a href="../index.html">Chapter index</a> · <a href="021-kubernetes-scheduler-internals.html">Next · Chapter 021 — Kubernetes Scheduler Internals →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/020-workload-administration-and-recovery-lab.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/020-workload-administration-and-recovery-lab.md">Markdown source</a></footer></main></div></body></html>

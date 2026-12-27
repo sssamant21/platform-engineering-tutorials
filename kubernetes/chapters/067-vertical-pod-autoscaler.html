@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — Vertical Pod Autoscaler</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-a-recommendation-reaches-a-pod">2. How a recommendation reaches a Pod</a><a href="#3-requests-limits-and-scheduling">3. Requests, limits and scheduling</a><a href="#4-lab-1--check-the-installed-api">4. Lab 1 — Check the installed API</a><a href="#5-lab-2--define-the-baseline">5. Lab 2 — Define the baseline</a><a href="#6-lab-3--create-an-isolated-workload">6. Lab 3 — Create an isolated workload</a><a href="#7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</a><a href="#8-lab-5--interpret-vpa-recommendations">8. Lab 5 — Interpret VPA recommendations</a><a href="#9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</a><a href="#10-lab-7--analyze-resource-policy-and-limit-behavior">10. Lab 7 — Analyze resource policy and limit behavior</a><a href="#11-lab-8--vpa-and-hpa-interaction">11. Lab 8 — VPA and HPA interaction</a><a href="#12-lab-9--vpa-and-node-capacity-planning">12. Lab 9 — VPA and node capacity planning</a><a href="#13-lab-10--troubleshoot-missing-or-unexpected-recommendations">13. Lab 10 — Troubleshoot missing or unexpected recommendations</a><a href="#14-lab-11--stateful-database-adoption-tabletop">14. Lab 11 — Stateful database adoption tabletop</a><a href="#15-lab-12--production-rightsizing-incident-tabletop">15. Lab 12 — Production rightsizing incident tabletop</a><a href="#16-production-runbook">16. Production runbook</a><a href="#17-production-adoption-checklist">17. Production adoption checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><div class="kicker">Part 14 — Autoscaling and Capacity Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-067--vertical-pod-autoscaler">Chapter 067 — Vertical Pod Autoscaler</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-how-a-recommendation-reaches-a-pod">2. How a recommendation reaches a Pod</a><a href="#3-requests-limits-and-scheduling">3. Requests, limits and scheduling</a><a href="#4-lab-1--check-the-installed-api">4. Lab 1 — Check the installed API</a><a href="#5-lab-2--define-the-baseline">5. Lab 2 — Define the baseline</a><a href="#6-lab-3--create-an-isolated-workload">6. Lab 3 — Create an isolated workload</a><a href="#7-lab-4--configure-recommendation-only-vpa">7. Lab 4 — Configure recommendation-only VPA</a><a href="#8-lab-5--interpret-vpa-recommendations">8. Lab 5 — Interpret VPA recommendations</a><a href="#9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</a><a href="#10-lab-7--analyze-resource-policy-and-limit-behavior">10. Lab 7 — Analyze resource policy and limit behavior</a><a href="#11-lab-8--vpa-and-hpa-interaction">11. Lab 8 — VPA and HPA interaction</a><a href="#12-lab-9--vpa-and-node-capacity-planning">12. Lab 9 — VPA and node capacity planning</a><a href="#13-lab-10--troubleshoot-missing-or-unexpected-recommendations">13. Lab 10 — Troubleshoot missing or unexpected recommendations</a><a href="#14-lab-11--stateful-database-adoption-tabletop">14. Lab 11 — Stateful database adoption tabletop</a><a href="#15-lab-12--production-rightsizing-incident-tabletop">15. Lab 12 — Production rightsizing incident tabletop</a><a href="#16-production-runbook">16. Production runbook</a><a href="#17-production-adoption-checklist">17. Production adoption checklist</a><a href="#18-cleanup">18. Cleanup</a><a href="#19-references">19. References</a></aside><main><h1 id="chapter-067--vertical-pod-autoscaler">Chapter 067 — Vertical Pod Autoscaler</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management</strong><br />
 <strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
 <strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
@@ -36,7 +36,7 @@
 <li><strong>VPA target:</strong> recommended request value based on observed workload behavior and policy.</li>
 </ul>
 <h3 id="example">Example</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Resource</th>
@@ -194,7 +194,7 @@ kubectl --context $lab -n ch067 get vpa vpa-demo -o yaml
 </code></pre>
 <p>This hypothetical busy worker needs review. Its raw CPU estimate of 650m exceeds the 500m policy ceiling by 150m. Memory at 192Mi fits inside 64–256Mi and passes through unchanged. The sleeping demo may instead produce values near the floor. A capped target can hide demand, especially if throttling already suppresses measured usage.</p>
 <h3 id="meaning">Meaning</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -220,13 +220,29 @@ kubectl --context $lab -n ch067 get vpa vpa-demo -o yaml
 </tr>
 </tbody>
 </table></div>
-<pre><code class="language-powershell">kubectl --context $lab -n ch067 get vpa vpa-demo -o 'jsonpath={.status.recommendation.containerRecommendations}'
+<pre><code class="language-powershell">Confirm-Ch067Namespace
+$raw = kubectl --context $lab -n ch067 get deployment vpa-demo -o json
+if ($LASTEXITCODE -ne 0) { throw &quot;Cannot verify target&quot; }
+$target = $raw | ConvertFrom-Json -ErrorAction Stop
+$raw = kubectl --context $lab -n ch067 get vpa vpa-demo -o json
+if ($LASTEXITCODE -ne 0) { throw &quot;Cannot verify VPA&quot; }
+$vpa = $raw | ConvertFrom-Json -ErrorAction Stop
+$ref = $vpa.spec.targetRef
+if (!$workloadUid -or $target.metadata.uid -ne $workloadUid -or $target.metadata.deletionTimestamp -or
+    !$vpaUid -or $vpa.metadata.uid -ne $vpaUid -or $vpa.metadata.deletionTimestamp -or
+    $vpa.spec.updatePolicy.updateMode -cne 'Off' -or $ref.apiVersion -cne 'apps/v1' -or
+    $ref.kind -cne 'Deployment' -or $ref.name -cne 'vpa-demo') { throw &quot;Target or policy changed&quot; }
+$worker = @($vpa.status.recommendation.containerRecommendations | Where-Object containerName -eq worker)
+if ($worker.Count -ne 1 -or !$worker[0].target.cpu -or !$worker[0].target.memory) {
+    throw &quot;Worker recommendation incomplete. Check history and section 13 before scoring.&quot;
+}
+$worker[0] | ConvertTo-Json -Depth 6
 kubectl --context $lab -n ch067 describe vpa vpa-demo
 </code></pre>
 <p>Repeat the Pod inspection from section 6. A new status alone should leave requests and UIDs unchanged in <code>Off</code>. Investigate other controllers or rollouts if they differ.</p>
 <p><strong>Expected:</strong> compare recommendation with real traffic, memory peaks and application performance. A recommendation is an input to engineering judgment, not an automatic production change authorization.</p>
 <h2 id="9-lab-6--evaluate-vpa-update-modes-and-disruption">9. Lab 6 — Evaluate VPA update modes and disruption</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Update mode</th>
@@ -309,7 +325,7 @@ kubectl --context $lab -n ch067 describe vpa vpa-demo
 <p>If HPA scales on CPU utilization relative to CPU requests while VPA changes CPU requests, the denominator changes. This can cause feedback and unstable scaling decisions.</p>
 <p>At 150m usage per Pod, changing every CPU request from 200m to 400m moves utilization from 75% to 37.5%. With four Ready replicas and a 60% target, the simplified HPA calculation changes from ceil(4 × 75 / 60) = 5 to ceil(4 × 37.5 / 60) = 3. This assumes complete metrics and ignores stabilization and scaling policies. Traffic has not changed.</p>
 <h3 id="safer-design-patterns">Safer design patterns</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Workload</th>
@@ -371,7 +387,7 @@ kubectl --context $lab -n ch067 top pods --containers
 kubectl --context $lab -n ch067 get events '--sort-by=.metadata.creationTimestamp'
 </code></pre>
 <h3 id="troubleshooting-matrix">Troubleshooting matrix</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -532,10 +548,10 @@ kubectl --context $lab -n ch067 get 'deployments,pods,vpa'
 <li><a href="https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler">Vertical Pod Autoscaler (Autoscaler repository)</a></li>
 <li><a href="https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/README.md">VPA README and deployment guidance</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource Management for Pods and Containers</a></li>
-<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
 <li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/">In-place Pod Resize</a></li>
 </ul>
 <hr />
 <p><a href="066-horizontal-pod-autoscaler.html">← Previous · 066</a> · <a href="../index.html">Chapter index</a> · <a href="068-cluster-autoscaler-and-karpenter.html">Next · Chapter 068 — Cluster Autoscaler and Karpenter →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/067-vertical-pod-autoscaler.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/067-vertical-pod-autoscaler.md">Markdown source</a></footer></main></div></body></html>

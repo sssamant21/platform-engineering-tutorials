@@ -1,7 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 070 — Kubernetes Performance and Scaling Project</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-capstone-scenario-and-mission">1. Capstone scenario and mission</a><a href="#2-safety-ownership-and-prerequisites">2. Safety, ownership and prerequisites</a><a href="#3-reference-architecture-and-scaling-boundaries">3. Reference architecture and scaling boundaries</a><a href="#4-deliverables-and-evidence">4. Deliverables and evidence</a><a href="#5-lab-1--establish-customer-slos-and-the-baseline">5. Lab 1 — Establish customer SLOs and the baseline</a><a href="#6-lab-2--define-a-safe-load-test-profile">6. Lab 2 — Define a safe load-test profile</a><a href="#7-lab-3--diagnose-cpu-and-memory-constraints">7. Lab 3 — Diagnose CPU and memory constraints</a><a href="#8-lab-4--validate-hpa-scaling-decisions">8. Lab 4 — Validate HPA scaling decisions</a><a href="#9-lab-5--review-vpa-recommendations-without-disruption">9. Lab 5 — Review VPA recommendations without disruption</a><a href="#10-lab-6--investigate-pending-pods-and-node-provisioning">10. Lab 6 — Investigate Pending Pods and node provisioning</a><a href="#11-lab-7--network-and-storage-performance-review">11. Lab 7 — Network and storage performance review</a><a href="#12-lab-8--model-downstream-datastore-capacity">12. Lab 8 — Model downstream datastore capacity</a><a href="#13-lab-9--forecast-growth-and-failure-zone-headroom">13. Lab 9 — Forecast growth and failure-zone headroom</a><a href="#14-lab-10--staging-only-scaling-exercise">14. Lab 10 — Staging-only scaling exercise</a><a href="#15-lab-11--production-performance-incident-tabletop">15. Lab 11 — Production performance incident tabletop</a><a href="#16-lab-12--performance-and-scaling-acceptance-report">16. Lab 12 — Performance and scaling acceptance report</a><a href="#17-operational-troubleshooting-matrix">17. Operational troubleshooting matrix</a><a href="#18-production-rollout-and-rollback-runbook">18. Production rollout and rollback runbook</a><a href="#19-final-capstone-acceptance-checklist">19. Final capstone acceptance checklist</a><a href="#20-cleanup">20. Cleanup</a><a href="#21-references">21. References</a></aside><main><div class="kicker">Part 14 — Autoscaling and Capacity Management</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><p><a href="../LAB-061-070.html">Lab results and remaining checks for Chapters 061–070</a></p><h1 id="chapter-070--kubernetes-performance-and-scaling-project">Chapter 070 — Kubernetes Performance and Scaling Project</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management (final capstone)</strong><br><strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br><strong>Audience:</strong> SRE, DBRE, Kubernetes platform engineers, application owners<br><strong>Prerequisites:</strong> Chapters 066–069; kubectl; Windows PowerShell; approved staging cluster; Metrics Server; optional Prometheus/Grafana; approved load-generation image</p>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-scenario-and-mission">1. Capstone scenario and mission</a><a href="#2-safety-ownership-and-prerequisites">2. Safety, ownership and prerequisites</a><a href="#3-reference-architecture-and-scaling-boundaries">3. Reference architecture and scaling boundaries</a><a href="#4-deliverables-and-evidence">4. Deliverables and evidence</a><a href="#5-lab-1--establish-customer-slos-and-the-baseline">5. Lab 1 — Establish customer SLOs and the baseline</a><a href="#6-lab-2--define-a-safe-load-test-profile">6. Lab 2 — Define a safe load-test profile</a><a href="#7-lab-3--diagnose-cpu-and-memory-constraints">7. Lab 3 — Diagnose CPU and memory constraints</a><a href="#8-lab-4--validate-hpa-scaling-decisions">8. Lab 4 — Validate HPA scaling decisions</a><a href="#9-lab-5--review-vpa-recommendations-without-disruption">9. Lab 5 — Review VPA recommendations without disruption</a><a href="#10-lab-6--investigate-pending-pods-and-node-provisioning">10. Lab 6 — Investigate Pending Pods and node provisioning</a><a href="#11-lab-7--network-and-storage-performance-review">11. Lab 7 — Network and storage performance review</a><a href="#12-lab-8--model-downstream-datastore-capacity">12. Lab 8 — Model downstream datastore capacity</a><a href="#13-lab-9--forecast-growth-and-failure-zone-headroom">13. Lab 9 — Forecast growth and failure-zone headroom</a><a href="#14-lab-10--staging-only-scaling-exercise">14. Lab 10 — Staging-only scaling exercise</a><a href="#15-lab-11--production-performance-incident-tabletop">15. Lab 11 — Production performance incident tabletop</a><a href="#16-lab-12--performance-and-scaling-acceptance-report">16. Lab 12 — Performance and scaling acceptance report</a><a href="#17-operational-troubleshooting-matrix">17. Operational troubleshooting matrix</a><a href="#18-production-rollout-and-rollback-runbook">18. Production rollout and rollback runbook</a><a href="#19-final-capstone-acceptance-checklist">19. Final capstone acceptance checklist</a><a href="#20-cleanup">20. Cleanup</a><a href="#21-references">21. References</a></aside><main><h1 id="chapter-070--kubernetes-performance-and-scaling-project">Chapter 070 — Kubernetes Performance and Scaling Project</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 14 — Autoscaling and Capacity Management (final capstone)</strong><br />
+<strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes platform engineers, application owners<br />
+<strong>Prerequisites:</strong> Chapters 066–069; kubectl; Windows PowerShell; approved staging cluster; Metrics Server; optional Prometheus/Grafana; approved load-generation image</p>
 <h2 id="1-capstone-scenario-and-mission">1. Capstone scenario and mission</h2>
 <p>A customer-facing API runs on EKS or AKS with four replicas. Traffic rises by 3×, p95 latency increases from 250 ms to 1.8 s, and 5xx errors reach 4%. HPA recommends twelve replicas, but only eight become Ready; other Pods are Pending. Some nodes are close to memory request saturation. Database connection acquisition latency rises, and a storage-backed batch job competes for throughput. The team must decide whether to change HPA, VPA, node provisioning, workload requests or downstream capacity.</p>
 <p><strong>Mission:</strong> establish a reproducible baseline, identify actual bottlenecks, test bounded scaling changes, verify SLOs and dependency safety, and produce a production-ready scaling plan with cost and failure-zone headroom.</p>
@@ -51,7 +54,8 @@ kubectl --context $lab api-resources | Select-String -Pattern 'verticalpodautosc
 <th>What it can establish</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>Application benchmark, sections 5–13</td>
 <td>Approved generator through the staging ingress, API and test dependencies</td>
 <td>Customer-facing throughput, latency and dependency limits under a documented traffic mix</td>
@@ -61,8 +65,9 @@ kubectl --context $lab api-resources | Select-String -Pattern 'verticalpodautosc
 <td>One client Pod through an internal Service to CPU workers</td>
 <td>Whether measured CPU changes drive a bounded HPA response and recovery</td>
 </tr>
-</tbody></table>
-</div><p>The HPA writes the target replica count. The Deployment manages ReplicaSets, and the scheduler places their Pods. If an eligible Pod cannot fit, a node autoscaler may provision capacity. VPA in <code>Off</code> mode supplies sizing advice. An increase in desired replicas is only the first step. Record admission, scheduling, readiness and successful requests separately.</p>
+</tbody>
+</table></div>
+<p>The HPA writes the target replica count. The Deployment manages ReplicaSets, and the scheduler places their Pods. If an eligible Pod cannot fit, a node autoscaler may provision capacity. VPA in <code>Off</code> mode supplies sizing advice. An increase in desired replicas is only the first step. Record admission, scheduling, readiness and successful requests separately.</p>
 <h2 id="4-deliverables-and-evidence">4. Deliverables and evidence</h2>
 <div style="overflow-x:auto" tabindex="0"><table>
 <thead>
@@ -71,7 +76,8 @@ kubectl --context $lab api-resources | Select-String -Pattern 'verticalpodautosc
 <th>Required content</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>Baseline</td>
 <td>Traffic, latency, errors, resources, replica counts</td>
 </tr>
@@ -111,8 +117,9 @@ kubectl --context $lab api-resources | Select-String -Pattern 'verticalpodautosc
 <td>Acceptance sign-off</td>
 <td>SLO, safety, rollback and operational ownership</td>
 </tr>
-</tbody></table>
-</div><h2 id="5-lab-1--establish-customer-slos-and-the-baseline">5. Lab 1 — Establish customer SLOs and the baseline</h2>
+</tbody>
+</table></div>
+<h2 id="5-lab-1--establish-customer-slos-and-the-baseline">5. Lab 1 — Establish customer SLOs and the baseline</h2>
 <p>For the application benchmark, choose an authorized staging service. Capture 15 minutes at steady baseline load after warm-up. Use the same build, request mix, datasets and observation windows for comparison runs. If you only have the demo cluster, proceed to section 14 and use the other labs as tabletop exercises.</p>
 <pre><code class="language-powershell">$ns = Read-Host 'Staging application namespace'
 $deployment = Read-Host 'Deployment name'
@@ -151,7 +158,8 @@ Cloud spend per hour:
 <th>Purpose</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>Baseline</td>
 <td>15 min</td>
 <td>1×</td>
@@ -175,8 +183,9 @@ Cloud spend per hour:
 <td>1×</td>
 <td>Observe scale-down and stabilization</td>
 </tr>
-</tbody></table>
-</div><p>For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. If the generator drops iterations, report the shortfall separately. A low error rate at reduced demand cannot prove peak capacity.</p>
+</tbody>
+</table></div>
+<p>For example, if 1× is 20 requests/s, the linear ramp averages 40 requests/s and peak is 60 requests/s. The four phases offer 18,000 + 24,000 + 36,000 + 12,000 = 90,000 requests in 45 minutes before retries. Disable retries for this example. Use one request per scheduled iteration and bound the number of simultaneous clients. If the generator drops iterations, report the shortfall separately. A low error rate at reduced demand cannot prove peak capacity.</p>
 <p><strong>Abort immediately</strong> if staging crosses agreed error, latency, memory, DB pool or spend limits; the thresholds must be set before execution. Keep test data isolated and clean up safely.</p>
 <h3 id="example-decision-rules">Example decision rules</h3>
 <p>Replace these hypothetical values with approved thresholds before sending traffic. During each complete one-minute peak window require p95 ≤ 400 ms and fewer than 1% failed attempts. Count each timeout, transport failure or failed HTTP response once. For 3600 attempts, 35 failures pass the error threshold and 36 fail. Report successful throughput and dropped iterations separately. Compare p95 using the same population of completed requests and report timeouts alongside it.</p>
@@ -201,24 +210,24 @@ kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
 <p>Use one cluster and deduplicated scrape sources. Narrow the example selectors to the application namespace and Pods. Read the results in cores, bytes and fraction of CPU enforcement periods throttled. Five-minute rates can span phase boundaries. Use the generator's one-minute samples for section 6 decisions.</p>
 <p>For a classic Prometheus histogram with the following example name, pool bucket rates across replicas before estimating p95. Replace the metric and labels with the actual instrumented endpoint. The result is seconds. Do not average per-Pod percentiles.</p>
 <pre><code class="language-promql">histogram_quantile(0.95,
-  sum by (le) (rate(http_request_duration_seconds_bucket{job="staging-api"}[1m]))
+  sum by (le) (rate(http_request_duration_seconds_bucket{job=&quot;staging-api&quot;}[1m]))
 )
 </code></pre>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  rate(container_cpu_usage_seconds_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+  rate(container_cpu_usage_seconds_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 </code></pre>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  container_memory_working_set_bytes{namespace!="",pod!="",container!="",container!="POD"}
+  container_memory_working_set_bytes{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}
 )
 </code></pre>
 <pre><code class="language-promql">sum by (namespace, pod, container) (
-  rate(container_cpu_cfs_throttled_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+  rate(container_cpu_cfs_throttled_periods_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
 )
 /
 (
   sum by (namespace, pod, container) (
-    rate(container_cpu_cfs_periods_total{namespace!="",pod!="",container!="",container!="POD"}[5m])
+    rate(container_cpu_cfs_periods_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,container!=&quot;&quot;,container!=&quot;POD&quot;}[5m])
   ) &gt; 0
 )
 </code></pre>
@@ -264,7 +273,8 @@ kubectl --context $lab -n $ns get vpa $vpa -o yaml
 <th>Required answer</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>Are requests oversized?</td>
 <td>Compare p95/peak and forecast</td>
 </tr>
@@ -288,8 +298,9 @@ kubectl --context $lab -n $ns get vpa $vpa -o yaml
 <td>Should updates be automated?</td>
 <td>Document evidence and approval</td>
 </tr>
-</tbody></table>
-</div><p><strong>Expected:</strong> a recommendation-only sizing proposal, not automatic production evictions.</p>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> a recommendation-only sizing proposal, not automatic production evictions.</p>
 <h2 id="10-lab-6--investigate-pending-pods-and-node-provisioning">10. Lab 6 — Investigate Pending Pods and node provisioning</h2>
 <pre><code class="language-powershell">kubectl --context $lab -n $ns get pods '--field-selector=status.phase=Pending' -o wide
 kubectl --context $lab -n $ns get events '--sort-by=.metadata.creationTimestamp'
@@ -314,7 +325,8 @@ kubectl --context $lab -n kube-system get configmap cluster-autoscaler-status -o
 <th>Provisioning investigation</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>Insufficient CPU/memory</td>
 <td>Node allocatable, requests, eligible instance types</td>
 </tr>
@@ -346,13 +358,14 @@ kubectl --context $lab -n kube-system get configmap cluster-autoscaler-status -o
 <td>Max Pods per node</td>
 <td>Kubelet/CNI Pod density</td>
 </tr>
-</tbody></table>
-</div><p><strong>Expected:</strong> distinguish scheduler constraints, autoscaler decisions, cloud launch and node bootstrap.</p>
+</tbody>
+</table></div>
+<p><strong>Expected:</strong> distinguish scheduler constraints, autoscaler decisions, cloud launch and node bootstrap.</p>
 <h2 id="11-lab-7--network-and-storage-performance-review">11. Lab 7 — Network and storage performance review</h2>
 <h3 id="network">Network</h3>
-<pre><code class="language-promql">sum by (namespace, pod) (rate(container_network_receive_bytes_total{namespace!="",pod!="",interface!="lo"}[5m]))
+<pre><code class="language-promql">sum by (namespace, pod) (rate(container_network_receive_bytes_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,interface!=&quot;lo&quot;}[5m]))
 </code></pre>
-<pre><code class="language-promql">sum by (namespace, pod) (rate(container_network_transmit_bytes_total{namespace!="",pod!="",interface!="lo"}[5m]))
+<pre><code class="language-promql">sum by (namespace, pod) (rate(container_network_transmit_bytes_total{namespace!=&quot;&quot;,pod!=&quot;&quot;,interface!=&quot;lo&quot;}[5m]))
 </code></pre>
 <p>The rates are bytes/s. Verify interface labels, exclude duplicate observations and account for host networking. Inspect packet drops, retransmits, conntrack pressure, CoreDNS timeouts, Pod IP capacity and cloud networking limits where metrics are available.</p>
 <h3 id="storage">Storage</h3>
@@ -442,10 +455,10 @@ spec:
             runAsUser: 10001
             allowPrivilegeEscalation: false
             capabilities:
-              drop: ["ALL"]
+              drop: [&quot;ALL&quot;]
             seccompProfile:
               type: RuntimeDefault
-          command: ["python", "-u", "-c"]
+          command: [&quot;python&quot;, &quot;-u&quot;, &quot;-c&quot;]
           args:
             - |
               import time
@@ -456,19 +469,19 @@ spec:
                       pass
 
                   def do_GET(self):
-                      if self.path == "/work":
+                      if self.path == &quot;/work&quot;:
                           until = time.process_time() + 0.04
                           while time.process_time() &lt; until:
                               pass
-                      elif self.path != "/ready":
+                      elif self.path != &quot;/ready&quot;:
                           self.send_error(404)
                           return
                       self.send_response(200)
                       self.end_headers()
-                      self.wfile.write(b"ok")
+                      self.wfile.write(b&quot;ok&quot;)
 
-              if __name__ == "__main__":
-                  HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+              if __name__ == &quot;__main__&quot;:
+                  HTTPServer((&quot;0.0.0.0&quot;, 8080), Handler).serve_forever()
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -543,7 +556,7 @@ kubectl --context $lab -n ch070 get endpointslices -l 'kubernetes.io/service-nam
 <p>Wait for one Ready worker, a ready Service endpoint and numeric CPU utilization below 60%. If metrics remain unknown, stop and inspect HPA conditions. The target is 30m per worker for the single-container template.</p>
 <h3 id="generate-traffic-and-record-recovery">Generate traffic and record recovery</h3>
 <p>Save <code>ch070-load.yaml</code>. The client opens a fresh connection per request and stops after three cumulative errors, 900 attempts or about 180 seconds. The summary reports nearest-rank p95 for successful requests only. It excludes errors, which are counted separately.</p>
-<p>The load loop runs for up to about 180 seconds. The <a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/">Pod active deadline</a> counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see <code>DeadlineExceeded</code>, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.</p>
+<p>The load loop runs for up to about 180 seconds. The <a href="https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/">Pod active deadline</a> counts from the Pod start time on the node, including image preparation and Python startup. This lab allows 360 seconds in total so a slow start can still leave time for the request loop. Keep the deadline finite. If you see <code>DeadlineExceeded</code>, compare the Pod start time, container start time, Events and client summary. Record the run as incomplete if the summary is missing, even when the HPA added replicas.</p>
 <pre><code class="language-yaml">apiVersion: v1
 kind: Pod
 metadata:
@@ -565,17 +578,17 @@ spec:
         runAsUser: 10001
         allowPrivilegeEscalation: false
         capabilities:
-          drop: ["ALL"]
+          drop: [&quot;ALL&quot;]
         seccompProfile:
           type: RuntimeDefault
-      command: ["python", "-u", "-c"]
+      command: [&quot;python&quot;, &quot;-u&quot;, &quot;-c&quot;]
       args:
         - |
           import http.client
           import time
           import math
 
-          def run(host="scaling-demo", seconds=180, attempts=900):
+          def run(host=&quot;scaling-demo&quot;, seconds=180, attempts=900):
               start = time.monotonic()
               good = bad = 0
               times = []
@@ -585,9 +598,9 @@ spec:
                   sent = time.monotonic()
                   conn = http.client.HTTPConnection(host, timeout=3)
                   try:
-                      conn.request("GET", "/work")
+                      conn.request(&quot;GET&quot;, &quot;/work&quot;)
                       reply = conn.getresponse()
-                      if reply.status == 200 and reply.read() == b"ok":
+                      if reply.status == 200 and reply.read() == b&quot;ok&quot;:
                           good += 1
                           times.append((time.monotonic() - sent) * 1000)
                       else:
@@ -601,11 +614,11 @@ spec:
                   time.sleep(0.2)
               elapsed = time.monotonic() - start
               p95 = sorted(times)[math.ceil(0.95 * good) - 1] if good else None
-              print("success", good, "errors", bad, "seconds", round(elapsed, 2),
-                    "success_rps", good / elapsed if elapsed else 0, "success_p95_ms", p95)
+              print(&quot;success&quot;, good, &quot;errors&quot;, bad, &quot;seconds&quot;, round(elapsed, 2),
+                    &quot;success_rps&quot;, good / elapsed if elapsed else 0, &quot;success_p95_ms&quot;, p95)
               return good &gt; 0 and bad == 0
 
-          if __name__ == "__main__":
+          if __name__ == &quot;__main__&quot;:
               raise SystemExit(0 if run() else 1)
       resources:
         requests:
@@ -616,34 +629,93 @@ spec:
           memory: 64Mi
 </code></pre>
 <p>If unrelated workloads are affected or monitoring fails, interrupt polling and run the first cleanup block in section 20 immediately. Ctrl+C alone leaves the client running.</p>
+<p>The next block samples the named HPA and Deployment for 10 minutes unless a failure interrupts it. Keep the full output. It checks for high CPU and then at least two Ready replicas while the client is Running. It requires a healthy one-replica sample after client completion at the last observed point. If any required phase is missing, record the exercise as inconclusive. Confirm AbleToScale and ScalingActive are both true when scoring a sample. Polls are separate API reads and can miss short transitions. Check scaling Events, rollout history and other writers before attributing the change to the HPA. If any command fails during load, follow section 20 to stop the client.</p>
 <pre><code class="language-powershell">Confirm-Ch070Namespace
+function Get-Ch070Scale {
+    $raw = kubectl --context $lab -n ch070 '--request-timeout=10s' get hpa scaling-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw &quot;HPA read failed. Follow section 20 if traffic is running.&quot; }
+    $h = $raw | ConvertFrom-Json -ErrorAction Stop
+    $raw = kubectl --context $lab -n ch070 '--request-timeout=10s' get deployment scaling-demo -o json
+    if ($LASTEXITCODE -ne 0) { throw &quot;Deployment read failed. Follow section 20 if traffic is running.&quot; }
+    $d = $raw | ConvertFrom-Json -ErrorAction Stop
+    $ref = $h.spec.scaleTargetRef
+    $metric = @($h.spec.metrics)
+    if (!$h.metadata.uid -or !$d.metadata.uid -or $h.metadata.deletionTimestamp -or
+        $d.metadata.deletionTimestamp -or $ref.name -cne $d.metadata.name -or
+        $ref.kind -cne 'Deployment' -or $ref.apiVersion -cne 'apps/v1' -or
+        $metric.Count -ne 1 -or $metric[0].resource.name -ne 'cpu' -or
+        $metric[0].resource.target.averageUtilization -ne 60 -or
+        $h.spec.minReplicas -ne 1 -or $h.spec.maxReplicas -ne 3) {
+        throw &quot;Unexpected HPA or target. Reassess the exercise.&quot;
+    }
+    $cpu = @($h.status.currentMetrics | Where-Object { $_.type -eq 'Resource' -and $_.resource.name -eq 'cpu' })
+    $pct = if ($cpu.Count -eq 1) { $cpu[0].resource.current.averageUtilization }
+    $active = @($h.status.conditions | Where-Object { $_.type -eq 'ScalingActive' -and $_.status -eq 'True' })
+    $able = @($h.status.conditions | Where-Object { $_.type -eq 'AbleToScale' -and $_.status -eq 'True' })
+    $healthy = $able.Count -eq 1 -and $active.Count -eq 1 -and $null -ne $pct -and $pct -ge 0
+    $current = $d.metadata.generation -and $d.status.observedGeneration -eq $d.metadata.generation
+    $idle = $healthy -and $pct -lt 60 -and $current -and $h.status.desiredReplicas -eq 1 -and
+        $h.status.currentReplicas -eq 1 -and $d.spec.replicas -eq 1 -and $d.status.replicas -eq 1 -and
+        $d.status.updatedReplicas -eq 1 -and $d.status.readyReplicas -eq 1 -and $d.status.availableReplicas -eq 1
+    [pscustomobject]@{
+        UTC = [DateTime]::UtcNow.ToString('o')
+        HpaUid = $h.metadata.uid
+        TargetUid = $d.metadata.uid
+        CPU = $pct
+        Desired = $h.status.desiredReplicas
+        Ready = $d.status.readyReplicas
+        HighCPU = ($healthy -and $pct -gt 60)
+        Expanded = ($healthy -and $current -and $h.status.desiredReplicas -ge 2 -and
+            $d.spec.replicas -ge 2 -and $d.status.readyReplicas -ge 2 -and $d.status.updatedReplicas -ge 2)
+        Idle = $idle
+    }
+}
+$baseline = Get-Ch070Scale
+$baseline
+if (!$baseline.Idle) { throw &quot;Wait for a healthy one-replica baseline before starting traffic&quot; }
 $clientUid = kubectl --context $lab -n ch070 create -f .\ch070-load.yaml -o 'jsonpath={.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw "Verify client creation and stop any partial run" }
+if ($LASTEXITCODE -ne 0 -or !$clientUid) { throw &quot;Verify client creation and stop any partial run&quot; }
 function Get-Ch070Client {
     $raw = kubectl --context $lab -n ch070 '--request-timeout=10s' get pod load-client -o json
-    if ($LASTEXITCODE -ne 0) { throw "Cannot verify client. Inspect the lab before cleanup." }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Cannot verify client. Inspect the lab before cleanup.&quot; }
     $client = $raw | ConvertFrom-Json
     if (!$clientUid -or $client.metadata.uid -ne $clientUid -or $client.metadata.deletionTimestamp) {
-        throw "Client identity changed. Reassess before any deletion."
+        throw &quot;Client identity changed. Reassess before any deletion.&quot;
     }
     $client
 }
+$highSeen = $expandedSeen = $recovered = $false
 $timer = [Diagnostics.Stopwatch]::StartNew()
 do {
-    [DateTime]::UtcNow.ToString('o')
-    kubectl --context $lab -n ch070 '--request-timeout=10s' get 'hpa,deployment,pods'
-    if ($LASTEXITCODE -ne 0) { throw 'Stop client using section 20' }
+    $prior = Get-Ch070Client
+    $point = Get-Ch070Scale
     $sample = Get-Ch070Client
-    if ($sample.status.phase -eq 'Failed') { break }
+    if ($point.HpaUid -ne $baseline.HpaUid -or $point.TargetUid -ne $baseline.TargetUid) {
+        throw &quot;Autoscaler or Deployment replaced. Stop traffic using section 20.&quot;
+    }
+    $phase = $sample.status.phase
+    $point | Select-Object UTC,CPU,Desired,Ready,Idle,@{Name='Client';Expression={$phase}} | Format-List
+    if ($phase -eq 'Failed') { break }
+    if ($prior.status.phase -eq 'Running' -and $phase -eq 'Running') {
+        if ($point.HighCPU) { $highSeen = $true }
+        if ($highSeen -and $point.Expanded) { $expandedSeen = $true }
+    }
+    if ($prior.status.phase -eq 'Succeeded' -and $phase -eq 'Succeeded') {
+        $recovered = $expandedSeen -and $point.Idle
+    }
     Start-Sleep -Seconds 15
 } while ($timer.Elapsed.TotalSeconds -lt 600)
-kubectl --context $lab -n ch070 logs load-client --timestamps
-if ($LASTEXITCODE -ne 0) { throw "Missing client summary. Preserve evidence and clean up." }
+$summary = @(kubectl --context $lab -n ch070 '--request-timeout=10s' logs load-client -c load '--tail=10')
+if ($LASTEXITCODE -ne 0) { throw &quot;Missing client summary. Preserve evidence and clean up.&quot; }
+$summary
 $client = Get-Ch070Client
-$result = $client.status.containerStatuses | Where-Object { $_.name -eq 'load' }
-if ($client.status.phase -ne 'Succeeded' -or $result.state.terminated.exitCode -ne 0) {
-    throw "Load did not complete successfully. Inspect the client and follow cleanup."
+$result = @($client.status.containerStatuses | Where-Object name -eq load)
+if ($client.status.phase -ne 'Succeeded' -or $result.Count -ne 1 -or $result[0].restartCount -ne 0 -or
+    $result[0].state.terminated.exitCode -ne 0 -or $summary.Count -ne 1 -or
+    $summary[0] -cnotmatch '^success [1-9][0-9]* errors 0 seconds [0-9]+(?:\.[0-9]+)? success_rps [0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)? success_p95_ms [0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$') {
+    throw &quot;Client success unverified. Inspect the client and follow section 20.&quot;
 }
+if (!$recovered) { throw &quot;Incomplete scaling evidence. Inspect samples and Events before cleanup.&quot; }
 kubectl --context $lab -n ch070 describe hpa scaling-demo
 kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestamp'
 </code></pre>
@@ -674,7 +746,8 @@ kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestam
 <th>What would weaken it?</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>NodePool ceiling blocks placement</td>
 <td>Scheduler CPU shortage and rejected provisioning for that pool</td>
 <td>Eligible capacity exists but a required zone or label excludes it</td>
@@ -689,8 +762,9 @@ kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestam
 <td>Request traces spend most time waiting for a pool slot or Redis</td>
 <td>Waits remain small during slow requests</td>
 </tr>
-</tbody></table>
-</div><p>Use approved load shedding to protect dependencies while checking the pool budget. Restore a small traffic increment only after waits and errors recover. Reverse that increment if latency worsens. Raising the NodePool limit alone cannot restore the three unhealthy endpoints.</p>
+</tbody>
+</table></div>
+<p>Use approved load shedding to protect dependencies while checking the pool budget. Restore a small traffic increment only after waits and errors recover. Reverse that increment if latency worsens. Raising the NodePool limit alone cannot restore the three unhealthy endpoints.</p>
 <h2 id="16-lab-12--performance-and-scaling-acceptance-report">16. Lab 12 — Performance and scaling acceptance report</h2>
 <h3 id="beforeafter-comparison">Before/after comparison</h3>
 <div style="overflow-x:auto" tabindex="0"><table>
@@ -703,7 +777,8 @@ kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestam
 <th>Acceptance</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>Requests/sec</td>
 <td>Record</td>
 <td>Record</td>
@@ -780,8 +855,9 @@ kubectl --context $lab -n ch070 get events '--sort-by=.metadata.creationTimestam
 <td>Record</td>
 <td>Within approved budget</td>
 </tr>
-</tbody></table>
-</div><p>Repeat the same peak demand before and after one controlled change. Record offered, attempted and successful rates, retries, dropped iterations, timeout counts and phase durations. Mark each result pass, fail or untested. A missing dependency measurement leaves that gate open. Keep the synthetic demo in a separate evidence row.</p>
+</tbody>
+</table></div>
+<p>Repeat the same peak demand before and after one controlled change. Record offered, attempted and successful rates, retries, dropped iterations, timeout counts and phase durations. Mark each result pass, fail or untested. A missing dependency measurement leaves that gate open. Keep the synthetic demo in a separate evidence row.</p>
 <h3 id="sign-off">Sign-off</h3>
 <pre><code class="language-text">Cluster / namespace:
 Load profile / test owner:
@@ -812,7 +888,8 @@ Technical review:
 <th>Next evidence</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>HPA shows unknown metrics</td>
 <td>Metrics Server/adapter</td>
 <td>HPA Events, Metrics API</td>
@@ -867,8 +944,9 @@ Technical review:
 <td>Scaling inefficiency</td>
 <td>Replica, node and cost timelines</td>
 </tr>
-</tbody></table>
-</div><h2 id="18-production-rollout-and-rollback-runbook">18. Production rollout and rollback runbook</h2>
+</tbody>
+</table></div>
+<h2 id="18-production-rollout-and-rollback-runbook">18. Production rollout and rollback runbook</h2>
 <h3 id="pre-change">Pre-change</h3>
 <ol>
 <li>Freeze baseline and capture exact versions/configuration.</li>
@@ -899,32 +977,32 @@ Technical review:
 <p><strong>Do not roll back blindly</strong> when schema/data changes or stateful failover make reversal unsafe; obtain application/DBRE approval.</p>
 <h2 id="19-final-capstone-acceptance-checklist">19. Final capstone acceptance checklist</h2>
 <ul>
-<li><input disabled type="checkbox"> Cluster and namespace verified; staging safety gates documented.</li>
-<li><input disabled type="checkbox"> Baseline SLIs, resource usage and dependency metrics captured.</li>
-<li><input disabled type="checkbox"> Load profile and abort thresholds approved.</li>
-<li><input disabled type="checkbox"> CPU, memory, network and storage bottlenecks assessed.</li>
-<li><input disabled type="checkbox"> HPA metrics, scaling behavior and conditions evaluated.</li>
-<li><input disabled type="checkbox"> VPA recommendation-only sizing reviewed or marked not installed.</li>
-<li><input disabled type="checkbox"> Cluster Autoscaler/Karpenter provisioning assessed.</li>
-<li><input disabled type="checkbox"> Pending Pods and readiness issues classified separately.</li>
-<li><input disabled type="checkbox"> PostgreSQL/Redis/Kafka or other dependency budgets modeled.</li>
-<li><input disabled type="checkbox"> One-node and one-zone failure headroom calculated.</li>
-<li><input disabled type="checkbox"> Bounded staging scaling demonstration completed or marked not run.</li>
-<li><input disabled type="checkbox"> Multi-layer incident tabletop completed.</li>
-<li><input disabled type="checkbox"> Before/after performance and cost evidence documented.</li>
-<li><input disabled type="checkbox"> Production rollout and rollback plan reviewed.</li>
-<li><input disabled type="checkbox"> Runtime validation and independent technical review completed before marking Lab Validated.</li>
+<li>[ ] Cluster and namespace verified; staging safety gates documented.</li>
+<li>[ ] Baseline SLIs, resource usage and dependency metrics captured.</li>
+<li>[ ] Load profile and abort thresholds approved.</li>
+<li>[ ] CPU, memory, network and storage bottlenecks assessed.</li>
+<li>[ ] HPA metrics, scaling behavior and conditions evaluated.</li>
+<li>[ ] VPA recommendation-only sizing reviewed or marked not installed.</li>
+<li>[ ] Cluster Autoscaler/Karpenter provisioning assessed.</li>
+<li>[ ] Pending Pods and readiness issues classified separately.</li>
+<li>[ ] PostgreSQL/Redis/Kafka or other dependency budgets modeled.</li>
+<li>[ ] One-node and one-zone failure headroom calculated.</li>
+<li>[ ] Bounded staging scaling demonstration completed or marked not run.</li>
+<li>[ ] Multi-layer incident tabletop completed.</li>
+<li>[ ] Before/after performance and cost evidence documented.</li>
+<li>[ ] Production rollout and rollback plan reviewed.</li>
+<li>[ ] Runtime validation and independent technical review completed before marking Lab Validated.</li>
 </ul>
 <h2 id="20-cleanup">20. Cleanup</h2>
 <p>Use the original session. During a normal run save logs before deleting the client. During an abort prioritize stopping traffic. Verify the resources still belong to this exercise.</p>
 <pre><code class="language-powershell"># Stop on concurrent changes. The identity read and deletion are separate requests.
 Confirm-Ch070Namespace
 $remaining = kubectl --context $lab -n ch070 get pod load-client --ignore-not-found -o 'jsonpath={.metadata.uid}'
-if ($LASTEXITCODE -ne 0) { throw "Check client inventory" }
+if ($LASTEXITCODE -ne 0) { throw &quot;Check client inventory&quot; }
 if ($remaining) {
-    if (!$clientUid -or $remaining -ne $clientUid) { throw "Confirm client ownership with the staging owner" }
+    if (!$clientUid -or $remaining -ne $clientUid) { throw &quot;Confirm client ownership with the staging owner&quot; }
     kubectl --context $lab -n ch070 delete pod/load-client --ignore-not-found '--timeout=60s'
-    if ($LASTEXITCODE -ne 0) { throw "Check client termination" }
+    if ($LASTEXITCODE -ne 0) { throw &quot;Check client termination&quot; }
 }
 kubectl --context $lab -n ch070 get 'deployments,hpa,services,pods'
 </code></pre>
@@ -940,7 +1018,7 @@ kubectl --context $lab -n ch070 get 'deployments,hpa,services,pods'
 <p><strong>Part 14 writing milestone:</strong> Chapters 066–070 drafted. Runtime validation and independent technical review remain pending.</p>
 <h2 id="21-references">21. References</h2>
 <ul>
-<li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
 <li><a href="https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler">Vertical Pod Autoscaler</a></li>
 <li><a href="https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler">Cluster Autoscaler</a></li>
 <li><a href="https://karpenter.sh/docs/">Karpenter Documentation</a></li>
@@ -953,6 +1031,6 @@ kubectl --context $lab -n ch070 get 'deployments,hpa,services,pods'
 <li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus histogram functions</a></li>
 <li><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/">k6 dropped iterations</a></li>
 </ul>
-<hr>
+<hr />
 <p><a href="069-cpu-memory-network-and-storage-capacity-planning.html">← Previous · 069</a> · <a href="../index.html">Chapter index</a> · <a href="071-kubernetes-backup-strategy-and-rpo-rto.html">Next · Chapter 071 — Kubernetes Backup Strategy and RPO/RTO →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/63464e2c28674011baeb186a0c82ebfac2301f62/kubernetes/chapters/070-kubernetes-performance-and-scaling-project.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/070-kubernetes-performance-and-scaling-project.md">Markdown source</a></footer></main></div></body></html>

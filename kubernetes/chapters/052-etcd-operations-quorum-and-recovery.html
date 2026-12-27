@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 052 — etcd Operations, Quorum and Recovery</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-etcd-architecture-and-kubernetes-integration">2. etcd architecture and Kubernetes integration</a><a href="#3-safety-prerequisites-and-access-boundaries">3. Safety prerequisites and access boundaries</a><a href="#4-lab-1--determine-etcd-ownership-and-topology">4. Lab 1 — Determine etcd ownership and topology</a><a href="#5-lab-2--inspect-etcd-endpoint-and-member-health">5. Lab 2 — Inspect etcd endpoint and member health</a><a href="#6-lab-3--analyze-storage-wal-and-performance">6. Lab 3 — Analyze storage, WAL and performance</a><a href="#7-lab-4--verify-snapshot-backup-design">7. Lab 4 — Verify snapshot backup design</a><a href="#8-lab-5--prove-the-recovery-point">8. Lab 5 — Prove the recovery point</a><a href="#9-lab-6--compaction-defragmentation-and-quota-tabletop">9. Lab 6 — Compaction, defragmentation and quota tabletop</a><a href="#10-lab-7--quorum-loss-incident-simulation-tabletop">10. Lab 7 — Quorum-loss incident simulation tabletop</a><a href="#11-member-recovery-versus-disaster-recovery">11. Member recovery versus disaster recovery</a><a href="#12-monitoring-and-alert-design">12. Monitoring and alert design</a><a href="#13-production-incident-runbook">13. Production incident runbook</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 11 — High Availability and Disaster Recovery</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-052--etcd-operations-quorum-and-recovery">Chapter 052 — etcd Operations, Quorum and Recovery</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-etcd-architecture-and-kubernetes-integration">2. etcd architecture and Kubernetes integration</a><a href="#3-safety-prerequisites-and-access-boundaries">3. Safety prerequisites and access boundaries</a><a href="#4-lab-1--determine-etcd-ownership-and-topology">4. Lab 1 — Determine etcd ownership and topology</a><a href="#5-lab-2--inspect-etcd-endpoint-and-member-health">5. Lab 2 — Inspect etcd endpoint and member health</a><a href="#6-lab-3--analyze-storage-wal-and-performance">6. Lab 3 — Analyze storage, WAL and performance</a><a href="#7-lab-4--verify-snapshot-backup-design">7. Lab 4 — Verify snapshot backup design</a><a href="#8-lab-5--prove-the-recovery-point">8. Lab 5 — Prove the recovery point</a><a href="#9-lab-6--compaction-defragmentation-and-quota-tabletop">9. Lab 6 — Compaction, defragmentation and quota tabletop</a><a href="#10-lab-7--quorum-loss-incident-simulation-tabletop">10. Lab 7 — Quorum-loss incident simulation tabletop</a><a href="#11-member-recovery-versus-disaster-recovery">11. Member recovery versus disaster recovery</a><a href="#12-monitoring-and-alert-design">12. Monitoring and alert design</a><a href="#13-production-incident-runbook">13. Production incident runbook</a><a href="#14-troubleshooting-matrix">14. Troubleshooting matrix</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><h1 id="chapter-052--etcd-operations-quorum-and-recovery">Chapter 052 — etcd Operations, Quorum and Recovery</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 11 — High Availability and Disaster Recovery</strong><br />
 <strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
 <strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
@@ -24,7 +24,7 @@
 <p>The API server normally mediates access. Direct etcd access can bypass Kubernetes RBAC. Secret objects are stored in etcd even when encryption at rest protects their values. Protect snapshots, TLS keys and data directories. Preserve the encryption configuration and historical decryption keys or KMS access separately. Persistent volume contents and external databases require their own recovery plans.</p>
 <h3 id="raft-fundamentals">Raft fundamentals</h3>
 <p>An etcd cluster elects a leader; committed writes require agreement by a majority of voting members. The leader may change during faults. A minority partition must not continue committing writes. Network latency and durable disk writes affect proposal and commit latency.</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th style="text-align:right">Voting members</th>
@@ -114,7 +114,7 @@ sudo iostat -xz 1 3
 </code></pre>
 <p><strong>Expected:</strong> disk usage, inode usage, service logs and I/O latency where tools/services exist. In kubeadm stacked-etcd installations, etcd may run as a static Pod rather than a systemd service; use approved container runtime or logging access instead.</p>
 <h3 id="important-performance-signals">Important performance signals</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Signal</th>
@@ -163,7 +163,7 @@ sudo iostat -xz 1 3
 <p>Do not assume a low average disk latency rules out damaging p99 fsync spikes. etcd is sensitive to durable storage latency and reliable networking.</p>
 <h2 id="7-lab-4--verify-snapshot-backup-design">7. Lab 4 — Verify snapshot backup design</h2>
 <p>Use the backup owner’s approved process. For etcd 3.6, use <code>etcdctl snapshot save</code> against <strong>one</strong> healthy, current endpoint. A file copied from a running data directory can omit writes still in the write-ahead log. The lab below demonstrates the client workflow with synthetic data.</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Evidence</th>
@@ -196,7 +196,7 @@ sudo iostat -xz 1 3
 <h3 id="recovery-objectives">Recovery objectives</h3>
 <p>The recovery point objective (RPO) limits acceptable data loss in time. The recovery time objective (RTO) limits acceptable service interruption. If the latest usable snapshot represents 09:48 UTC and service fails at 10:00, the potential loss window is 12 minutes. Service accepted at 10:37 means 37 minutes of downtime. Against a 15-minute RPO and 30-minute RTO, the recovery point passes and recovery time misses by seven minutes. Include retrieval, key access and reconciliation in the clock. Alert on the age of the latest usable copy and rehearse regularly.</p>
 <h2 id="8-lab-5--prove-the-recovery-point">8. Lab 5 — Prove the recovery point</h2>
-<p>Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Run this only in a fresh training VM. Check all four ports are unused and prevent other processes from starting on them during the exercise. A successful endpoint probe alone cannot identify the process that owns a port. Plain HTTP is limited to this isolated loopback exercise. Save the block as <code>rehearse.sh</code> and run <code>env -i PATH=&quot;$PATH&quot; bash rehearse.sh</code> with a trusted PATH.</p>
+<p>Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Run this only in a fresh training VM. Check all four ports are unused and prevent other processes from starting on them during the exercise. Neither endpoint health nor the empty-keyspace check proves process ownership. Confirm exclusive use before starting. Plain HTTP is limited to this isolated loopback exercise. Save the block as <code>rehearse.sh</code> and run <code>env -i PATH=&quot;$PATH&quot; bash rehearse.sh</code> with a trusted PATH.</p>
 <p>Predict which value will survive. The script writes a second value after the snapshot and verifies that the live store changed before stopping it.</p>
 <pre><code class="language-bash">set -euo pipefail
 umask 077
@@ -242,6 +242,12 @@ expect_value() {
 }
 
 start_member live 12379 12380
+# A fresh member must have no application keys, including empty-valued keys.
+key_bytes=$(&quot;${client[@]}&quot; get &quot;&quot; --prefix --keys-only --limit=1 | wc -c)
+if (( key_bytes != 0 )); then
+  echo &quot;Unexpected data. Stop and verify the isolated lab.&quot; &gt;&amp;2
+  exit 1
+fi
 &quot;${client[@]}&quot; put &quot;$key&quot; before
 expect_value before
 &quot;${client[@]}&quot; snapshot save &quot;$lab/snapshot.db&quot;
@@ -287,7 +293,7 @@ echo &quot;PASS restored before and excluded after&quot;
 </ol>
 <p><strong>Expected:</strong> a decision record that differentiates a degraded but quorate cluster from a lost-quorum disaster. Never force new cluster formation from stale data without explicit recovery authorization.</p>
 <h2 id="11-member-recovery-versus-disaster-recovery">11. Member recovery versus disaster recovery</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Condition</th>
@@ -336,7 +342,7 @@ echo &quot;PASS restored before and excluded after&quot;
 <p>With two responsive voters out of three, adding a fourth voter immediately raises quorum to three. The change may be rejected by strict reconfiguration checks. Keep those checks enabled. If a failed voter is permanently gone, confirm its ID and fence it. Under the approved replacement procedure remove that failed voter while quorum exists. Both remaining voters are now essential. Add the replacement as a learner where supported, start it against the existing cluster, verify catch-up, then promote it. Verify membership and health after each change. Stop if the surviving majority becomes unstable.</p>
 <p><strong>Do not equate an etcd member replacement with a snapshot restore.</strong> Member replacement uses surviving cluster state when quorum remains; disaster recovery may reset membership and restore historical state.</p>
 <h2 id="12-monitoring-and-alert-design">12. Monitoring and alert design</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Signal</th>
@@ -415,7 +421,7 @@ echo &quot;PASS restored before and excluded after&quot;
 <h3 id="close">Close</h3>
 <p>Document incident timeline, member IDs, quorum state, backup timestamp, possible data loss, recovered API SLIs and corrective actions.</p>
 <h2 id="14-troubleshooting-matrix">14. Troubleshooting matrix</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -494,4 +500,4 @@ echo &quot;PASS restored before and excluded after&quot;
 </ul>
 <hr />
 <p><a href="051-high-availability-control-plane-design.html">← Previous · 051</a> · <a href="../index.html">Chapter index</a> · <a href="053-poddisruptionbudgets-and-graceful-shutdown.html">Next · Chapter 053 — PodDisruptionBudgets and Graceful Shutdown →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/052-etcd-operations-quorum-and-recovery.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/052-etcd-operations-quorum-and-recovery.md">Markdown source</a></footer></main></div></body></html>

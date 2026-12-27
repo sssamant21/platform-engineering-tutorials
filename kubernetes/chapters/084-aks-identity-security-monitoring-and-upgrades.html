@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 084 — AKS Identity, Security, Monitoring and Upgrades</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-identity-and-observability-architecture">2. Identity and observability architecture</a><a href="#3-lab-1--verify-azure-identity-cluster-and-access-mode">3. Lab 1 — Verify Azure identity, cluster and access mode</a><a href="#4-lab-2--audit-microsoft-entra-and-azure-rbac">4. Lab 2 — Audit Microsoft Entra and Azure RBAC</a><a href="#5-lab-3--verify-kubelogin-and-kubernetes-authorization">5. Lab 3 — Verify kubelogin and Kubernetes authorization</a><a href="#6-lab-4--audit-managed-identities-and-aks-workload-identity">6. Lab 4 — Audit managed identities and AKS Workload Identity</a><a href="#7-lab-5--key-vault-and-csi-secrets-design">7. Lab 5 — Key Vault and CSI secrets design</a><a href="#8-lab-6--pod-security-network-policy-and-image-controls">8. Lab 6 — Pod security, network policy and image controls</a><a href="#9-lab-7--audit-azure-diagnostic-logs-and-activity-records">9. Lab 7 — Audit Azure diagnostic logs and activity records</a><a href="#10-lab-8--establish-monitoring-and-slo-baselines">10. Lab 8 — Establish monitoring and SLO baselines</a><a href="#11-lab-9--prometheus-grafana-and-alert-acceptance">11. Lab 9 — Prometheus, Grafana and alert acceptance</a><a href="#12-lab-10--assess-aks-upgrade-compatibility">12. Lab 10 — Assess AKS upgrade compatibility</a><a href="#13-lab-11--prepare-a-controlled-aks-upgrade-runbook">13. Lab 11 — Prepare a controlled AKS upgrade runbook</a><a href="#14-lab-12--identity-and-upgrade-incident-tabletop">14. Lab 12 — Identity and upgrade incident tabletop</a><a href="#15-lab-13--security-and-upgrade-operational-acceptance">15. Lab 13 — Security and upgrade operational acceptance</a><a href="#16-production-incident-runbooks">16. Production incident runbooks</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cost-and-governance">18. Cost and governance</a><a href="#19-cleanup-and-acceptance-checklist">19. Cleanup and acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 17 — Azure Kubernetes Service</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-084--aks-identity-security-monitoring-and-upgrades">Chapter 084 — AKS Identity, Security, Monitoring and Upgrades</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-identity-and-observability-architecture">2. Identity and observability architecture</a><a href="#3-lab-1--verify-azure-identity-cluster-and-access-mode">3. Lab 1 — Verify Azure identity, cluster and access mode</a><a href="#4-lab-2--audit-microsoft-entra-and-azure-rbac">4. Lab 2 — Audit Microsoft Entra and Azure RBAC</a><a href="#5-lab-3--verify-kubelogin-and-kubernetes-authorization">5. Lab 3 — Verify kubelogin and Kubernetes authorization</a><a href="#6-lab-4--audit-managed-identities-and-aks-workload-identity">6. Lab 4 — Audit managed identities and AKS Workload Identity</a><a href="#7-lab-5--key-vault-and-csi-secrets-design">7. Lab 5 — Key Vault and CSI secrets design</a><a href="#8-lab-6--pod-security-network-policy-and-image-controls">8. Lab 6 — Pod security, network policy and image controls</a><a href="#9-lab-7--audit-azure-diagnostic-logs-and-activity-records">9. Lab 7 — Audit Azure diagnostic logs and activity records</a><a href="#10-lab-8--establish-monitoring-and-slo-baselines">10. Lab 8 — Establish monitoring and SLO baselines</a><a href="#11-lab-9--prometheus-grafana-and-alert-acceptance">11. Lab 9 — Prometheus, Grafana and alert acceptance</a><a href="#12-lab-10--assess-aks-upgrade-compatibility">12. Lab 10 — Assess AKS upgrade compatibility</a><a href="#13-lab-11--prepare-a-controlled-aks-upgrade-runbook">13. Lab 11 — Prepare a controlled AKS upgrade runbook</a><a href="#14-lab-12--identity-and-upgrade-incident-tabletop">14. Lab 12 — Identity and upgrade incident tabletop</a><a href="#15-lab-13--security-and-upgrade-operational-acceptance">15. Lab 13 — Security and upgrade operational acceptance</a><a href="#16-production-incident-runbooks">16. Production incident runbooks</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cost-and-governance">18. Cost and governance</a><a href="#19-cleanup-and-acceptance-checklist">19. Cleanup and acceptance checklist</a><a href="#20-references">20. References</a></aside><main><h1 id="chapter-084--aks-identity-security-monitoring-and-upgrades">Chapter 084 — AKS Identity, Security, Monitoring and Upgrades</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 17 — Azure Kubernetes Service</strong><br />
 <strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
 <strong>Audience:</strong> SRE, DBRE, AKS platform, Azure security and observability engineers<br />
@@ -23,7 +23,7 @@
 <li>Produce an operational security and reliability acceptance report.</li>
 </ol>
 <h2 id="2-identity-and-observability-architecture">2. Identity and observability architecture</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Request</th>
@@ -145,12 +145,19 @@ function Confirm-Ch084Lab {
 }
 Confirm-Ch084Lab
 Invoke-Ch081Kube -n ch084 create '--dry-run=server' -f .\ch084-rbac.yaml
-Invoke-Ch081Kube -n ch084 create -f .\ch084-rbac.yaml
-$objects = @('serviceaccount/readonly','role/pod-reader','rolebinding/pod-reader')
 $uids = @{}
-foreach ($obj in $objects) {
-    $uids[$obj] = Invoke-Ch081Kube -n ch084 get $obj -o 'jsonpath={.metadata.uid}'
+$objects = @('serviceaccount/readonly','role/pod-reader','rolebinding/pod-reader')
+$records = Invoke-Ch081Kube -n ch084 create -f .\ch084-rbac.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant()
+    if (!$value -or $key -notin $objects -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $objects.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $objects) { $uids[$key] = $seen[$key] }
 function Test-Ch084Permission($verb, $resource, $ns, $expected) {
     Confirm-Ch084Lab
     $PSNativeCommandUseErrorActionPreference = $false
@@ -159,9 +166,9 @@ function Test-Ch084Permission($verb, $resource, $ns, $expected) {
         '--as-group=system:authenticated')
     $extra = @()
     $targetResource = $resource
-    if ($resource -eq 'pods/log') {
+    if ($resource -in 'pods/log','pods/exec') {
         $targetResource = 'pods'
-        $extra = @('--subresource=log')
+        $extra = @(&quot;--subresource=$($resource.Split('/')[1])&quot;)
     }
     $answer = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $targetResource -n $ns @who @extra
     $code = $LASTEXITCODE
@@ -173,10 +180,18 @@ Test-Ch084Permission list pods ch084 yes
 Test-Ch084Permission watch pods ch084 yes
 Test-Ch084Permission get pods/log ch084 no
 Test-Ch084Permission get secrets ch084 no
+Test-Ch084Permission list secrets ch084 no
+Test-Ch084Permission watch secrets ch084 no
+Test-Ch084Permission get pods/exec ch084 no
+Test-Ch084Permission create pods/exec ch084 no
 Test-Ch084Permission delete deployments.apps ch084 no
 Test-Ch084Permission get pods default no
+foreach ($obj in $objects) {
+    $uid = Invoke-Ch081Kube -n ch084 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $uids[$obj]) { throw 'Identity changed during authorization review' }
+}
 </code></pre>
-<p><strong>Expected outcome.</strong> Pod get, list and watch in ch084 succeed. Pod log reads, Secret reads, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.</p>
+<p><strong>Expected outcome.</strong> Pod get, list and watch in ch084 succeed. Pod log reads, both exec verbs, Secret get/list/watch, Deployment deletion and Pod reads in default are denied. Impersonation checks require the caller to have permission to impersonate the test identity; a failed impersonation request leaves the test unverified. Unexpected allows may come from other bindings. Never adopt an existing namespace. If creation stops partway, record the created objects and have the owner reconcile them before cleanup.</p>
 <h2 id="6-lab-4--audit-managed-identities-and-aks-workload-identity">6. Lab 4 — Audit managed identities and AKS Workload Identity</h2>
 <p>AKS Workload Identity uses Kubernetes projected service account tokens and Microsoft Entra federated identity credentials to obtain Azure access tokens without embedding static client secrets in Pods.</p>
 <p>For this exercise choose an existing approved application using a user-assigned managed identity in the same subscription. Keep the RBAC test account separate. Review one workload at a time.</p>
@@ -266,7 +281,7 @@ $aks.addonProfiles.omsagent
 $aks.azureMonitorProfile.metrics
 </code></pre>
 <p>The activity query samples up to 20 management events on the AKS resource. Inspect the appropriate subscription, identity and role assignment scopes separately. Container Insights and managed Prometheus have distinct collection paths. Check data collection rules, destinations, retention and actual ingestion.</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Evidence needed</th>
@@ -319,7 +334,7 @@ Invoke-Ch081Azure aks nodepool list -g $resourceGroup --cluster-name $cluster --
 <p>The resource metrics API supplies point-in-time usage. Check historical series separately. Events are sorted by creation time, which can differ from their most recent occurrence. A VM that never registers cannot appear as a NotReady Kubernetes node. Compare requested pool capacity, Azure provisioning failures and registered Ready nodes. Investigate quota, address space and bootstrap errors before raising scaling limits.</p>
 <p><strong>Example SLO.</strong> With 50 failures in 25,000 eligible application requests, success is 99.8%. Against a 99.9% success objective, the observed error fraction is twice the allowed rate. A single window cannot establish a monthly breach. Record zero traffic separately from missing telemetry.</p>
 <h3 id="sli-inventory">SLI inventory</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Domain</th>
@@ -522,7 +537,7 @@ Overall outcome: Pass / Fail / Not run
 <li>Escalate incompatible control-plane issues; use approved recovery path.</li>
 </ol>
 <h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -628,13 +643,13 @@ Invoke-Ch081Kube -n ch084 get 'roles,rolebindings,serviceaccounts'
 <p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
 <h2 id="20-references">20. References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id">AKS Microsoft Entra Authentication</a></li>
-<li><a href="https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac">Azure RBAC for Kubernetes Authorization</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication">AKS Microsoft Entra Authentication</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/entra-id-authorization">Azure RBAC for Kubernetes Authorization</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">AKS Workload Identity</a></li>
-<li><a href="https://learn.microsoft.com/en-us/azure/aks/use-managed-identity">AKS Managed Identities</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview">AKS Managed Identities</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver">AKS Key Vault Secrets Store CSI</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/monitor-aks">AKS Monitoring</a></li>
-<li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">AKS Upgrade Cluster</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane">AKS control-plane-only upgrade</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image">AKS Node Image Upgrade</a></li>
 <li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Kubernetes Pod Security Standards</a></li>
@@ -645,10 +660,10 @@ Invoke-Ch081Kube -n ch084 get 'roles,rolebindings,serviceaccounts'
 <li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">Kubernetes access reviews</a></li>
 <li><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL filtering and aggregation</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/containers/prometheus-metrics-scrape-default">Managed Prometheus default metrics</a></li>
-<li><a href="https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential">Federated credential CLI</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest">Federated credential CLI</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-cluster-authorization">AKS cluster authorization</a></li>
 <li><a href="https://learn.microsoft.com/en-us/azure/aks/roll-back-node-pool-version">AKS node pool rollback</a></li>
 </ul>
 <hr />
 <p><a href="083-aks-networking-load-balancing-and-storage.html">← Previous · 083</a> · <a href="../index.html">Chapter index</a> · <a href="085-aks-production-operations-project.html">Next · Chapter 085 — AKS Production Operations Project →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/084-aks-identity-security-monitoring-and-upgrades.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/084-aks-identity-security-monitoring-and-upgrades.md">Markdown source</a></footer></main></div></body></html>

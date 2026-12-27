@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 043 — Pod Security Standards and Security Contexts</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-where-a-rollout-can-fail">2. Where a rollout can fail</a><a href="#3-pss-profiles-and-admission-modes">3. PSS profiles and admission modes</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--compare-baseline-enforcement-with-restricted-warnings">5. Lab 1 — Compare Baseline enforcement with Restricted warnings</a><a href="#6-lab-2--reproduce-a-restricted-rejection">6. Lab 2 — Reproduce a Restricted rejection</a><a href="#7-lab-3--correct-the-container-and-start-it">7. Lab 3 — Correct the container and start it</a><a href="#8-lab-4--separate-filesystem-permissions-from-mount-flags">8. Lab 4 — Separate filesystem permissions from mount flags</a><a href="#9-lab-5--inspect-capabilities-privilege-escalation-and-seccomp">9. Lab 5 — Inspect capabilities, privilege escalation and seccomp</a><a href="#10-lab-6--trace-a-deployment-to-a-rejected-pod">10. Lab 6 — Trace a Deployment to a rejected Pod</a><a href="#11-lab-7--recover-without-changing-the-policy">11. Lab 7 — Recover without changing the policy</a><a href="#12-production-hardening-guidelines">12. Production hardening guidelines</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-incident-response-runbook">14. Incident response runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 09 — Kubernetes Security</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-043--pod-security-standards-and-security-contexts">Chapter 043 — Pod Security Standards and Security Contexts</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-where-a-rollout-can-fail">2. Where a rollout can fail</a><a href="#3-pss-profiles-and-admission-modes">3. PSS profiles and admission modes</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--compare-baseline-enforcement-with-restricted-warnings">5. Lab 1 — Compare Baseline enforcement with Restricted warnings</a><a href="#6-lab-2--reproduce-a-restricted-rejection">6. Lab 2 — Reproduce a Restricted rejection</a><a href="#7-lab-3--correct-the-container-and-start-it">7. Lab 3 — Correct the container and start it</a><a href="#8-lab-4--separate-filesystem-permissions-from-mount-flags">8. Lab 4 — Separate filesystem permissions from mount flags</a><a href="#9-lab-5--inspect-capabilities-privilege-escalation-and-seccomp">9. Lab 5 — Inspect capabilities, privilege escalation and seccomp</a><a href="#10-lab-6--trace-a-deployment-to-a-rejected-pod">10. Lab 6 — Trace a Deployment to a rejected Pod</a><a href="#11-lab-7--recover-without-changing-the-policy">11. Lab 7 — Recover without changing the policy</a><a href="#12-production-hardening-guidelines">12. Production hardening guidelines</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-incident-response-runbook">14. Incident response runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><h1 id="chapter-043--pod-security-standards-and-security-contexts">Chapter 043 — Pod Security Standards and Security Contexts</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 09 — Kubernetes Security</strong><br />
 <strong>Status:</strong> Draft — documentation and offline checks complete, live validation and independent review pending<br />
 <strong>Audience:</strong> SRE, DBRE, Kubernetes administrators and platform engineers<br />
@@ -19,7 +19,7 @@
 <li>Complete seven labs and a production security-incident acceptance exercise.</li>
 </ol>
 <h2 id="2-where-a-rollout-can-fail">2. Where a rollout can fail</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Stage</th>
@@ -57,7 +57,7 @@
 </table></div>
 <p>A securityContext expresses the requested settings. The Pod sets defaults for fields such as runAsUser and seccompProfile. A container can override corresponding defaults, subject to policy. Capabilities, readOnlyRootFilesystem and allowPrivilegeEscalation belong on individual containers. Review init and ephemeral containers too.</p>
 <h2 id="3-pss-profiles-and-admission-modes">3. PSS profiles and admission modes</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Profile</th>
@@ -83,7 +83,7 @@
 </tr>
 </tbody>
 </table></div>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>PSA mode</th>
@@ -235,7 +235,7 @@ Invoke-Ch043Kubectl create --dry-run=server --validate=strict -f .\ch043-restric
 <pre><code class="language-powershell">Invoke-Ch043Kubectl create -f .\ch043-restricted.yaml
 Invoke-Ch043Kubectl -n ch043 wait --for=condition=Ready pod/security-demo --timeout=180s
 Invoke-Ch043Kubectl -n ch043 get pod security-demo -o jsonpath='{.status.containerStatuses[0].imageID}'
-Invoke-Ch043Kubectl -n ch043 exec security-demo '--' id
+Invoke-Ch043Kubectl -n ch043 exec security-demo -c app '--' id
 </code></pre>
 <p>Expect UID and primary GID 10001. A numeric UID avoids ambiguity about a named image user. Image files still need compatible permissions. Record supplemental groups and the resolved image ID because the tag is mutable. This sleeping container has no readiness probe, so Ready says little about a real application's health.</p>
 <h2 id="8-lab-4--separate-filesystem-permissions-from-mount-flags">8. Lab 4 — Separate filesystem permissions from mount flags</h2>
@@ -265,7 +265,7 @@ if __name__ == &quot;__main__&quot;:
     print(&quot;UID/GID 10001, root ro, /work write and read succeeded&quot;)
 </code></pre>
 <p>Stream the script directly to Python in the container. The earlier wrapper does not forward pipeline input.</p>
-<pre><code class="language-powershell">Get-Content .\check_mount.py -Raw -ErrorAction Stop | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 -n ch043 exec -i security-demo -- python -
+<pre><code class="language-powershell">Get-Content .\check_mount.py -Raw -ErrorAction Stop | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch043 -n ch043 exec -i security-demo -c app -- python -
 if ($LASTEXITCODE -ne 0) { throw 'Inspect UID, mount options and volume ownership' }
 </code></pre>
 <p>Field five of mountinfo is the mount point and field six contains per-mount options. A read-only root does not prevent writes to separately mounted filesystems. For persistent storage, check driver support for fsGroup and ownership changes before relying on them.</p>
@@ -274,9 +274,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect UID, mount options and volume ownershi
 <pre><code class="language-powershell">$pod = Invoke-Ch043Kubectl -n ch043 get pod security-demo -o json | ConvertFrom-Json
 $pod.spec.securityContext.seccompProfile
 $pod.spec.containers[0].securityContext
-Invoke-Ch043Kubectl -n ch043 exec security-demo '--' grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
+Invoke-Ch043Kubectl -n ch043 exec security-demo -c app '--' grep -E '^(Uid|Gid|CapEff|NoNewPrivs|Seccomp):' /proc/1/status
 </code></pre>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Observation</th>
@@ -339,6 +339,13 @@ Invoke-Ch043Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.
 <pre><code class="language-powershell">Invoke-Ch043Kubectl apply -f .\rollout-fixed.json
 Invoke-Ch043Kubectl -n ch043 rollout status deployment/ch043-rollout --timeout=180s
 Invoke-Ch043Kubectl -n ch043 get 'replicasets,pods' -l app=ch043-rollout -o wide
+$live = Invoke-Ch043Kubectl -n ch043 get deployment ch043-rollout -o json | ConvertFrom-Json
+if ($live.metadata.deletionTimestamp -or !$live.metadata.generation -or
+    $live.status.observedGeneration -ne $live.metadata.generation -or $live.spec.replicas -ne 1 -or
+    $live.status.replicas -ne 1 -or $live.status.updatedReplicas -ne 1 -or
+    $live.status.availableReplicas -ne 1 -or $live.status.readyReplicas -ne 1) {
+    throw 'Recheck the current rollout before recording recovery'
+}
 $ns = Invoke-Ch043Kubectl get namespace ch043 -o json | ConvertFrom-Json
 if ($ns.metadata.uid -ne $nsUid -or $ns.metadata.labels.'pod-security.kubernetes.io/enforce' -ne 'restricted' -or
     $ns.metadata.labels.'pod-security.kubernetes.io/enforce-version' -ne $policy) {
@@ -347,7 +354,7 @@ if ($ns.metadata.uid -ne $nsUid -or $ns.metadata.labels.'pod-security.kubernetes
 Test-Ch043Rejection
 </code></pre>
 <p>Expect one Ready replacement Pod and continued rejection of the original direct Pod input. A real incident also requires an application transaction or health check. Explain the evidence that distinguishes these outcomes.</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Observation</th>
@@ -393,7 +400,7 @@ Test-Ch043Rejection
 <li>Evaluate Linux and Windows workloads separately. Supported PSS controls vary by OS and Kubernetes version.</li>
 </ul>
 <h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -507,4 +514,4 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 </ul>
 <hr />
 <p><a href="042-serviceaccounts-and-workload-identity.html">← Previous · 042</a> · <a href="../index.html">Chapter index</a> · <a href="044-admission-policies-and-image-security.html">Next · Chapter 044 — Admission Policies and Image Security →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/043-pod-security-standards-and-security-contexts.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/043-pod-security-standards-and-security-contexts.md">Markdown source</a></footer></main></div></body></html>

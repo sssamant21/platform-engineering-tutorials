@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 078 — EKS Networking, Load Balancers and Storage</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-eks-networking-and-storage-architecture">2. EKS networking and storage architecture</a><a href="#3-lab-1--establish-account-cluster-and-network-inventory">3. Lab 1 — Establish account, cluster and network inventory</a><a href="#4-lab-2--inspect-vpc-subnet-and-route-capacity">4. Lab 2 — Inspect VPC, subnet and route capacity</a><a href="#5-lab-3--inspect-amazon-vpc-cni-and-pod-networking">5. Lab 3 — Inspect Amazon VPC CNI and Pod networking</a><a href="#6-lab-4--troubleshoot-coredns-and-kubernetes-services">6. Lab 4 — Troubleshoot CoreDNS and Kubernetes Services</a><a href="#7-lab-5--understand-alb-nlb-and-aws-load-balancer-controller">7. Lab 5 — Understand ALB, NLB and AWS Load Balancer Controller</a><a href="#8-lab-6--deploy-an-internal-staging-service">8. Lab 6 — Deploy an internal staging Service</a><a href="#9-lab-7--review-an-alb-ingress-design">9. Lab 7 — Review an ALB Ingress design</a><a href="#10-lab-8--diagnose-albnlb-target-health">10. Lab 8 — Diagnose ALB/NLB target health</a><a href="#11-lab-9--inspect-ebs-csi-and-storageclass-behavior">11. Lab 9 — Inspect EBS CSI and StorageClass behavior</a><a href="#12-lab-10--provision-a-disposable-ebs-backed-pvc">12. Lab 10 — Provision a disposable EBS-backed PVC</a><a href="#13-lab-11--evaluate-efs-csi-for-shared-storage">13. Lab 11 — Evaluate EFS CSI for shared storage</a><a href="#14-lab-12--combined-networkstorage-incident-tabletop">14. Lab 12 — Combined network/storage incident tabletop</a><a href="#15-monitoring-security-and-finops">15. Monitoring, security and FinOps</a><a href="#16-production-incident-runbooks">16. Production incident runbooks</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-change-safeguards">18. Cleanup and change safeguards</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-references">20. References</a></aside><main><div class="kicker">Part 16 — Amazon EKS Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-078--eks-networking-load-balancers-and-storage">Chapter 078 — EKS Networking, Load Balancers and Storage</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-incident-scenario">1. Production incident scenario</a><a href="#2-eks-networking-and-storage-architecture">2. EKS networking and storage architecture</a><a href="#3-lab-1--establish-account-cluster-and-network-inventory">3. Lab 1 — Establish account, cluster and network inventory</a><a href="#4-lab-2--inspect-vpc-subnet-and-route-capacity">4. Lab 2 — Inspect VPC, subnet and route capacity</a><a href="#5-lab-3--inspect-amazon-vpc-cni-and-pod-networking">5. Lab 3 — Inspect Amazon VPC CNI and Pod networking</a><a href="#6-lab-4--troubleshoot-coredns-and-kubernetes-services">6. Lab 4 — Troubleshoot CoreDNS and Kubernetes Services</a><a href="#7-lab-5--understand-alb-nlb-and-aws-load-balancer-controller">7. Lab 5 — Understand ALB, NLB and AWS Load Balancer Controller</a><a href="#8-lab-6--deploy-an-internal-staging-service">8. Lab 6 — Deploy an internal staging Service</a><a href="#9-lab-7--review-an-alb-ingress-design">9. Lab 7 — Review an ALB Ingress design</a><a href="#10-lab-8--diagnose-albnlb-target-health">10. Lab 8 — Diagnose ALB/NLB target health</a><a href="#11-lab-9--inspect-ebs-csi-and-storageclass-behavior">11. Lab 9 — Inspect EBS CSI and StorageClass behavior</a><a href="#12-lab-10--provision-a-disposable-ebs-backed-pvc">12. Lab 10 — Provision a disposable EBS-backed PVC</a><a href="#13-lab-11--evaluate-efs-csi-for-shared-storage">13. Lab 11 — Evaluate EFS CSI for shared storage</a><a href="#14-lab-12--combined-networkstorage-incident-tabletop">14. Lab 12 — Combined network/storage incident tabletop</a><a href="#15-monitoring-security-and-finops">15. Monitoring, security and FinOps</a><a href="#16-production-incident-runbooks">16. Production incident runbooks</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-cleanup-and-change-safeguards">18. Cleanup and change safeguards</a><a href="#19-acceptance-checklist">19. Acceptance checklist</a><a href="#20-references">20. References</a></aside><main><h1 id="chapter-078--eks-networking-load-balancers-and-storage">Chapter 078 — EKS Networking, Load Balancers and Storage</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 16 — Amazon EKS Administration</strong><br />
 <strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
 <strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, AWS network and storage engineers<br />
@@ -23,7 +23,7 @@
 <li>Build incident runbooks for networking, ingress and persistent storage.</li>
 </ol>
 <h2 id="2-eks-networking-and-storage-architecture">2. EKS networking and storage architecture</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Path</th>
@@ -152,7 +152,7 @@ Invoke-Ch078 -n kube-system logs deployment/coredns '--tail=100'
 <p>For a standard ClusterIP Service, DNS can resolve even with no ready endpoints. From an approved client compare HTTP by name, Service IP and ready Pod IP using their respective ports. If only the name fails, check DNS including UDP and TCP 53. If only direct Pod access works, inspect Service forwarding and port mapping. Check policy at both ends. Confirm enforcement with approved allow and deny controls. Skip the DaemonSet check for a replacement dataplane.</p>
 <p><strong>Expected:</strong> distinguish application DNS lookup failures from missing endpoints or network connectivity failures.</p>
 <h2 id="7-lab-5--understand-alb-nlb-and-aws-load-balancer-controller">7. Lab 5 — Understand ALB, NLB and AWS Load Balancer Controller</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Component</th>
@@ -268,11 +268,32 @@ function Confirm-Ch078Lab {
 }
 Confirm-Ch078Lab
 Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-service.yaml
-Invoke-Ch078 -n ch078 create -f .\ch078-service.yaml
+$ids = @{}
+function New-Ch078Resources($file, $names) {
+    Confirm-Ch078Lab
+    $records = Invoke-Ch078 -n ch078 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant() -replace '^persistentvolumeclaim/', 'pvc/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
+    }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
+}
+function Confirm-Ch078Resource($name) {
+    $obj = Invoke-Ch078 -n ch078 get $name -o json | ConvertFrom-Json -ErrorAction Stop
+    if (!$ids[$name] -or $obj.metadata.uid -cne $ids[$name] -or $obj.metadata.deletionTimestamp) {
+        throw &quot;Resource changed. Inspect $name before proceeding.&quot;
+    }
+}
+New-Ch078Resources '.\ch078-service.yaml' @('service/web','deployment/web')
 Invoke-Ch078 -n ch078 rollout status deployment/web '--timeout=180s'
 Invoke-Ch078 -n ch078 get 'pods,services,endpointslices'
 Invoke-Ch078 -n ch078 describe service web
-$body = Invoke-Ch078 -n ch078 exec deployment/web '--' wget -T 5 -qO- http://web/
+$body = Invoke-Ch078 -n ch078 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
 if (@($body).Count -ne 1 -or [string]$body -cne 'ch078-ok') { throw 'Unexpected Service response' }
 </code></pre>
 <p><strong>Expected:</strong> two Ready Pods and an internal ClusterIP Service with healthy endpoints. This test does not create a billable AWS load balancer.</p>
@@ -418,19 +439,29 @@ $scName = 'approved-gp3'
 $sc = Invoke-Ch078 get storageclass $scName -o json | ConvertFrom-Json
 if ($sc.provisioner -ne 'ebs.csi.aws.com' -or $sc.volumeBindingMode -ne 'WaitForFirstConsumer' -or $sc.reclaimPolicy -ne 'Delete' -or $sc.parameters.type -ne 'gp3' -or $sc.parameters.encrypted -ne 'true') { throw 'Review storage class' }
 Invoke-Ch078 -n ch078 create '--dry-run=server' -f .\ch078-ebs-pvc.yaml
-Invoke-Ch078 -n ch078 create -f .\ch078-ebs-pvc.yaml
+New-Ch078Resources '.\ch078-ebs-pvc.yaml' @('pvc/ebs-test','pod/ebs-writer')
 Invoke-Ch078 -n ch078 get 'pvc,pods' -o wide
 Invoke-Ch078 -n ch078 describe pvc ebs-test
 Invoke-Ch078 -n ch078 wait '--for=condition=Ready' pod/ebs-writer '--timeout=180s'
+Confirm-Ch078Resource 'pod/ebs-writer'
 $claim = Invoke-Ch078 -n ch078 get pvc ebs-test -o json | ConvertFrom-Json
-if ($claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
+if ($claim.metadata.uid -cne $ids['pvc/ebs-test'] -or $claim.metadata.deletionTimestamp -or
+    !$claim.spec.volumeName -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
 $pv = Invoke-Ch078 get pv $claim.spec.volumeName -o json | ConvertFrom-Json
 $volume = $pv.spec.csi.volumeHandle
-if (!$pv.metadata.uid -or !$claim.metadata.uid -or $pv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
-aws ec2 describe-volumes --volume-ids $volume @awsOptions
-$marker = Invoke-Ch078 -n ch078 exec ebs-writer '--' cat /data/marker.txt
+if ($pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or
+    $pv.spec.claimRef.namespace -cne 'ch078' -or $pv.spec.claimRef.name -cne 'ebs-test' -or
+    !$pv.metadata.uid -or !$claim.metadata.uid -or $pv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $pv.spec.claimRef.uid -ne $claim.metadata.uid -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check volume identity' }
+$rawDisk = aws ec2 describe-volumes --volume-ids $volume @awsOptions --output json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect EBS volume' }
+$volumes = @(($rawDisk | ConvertFrom-Json -ErrorAction Stop).Volumes)
+if ($volumes.Count -ne 1 -or $volumes[0].VolumeId -cne $volume -or
+    $volumes[0].Encrypted -ne $true -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
+$volumes[0] | Select-Object VolumeId,AvailabilityZone,VolumeType,Encrypted,State
+$marker = Invoke-Ch078 -n ch078 exec ebs-writer -c writer '--' cat /data/marker.txt
 if (@($marker).Count -ne 1 -or [string]$marker -cne 'ch078-ebs-data') { throw 'Marker mismatch' }
-Invoke-Ch078 -n ch078 exec ebs-writer '--' sha256sum /data/marker.txt
+Invoke-Ch078 -n ch078 exec ebs-writer -c writer '--' sha256sum /data/marker.txt
+Confirm-Ch078Resource 'pod/ebs-writer'
 </code></pre>
 <p><strong>Expected:</strong> PVC Bound, Pod Ready, and data marker readable. Compare AWS zone and encryption with the scheduled node and expected key. This verifies a single mount. A durability test needs a separate reader after unmount. Pod expiry leaves storage billable.</p>
 <h2 id="13-lab-11--evaluate-efs-csi-for-shared-storage">13. Lab 11 — Evaluate EFS CSI for shared storage</h2>
@@ -532,7 +563,7 @@ Idle resources and cleanup owner:
 <li>Validate filesystem/database integrity after recovery.</li>
 </ol>
 <h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -608,16 +639,39 @@ if ((Read-Host 'Enter disposable volume ID to approve deletion') -cne $volume) {
 Confirm-Ch078Lab
 $recheck = Invoke-Ch078 -n ch078 get pvc ebs-test -o 'jsonpath={.metadata.uid}'
 if ($recheck -cne $claim.metadata.uid) { throw 'Claim changed during review' }
+Confirm-Ch078Resource 'pod/ebs-writer'
 Invoke-Ch078 -n ch078 delete pod/ebs-writer '--timeout=120s'
 Confirm-Ch078Lab
 $recheck = Invoke-Ch078 -n ch078 get pvc ebs-test -o 'jsonpath={.metadata.uid}'
 if ($recheck -cne $claim.metadata.uid) { throw 'Claim changed after writer deletion' }
+$pods = Invoke-Ch078 -n ch078 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $pods.items) { throw 'Missing consumer inventory' }
+foreach ($item in $pods.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'ebs-test' }) {
+        throw 'Another Pod references the claim. Stop and review ownership.'
+    }
+}
+$finalClaim = Invoke-Ch078 -n ch078 get pvc/ebs-test -o json | ConvertFrom-Json -ErrorAction Stop
+$finalPv = Invoke-Ch078 get pv $pv.metadata.name -o json | ConvertFrom-Json -ErrorAction Stop
+if ($finalClaim.metadata.uid -cne $ids['pvc/ebs-test'] -or $finalClaim.metadata.deletionTimestamp -or
+    $finalClaim.spec.volumeName -cne $pv.metadata.name -or $finalClaim.status.phase -ne 'Bound' -or
+    $finalPv.metadata.uid -cne $pv.metadata.uid -or $finalPv.metadata.deletionTimestamp -or
+    $finalPv.status.phase -ne 'Bound' -or $finalPv.spec.claimRef.uid -cne $finalClaim.metadata.uid -or
+    $finalPv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $finalPv.spec.csi.volumeHandle -cne $volume -or
+    $finalPv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Recheck storage before deletion' }
 Invoke-Ch078 -n ch078 delete pvc/ebs-test '--timeout=120s'
 Invoke-Ch078 get pv $bound.metadata.name '--ignore-not-found'
-aws ec2 describe-volumes --filters &quot;Name=volume-id,Values=$volume&quot; @awsOptions
+$inventory = aws ec2 describe-volumes --filters &quot;Name=volume-id,Values=$volume&quot; @awsOptions --output json
+if ($LASTEXITCODE -ne 0) { throw 'Provider inventory unavailable. Check costs separately.' }
+$reply = $inventory | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $reply.Volumes -or @($reply.Volumes).Count -ne 0) {
+    throw 'EBS deletion unconfirmed. Repeat the inventory read after reconciliation.'
+}
 </code></pre>
-<p>Verify successful reads show no PV and an empty Volumes list after reconciliation. Investigate leftovers with the storage owner. Never strip finalizers. For the Service lab remove only the reviewed objects.</p>
+<p>Repeat only the read commands while deletion is pending. Verify successful reads show no PV and an empty Volumes list after reconciliation. Investigate leftovers with the storage owner. Never strip finalizers. For the Service lab remove only the reviewed objects.</p>
 <pre><code class="language-powershell">Confirm-Ch078Lab
+Confirm-Ch078Resource 'service/web'
+Confirm-Ch078Resource 'deployment/web'
 Invoke-Ch078 -n ch078 delete service/web deployment/web '--cascade=foreground' '--timeout=120s'
 Invoke-Ch078 -n ch078 get 'deployments,pods,services,pvc'
 </code></pre>
@@ -661,4 +715,4 @@ Invoke-Ch078 -n ch078 get 'deployments,pods,services,pvc'
 </ul>
 <hr />
 <p><a href="077-eks-node-groups-and-karpenter.html">← Previous · 077</a> · <a href="../index.html">Chapter index</a> · <a href="079-eks-security-identity-monitoring-and-upgrades.html">Next · Chapter 079 — EKS Security, Identity, Monitoring and Upgrades →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/078-eks-networking-load-balancers-and-storage.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/078-eks-networking-load-balancers-and-storage.md">Markdown source</a></footer></main></div></body></html>

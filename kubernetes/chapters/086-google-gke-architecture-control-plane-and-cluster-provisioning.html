@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-gke-architecture-and-shared-responsibility">2. GKE architecture and shared responsibility</a><a href="#3-lab-1--verify-tooling-identity-project-and-billing-boundary">3. Lab 1 — Verify tooling, identity, project and billing boundary</a><a href="#4-lab-2--inventory-existing-gke-clusters-and-cluster-modes">4. Lab 2 — Inventory existing GKE clusters and cluster modes</a><a href="#5-lab-3--standard-versus-autopilot">5. Lab 3 — Standard versus Autopilot</a><a href="#6-lab-4--regional-versus-zonal-architecture">6. Lab 4 — Regional versus zonal architecture</a><a href="#7-lab-5--vpc-native-networking-and-ip-capacity">7. Lab 5 — VPC-native networking and IP capacity</a><a href="#8-lab-6--private-control-plane-access-and-dns">8. Lab 6 — Private control-plane access and DNS</a><a href="#9-lab-7--iam-kubernetes-rbac-and-workload-identity">9. Lab 7 — IAM, Kubernetes RBAC and workload identity</a><a href="#10-lab-8--provisioning-plan-with-gcloud">10. Lab 8 — Provisioning plan with gcloud</a><a href="#11-lab-9--infrastructure-as-code-review">11. Lab 9 — Infrastructure as Code review</a><a href="#12-lab-10--configure-kubeconfig-and-verify-cluster-access">12. Lab 10 — Configure kubeconfig and verify cluster access</a><a href="#13-lab-11--inspect-gke-networking-and-csi">13. Lab 11 — Inspect GKE networking and CSI</a><a href="#14-lab-12--deploy-an-isolated-smoke-test">14. Lab 12 — Deploy an isolated smoke test</a><a href="#15-lab-13--logging-monitoring-and-security-readiness">15. Lab 13 — Logging, monitoring and security readiness</a><a href="#16-lab-14--provisioning-failure-tabletop">16. Lab 14 — Provisioning failure tabletop</a><a href="#17-production-provisioning-runbook">17. Production provisioning runbook</a><a href="#18-troubleshooting-matrix">18. Troubleshooting matrix</a><a href="#19-cleanup-and-safeguards">19. Cleanup and safeguards</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-references">21. References</a></aside><main><div class="kicker">Part 18 — Google Kubernetes Engine</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-086--google-gke-architecture-control-plane-and-cluster-provisioning">Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario-and-mission">1. Production scenario and mission</a><a href="#2-gke-architecture-and-shared-responsibility">2. GKE architecture and shared responsibility</a><a href="#3-lab-1--verify-tooling-identity-project-and-billing-boundary">3. Lab 1 — Verify tooling, identity, project and billing boundary</a><a href="#4-lab-2--inventory-existing-gke-clusters-and-cluster-modes">4. Lab 2 — Inventory existing GKE clusters and cluster modes</a><a href="#5-lab-3--standard-versus-autopilot">5. Lab 3 — Standard versus Autopilot</a><a href="#6-lab-4--regional-versus-zonal-architecture">6. Lab 4 — Regional versus zonal architecture</a><a href="#7-lab-5--vpc-native-networking-and-ip-capacity">7. Lab 5 — VPC-native networking and IP capacity</a><a href="#8-lab-6--private-control-plane-access-and-dns">8. Lab 6 — Private control-plane access and DNS</a><a href="#9-lab-7--iam-kubernetes-rbac-and-workload-identity">9. Lab 7 — IAM, Kubernetes RBAC and workload identity</a><a href="#10-lab-8--provisioning-plan-with-gcloud">10. Lab 8 — Provisioning plan with gcloud</a><a href="#11-lab-9--infrastructure-as-code-review">11. Lab 9 — Infrastructure as Code review</a><a href="#12-lab-10--configure-kubeconfig-and-verify-cluster-access">12. Lab 10 — Configure kubeconfig and verify cluster access</a><a href="#13-lab-11--inspect-gke-networking-and-csi">13. Lab 11 — Inspect GKE networking and CSI</a><a href="#14-lab-12--deploy-an-isolated-smoke-test">14. Lab 12 — Deploy an isolated smoke test</a><a href="#15-lab-13--logging-monitoring-and-security-readiness">15. Lab 13 — Logging, monitoring and security readiness</a><a href="#16-lab-14--provisioning-failure-tabletop">16. Lab 14 — Provisioning failure tabletop</a><a href="#17-production-provisioning-runbook">17. Production provisioning runbook</a><a href="#18-troubleshooting-matrix">18. Troubleshooting matrix</a><a href="#19-cleanup-and-safeguards">19. Cleanup and safeguards</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-references">21. References</a></aside><main><h1 id="chapter-086--google-gke-architecture-control-plane-and-cluster-provisioning">Chapter 086 — Google GKE Architecture, Control Plane and Cluster Provisioning</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 18 — Google Kubernetes Engine</strong><br />
 <strong>Status:</strong> Draft — runtime validation and independent technical review pending<br />
 <strong>Audience:</strong> SRE, DBRE, platform engineers and Google Cloud administrators<br />
@@ -23,7 +23,7 @@
 <li>Deliver provisioning acceptance evidence and troubleshooting runbooks.</li>
 </ol>
 <h2 id="2-gke-architecture-and-shared-responsibility">2. GKE architecture and shared responsibility</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Operation</th>
@@ -121,7 +121,7 @@ Cloud Logging / Monitoring:
 Cost labels / budget:
 </code></pre>
 <h2 id="5-lab-3--standard-versus-autopilot">5. Lab 3 — Standard versus Autopilot</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Dimension</th>
@@ -220,7 +220,7 @@ DNS and hybrid name resolution:
 </code></pre>
 <p><strong>Expected:</strong> nonoverlapping CIDRs and an approved growth plan. Secondary-range sizing is a provisioning decision that should not be left to defaults without review.</p>
 <h2 id="8-lab-6--private-control-plane-access-and-dns">8. Lab 6 — Private control-plane access and DNS</h2>
-<p>Private nodes have no external node IPs. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.</p>
+<p>Private nodes have no external node IPs. Check for Standard node pool or Autopilot workload overrides before applying the cluster default to every workload. The control plane has separate endpoint settings. This lab chooses an internal IP endpoint with external IP access disabled. Verify routes, TCP 443, source CIDRs and regional reachability from the operator and CI networks. Confirm private Google API access and an approved path such as Cloud NAT for necessary public destinations. A NAT gateway does not provide inbound access to the control plane.</p>
 <pre><code class="language-powershell">if ($existing.Count -eq 1) {
     $gke.controlPlaneEndpointsConfig
     $gke.privateClusterConfig
@@ -276,6 +276,8 @@ $nodeAccount = Read-Host 'Approved node service account email'
 $approvedCidrs = Read-Host 'Approved operator and CI source CIDRs, comma separated'
 if (!$plannedName -or !$nodeAccount -or !$approvedCidrs) { throw 'Check proposed inputs' }
 # This plan accepts canonical IPv4 network prefixes only. Compare the whole list with the approval.
+$networks = @()
+$totalAddresses = 0L
 foreach ($cidr in $approvedCidrs.Split(',')) {
     if ($cidr -cnotmatch '^([0-9.]+)/([1-9]|[12][0-9]|3[0-2])$') { throw 'Invalid or unrestricted source range' }
     $address = $Matches[1]
@@ -283,10 +285,20 @@ foreach ($cidr in $approvedCidrs.Split(',')) {
     $ip = [Net.IPAddress]::Parse($address)
     if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -cne $address) { throw 'Use canonical IPv4' }
     $bytes = $ip.GetAddressBytes()
+    $first = 0L
+    foreach ($octet in $bytes) { $first = $first * 256 + $octet }
+    $size = [long][Math]::Pow(2, 32 - $prefix)
+    $last = $first + $size - 1
+    foreach ($range in $networks) {
+        if ($first -le $range.Last -and $last -ge $range.First) { throw 'Overlapping source ranges' }
+    }
+    $networks += [pscustomobject]@{First=$first; Last=$last}
+    $totalAddresses += $size
     for ($bit = $prefix; $bit -lt 32; $bit++) {
         if ($bytes[$bit -shr 3] -band (128 -shr ($bit % 8))) { throw 'Host bits set in network address' }
     }
 }
+if ($totalAddresses -ge 4294967296L) { throw 'Combined ranges cover all IPv4 addresses' }
 if ($inventory | Where-Object { $_.location -eq $region -and $_.name -eq $plannedName }) { throw 'Name in use' }
 if ($zones.Count -ne 3 -or @($zones | Sort-Object -Unique).Count -ne 3) { throw 'Select three distinct zones' }
 foreach ($zone in $zones) {
@@ -309,6 +321,7 @@ $createArgs = @(
 )
 $createArgs
 </code></pre>
+<p>The example rejects duplicate and overlapping prefixes and combinations that cover all IPv4 addresses, including two complementary /1 ranges. Check every remaining address range against the approved sources. A smaller list can still grant excessive access.</p>
 <p>One node in each selected zone means three initial VMs, 12 nominal vCPUs and 72 VM-hours over 24 hours without scaling. Allow for system reservations, disks, cluster fees, logs, NAT and surge. The cloud-platform OAuth scope still requires IAM grants. Confirm the Container API, version, zone availability, CIDR ownership and non-overlap, private endpoint address allocation, DNS endpoint policy, firewall paths, registry egress and maintenance windows before deployment.</p>
 <p>Review the arguments against the installed CLI help and the approved IaC plan. For Autopilot use the separate create-auto workflow and review supported controls. Do not reuse the Standard node flags. This exercise creates no cluster.</p>
 <h2 id="11-lab-9--infrastructure-as-code-review">11. Lab 9 — Infrastructure as Code review</h2>
@@ -476,17 +489,38 @@ function Confirm-Ch086Lab {
 }
 Confirm-Ch086Lab
 Invoke-Ch086Kube -n ch086 create '--dry-run=server' -f .\ch086-smoke.yaml
-Invoke-Ch086Kube -n ch086 create -f .\ch086-smoke.yaml
 $ids = @{}
-foreach ($obj in @('service/web','deployment/web')) {
-    $ids[$obj] = Invoke-Ch086Kube -n ch086 get $obj -o 'jsonpath={.metadata.uid}'
-    if (!$ids[$obj]) { throw 'Missing object identity' }
+$names = @('deployment/web','service/web')
+$records = Invoke-Ch086Kube -n ch086 create -f .\ch086-smoke.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant()
+    if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $names) { $ids[$key] = $seen[$key] }
 Invoke-Ch086Kube -n ch086 rollout status deployment/web '--timeout=180s'
 Invoke-Ch086Kube -n ch086 get pods -o wide
 Invoke-Ch086Kube -n ch086 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
+function Confirm-Ch086Web {
+    Confirm-Ch086Lab
+    $deployment = Invoke-Ch086Kube -n ch086 get deployment/web -o json | ConvertFrom-Json -ErrorAction Stop
+    $service = Invoke-Ch086Kube -n ch086 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($deployment.metadata.uid -cne $ids['deployment/web'] -or $deployment.metadata.deletionTimestamp -or
+        $service.metadata.uid -cne $ids['service/web'] -or $service.metadata.deletionTimestamp -or
+        $service.spec.type -ne 'ClusterIP' -or !$deployment.metadata.generation -or
+        $deployment.status.observedGeneration -ne $deployment.metadata.generation -or
+        $deployment.spec.replicas -ne 2 -or $deployment.status.replicas -ne 2 -or
+        $deployment.status.updatedReplicas -ne 2 -or $deployment.status.readyReplicas -ne 2 -or
+        $deployment.status.availableReplicas -ne 2) { throw 'Recheck the Service and current rollout' }
+}
+Confirm-Ch086Web
 $reply = Invoke-Ch086Kube -n ch086 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
 if (@($reply).Count -ne 1 -or $reply -cne 'ch086-ok') { throw 'Unexpected Service response' }
+Confirm-Ch086Web
 </code></pre>
 <p>Expect two Ready Pods, two distinct ready backend addresses on port 8080 and the expected body through Service port 80. Compare actual node and zone placement. One HTTP request cannot establish zone resilience or external ingress. This ClusterIP Service creates no external load balancer. On partial creation or timeout inspect events and reconcile remaining resources with the owner. Never adopt an existing namespace.</p>
 <h2 id="15-lab-13--logging-monitoring-and-security-readiness">15. Lab 13 — Logging, monitoring and security readiness</h2>
@@ -499,7 +533,7 @@ Invoke-Ch086Kube get networkpolicies -A
 </code></pre>
 <p>Verify one recent application log, one cluster metric and one authorized audit event at their destinations. Compare UTC event time with ingestion time. Check collection filters and log exclusions before concluding a component failed. Verify an approved test notification reaches the designated on-call route. Missing samples require a separate telemetry check.</p>
 <h3 id="monitoring-scorecard">Monitoring scorecard</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Domain</th>
@@ -600,7 +634,7 @@ Invoke-Ch086Kube get networkpolicies -A
 <li>Obtain platform, security and application sign-off.</li>
 </ol>
 <h2 id="18-troubleshooting-matrix">18. Troubleshooting matrix</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -697,17 +731,17 @@ Invoke-Ch086Kube -n ch086 get 'deployments,pods,services'
 <p><strong>Status:</strong> Draft — runtime validation and independent technical review pending.</p>
 <h2 id="21-references">21. References</h2>
 <ul>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">GKE Overview</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">GKE Standard and Autopilot</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">GKE Regional Clusters</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">VPC-native Clusters</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/private-cluster-concept">GKE Private Clusters</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE Workload Identity Federation</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">GKE Authentication</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">GKE Release Channels</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">GKE Persistent Storage</a></li>
-<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs">GKE Logging and Monitoring</a></li>
-<li><a href="https://cloud.google.com/sdk/gcloud/reference/container/clusters">gcloud container clusters</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview">GKE Overview</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode">GKE Standard and Autopilot</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">GKE Regional Clusters</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">VPC-native Clusters</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation">GKE network isolation and private nodes</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE Workload Identity Federation</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">GKE Authentication</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels">GKE Release Channels</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes">GKE Persistent Storage</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs">GKE Logging and Monitoring</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters">gcloud container clusters</a></li>
 <li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/create">Cluster creation flags</a></li>
 <li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/container/clusters/get-credentials">Credential retrieval and endpoints</a></li>
 <li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/access-control">IAM and Kubernetes RBAC</a></li>
@@ -721,4 +755,4 @@ Invoke-Ch086Kube -n ch086 get 'deployments,pods,services'
 </ul>
 <hr />
 <p><a href="085-aks-production-operations-project.html">← Previous · 085</a> · <a href="../index.html">Chapter index</a> · <a href="087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html">Next · Chapter 087 — GKE Standard vs Autopilot, Node Pools and Autoscaling →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.md">Markdown source</a></footer></main></div></body></html>

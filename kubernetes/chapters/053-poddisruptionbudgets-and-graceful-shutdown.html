@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 053 — PodDisruptionBudgets and Graceful Shutdown</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-availability-and-eviction-architecture">2. Availability and eviction architecture</a><a href="#3-pdb-semantics-and-limitations">3. PDB semantics and limitations</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--inventory-disruption-and-availability-risks">5. Lab 1 — Inventory disruption and availability risks</a><a href="#6-lab-2--create-a-replicated-service-with-a-pdb">6. Lab 2 — Create a replicated service with a PDB</a><a href="#7-lab-3--inspect-pdb-calculations-and-endpoint-readiness">7. Lab 3 — Inspect PDB calculations and endpoint readiness</a><a href="#8-lab-4--prepare-one-voluntary-eviction">8. Lab 4 — Prepare one voluntary eviction</a><a href="#9-lab-5--verify-a-request-survives-termination">9. Lab 5 — Verify a request survives termination</a><a href="#10-lab-6--optional-node-drain-acceptance-rehearsal">10. Lab 6 — Optional node-drain acceptance rehearsal</a><a href="#11-lab-7--blocked-drain-and-stateful-shutdown-incident">11. Lab 7 — Blocked drain and stateful shutdown incident</a><a href="#12-graceful-shutdown-mechanics-and-failure-patterns">12. Graceful shutdown mechanics and failure patterns</a><a href="#13-pdb-policy-design-patterns">13. PDB policy design patterns</a><a href="#14-production-disruption-runbook">14. Production disruption runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><div class="kicker">Part 11 — High Availability and Disaster Recovery</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-053--poddisruptionbudgets-and-graceful-shutdown">Chapter 053 — PodDisruptionBudgets and Graceful Shutdown</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-availability-and-eviction-architecture">2. Availability and eviction architecture</a><a href="#3-pdb-semantics-and-limitations">3. PDB semantics and limitations</a><a href="#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a><a href="#5-lab-1--inventory-disruption-and-availability-risks">5. Lab 1 — Inventory disruption and availability risks</a><a href="#6-lab-2--create-a-replicated-service-with-a-pdb">6. Lab 2 — Create a replicated service with a PDB</a><a href="#7-lab-3--inspect-pdb-calculations-and-endpoint-readiness">7. Lab 3 — Inspect PDB calculations and endpoint readiness</a><a href="#8-lab-4--prepare-one-voluntary-eviction">8. Lab 4 — Prepare one voluntary eviction</a><a href="#9-lab-5--verify-a-request-survives-termination">9. Lab 5 — Verify a request survives termination</a><a href="#10-lab-6--optional-node-drain-acceptance-rehearsal">10. Lab 6 — Optional node-drain acceptance rehearsal</a><a href="#11-lab-7--blocked-drain-and-stateful-shutdown-incident">11. Lab 7 — Blocked drain and stateful shutdown incident</a><a href="#12-graceful-shutdown-mechanics-and-failure-patterns">12. Graceful shutdown mechanics and failure patterns</a><a href="#13-pdb-policy-design-patterns">13. PDB policy design patterns</a><a href="#14-production-disruption-runbook">14. Production disruption runbook</a><a href="#15-cleanup">15. Cleanup</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-references">17. References</a></aside><main><h1 id="chapter-053--poddisruptionbudgets-and-graceful-shutdown">Chapter 053 — PodDisruptionBudgets and Graceful Shutdown</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part 11 — High Availability and Disaster Recovery</strong><br />
 <strong>Status:</strong> Draft — documentation reviewed, full runtime validation and independent review pending<br />
 <strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br />
@@ -28,7 +28,7 @@
 </ul>
 <p>In the opening incident, assume the target is <strong>Ready</strong>. Evicting it would leave only one healthy replica. Stop maintenance and find out why the third replica is unavailable.</p>
 <h2 id="3-pdb-semantics-and-limitations">3. PDB semantics and limitations</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Feature</th>
@@ -234,7 +234,7 @@ kubectl --context $labContext -n ch053 get pods -o wide
 </code></pre>
 <p><strong>Expected:</strong> <code>currentHealthy=3</code>, <code>desiredHealthy=2</code>, and <code>disruptionsAllowed</code> commonly 1 after reconciliation. If fewer than three Pods are Ready, actual values differ.</p>
 <h3 id="worked-examples">Worked examples</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th style="text-align:right">Ready replicas</th>
@@ -273,6 +273,10 @@ kubectl --context $labContext -n ch053 get pods -o wide
         ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
     })
     if ($ready.Count -ne 3) { throw &quot;Wait for three Ready Pods&quot; }
+    $ids = @($ready | ForEach-Object { $_.metadata.uid })
+    if (@($ids | Where-Object { !$_ }).Count -or @($ids | Sort-Object -Unique).Count -ne 3) {
+        throw &quot;Expected three distinct Pod UIDs&quot;
+    }
     $ready
 }
 $readyPods = @(Get-Ch053Target)
@@ -298,8 +302,14 @@ if (Compare-Object $readyPods.metadata.uid $fresh.metadata.uid) { throw &quot;Po
 $raw = kubectl --context $labContext -n ch053 get pdb graceful-web -o json
 if ($LASTEXITCODE -ne 0) { throw &quot;Cannot read PDB&quot; }
 $pdb = $raw | ConvertFrom-Json
+if (!$pdb.metadata.uid -or $pdb.metadata.deletionTimestamp -or !$pdb.metadata.generation -or
+    $pdb.spec.minAvailable -ne 2 -or $pdb.spec.selector.matchLabels.app -cne 'graceful-web' -or
+    @($pdb.spec.selector.matchLabels.PSObject.Properties.Name).Count -ne 1 -or
+    $pdb.spec.selector.matchExpressions) {
+    throw &quot;Inspect the lab budget and selector before proceeding&quot;
+}
 if ($pdb.metadata.generation -ne $pdb.status.observedGeneration -or
-    $pdb.status.currentHealthy -ne 3 -or $pdb.status.desiredHealthy -ne 2 -or
+    $pdb.status.expectedPods -ne 3 -or $pdb.status.currentHealthy -ne 3 -or $pdb.status.desiredHealthy -ne 2 -or
     $pdb.status.disruptionsAllowed -ne 1) { throw &quot;Budget is not ready&quot; }
 $file = [IO.Path]::GetTempFileName()
 try {
@@ -372,6 +382,10 @@ if ($current.metadata.uid -ne $worker.metadata.uid -or $current.metadata.deletio
     !$current.spec.unschedulable -or !($current.status.conditions | Where-Object {
         $_.type -eq 'Ready' -and $_.status -eq 'True'
     })) { throw &quot;Reassess worker state and cordon ownership&quot; }
+foreach ($kindName in 'MemoryPressure','DiskPressure','PIDPressure') {
+    $states = @($current.status.conditions | Where-Object type -eq $kindName)
+    if ($states.Count -ne 1 -or $states[0].status -ne 'False') { throw &quot;Review $kindName before uncordon&quot; }
+}
 kubectl --context $labContext uncordon $node
 if ($LASTEXITCODE -ne 0) { throw &quot;Verify actual scheduling state&quot; }
 kubectl --context $labContext get node $node -o wide
@@ -402,7 +416,7 @@ kubectl --context $labContext get nodes -o wide
 <h3 id="pod-termination-sequence">Pod termination sequence</h3>
 <p>The API marks the Pod for deletion; the kubelet initiates termination. When configured, <code>preStop</code> executes and consumes grace-period time. On Linux the usual stop signal is SIGTERM, as handled by this lab. Check the image STOPSIGNAL and any supported container override. Allow time for hooks, in-flight work, flushing and a safety margin. If the process remains after the grace period, it can be forcibly terminated. EndpointSlice and traffic routing changes occur asynchronously.</p>
 <h3 id="common-problems">Common problems</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -519,7 +533,7 @@ kubectl --context $labContext delete namespace ch053 --timeout=120s
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">Termination of Pods</a></li>
 <li><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Budget configuration and rounding</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">API-initiated eviction</a></li>
-<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/">PDB API fields</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/">PDB API fields</a></li>
 <li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">kubectl drain options</a></li>
 <li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl authorization checks</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions and PodDisruptionBudgets</a></li>
@@ -531,4 +545,4 @@ kubectl --context $labContext delete namespace ch053 --timeout=120s
 </ul>
 <hr />
 <p><a href="052-etcd-operations-quorum-and-recovery.html">← Previous · 052</a> · <a href="../index.html">Chapter index</a> · <a href="054-multi-zone-availability-and-failure-domains.html">Next · Chapter 054 — Multi-Zone Availability and Failure Domains →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/053-poddisruptionbudgets-and-graceful-shutdown.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/053-poddisruptionbudgets-and-graceful-shutdown.md">Markdown source</a></footer></main></div></body></html>

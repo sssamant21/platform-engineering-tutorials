@@ -1,7 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 029 — Ingress Controllers and Gateway API</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture">2. Architecture</a><a href="#3-preparation-and-safety">3. Preparation and safety</a><a href="#4-lab-1--backend-and-service-baseline">4. Lab 1 — Backend and Service baseline</a><a href="#5-lab-2--install-the-controller">5. Lab 2 — Install the controller</a><a href="#6-lab-3--host-and-path-routing">6. Lab 3 — Host and path routing</a><a href="#7-lab-4--tls-termination">7. Lab 4 — TLS termination</a><a href="#8-lab-5--gateway-api-routing">8. Lab 5 — Gateway API routing</a><a href="#9-lab-6--ingress-failure-and-recovery">9. Lab 6 — Ingress failure and recovery</a><a href="#10-lab-7--gateway-api-failure-and-recovery">10. Lab 7 — Gateway API failure and recovery</a><a href="#11-production-troubleshooting-matrix">11. Production troubleshooting matrix</a><a href="#12-monitoring-and-slo-guidance">12. Monitoring and SLO guidance</a><a href="#13-security-and-operational-practices">13. Security and operational practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-further-reading">16. Further reading</a></aside><main><div class="kicker">Part 06 — Kubernetes Networking</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><p><a href="../LAB-021-030.html">Lab results and remaining checks for Chapters 021–030</a></p><h1 id="chapter-029--ingress-controllers-and-gateway-api">Chapter 029 — Ingress Controllers and Gateway API</h1>
-<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking</strong><br><strong>Status:</strong> Draft — first content review complete, live tests pending<br><strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br><strong>Prerequisites:</strong> Chapters 026–028; PowerShell 7.3+ on Windows, kubectl, Docker Desktop, kind, Helm, OpenSSL and curl.exe with --cacert support</p>
+<div class="layout"><aside><b>On this page</b><a href="#1-production-scenario">1. Production scenario</a><a href="#2-architecture">2. Architecture</a><a href="#3-preparation-and-safety">3. Preparation and safety</a><a href="#4-lab-1--backend-and-service-baseline">4. Lab 1 — Backend and Service baseline</a><a href="#5-lab-2--install-the-controller">5. Lab 2 — Install the controller</a><a href="#6-lab-3--host-and-path-routing">6. Lab 3 — Host and path routing</a><a href="#7-lab-4--tls-termination">7. Lab 4 — TLS termination</a><a href="#8-lab-5--gateway-api-routing">8. Lab 5 — Gateway API routing</a><a href="#9-lab-6--ingress-failure-and-recovery">9. Lab 6 — Ingress failure and recovery</a><a href="#10-lab-7--gateway-api-failure-and-recovery">10. Lab 7 — Gateway API failure and recovery</a><a href="#11-production-troubleshooting-matrix">11. Production troubleshooting matrix</a><a href="#12-monitoring-and-slo-guidance">12. Monitoring and SLO guidance</a><a href="#13-security-and-operational-practices">13. Security and operational practices</a><a href="#14-cleanup">14. Cleanup</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-further-reading">16. Further reading</a></aside><main><h1 id="chapter-029--ingress-controllers-and-gateway-api">Chapter 029 — Ingress Controllers and Gateway API</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
+<p><strong>Track:</strong> Kubernetes Administration · <strong>Part 06 — Kubernetes Networking</strong><br />
+<strong>Status:</strong> Draft — first content review complete, live tests pending<br />
+<strong>Audience:</strong> SRE, DBRE, Kubernetes administrators, platform engineers<br />
+<strong>Prerequisites:</strong> Chapters 026–028; PowerShell 7.3+ on Windows, kubectl, Docker Desktop, kind, Helm, OpenSSL and curl.exe with --cacert support</p>
 <h2 id="1-production-scenario">1. Production scenario</h2>
 <p>A deployment is healthy and its ClusterIP Service works, but users receive HTTP 404, 502, or 503 through the public hostname. The failure could be at DNS, external load balancer, controller, route matching, Service port mapping, EndpointSlice readiness, or the application itself. The goal is to isolate each hop with evidence rather than restarting controllers blindly.</p>
 <h3 id="learning-outcomes">Learning outcomes</h3>
@@ -16,7 +19,7 @@
 </ol>
 <h2 id="2-architecture">2. Architecture</h2>
 <p>DNS resolves the hostname before the connection. The diagram separates live traffic from the controller's configuration work.</p>
-<img alt="Flowchart. Expand the diagram source for a text description." src="../flow5.svg"><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
+<img alt="Flowchart. Expand the diagram source for a text description." src="../flow5.svg"/><details><summary>Diagram source</summary><pre><code class="language-mermaid">flowchart TD
   A[Client] --&gt; B[Edge proxy or load balancer]
   B --&gt; C[Ready backend]
   R[Ingress or Gateway and HTTPRoute] -. desired routes .-&gt; D[Controller]
@@ -33,7 +36,8 @@
 <th>Responsibility</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>GatewayClass</td>
 <td>Names a controller and infrastructure implementation</td>
 </tr>
@@ -53,8 +57,9 @@
 <td>IngressClass</td>
 <td>Associates an Ingress with its controller</td>
 </tr>
-</tbody></table>
-</div><p><strong>Implementation caveat:</strong> Gateway API CRDs and a conforming Gateway controller must both be installed. An Ingress controller does not automatically support Gateway API. Listener TLS, redirects, filters, and advanced policies depend on the chosen implementation and support level.</p>
+</tbody>
+</table></div>
+<p><strong>Implementation caveat:</strong> Gateway API CRDs and a conforming Gateway controller must both be installed. An Ingress controller does not automatically support Gateway API. Listener TLS, redirects, filters, and advanced policies depend on the chosen implementation and support level.</p>
 <p>A Gateway listener's <code>allowedRoutes</code> governs attachment, alongside the Route's <code>parentRefs</code> and compatible hostnames. For a Route in another namespace to use a backend Service in a third namespace, the Service owner also needs to authorize that reference with a ReferenceGrant in the Service namespace. This grant does not attach the Route to the listener.</p>
 <h2 id="3-preparation-and-safety">3. Preparation and safety</h2>
 <p>Use PowerShell on Windows with Docker Desktop in Linux container mode, kind and kubectl. Confirm the local Docker engine and use one session throughout the exercise. Keep the working folder private and outside Git. Use a disposable three-node cluster with access to <code>busybox:1.36.1</code> and <code>nginx:stable</code>. Record resolved image IDs because tags may change. Use PowerShell 7.3+ for native argument passing.</p>
@@ -163,7 +168,7 @@ spec:
   containers:
     - name: tools
       image: busybox:1.36.1
-      command: ["sh", "-c", "sleep 3600"]
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
       resources:
         requests:
           cpu: 10m
@@ -179,7 +184,7 @@ $webIP = Invoke-Ch029Kubectl -n ch029 get service web -o jsonpath='{.spec.cluste
 if (!$webIP) { throw 'Missing web ClusterIP' }
 function Test-Ch029Backend {
     Invoke-Ch029Kubectl -n ch029 get endpointslices -l kubernetes.io/service-name=web -o yaml
-    Invoke-Ch029Kubectl -n ch029 exec client '--' wget -T 4 -S -O- "http://$webIP/"
+    Invoke-Ch029Kubectl -n ch029 exec client '--' wget -T 4 -S -O- &quot;http://$webIP/&quot;
 }
 Test-Ch029Backend
 </code></pre>
@@ -195,7 +200,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Check Helm repository and version' }
 <p>Review the downloaded cluster-scoped definitions and their provenance before applying. A local hash records the artifact but cannot authenticate it by itself.</p>
 <pre><code class="language-powershell">Invoke-Ch029Kubectl apply --server-side -f .\standard-install.yaml
 foreach ($resource in 'gatewayclasses','gateways','httproutes','referencegrants') {
-    Invoke-Ch029Kubectl wait --for=condition=Established "crd/$resource.gateway.networking.k8s.io" --timeout=120s
+    Invoke-Ch029Kubectl wait --for=condition=Established &quot;crd/$resource.gateway.networking.k8s.io&quot; --timeout=120s
 }
 @'
 service:
@@ -258,7 +263,7 @@ Invoke-Ch029Kubectl apply -f .\ingress.yaml
 Invoke-Ch029Kubectl -n ch029 describe ingress web
 function Get-Ch029Code {
     param([string]$Site, [string]$Path)
-    $code = curl.exe --noproxy '*' -sS --max-time 5 -o NUL -w '%{http_code}' -H "Host: $Site" "http://127.0.0.1:8081$Path"
+    $code = curl.exe --noproxy '*' -sS --max-time 5 -o NUL -w '%{http_code}' -H &quot;Host: $Site&quot; &quot;http://127.0.0.1:8081$Path&quot;
     if ($LASTEXITCODE -ne 0) { throw 'Check the local forward and proxy' }
     return $code
 }
@@ -266,7 +271,7 @@ function Wait-Ch029Code {
     param([string]$Site, [string]$Path, [string[]]$Codes)
     foreach ($attempt in 1..30) {
         $code = Get-Ch029Code $Site $Path
-        Write-Host "$Site$Path returned $code"
+        Write-Host &quot;$Site$Path returned $code&quot;
         if ($Codes -contains $code) { return }
         Start-Sleep 2
     }
@@ -281,8 +286,8 @@ Wait-Ch029Code unmatched.ch029.test /index.html 404
 <p>Keep the HTTP rule intact. Create a separate HTTPS Ingress, then test with the lab certificate as the trust anchor. The private key is unencrypted and temporary. Never commit the lab folder.</p>
 <pre><code class="language-powershell">try {
     openssl req -x509 -nodes -days 2 -newkey rsa:2048 `
-      -keyout ch029.key -out ch029.crt -subj "/CN=web.ch029.test" `
-      -addext "subjectAltName=DNS:web.ch029.test"
+      -keyout ch029.key -out ch029.crt -subj &quot;/CN=web.ch029.test&quot; `
+      -addext &quot;subjectAltName=DNS:web.ch029.test&quot;
     if ($LASTEXITCODE -ne 0) { throw 'Certificate generation failed' }
     Invoke-Ch029Kubectl -n ch029 create secret tls web-tls --cert=ch029.crt --key=ch029.key
 } finally {
@@ -296,7 +301,7 @@ metadata:
   namespace: ch029
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls: &quot;true&quot;
 spec:
   ingressClassName: traefik
   tls:
@@ -323,10 +328,10 @@ function Test-Ch029Tls {
           --resolve web.ch029.test:8443:127.0.0.1 https://web.ch029.test:8443/index.html
         $exit = $LASTEXITCODE
         if ($exit -eq 0 -and $status -eq '200') {
-            Write-Host "Verified HTTPS $status"
+            Write-Host &quot;Verified HTTPS $status&quot;
             return
         }
-        if ($exit -notin 0,60) { throw "Inspect the local forward and curl exit $exit" }
+        if ($exit -notin 0,60) { throw &quot;Inspect the local forward and curl exit $exit&quot; }
         Start-Sleep 2
     }
     throw 'Check TLS trust, SAN, route and reconciliation'
@@ -381,7 +386,10 @@ function Wait-Ch029Route {
         $r = Invoke-Ch029Kubectl -n ch029 get httproute web-route -o json | ConvertFrom-Json
         $parent = @($r.status.parents | Where-Object {
             $_.controllerName -eq 'traefik.io/gateway-controller' -and
-            $_.parentRef.name -eq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
+            (!$_.parentRef.namespace -or $_.parentRef.namespace -ceq 'ch029') -and
+            (!$_.parentRef.kind -or $_.parentRef.kind -ceq 'Gateway') -and
+            ($null -eq $_.parentRef.group -or $_.parentRef.group -ceq 'gateway.networking.k8s.io') -and
+            $_.parentRef.name -ceq 'web-gateway' -and $_.parentRef.sectionName -eq 'http'
         })
         $listener = @($g.status.listeners | Where-Object name -eq 'http')
         $accepted = @($listener.conditions | Where-Object {
@@ -392,13 +400,13 @@ function Wait-Ch029Route {
             $_.observedGeneration -eq $g.metadata.generation -and $_.status -eq 'True'
         } | ForEach-Object { $_.type })
         $rc = @($parent.conditions | Where-Object { $_.observedGeneration -eq $r.metadata.generation })
-        $refs = $rc | Where-Object type -eq ResolvedRefs
+        $refs = @($rc | Where-Object type -eq ResolvedRefs)
         if ($listener.Count -eq 1 -and $listener[0].attachedRoutes -eq 1 -and $accepted.Count -eq 1 -and
             $parent.Count -eq 1 -and $gc -contains 'Accepted' -and $gc -contains 'Programmed' -and
             ($rc | Where-Object { $_.type -eq 'Accepted' -and $_.status -eq 'True' }) -and
-            $refs.status -eq $Resolved) {
+            $refs.Count -eq 1 -and $refs[0].status -eq $Resolved) {
             $rc | Format-Table type,status,reason,observedGeneration | Out-Host
-            if ($Resolved -eq 'False' -and $refs.reason -ne 'BackendNotFound') { throw 'Unexpected failure reason' }
+            if ($Resolved -eq 'False' -and $refs[0].reason -ne 'BackendNotFound') { throw 'Unexpected failure reason' }
             return
         }
         Start-Sleep 2
@@ -413,7 +421,7 @@ Wait-Ch029Code gateway.ch029.test / 200
 <h2 id="9-lab-6--ingress-failure-and-recovery">9. Lab 6 — Ingress failure and recovery</h2>
 <p>Break only the HTTP backend. Keep HTTPS working as an independent control. Capture evidence before restoration. A missing Service may cause Traefik to omit the route entirely.</p>
 <pre><code class="language-powershell">if (Invoke-Ch029Kubectl -n ch029 get svc missing-service --ignore-not-found -o name) { throw 'Negative control exists' }
-'[{"op":"replace","path":"/spec/rules/0/http/paths/0/backend/service/name","value":"missing-service"}]' | Set-Content -Encoding ascii .\bad-ingress.json
+'[{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/rules/0/http/paths/0/backend/service/name&quot;,&quot;value&quot;:&quot;missing-service&quot;}]' | Set-Content -Encoding ascii .\bad-ingress.json
 Wait-Ch029Code web.ch029.test /index.html 200
 try {
     Invoke-Ch029Kubectl -n ch029 patch ingress web --type=json --patch-file .\bad-ingress.json
@@ -430,7 +438,7 @@ Wait-Ch029Code web.ch029.test /index.html 200
 <p>Investigate a different response using the proxy logs. A status code alone cannot identify the failing component.</p>
 <h2 id="10-lab-7--gateway-api-failure-and-recovery">10. Lab 7 — Gateway API failure and recovery</h2>
 <p>Predict how an accepted route can have an invalid reference. The listener can accept the match even when no backend exists. For this single invalid backend, matching requests should receive HTTP 500 under the HTTPRoute specification.</p>
-<pre><code class="language-powershell">'[{"op":"replace","path":"/spec/rules/0/backendRefs/0/name","value":"missing-service"}]' | Set-Content -Encoding ascii .\bad-route.json
+<pre><code class="language-powershell">'[{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/rules/0/backendRefs/0/name&quot;,&quot;value&quot;:&quot;missing-service&quot;}]' | Set-Content -Encoding ascii .\bad-route.json
 Wait-Ch029Route True
 Wait-Ch029Code gateway.ch029.test / 200
 try {
@@ -456,7 +464,8 @@ Test-Ch029Tls
 <th>Evidence / recovery</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>DNS name does not resolve</td>
 <td>Public/private DNS record, LB address</td>
 <td><code>Resolve-DnsName</code>, verify DNS and advertised address</td>
@@ -496,8 +505,9 @@ Test-Ch029Tls
 <td>ParentRefs, allowedRoutes, hostname/listener mismatch</td>
 <td>HTTPRoute parents and conditions</td>
 </tr>
-</tbody></table>
-</div><p><strong>Triage sequence:</strong> client DNS → LB address/health → controller Pods and Service → Ingress/Gateway route conditions → backend Service port → EndpointSlice addresses and readiness → application logs. Correlate timestamps, request IDs, and recent changes.</p>
+</tbody>
+</table></div>
+<p><strong>Triage sequence:</strong> client DNS → LB address/health → controller Pods and Service → Ingress/Gateway route conditions → backend Service port → EndpointSlice addresses and readiness → application logs. Correlate timestamps, request IDs, and recent changes.</p>
 <h3 id="read-only-triage-rehearsal">Read-only triage rehearsal</h3>
 <p>Use these checks in the disposable cluster. In production, use separately approved read-only access and scope each query to the affected resources. Redact sensitive annotations and request data before sharing logs.</p>
 <pre><code class="language-powershell">Invoke-Ch029Kubectl -n ch029 describe ingress web
@@ -558,16 +568,16 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <p>Keep the report and manifests. If the private kubeconfig remains after deletion, verify its lab path and remove just that file with <code>Remove-Item -LiteralPath $labConfig</code>.</p>
 <h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
 <ul>
-<li><input disabled type="checkbox"> Baseline Service returns HTTP 200.</li>
-<li><input disabled type="checkbox"> Ingress controller is Ready and its IngressClass is identified.</li>
-<li><input disabled type="checkbox"> Matching host/path routes correctly; unmatched host is rejected/defaulted.</li>
-<li><input disabled type="checkbox"> Lab TLS succeeds with expected hostname; self-signed status understood.</li>
-<li><input disabled type="checkbox"> GatewayClass and Gateway API prerequisites are identified.</li>
-<li><input disabled type="checkbox"> HTTPRoute conditions are verified with a compatible controller.</li>
-<li><input disabled type="checkbox"> Broken backend is diagnosed from controller/route and EndpointSlice evidence.</li>
-<li><input disabled type="checkbox"> Configuration is restored and requests succeed.</li>
-<li><input disabled type="checkbox"> Monitoring, TLS rotation, access controls, and rollback are documented.</li>
-<li><input disabled type="checkbox"> Disposable resources are cleaned up without touching shared infrastructure.</li>
+<li>[ ] Baseline Service returns HTTP 200.</li>
+<li>[ ] Ingress controller is Ready and its IngressClass is identified.</li>
+<li>[ ] Matching host/path routes correctly; unmatched host is rejected/defaulted.</li>
+<li>[ ] Lab TLS succeeds with expected hostname; self-signed status understood.</li>
+<li>[ ] GatewayClass and Gateway API prerequisites are identified.</li>
+<li>[ ] HTTPRoute conditions are verified with a compatible controller.</li>
+<li>[ ] Broken backend is diagnosed from controller/route and EndpointSlice evidence.</li>
+<li>[ ] Configuration is restored and requests succeed.</li>
+<li>[ ] Monitoring, TLS rotation, access controls, and rollback are documented.</li>
+<li>[ ] Disposable resources are cleaned up without touching shared infrastructure.</li>
 </ul>
 <p>For each item record Pass, Fail, Blocked or Not Run, UTC time, versions, observed status, sanitized evidence and recovery outcome. A local pass does not establish external DNS or load-balancer health.</p>
 <h3 id="knowledge-check-with-answers">Knowledge check with answers</h3>
@@ -583,15 +593,15 @@ Get-ChildItem -LiteralPath $folder.FullName -Force
 <ul>
 <li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Kubernetes Ingress</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/">Kubernetes Ingress Controllers</a></li>
-<li><a href="https://gateway-api.sigs.k8s.io/docs/">Gateway API documentation</a></li>
-<li><a href="https://gateway-api.sigs.k8s.io/guides/http-routing/">Gateway API HTTP routing</a></li>
+<li><a href="https://gateway-api.sigs.k8s.io/docs/introduction/">Gateway API documentation</a></li>
+<li><a href="https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/">Gateway API HTTP routing</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></li>
 <li><a href="https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/">Kubernetes statement on Ingress NGINX retirement</a></li>
 <li><a href="https://github.com/traefik/traefik-helm-chart/blob/v43.3.1/traefik/values.yaml">Traefik chart 43.3.1 defaults</a></li>
 <li><a href="https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-gateway/">Traefik Gateway provider</a></li>
 <li><a href="https://gateway-api.sigs.k8s.io/geps/gep-1364/">Gateway API status and conditions</a></li>
-<li><a href="https://gateway-api.sigs.k8s.io/reference/api-spec/">Gateway API specification</a></li>
+<li><a href="https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/">Gateway API specification</a></li>
 </ul>
-<hr>
+<hr />
 <p><a href="028-coredns-and-service-discovery.html">← Previous · 028</a> · <a href="../index.html">Chapter index</a> · <a href="030-kubernetes-networkpolicies-and-network-security.html">Next · Chapter 030 — Kubernetes NetworkPolicies and Network Security →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/63464e2c28674011baeb186a0c82ebfac2301f62/kubernetes/chapters/029-ingress-controllers-and-gateway-api.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/029-ingress-controllers-and-gateway-api.md">Markdown source</a></footer></main></div></body></html>

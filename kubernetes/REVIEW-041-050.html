@@ -1,10 +1,24 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Chapters 041–050 · Documentation and offline validation</title><link rel="stylesheet" href="style.css"></head>
 <body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#findings-and-corrections">Findings and corrections</a><a href="#offline-evidence">Offline evidence</a><a href="#remaining-verification">Remaining verification</a><a href="#section-index">Section index</a></aside><main><div class="kicker">Kubernetes Administration</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-chapters-041050--documentation-and-offline-validation">Kubernetes Chapters 041–050 · Documentation and offline validation</h1>
+<div class="layout"><aside><b>On this page</b><a href="#27-december-2026-review">27 December 2026 review</a><a href="#earlier-findings-and-corrections">Earlier findings and corrections</a><a href="#earlier-offline-evidence">Earlier offline evidence</a><a href="#remaining-verification">Remaining verification</a><a href="#section-index">Section index</a></aside><main><h1 id="kubernetes-chapters-041050--documentation-and-offline-validation">Kubernetes Chapters 041–050 · Documentation and offline validation</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details>
 <p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/c17a3903ad7470d293f7e50bf754319e5e238ea1/kubernetes">Starting revision</a> · <a href="REFERENCE-AUDIT.html">Reference inventory</a></p>
 <p>Reviewed 167 numbered sections, including commands, examples, expected results, recovery steps and operational guidance. The chapters cite 65 distinct destinations across 100 chapter and URL pairs. The index connects each section to relevant sources. Local marks course procedures. Source references support the underlying behavior. Lab thresholds and additional identity checks are course decisions.</p>
-<h2 id="findings-and-corrections">Findings and corrections</h2>
-<div class="scroll"><table>
+<h2 id="27-december-2026-review">27 December 2026 review</h2>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/e2d51782a82aad8e52413e8adb261c537d7d8233/kubernetes">Reviewed revision</a>. The index gives a review point for each of 167 sections, including 11 local procedures. A requested observation still requires evidence from the target environment.</p>
+<ul>
+<li><strong>041–045</strong> Expanded denial checks after grant changes. Each simulated identity round uses one credential for all three requests. The named client, app and web containers are explicit. Recovery checks use the observed Deployment generation and available replicas. The HTTP test requires one matching output line and the same Ready web runtime at both observations.</li>
+<li><strong>046–048</strong> Require evidence of Lease ownership, check worker conditions and repeat the taint check before opening scheduling. These reads cannot prevent a concurrent change. Coordinate maintenance ownership separately. Flag Node inventory rows requiring investigation and reconcile absent nodes externally.</li>
+<li><strong>049–050</strong> Screen TLS inputs before connection. Preserve the observer identity across log collection and reject malformed output, reversed milestones and gaps over ten seconds, including the first sample delay. This exercise measures sampled responses only.</li>
+</ul>
+<h3 id="repeated-offline-checks">Repeated offline checks</h3>
+<ul>
+<li>Matched 167 Markdown section destinations and code block counts. Screened delimiter balance in 155 PowerShell blocks after stripping strings and comments. Parsed 36 static YAML objects plus seven kind configurations. Checked Deployment selectors and admission binding namespaces. Compiled three Python examples and the embedded HTTP server. Checked Bash and observer shell syntax.</li>
+<li><strong>28 direct example and fixture cases passed.</strong> Six simulated API decisions, four simulated rotation times, six mount records and twelve TLS cases. TLS used eight invalid inputs and four loopback handshakes with a temporary certificate. DNS and IP SANs matched. A different name and an untrusted issuer failed as expected.</li>
+<li><strong>20 model checks passed.</strong> Recomputed nine version ranges and evaluated eleven observation timelines in Python. The timeline model covers order and gaps. It does not execute the PowerShell parser.</li>
+</ul>
+<p>PowerShell, kubectl and live clusters were unavailable for this pass. Earlier schema, CEL, RBAC and CLI results below apply to their original inputs. The revised commands still require execution in an isolated environment.</p>
+<h2 id="earlier-findings-and-corrections">Earlier findings and corrections</h2>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Chapter</th>
@@ -55,7 +69,7 @@
 </tbody>
 </table></div>
 <p>Command review also used <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing">PowerShell argument parsing</a> and <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/">kubectl exec</a>.</p>
-<h2 id="offline-evidence">Offline evidence</h2>
+<h2 id="earlier-offline-evidence">Earlier offline evidence</h2>
 <ul>
 <li>PowerShell 7.4.19 on Linux parsed 155 blocks. Screened 464 kubectl command lines against 26 local 1.37.0 help paths. Dynamic command names are outside that screen. A native argument recorder passed 34 checks covering 12 exec separators, 20 resource lists and two column specifications.</li>
 <li>Strict Kubernetes 1.37 schema checks passed for 36 objects in 20 YAML blocks. Some fixtures intentionally fail admission or require substitution. Checked roles and topology in seven embedded kind configurations separately. Compiled three Python blocks and the embedded web server. Parsed one Bash block. Reviewed the PromQL gauge without running it.</li>
@@ -70,12 +84,13 @@
 <p>Windows execution, cluster authorization and admission, real token rotation, cloud IAM, registry access, eviction and recovery, certificate renewal, upgrades and provider rollback remain untested. Independent review and publication are pending.</p>
 <h2 id="section-index">Section index</h2>
 <h3 id="041--kubernetes-authentication-and-rbac">041 · Kubernetes Authentication and RBAC</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -83,101 +98,120 @@
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Identify the principal and exact failed operation.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#2-how-the-api-server-evaluates-a-request">2. How the API server evaluates a request</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/authorization/">R335</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">R333</a></td>
+<td>Separate authentication, authorization and admission.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#3-rbac-objects-and-scope">3. RBAC objects and scope</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Resolve bindings in their actual namespace.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#4-lab-safety-and-prerequisites">4. Lab safety and prerequisites</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+<td>Use the isolated context for every impersonation.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#5-lab-1--identify-the-operator">5. Lab 1 — Identify the operator</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a></td>
+<td>Record operator identity separately from reader identity.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#6-lab-2--establish-the-baseline-reader">6. Lab 2 — Establish the baseline reader</a></td>
 <td>1 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Compare intended permissions with the initial Role.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#7-lab-3--test-effective-permissions">7. Lab 3 — Test effective permissions</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Test both named and collection requests.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#8-lab-4--reproduce-and-repair-a-forbidden-log-request">8. Lab 4 — Reproduce and repair a Forbidden log request</a></td>
 <td>2 yaml, 3 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+<td>Verify the log subresource on two Pod names.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#9-lab-5--bind-a-reusable-clusterrole-in-one-namespace">9. Lab 5 — Bind a reusable ClusterRole in one namespace</a></td>
 <td>1 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Repeat the same list check in the default namespace.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#10-lab-6--find-and-remove-an-excessive-grant">10. Lab 6 — Find and remove an excessive grant</a></td>
 <td>1 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Confirm the temporary Secret list grant is revoked.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#11-lab-7--audit-the-final-state">11. Lab 7 — Audit the final state</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+<td>Recheck ConfigMaps, Secrets and exec after log grant removal.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#12-production-authentication-patterns">12. Production authentication patterns</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a> <a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a></td>
+<td>Confirm credential source and group mapping.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#13-rbac-security-design-principles">13. RBAC security design principles</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+<td>Review indirect access through workload creation.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#14-troubleshooting-matrix">14. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/authorization/">R335</a></td>
+<td>Distinguish an authorization denial from a transport failure.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#15-production-incident-runbook">15. Production incident runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Keep the grant owner and expiry in the incident record.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#16-cleanup">16. Cleanup</a></td>
 <td>2 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Check for leftover cluster-scoped objects.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#17-acceptance-checklist">17. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Retain the final denial results alongside the permitted read.</td>
 </tr>
 <tr>
 <td><a href="chapters/041-kubernetes-authentication-and-rbac.html#18-references">18. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+<td>Use RBAC guidance for name and verb limits.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="042--serviceaccounts-and-workload-identity">042 · ServiceAccounts and Workload Identity</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -185,101 +219,120 @@
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a></td>
+<td>Separate cloud and cluster authorization failures.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#2-two-independent-access-decisions">2. Two independent access decisions</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Check both trust relationships independently.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#3-token-lifecycle-and-security-model">3. Token lifecycle and security model</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/">R339</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a></td>
+<td>Confirm audience, lifetime and refresh behavior.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#4-lab-setup">4. Lab setup</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Use disposable credentials without recording their contents.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#5-lab-1--create-a-dedicated-serviceaccount-with-least-privilege-rbac">5. Lab 1 — Create a dedicated ServiceAccount with least-privilege RBAC</a></td>
 <td>1 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Limit the read to the named ConfigMap.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#6-lab-2--predict-the-authorization-results">6. Lab 2 — Predict the authorization results</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+<td>Include Secret collection and Pod exec denials.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#7-lab-3--check-the-tokenrequest-permission-boundary">7. Lab 3 — Check the TokenRequest permission boundary</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/">R339</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a></td>
+<td>Distinguish operator and workload token creation rights.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#8-lab-4--compare-inherited-automatic-and-explicit-mounts">8. Lab 4 — Compare inherited, automatic and explicit mounts</a></td>
 <td>1 yaml, 2 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a> <a href="https://kubernetes.io/docs/concepts/storage/projected-volumes/">R307</a></td>
+<td>Target the app container in each mount comparison.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#9-lab-5--verify-identity-access-and-rotation-inside-the-pod">9. Lab 5 — Verify identity, access and rotation inside the Pod</a></td>
 <td>1 python, 2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a> <a href="https://kubernetes.io/docs/concepts/storage/projected-volumes/">R307</a></td>
+<td>Verify one token per round across identity and both reads.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#10-lab-6--simulated-workload-identity-federation-design">10. Lab 6 — Simulated workload identity federation design</a></td>
 <td>Prose</td>
-<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td>Document subject and audience before mapping cloud permissions.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#11-lab-7--workload-identity-failure-investigation">11. Lab 7 — Workload identity failure investigation</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Repeat the denial checks during diagnosis.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#12-cloud-provider-integration-patterns">12. Cloud provider integration patterns</a></td>
 <td>Prose</td>
-<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td>Check each provider’s required identity configuration.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#13-migrate-from-a-static-key-to-workload-identity">13. Migrate from a static key to workload identity</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a></td>
+<td>Verify refresh before revoking the old credential.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#14-troubleshooting-matrix">14. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/">R339</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/">R334</a></td>
+<td>Separate network errors from denied exchanges.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#15-security-best-practices">15. Security best practices</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+<td>Review token exposure and indirect grants.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#16-cleanup">16. Cleanup</a></td>
 <td>2 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Remove the disposable credentials and cluster.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#17-acceptance-checklist">17. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Record timeout as inconclusive.</td>
 </tr>
 <tr>
 <td><a href="chapters/042-serviceaccounts-and-workload-identity.html#18-references">18. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">R412</a></td>
+<td>Consult the target provider’s SDK and identity guidance.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="043--pod-security-standards-and-security-contexts">043 · Pod Security Standards and Security Contexts</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -287,96 +340,114 @@
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a></td>
+<td>Identify which workload violates the selected profile.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#2-where-a-rollout-can-fail">2. Where a rollout can fail</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+<td>Trace admission separately from startup failures.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#3-pss-profiles-and-admission-modes">3. PSS profiles and admission modes</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Distinguish warning, audit and enforcement modes.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Record the namespace UID and policy version.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#5-lab-1--compare-baseline-enforcement-with-restricted-warnings">5. Lab 1 — Compare Baseline enforcement with Restricted warnings</a></td>
 <td>2 powershell, 1 yaml</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/">R413</a></td>
+<td>Compare admission outcomes on the same candidate.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#6-lab-2--reproduce-a-restricted-rejection">6. Lab 2 — Reproduce a Restricted rejection</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Require a Restricted violation identifying the intended control.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#7-lab-3--correct-the-container-and-start-it">7. Lab 3 — Correct the container and start it</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Run process checks in the app container.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#8-lab-4--separate-filesystem-permissions-from-mount-flags">8. Lab 4 — Separate filesystem permissions from mount flags</a></td>
 <td>1 python, 1 powershell</td>
 <td><a href="https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html">R502</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Check the root mount separately from scratch writes.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#9-lab-5--inspect-capabilities-privilege-escalation-and-seccomp">9. Lab 5 — Inspect capabilities, privilege escalation and seccomp</a></td>
 <td>1 powershell</td>
 <td><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">R503</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Read process flags for the intended container.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#10-lab-6--trace-a-deployment-to-a-rejected-pod">10. Lab 6 — Trace a Deployment to a rejected Pod</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Inspect ReplicaSet events for rejected Pod creation.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#11-lab-7--recover-without-changing-the-policy">11. Lab 7 — Recover without changing the policy</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/">R413</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+<td>Require a current available replica and repeat the rejection.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#12-production-hardening-guidelines">12. Production hardening guidelines</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Review writable paths and required capabilities.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Separate scheduling, policy and runtime errors.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#14-incident-response-runbook">14. Incident response runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+<td>Preserve enforcement while correcting the workload.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#15-cleanup">15. Cleanup</a></td>
 <td>2 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Inspect surviving resources before removing the lab.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Retain both positive and negative admission evidence.</td>
 </tr>
 <tr>
 <td><a href="chapters/043-pod-security-standards-and-security-contexts.html#17-references">17. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a> <a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a></td>
+<td>Compare controls with the selected standard version.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="044--admission-policies-and-image-security">044 · Admission Policies and Image Security</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -384,96 +455,114 @@
 <td><a href="chapters/044-admission-policies-and-image-security.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">R333</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>Define exactly which image references are allowed.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#2-admission-and-supply-chain-architecture">2. Admission and supply-chain architecture</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">R333</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Separate admission from signature and provenance verification.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#3-lab-prerequisites-and-isolation">3. Lab prerequisites and isolation</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">R151</a></td>
+<td>Confirm the API and isolated namespace.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#4-lab-1--establish-the-baseline-and-resolve-an-image">4. Lab 1 — Establish the baseline and resolve an image</a></td>
 <td>3 powershell, 1 yaml</td>
 <td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">R151</a></td>
+<td>Resolve the intended repository and digest.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#5-lab-2--define-a-narrow-policy-and-warning-binding">5. Lab 2 — Define a narrow policy and warning binding</a></td>
 <td>2 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Inspect policy matching and initial warning behavior.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#6-lab-3--verify-warning-denial-and-namespace-scope">6. Lab 3 — Verify warning, denial and namespace scope</a></td>
 <td>3 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a> <a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">R271</a></td>
+<td>Check both binding identity and namespace scope.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#7-lab-4--test-a-matched-reference-and-a-mismatched-init-container">7. Lab 4 — Test a matched reference and a mismatched init container</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>Compare regular and init container cases.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#8-lab-5--trace-a-controller-created-pod-rejection">8. Lab 5 — Trace a controller-created Pod rejection</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Trace denial through the ReplicaSet.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#9-lab-6--correct-the-template-and-verify-recovery">9. Lab 6 — Correct the template and verify recovery</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+<td>Verify current replica counts and the named app image.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#10-lab-7--incident-acceptance-exercise">10. Lab 7 — Incident acceptance exercise</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Retain denial evidence after the rollout recovers.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#11-image-security-and-software-supply-chain">11. Image security and software supply chain</a></td>
 <td>Prose</td>
 <td><a href="https://docs.sigstore.dev/">R164</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>Keep digest checks distinct from signer verification.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#12-production-operational-safeguards">12. Production operational safeguards</a></td>
 <td>Prose</td>
-<td><a href="https://kyverno.io/docs/">R442</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/">R512</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td><a href="https://kyverno.io/docs/introduction/">R442</a> <a href="https://open-policy-agent.github.io/gatekeeper/website/docs/">R512</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Review failure policy and exception ownership.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Identify the policy and binding in rejection output.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#14-production-incident-runbook">14. Production incident runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/">R333</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Limit changes to the affected template.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#15-cleanup">15. Cleanup</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Check ownership before deleting cluster-scoped policy objects.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Record the passing digest and failing control.</td>
 </tr>
 <tr>
 <td><a href="chapters/044-admission-policies-and-image-security.html#17-references">17. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>Use the admission API reference for action combinations.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="045--kubernetes-security-hardening-project">045 · Kubernetes Security Hardening Project</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -481,96 +570,114 @@
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Identify excessive permissions and the required diagnostic.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#2-security-architecture-and-ownership">2. Security architecture and ownership</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Assign separate application and diagnostic identities.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#3-safety-prerequisites">3. Safety prerequisites</a></td>
 <td>5 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">R151</a></td>
+<td>Use the disposable cluster and synthetic settings.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#4-lab-1--measure-the-excessive-grant">4. Lab 1 — Measure the excessive grant</a></td>
 <td>2 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">R348</a></td>
+<td>Compare effective permissions before and after revocation.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#5-lab-2--preserve-one-legitimate-diagnostic-operation">5. Lab 2 — Preserve one legitimate diagnostic operation</a></td>
 <td>1 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a></td>
+<td>Test both exec verbs against the diagnostic Pod.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#6-lab-3--project-a-token-only-for-the-diagnostic-client">6. Lab 3 — Project a token only for the diagnostic client</a></td>
 <td>4 powershell, 1 yaml</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">R294</a> <a href="https://kubernetes.io/docs/concepts/storage/projected-volumes/">R307</a></td>
+<td>Run the shared verifier in the named client container.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#7-lab-4--isolate-the-restricted-admission-decision">7. Lab 4 — Isolate the Restricted admission decision</a></td>
 <td>1 yaml, 1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Isolate the Restricted violation before enabling image controls.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#8-lab-5--verify-the-process-and-the-application">8. Lab 5 — Verify the process and the application</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">R416</a> <a href="https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html">R502</a> <a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">R503</a></td>
+<td>Compare web runtime and readiness before and after HTTP.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#9-lab-6--bind-an-image-policy-to-this-namespace">9. Lab 6 — Bind an image policy to this namespace</a></td>
 <td>4 powershell, 2 yaml</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a> <a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>Check namespace selection before promotion.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#10-lab-7--recover-under-both-controls">10. Lab 7 — Recover under both controls</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a> <a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">R291</a></td>
+<td>Require an exact response while controls remain enabled.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#11-cloud-workload-identity-review">11. Cloud workload identity review</a></td>
 <td>Prose</td>
-<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html">R097</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">R105</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">R036</a> <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">R490</a></td>
+<td>Validate cloud permissions separately.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#12-production-security-hardening-checklist">12. Production security hardening checklist</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a> <a href="https://docs.sigstore.dev/">R164</a></td>
+<td>Inspect grants, admitted Pods and process state.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Separate access, admission and application symptoms.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#14-production-incident-runbook">14. Production incident runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">R290</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Keep evidence free of bearer credentials.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#15-cleanup">15. Cleanup</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Remove workload and policy objects in dependency order.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#16-part-09-capstone-acceptance-checklist">16. Part 09 capstone acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Keep passing and denied operations for each identity.</td>
 </tr>
 <tr>
 <td><a href="chapters/045-kubernetes-security-hardening-project.html#17-references">17. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">R338</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">R340</a></td>
+<td>Match sources to each security layer.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="046--node-architecture-kubelet-and-node-conditions">046 · Node Architecture, Kubelet and Node Conditions</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -578,96 +685,114 @@
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+<td>Identify the worker and affected workloads.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#2-worker-node-architecture">2. Worker node architecture</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/">R342</a></td>
+<td>Separate kubelet, runtime and control-plane responsibilities.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#3-node-conditions-and-meanings">3. Node conditions and meanings</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Check pressure conditions independently of Ready.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#4-lab-prerequisites-and-safety">4. Lab prerequisites and safety</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+<td>Use read-only commands for observation.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#5-lab-1--identify-the-machine-and-software">5. Lab 1 — Identify the machine and software</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Pin the Node UID and record boot identity.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#6-lab-2--read-conditions-and-placement-restrictions">6. Lab 2 — Read conditions and placement restrictions</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Inspect cordon state and taints independently.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#7-lab-3--compare-lease-renewals-with-ready">7. Lab 3 — Compare Lease renewals with Ready</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a> <a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Reject unverified Lease ownership or a terminating Lease.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#8-lab-4--compare-capacity-requests-and-usage">8. Lab 4 — Compare capacity, requests and usage</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">R252</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a></td>
+<td>Compare requests against allocatable capacity.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#9-lab-5--map-assigned-pods-and-find-replacements">9. Lab 5 — Map assigned Pods and find replacements</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/field-selectors/">R267</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+<td>Trace Pod ownership and replacement identity.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#10-lab-6--narrow-the-fault-domain">10. Lab 6 — Narrow the fault domain</a></td>
 <td>1 bash</td>
 <td><a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/">R342</a> <a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Compare failing worker evidence with healthy peers.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#11-lab-7--node-incident-tabletop-and-acceptance">11. Lab 7 — Node incident tabletop and acceptance</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a></td>
+<td>Record uncertainty in heartbeat timing.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#12-scheduling-eviction-and-disruption-protection">12. Scheduling, eviction and disruption protection</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/">R434</a></td>
+<td>Distinguish involuntary disruption from API eviction.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#13-production-node-health-runbook">13. Production node-health runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/">R342</a> <a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Check application health before declaring recovery.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#14-troubleshooting-matrix">14. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">R281</a></td>
+<td>Correlate condition changes with events.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#15-cleanup">15. Cleanup</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>No maintenance mutation is needed for observation.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Retain both samples and their identities.</td>
 </tr>
 <tr>
 <td><a href="chapters/046-node-architecture-kubelet-and-node-conditions.html#17-references">17. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/reference/node/node-status/">R378</a></td>
+<td>Use Lease and Node status references together.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="047--cordon-drain-and-node-maintenance">047 · Cordon, Drain and Node Maintenance</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -675,96 +800,114 @@
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Assess spare capacity before maintenance.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#2-maintenance-decisions">2. Maintenance decisions</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Separate scheduling closure from evacuation.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#3-eviction-semantics-and-disruption-budgets">3. Eviction semantics and disruption budgets</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Use the eviction API and inspect current allowance.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#4-lab-setup-and-safety-gates">4. Lab setup and safety gates</a></td>
 <td>3 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a></td>
+<td>Verify worker identities and disposable context.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#5-lab-1--inventory-the-workers-and-check-eviction-support">5. Lab 1 — Inventory the workers and check eviction support</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a></td>
+<td>Confirm eviction support before attempting drain.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#6-lab-2--deploy-a-replicated-service">6. Lab 2 — Deploy a replicated Service</a></td>
 <td>1 yaml, 2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Check the Service through the named client.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#7-lab-3--check-budget-convergence-and-drain-scope">7. Lab 3 — Check budget convergence and drain scope</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Require a single observation for each worker condition.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#8-lab-4--cordon-and-demonstrate-a-blocked-drain">8. Lab 4 — Cordon and demonstrate a blocked drain</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a></td>
+<td>Identify the expected disruption budget refusal.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#9-lab-5--restore-capacity-and-evacuate-the-demo-pods">9. Lab 5 — Restore capacity and evacuate the demo Pods</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Verify replacement capacity and actual target evacuation.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#10-lab-6--verify-and-reopen-scheduling">10. Lab 6 — Verify and reopen scheduling</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a> <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+<td>Recheck hostname, Lease holder and taints before uncordon.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#11-lab-7--node-maintenance-tabletop">11. Lab 7 — Node-maintenance tabletop</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Record a stop decision for ambiguous health.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#12-special-workload-considerations">12. Special workload considerations</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/">R322</a> <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a></td>
+<td>Review local data, quorum and single replicas separately.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#13-troubleshooting-matrix">13. Troubleshooting matrix</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Distinguish budget denial from scheduling failure.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#14-production-maintenance-runbook">14. Production maintenance runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+<td>Require application validation before reopening scheduling.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#15-cleanup">15. Cleanup</a></td>
 <td>2 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Account for cordons created during this session.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#16-acceptance-checklist">16. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Record eviction and recovery outcomes separately.</td>
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#17-references">17. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Consult drain and disruption guidance together.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="048--kubernetes-version-upgrades">048 · Kubernetes Version Upgrades</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -772,86 +915,102 @@
 <td><a href="chapters/048-kubernetes-version-upgrades.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Define intermediate versions before choosing the target.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#2-plan-every-intermediate-version">2. Plan every intermediate version</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Intersect all reachable API server constraints.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#3-lab-safety-and-environment">3. Lab safety and environment</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a></td>
+<td>Keep the assessment read-only.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#4-lab-1--inventory-versions-and-node-pools">4. Lab 1 — Inventory versions and node pools</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Flag incomplete, unready, cordoned or deleting Node records.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#5-lab-2--separate-served-apis-from-apis-in-use">5. Lab 2 — Separate served APIs from APIs in use</a></td>
 <td>1 powershell, 1 promql</td>
 <td><a href="https://kubernetes.io/docs/reference/deprecation-policy/">R344</a> <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">R386</a> <a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/">R425</a></td>
+<td>Inventory actual API clients alongside served versions.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#6-lab-3--sequence-add-ons-and-admission-dependencies">6. Lab 3 — Sequence add-ons and admission dependencies</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a> <a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Confirm webhook and add-on support at each step.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#7-lab-4--prove-recovery-for-cluster-state-and-application-data">7. Lab 4 — Prove recovery for cluster state and application data</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a> <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">R115</a></td>
+<td>Rehearse state and application recovery separately.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#8-lab-5--decide-whether-the-next-worker-can-leave-service">8. Lab 5 — Decide whether the next worker can leave service</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Review available placement capacity and disruption budgets.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#9-lab-6--design-a-staging-rehearsal">9. Lab 6 — Design a staging rehearsal</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a> <a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Measure each transition with workload checks.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#10-lab-7--diagnose-a-webhook-failure-after-the-control-plane-change">10. Lab 7 — Diagnose a webhook failure after the control-plane change</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+<td>Inspect admission dependencies before retrying rollout.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#11-managed-and-self-managed-recovery-paths">11. Managed and self-managed recovery paths</a></td>
 <td>Prose</td>
-<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/rollback-cluster-upgrades.html">R076</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster">R480</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a></td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a> <a href="https://docs.aws.amazon.com/eks/latest/best-practices/rollback-cluster-upgrades.html">R076</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">R480</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a></td>
+<td>Check provider rollback eligibility for the exact operation.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#12-upgrade-failure-patterns">12. Upgrade failure patterns</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">R386</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+<td>Identify which change introduced the failure.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#13-production-upgrade-runbook">13. Production upgrade runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Use explicit hold points between pools.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#14-upgrade-acceptance-checklist">14. Upgrade acceptance checklist</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a> <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">R386</a></td>
+<td>Save the per-component compatibility evidence.</td>
 </tr>
 <tr>
 <td><a href="chapters/048-kubernetes-version-upgrades.html#15-references">15. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/">R402</a></td>
+<td>Recheck release-specific constraints before execution.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="049--certificate-management-and-rotation">049 · Certificate Management and Rotation</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -859,86 +1018,102 @@
 <td><a href="chapters/049-certificate-management-and-rotation.html#1-production-scenario">1. Production scenario</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a> <a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+<td>Identify both endpoints of each TLS connection.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#2-pki-and-trust-boundaries">2. PKI and trust boundaries</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+<td>Map serving and client trust separately.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#3-lab-safety-and-setup">3. Lab safety and setup</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/">R343</a> <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">R292</a></td>
+<td>Use approved network paths and public trust material.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#4-lab-1--determine-the-expected-api-identity">4. Lab 1 — Determine the expected API identity</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/">R343</a></td>
+<td>Reject ambiguous URL components before extracting the endpoint.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#5-lab-2--verify-the-serving-certificate">5. Lab 2 — Verify the serving certificate</a></td>
 <td>1 python, 1 powershell</td>
 <td><a href="https://docs.python.org/3/library/ssl.html">R161</a> <a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+<td>Check DNS and IP identities against trusted SANs.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#6-lab-3--follow-a-kubelet-csr-from-request-to-use">6. Lab 3 — Follow a kubelet CSR from request to use</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/">R336</a> <a href="https://kubernetes.io/docs/tasks/tls/certificate-rotation/">R437</a></td>
+<td>Distinguish issuance from kubelet use.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#7-lab-4--audit-admission-webhook-trust">7. Lab 4 — Audit admission webhook trust</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a></td>
+<td>Check the serving chain against webhook trust.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#8-lab-5--inventory-application-tls-without-reading-secrets">8. Lab 5 — Inventory application TLS without reading Secrets</a></td>
 <td>2 powershell</td>
 <td><a href="https://cert-manager.io/docs/usage/certificate/">R014</a> <a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+<td>Collect metadata without retrieving Secret data.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#9-lab-6--design-actionable-expiry-alerts">9. Lab 6 — Design actionable expiry alerts</a></td>
 <td>Prose</td>
 <td><a href="https://cert-manager.io/docs/usage/certificate/">R014</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/">R401</a></td>
+<td>Track certificate scope and time remaining.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#10-lab-7--webhook-rotation-incident">10. Lab 7 — Webhook rotation incident</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a> <a href="https://kubernetes.io/docs/tasks/tls/certificate-rotation/">R437</a></td>
+<td>Verify trust overlap before retiring the old issuer.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#11-platform-specific-responsibilities">11. Platform-specific responsibilities</a></td>
 <td>Prose</td>
-<td><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation">R038</a> <a href="https://learn.microsoft.com/en-us/azure/aks/certificate-rotation">R453</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/">R401</a></td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation">R038</a> <a href="https://learn.microsoft.com/en-us/azure/aks/certificate-rotation">R453</a> <a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">R112</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/">R401</a></td>
+<td>Identify provider and customer rotation boundaries.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#12-troubleshooting-matrix">12. Troubleshooting matrix</a></td>
 <td>Prose</td>
-<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/">R336</a> <a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/">R336</a> <a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a> <a href="https://cert-manager.io/docs/usage/certificate/">R014</a></td>
+<td>Separate expiry, trust and identity errors.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#13-production-rotation-runbook">13. Production rotation runbook</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/">R401</a> <a href="https://kubernetes.io/docs/tasks/tls/certificate-rotation/">R437</a></td>
+<td>Verify each relying client after rotation.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#14-acceptance-checklist">14. Acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Keep endpoint, timestamp and observed certificate identity.</td>
 </tr>
 <tr>
 <td><a href="chapters/049-certificate-management-and-rotation.html#15-references">15. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a> <a href="https://docs.python.org/3/library/ssl.html">R161</a></td>
+<td>Use platform-specific renewal instructions.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="050--cluster-upgrade-and-maintenance-project">050 · Cluster Upgrade and Maintenance Project</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Section</th>
 <th>Fences</th>
 <th>References</th>
+<th>Review finding or evidence required</th>
 </tr>
 </thead>
 <tbody>
@@ -946,82 +1121,98 @@
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#1-production-scenario-and-objective">1. Production scenario and objective</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Define service recovery and stop criteria.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#2-what-counts-as-evidence">2. What counts as evidence?</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a> <a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a></td>
+<td>Separate observation from assumptions about availability.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#3-keep-staging-assessment-separate-from-maintenance">3. Keep staging assessment separate from maintenance</a></td>
 <td>1 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a></td>
+<td>Keep staging credentials outside the disposable exercise.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#4-lab-1--identify-the-canary-and-its-dependencies">4. Lab 1 — Identify the canary and its dependencies</a></td>
 <td>2 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/architecture/nodes/">R243</a> <a href="https://kubernetes.io/docs/concepts/architecture/leases/">R242</a></td>
+<td>Map dependency owners before selecting a worker.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#5-lab-2--build-the-compatibility-register">5. Lab 2 — Build the compatibility register</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a> <a href="https://kubernetes.io/docs/reference/using-api/deprecation-guide/">R386</a></td>
+<td>Check mixed versions and add-on support.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#6-lab-3--challenge-the-stateful-recovery-plan">6. Lab 3 — Challenge the stateful recovery plan</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">R325</a></td>
+<td>Require independent restore evidence for stateful workloads.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#7-lab-4--check-certificate-and-admission-dependencies">7. Lab 4 — Check certificate and admission dependencies</a></td>
 <td>1 powershell</td>
 <td><a href="https://kubernetes.io/docs/setup/best-practices/certificates/">R389</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/">R401</a></td>
+<td>Review webhook connectivity and trust before draining.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#8-lab-5--create-a-disposable-rehearsal-cluster-and-establish-a-baseline">8. Lab 5 — Create a disposable rehearsal cluster and establish a baseline</a></td>
 <td>8 powershell, 1 yaml</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/configuration/">R232</a> <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">R433</a></td>
+<td>Validate the observer and intended worker identities.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#9-lab-6--cordon-and-demonstrate-a-blocked-drain">9. Lab 6 — Cordon and demonstrate a blocked drain</a></td>
 <td>7 powershell</td>
 <td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">R277</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Reject malformed samples, late starts and reversed milestones.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#10-lab-7--combined-admission-and-storage-incident-tabletop">10. Lab 7 — Combined admission and storage incident tabletop</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">R337</a> <a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">R304</a></td>
+<td>Keep admission and storage recovery decisions separate.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#11-production-execution-runbook">11. Production execution runbook</a></td>
 <td>Prose</td>
-<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-cluster">R480</a> <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a></td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">R111</a> <a href="https://learn.microsoft.com/en-us/azure/aks/upgrade-options">R480</a> <a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades">R022</a></td>
+<td>Record the decision at each maintenance gate.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#12-abort-rollback-and-recovery-decision-matrix">12. Abort, rollback and recovery decision matrix</a></td>
 <td>Prose</td>
 <td><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">R107</a> <a href="https://kubernetes.io/releases/version-skew-policy/">R441</a></td>
+<td>Match recovery actions to the affected layer.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#13-capstone-evidence-package">13. Capstone evidence package</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Preserve raw samples alongside the summary.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#14-part-10-acceptance-checklist">14. Part 10 acceptance checklist</a></td>
 <td>Prose</td>
 <td>Local</td>
+<td>Report gaps and failures even when recovery succeeds.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#15-cleanup">15. Cleanup</a></td>
 <td>2 powershell</td>
 <td><a href="https://kind.sigs.k8s.io/docs/user/quick-start/">R233</a></td>
+<td>Check residual scheduling state before cleanup.</td>
 </tr>
 <tr>
 <td><a href="chapters/050-cluster-upgrade-and-maintenance-project.html#16-references">16. References</a></td>
 <td>Prose</td>
 <td><a href="https://kubernetes.io/releases/version-skew-policy/">R441</a> <a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">R407</a></td>
+<td>Match each recovery path to its applicable platform.</td>
 </tr>
 </tbody>
 </table></div>
-<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/REVIEW-041-050.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/REVIEW-041-050.md">Markdown source</a></footer></main></div></body></html>

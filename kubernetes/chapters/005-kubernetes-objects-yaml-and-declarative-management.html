@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 005 — Kubernetes Objects, YAML and Declarative Management</title><link rel="stylesheet" href="../style.css"></head>
 <body><header><nav><a href="../../index.html">Platform Engineering</a><a href="../index.html">Kubernetes</a><a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-kubernetes-api-object-model">2. Kubernetes API object model</a><a href="#3-yaml-fundamentals">3. YAML fundamentals</a><a href="#4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</a><a href="#5-prerequisites-and-safety">5. Prerequisites and safety</a><a href="#6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</a><a href="#7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</a><a href="#8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</a><a href="#9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</a><a href="#10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</a><a href="#11-cleanup-and-rollback">11. Cleanup and rollback</a><a href="#12-acceptance-checklist">12. Acceptance checklist</a><a href="#13-knowledge-check">13. Knowledge check</a><a href="#14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</a></aside><main><div class="kicker">Part 01 — Kubernetes Fundamentals</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details><h1 id="chapter-005--kubernetes-objects-yaml-and-declarative-management">Chapter 005 — Kubernetes Objects, YAML and Declarative Management</h1>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-kubernetes-api-object-model">2. Kubernetes API object model</a><a href="#3-yaml-fundamentals">3. YAML fundamentals</a><a href="#4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</a><a href="#5-prerequisites-and-safety">5. Prerequisites and safety</a><a href="#6-lab-a--create-a-cluster-and-declarative-resources">6. Lab A — Create a cluster and declarative resources</a><a href="#7-lab-b--declarative-update-diff-reconciliation">7. Lab B — Declarative update, diff, reconciliation</a><a href="#8-lab-c--server-side-apply-in-an-isolated-resource">8. Lab C — Server-side apply in an isolated resource</a><a href="#9-lab-d--distinguish-valid-yaml-from-an-invalid-api-object">9. Lab D — Distinguish valid YAML from an invalid API object</a><a href="#10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</a><a href="#11-cleanup-and-rollback">11. Cleanup and rollback</a><a href="#12-acceptance-checklist">12. Acceptance checklist</a><a href="#13-knowledge-check">13. Knowledge check</a><a href="#14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</a></aside><main><h1 id="chapter-005--kubernetes-objects-yaml-and-declarative-management">Chapter 005 — Kubernetes Objects, YAML and Declarative Management</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="../QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>Track:</strong> Kubernetes Administration · <strong>Part:</strong> 01 — Kubernetes Fundamentals · <strong>Level:</strong> Beginner–Intermediate · <strong>Status:</strong> Draft — hands-on lab not independently executed</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>After completing this chapter, you should be able to:</p>
@@ -38,7 +38,7 @@ spec:
           ports:
             - containerPort: 80
 </code></pre>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Field</th>
@@ -128,7 +128,7 @@ spec:
 <li>Keep environment-specific names and values explicit and reviewed.</li>
 </ul>
 <h3 id="what-each-validation-step-proves">What each validation step proves</h3>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Check</th>
@@ -161,7 +161,7 @@ spec:
 </table></div>
 <p>A multi-document file results in separate requests. If one fails, earlier writes can remain. A server dry run of a Namespace cannot create the namespace needed by the next request. Lab A handles that dependency explicitly.</p>
 <h2 id="4-imperative-versus-declarative-workflows">4. Imperative versus declarative workflows</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Workflow</th>
@@ -358,8 +358,9 @@ if ([regex]::Matches($source, 'replicas: 2').Count -ne 1) { throw 'Check the bas
 $source.Replace('replicas: 2','replicas: 3') | Set-Content -ErrorAction Stop -Encoding ascii .\ch005-scaled.yaml
 Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-scaled.yaml
 </code></pre>
-<p>Preview the change. kubectl diff returns 0 for no difference, 1 for differences and a value greater than 1 for an error. The helper expects a difference for both the scale and rollback steps. Inspect the output even when the code is 1.</p>
+<p>Preview the change. kubectl diff returns 0 for no difference, 1 for differences and a value greater than 1 for an error. The helper expects a difference for both the scale and rollback steps. If PowerShell uses <code>$PSNativeCommandUseErrorActionPreference</code> with terminating errors, a normal diff exit of 1 can interrupt the exercise. The helper handles native exit codes in its own scope. Inspect the output even when the code is 1.</p>
 <pre><code class="language-powershell">function Show-Ch005Change($file) {
+    $PSNativeCommandUseErrorActionPreference = $false
     if (!$env:KUBECTL_EXTERNAL_DIFF -and !(Get-Command diff.exe -CommandType Application -ErrorAction SilentlyContinue)) {
         throw 'Configure a trusted diff executable before continuing'
     }
@@ -380,7 +381,11 @@ Invoke-Ch005Kubectl -n ch005 get deployment web
 <h3 id="step-b2--demonstrate-reconciliation">Step B2 — Demonstrate reconciliation</h3>
 <p>Delete one disposable replica. Compare UIDs before and after so you can recognize a replacement even if it starts quickly.</p>
 <pre><code class="language-powershell">$before = (Invoke-Ch005Kubectl -n ch005 get pods -l app=web -o json | ConvertFrom-Json).items
-if ($before.Count -ne 3) { throw 'Wait for three stable replicas' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 3 -or $stable.Count -ne 3) { throw 'Wait for 3 Ready Pods with no deletion in progress, then repeat the baseline.' }
 $pod = $before[0].metadata.name
 Invoke-Ch005Kubectl -n ch005 delete pod $pod --timeout=90s
 $recovered = $false
@@ -469,7 +474,7 @@ Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-invalid.yaml
 </code></pre>
 <p><strong>Expected:</strong> server-side dry-run succeeds. Neither dry run persists the Deployment. Confirm with <code>Invoke-Ch005Kubectl -n ch005 get deployment invalid-demo --ignore-not-found -o name</code>. Expect no name.</p>
 <h2 id="10-troubleshooting-and-production-runbook">10. Troubleshooting and production runbook</h2>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -619,7 +624,7 @@ Get-ChildItem -LiteralPath $folder.FullName
 </ul>
 <h2 id="14-part-01-completion-checkpoint">14. Part 01 completion checkpoint</h2>
 <p>Part 01 contains five foundational chapters:</p>
-<div class="scroll"><table>
+<div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
 <th>Chapter</th>
@@ -658,4 +663,4 @@ Get-ChildItem -LiteralPath $folder.FullName
 <p>All five chapters have received a first content review. Live lab execution and independent acceptance remain open. See the <a href="../PROGRESS-TRACKER.html">validation tracker</a> for evidence and limitations.</p>
 <hr />
 <p><a href="004-control-plane-worker-nodes-and-etcd.html">← Previous · 004</a> · <a href="../index.html">Chapter index</a> · <a href="006-kubectl-installation-and-kubeconfig.html">Next · Chapter 006 — kubectl Installation and kubeconfig →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f3bd07af0e8fb5a8b6ba738e94569a5d00d701e4/kubernetes/chapters/005-kubernetes-objects-yaml-and-declarative-management.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/005-kubernetes-objects-yaml-and-declarative-management.md">Markdown source</a></footer></main></div></body></html>

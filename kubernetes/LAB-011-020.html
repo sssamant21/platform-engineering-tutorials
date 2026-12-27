@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes 011–020 · Isolated execution record</title><link rel="stylesheet" href="style.css"></head>
 <body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#test-environment">Test environment</a><a href="#observations">Observations</a><a href="#chapter-015-correction-and-replay">Chapter 015 correction and replay</a><a href="#handover-and-limitations">Handover and limitations</a></aside><main><div class="kicker">Kubernetes lab evidence</div><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details><h1 id="kubernetes-011020--isolated-execution-record">Kubernetes 011–020 · Isolated execution record</h1>
+<div class="layout"><aside><b>On this page</b><a href="#test-environment">Test environment</a><a href="#observations">Observations</a><a href="#chapter-015-correction-and-replay">Chapter 015 correction and replay</a><a href="#handover-and-limitations">Handover and limitations</a></aside><main><h1 id="kubernetes-011020--isolated-execution-record">Kubernetes 011–020 · Isolated execution record</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details>
 <p><a href="https://github.com/sssamant21/platform-engineering-tutorials/tree/232e79ad335dca21a981454c4ff5b7264c169166/kubernetes">Source tested</a> · <a href="REVIEW-011-020.html">Documentation review</a> · <a href="PROGRESS-TRACKER.html">Acceptance tracker</a></p>
 <p><strong>Scope</strong> — Adapted Linux workload tests. Full platform acceptance remains open for all ten chapters.</p>
 <h2 id="test-environment">Test environment</h2>
@@ -18,7 +18,8 @@
 <th>Live evidence</th>
 </tr>
 </thead>
-<tbody><tr>
+<tbody>
+<tr>
 <td>011</td>
 <td>Queried discovery, OpenAPI and the raw Deployment endpoint. The invalid API version failed resource mapping. The server rejected the unknown field and returned NotFound for the missing Deployment.</td>
 </tr>
@@ -58,8 +59,9 @@
 <td>020</td>
 <td>A01 used the isolated worker. A02–A05 verified three Ready backends, in-cluster HTTP, a bad readiness path, continued availability, the progress deadline and rollback. A06–A09 covered failed init and recovery, liveness 404 with a kubelet Killing event and restart count 1, and managed Pod replacement. A10–A12 verified identity-0 replacement, stateful-0 marker retention on claim d5394723 and one available DaemonSet Pod. A13–A14 observed two exit-2 attempts, BackoffLimitExceeded and two successful validation-passed tasks in the corrected Job.</td>
 </tr>
-</tbody></table>
-</div><h2 id="chapter-015-correction-and-replay">Chapter 015 correction and replay</h2>
+</tbody>
+</table></div>
+<h2 id="chapter-015-correction-and-replay">Chapter 015 correction and replay</h2>
 <p>The first F-to-G transition stopped safely at the pre-deletion guard. After a scale-down from three to two, rollout status succeeded and the ready addresses agreed with the two Ready Pods. The label query still returned three UIDs. The third entry was enough to invalidate the snapshot. The original list omitted deletion timestamps, so the exact state of that extra Pod was not recorded.</p>
 <p><a href="chapters/015-resource-management-and-administration-lab.html">Chapter 015</a> now checks the full matching Pod count as well as the two Ready Pod IPs and expected endpoint addresses. The existing timeout and separate guard before deletion remain in place.</p>
 <p>The replay used the revised helper and repeated scale-up, diff, apply, scale-down and Labs G onward. The snapshot contained two UIDs. Deleting the Pod with UID prefix <code>c86a9713</code> left <code>3a301197</code> in place and introduced <code>e3d5ef58</code>. Both Pods were Ready. The synthetic ConfigMap showed a deletion timestamp and the expected finalizer before guarded removal completed.</p>
@@ -71,4 +73,4 @@
 <li>For Chapter 020 A15, the controller created periodic-check-29970865 for the 02:25 UTC schedule. It logged periodic-check-ok at 02:25:03. After suspension, manual-check logged the same result at 02:25:12. The final CronJob query showed suspension enabled and zero active Jobs.</li>
 <li>Cleanup for 015 A12 and 020 A16 included all 11 exercise namespaces. The two storage labs checked claim identity and binding before PVC deletion. Both PVs reached Released and were explicitly deleted. The final queries returned only the four standard namespaces, one CoreDNS Pod and no PVs. The disposable worker and control plane were shut down.</li>
 </ul>
-<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/63464e2c28674011baeb186a0c82ebfac2301f62/kubernetes/LAB-011-020.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/LAB-011-020.md">Markdown source</a></footer></main></div></body></html>
