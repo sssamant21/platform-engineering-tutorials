@@ -406,7 +406,15 @@ Both linked chapters resolved and seven Bash blocks passed syntax checks. Projec
 
 Part 09 content review complete. The live capstone remains INCOMPLETE. Repository and artifact verification, controller admission and reconciliation, permissions, promotion, HTTP SLOs, incident drills, recovery and reviewer sign-off remain unverified. No cluster changes or operational score.
 
-Next review starts at Chapter 046.
+## Chapter 046 findings · 2026-12-27
+
+Reviewed sections 1–26 in [c72c7ab](https://github.com/sssamant21/platform-engineering-tutorials/commit/c72c7ab0ef5c13d5fdd3c3a8ae82be07f3a20fa5). Replaced the broad default with a role without grants and aligned the role matrix with exact Application names. Clarified direct OIDC callbacks, secret references, claims and revocation, Kubernetes impersonation and shared Project limitations. Restored the Chapter 045 Project and corrected the Chapter 047 handoff.
+
+Argo CD CLI v3.6.7 validated the local ConfigMap and returned 10 expected allows and 70 expected denials. Separate altered policies reproduced cross-Project read access with role:readonly and Production sync with a wildcard Dev grant. Six Bash blocks, nested OIDC YAML, AppProject CRD schema, Chapter 045 parity and three chapter links passed. Python -O rejected seven changed Project fixtures and accepted the restored baseline.
+
+These checks do not verify effective server policy, SSO/MFA, sessions, Project enforcement, Kubernetes identity permissions, admission or emergency access. No cluster or identity changes.
+
+Next review starts at Chapter 047.
 
 ## Chapter status
 
@@ -457,7 +465,7 @@ Next review starts at Chapter 046.
 | [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Reviewed and corrected | Offline inventory and template checks passed, live discovery pending |
 | [044](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) | Reviewed and corrected | Offline package, source and mock sync checks passed, live execution pending |
 | [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live assessment incomplete |
-| [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Pending | Unverified |
+| [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Reviewed and corrected | Offline RBAC and Project checks passed, live identity tests pending |
 | [047](10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) | Pending | Unverified |
 | [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Pending | Unverified |
 | [049](10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) | Pending | Unverified |
