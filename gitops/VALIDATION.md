@@ -422,7 +422,15 @@ Helm 3.22.2 and 4.3.3 each rendered 76 objects including eight Deployments/State
 
 Offline evidence only. Live installation, scheduling, election, eviction, drain, failover, dependency recovery, bootstrap restoration and runtime SLOs remain unverified. No cluster changes.
 
-Next review starts at Chapter 048.
+## Chapter 048 findings · 2026-12-27
+
+Reviewed sections 1–20 in [05d609e](https://github.com/sssamant21/platform-engineering-tutorials/commit/05d609e9f1f8eaab9e5d222640aa19920bbb1b10). Removed default tenant read access and unnecessary Application edits. Corrected group and Application names, limited the isolated canary Project to ConfigMaps, separated permission queries from actual audit events and removed raw manifest collection. Replaced cross-environment drift instructions with one tracked marker and UID and resource version checks.
+
+Argo CD CLI v3.6.7 returned two expected allows and 20 denials. Helm 3.22.2 and 4.3.3 preserved the example settings when rendered with the Chapter 047 HA overlay and chart 10.20.14. Both Project fixtures passed CRD schema checks while the local policy accepted the approved baseline and rejected eight unsafe or altered inputs. All 14 Bash blocks passed syntax checks, 13 simulated drift cases behaved as expected and four chapter links resolved.
+
+No live configuration or credential changes. SSO, deployed authorization and admission, CI enforcement, actual credential rotation, drift remediation and end-to-end audit delivery remain unverified.
+
+Next review starts at Chapter 049.
 
 ## Chapter status
 
@@ -475,7 +483,7 @@ Next review starts at Chapter 048.
 | [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live assessment incomplete |
 | [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Reviewed and corrected | Offline RBAC and Project checks passed, live identity tests pending |
 | [047](10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) | Reviewed and corrected | Offline Helm and simulated drills passed, live HA checks pending |
-| [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Pending | Unverified |
+| [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Reviewed and corrected | Offline RBAC, Helm, policy and mock drift checks passed, live audit pending |
 | [049](10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) | Pending | Unverified |
 | [050](10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.md) | Pending | Unverified |
 | [051](11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md) | Pending | Unverified |
