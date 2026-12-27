@@ -285,9 +285,16 @@ $demoUid = kubectl --context $lab -n ch068 create -f .\ch068-pending.yaml -o 'js
 if ($LASTEXITCODE -ne 0 -or !$demoUid) { throw 'Check admission and namespace policy' }
 kubectl --context $lab -n ch068 get pod unschedulable-demo -o yaml
 kubectl --context $lab -n ch068 describe pod unschedulable-demo
-$checkPod = kubectl --context $lab -n ch068 get pod unschedulable-demo -o 'jsonpath={.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or $checkPod -ne $demoUid) { throw "Pod changed" }
+$raw = kubectl --context $lab -n ch068 get pod unschedulable-demo -o json
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify Pod" }
+$checkPod = $raw | ConvertFrom-Json -ErrorAction Stop
+$scheduled = @($checkPod.status.conditions | Where-Object type -eq PodScheduled)
+if ($checkPod.metadata.uid -ne $demoUid -or $checkPod.metadata.deletionTimestamp -or
+    $checkPod.spec.nodeName -or $checkPod.status.phase -ne 'Pending' -or
+    $scheduled.Count -ne 1 -or $scheduled[0].status -ne 'False' -or
+    $scheduled[0].reason -ne 'Unschedulable') { throw "Scheduling evidence incomplete. Inspect placement." }
 kubectl --context $lab -n ch068 get events "--field-selector=involvedObject.uid=$demoUid"
+if ($LASTEXITCODE -ne 0) { throw "Cannot verify scheduler Events" }
 ```
 
 Use a cluster with Ready Linux workers. Allow a scheduling attempt and repeat the reads if necessary. Verify that `spec.nodeName` is empty, `PodScheduled=False` has reason `Unschedulable`, and a scheduler event cites selector mismatch. Record other reasons separately. A quota rejection or an image pull error does not pass this test. Proceed immediately to section 18 for cleanup. The sleep timer starts only after container startup.

@@ -106,6 +106,26 @@ The 920m example also fails to fit by 120m. Check the node's Allocated resources
 sum by (node) (kube_pod_resource_request{resource="cpu",unit="cores",node!=""})
 ```
 
+### Check a placement decision
+
+For a second check, use integer millicores from the same admitted workload and Node snapshot. The result is a CPU-only fit test for the next Pod. It assumes the existing 6,700m excludes the candidate. If the Pod is already assigned, remove its existing request from the baseline before testing a replacement.
+
+```powershell
+$allocatableMilli = 7500
+$assignedMilli = 800 + 5900
+$initPeakMilli = 100 + 800
+$steadyMilli = 100 + 500
+$podMilli = [Math]::Max($initPeakMilli, $steadyMilli) + 20
+$remainingMilli = $allocatableMilli - $assignedMilli - $podMilli
+[pscustomobject]@{
+    RequestMilli = $podMilli
+    FitsCPU = ($remainingMilli -ge 0)
+    ShortfallMilli = [Math]::Max(0, -$remainingMilli)
+}
+```
+
+Expect 920m requested, a failed CPU fit and 120m short. If the old and new Pods overlap during a rollout, include both in the peak calculation. Repeat the check for memory and available Pod slots on each eligible node.
+
 ### CPU throttling investigation
 
 Record the observation time and node identity. Separate allocatable inventory from capacity currently usable for new Pods. Exclude cordoned, unavailable and ineligible nodes when modeling new placements. For all queries, select a single cluster with deduplicated sources. Filter to the relevant scrape job if several jobs export the same metrics. The first expression below gives average cores over five minutes. The second gives the fraction of enforcement periods with throttling. For example, 30 throttled periods out of 200 means 15% of periods saw throttling. Inspect only series with positive period rates.
