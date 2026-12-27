@@ -55,7 +55,8 @@
 </tbody>
 </table></div>
 <p>EndpointSlices describe backends. Ingress and Gateway objects configure controllers. None of these API objects forwards packets itself.</p>
-<p>In an IPv4 VPC-native cluster, nodes draw from the subnet primary range and Pods use alias IPs from secondary ranges. Service VIPs can use a separate secondary range or a GKE-managed range. By default new Autopilot clusters from 1.27 and Standard clusters from 1.29 use the GKE-managed 34.118.224.0/20 range unless configured otherwise. Check the actual allocation policy before reserving subnet space.</p>
+<p>In an IPv4 VPC-native cluster, nodes draw from the subnet primary range and Pods use alias IPs from secondary ranges. For single-stack IPv6, GKE allocates node and Pod subranges directly from the subnet CIDR without alias ranges. Confirm the IP family before investigating secondary-range exhaustion.</p>
+<p>IPv4 Service VIPs can use a separate secondary range or a GKE-managed range. By default new Autopilot clusters from 1.27 and Standard clusters from 1.29 use the GKE-managed 34.118.224.0/20 range unless configured otherwise. Check the actual allocation policy before reserving subnet space.</p>
 <h2 id="3-lab-1--verify-project-cluster-and-identity">3. Lab 1 — Verify project, cluster and identity</h2>
 <p>Use <a href="086-google-gke-architecture-control-plane-and-cluster-provisioning.html">Chapter 086</a> sections 3, 4, 8 and 12 in one fresh PowerShell session against an approved existing private regional IPv4 VPC-native staging cluster. Skip provisioning. Keep the account, project, region, cluster ID and dedicated kubeconfig fixed throughout. The wrappers stop on command failure. Recheck identity after interruptions. Treat access errors as unknown and restrict saved output to sanitized evidence.</p>
 <pre><code class="language-powershell">Confirm-Ch086Operator
@@ -823,4 +824,4 @@ Invoke-Ch086Kube -n ch088 get 'deployments,pods,services,pvc'
 </ul>
 <hr />
 <p><a href="087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html">← Previous · 087</a> · <a href="../index.html">Chapter index</a> · <a href="089-gke-security-workload-identity-federation-iam-monitoring-and-upgrades.html">Next · Chapter 089 — GKE Security, Workload Identity Federation, IAM, Monitoring and Upgrades →</a></p>
-<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="../index.html">All 105 chapters</a> · <a href="../PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e442e9be0a0a3c882e185750ea802cb968a7f682/kubernetes/chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.md">Markdown source</a></footer></main></div></body></html>

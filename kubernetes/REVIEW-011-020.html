@@ -258,7 +258,7 @@
 <tr>
 <td><a href="chapters/012-namespaces-labels-and-annotations.html#8-lab-a--create-and-inspect-namespaces">8. Lab A — Create and inspect namespaces</a></td>
 <td>2 powershell</td>
-<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">R271</a></td>
+<td><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">R271</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
 <td>Verify namespace labels on the Namespace object.</td>
 </tr>
 <tr>
@@ -270,7 +270,7 @@
 <tr>
 <td><a href="chapters/012-namespaces-labels-and-annotations.html#10-lab-c--service-selectors-and-endpoint-troubleshooting">10. Lab C — Service selectors and endpoint troubleshooting</a></td>
 <td>3 powershell</td>
-<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a></td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">R303</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">R328</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">R359</a></td>
 <td>Require the original two Ready dev UIDs during the mismatch and recovery.</td>
 </tr>
 <tr>
@@ -391,7 +391,7 @@
 <tr>
 <td><a href="chapters/013-kubectl-advanced-administration.html#10-lab-b--diff-patch-and-field-ownership">10. Lab B — Diff, patch, and field ownership</a></td>
 <td>5 powershell</td>
-<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">R359</a> <a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a></td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">R355</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/">R359</a> <a href="https://kubernetes.io/docs/reference/using-api/server-side-apply/">R388</a> <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_scale/">R364</a></td>
 <td>Diff exit 1 indicates changes. Inspect the actual proposal.</td>
 </tr>
 <tr>
@@ -778,7 +778,7 @@
 <tr>
 <td><a href="chapters/016-pod-architecture-and-lifecycle.html#9-lab-a--inspect-pod-anatomy-and-shared-networking">9. Lab A — Inspect Pod anatomy and shared networking</a></td>
 <td>3 powershell</td>
-<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/">R324</a></td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/">R324</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
 <td>Use localhost to demonstrate shared networking.</td>
 </tr>
 <tr>
@@ -905,7 +905,7 @@
 <tr>
 <td><a href="chapters/017-init-containers-sidecars-and-probes.html#8-lab-a--ordinary-init-container-and-shared-volume">8. Lab A — Ordinary init container and shared volume</a></td>
 <td>1 powershell</td>
-<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/init-containers/">R327</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a></td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/init-containers/">R327</a> <a href="https://kubernetes.io/docs/concepts/storage/volumes/">R311</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
 <td>A shared emptyDir transfers data within a Pod lifetime.</td>
 </tr>
 <tr>
@@ -1044,7 +1044,7 @@
 <tr>
 <td><a href="chapters/018-deployments-replicasets-and-rollouts.html#9-lab-a--deploy-inspect-and-trace-ownership">9. Lab A — Deploy, inspect and trace ownership</a></td>
 <td>2 powershell</td>
-<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a></td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/">R321</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
 <td>Require identifiable ready Pod targets and verify ownership.</td>
 </tr>
 <tr>
@@ -1310,7 +1310,7 @@
 <tr>
 <td><a href="chapters/020-workload-administration-and-recovery-lab.html#6-phase-1--establish-the-application-baseline">6. Phase 1 — Establish the application baseline</a></td>
 <td>2 powershell</td>
-<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a></td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">R319</a> <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">R298</a> <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">R385</a></td>
 <td>Match every ready Service target and trace the owning ReplicaSet.</td>
 </tr>
 <tr>
@@ -1399,4 +1399,4 @@
 </tr>
 </tbody>
 </table></div>
-<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/REVIEW-011-020.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html">Validation tracker</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e442e9be0a0a3c882e185750ea802cb968a7f682/kubernetes/REVIEW-011-020.md">Markdown source</a></footer></main></div></body></html>

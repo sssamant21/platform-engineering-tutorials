@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes curriculum quality audit</title><link rel="stylesheet" href="style.css"></head>
 <body><header><nav><a href="../index.html">Platform Engineering</a><a href="index.html">Kubernetes</a><a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#release-review--27-december-2026">Release review · 27 December 2026</a><a href="#technical-source-checks--26-december-2026">Technical source checks — 26 December 2026</a><a href="#section-reports">Section reports</a><a href="#lab-evidence-and-publication-readiness">Lab evidence and publication readiness</a><a href="#regression-results-from-25-december">Regression results from 25 December</a><a href="#local-website-rehearsal-from-25-december">Local website rehearsal from 25 December</a><a href="#reference-follow-up">Reference follow-up</a><a href="#repeat-the-offline-checks">Repeat the offline checks</a><a href="#release-checklist">Release checklist</a></aside><main><h1 id="kubernetes-curriculum-quality-audit">Kubernetes curriculum quality audit</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details>
+<div class="layout"><aside><b>On this page</b><a href="#release-review--27-december-2026">Release review · 27 December 2026</a><a href="#technical-source-checks--27-december-2026">Technical source checks — 27 December 2026</a><a href="#section-reports">Section reports</a><a href="#lab-evidence-and-publication-readiness">Lab evidence and publication readiness</a><a href="#regression-results-from-25-december">Regression results from 25 December</a><a href="#local-website-rehearsal-from-25-december">Local website rehearsal from 25 December</a><a href="#reference-follow-up">Reference follow-up</a><a href="#repeat-the-offline-checks">Repeat the offline checks</a><a href="#release-checklist">Release checklist</a></aside><main><h1 id="kubernetes-curriculum-quality-audit">Kubernetes curriculum quality audit</h1><details class="notice"><summary>Educational draft · Testing limits</summary>Live lab coverage varies. Full Windows and cluster testing and independent acceptance remain open. Use disposable environments. <a href="QUALITY-AUDIT.html">Quality audit</a></details>
 <p><strong>27 December 2026 · 105 chapters · 21 parts · Educational draft</strong></p>
 <p><strong>Recommendation — Review for educational draft publication only.</strong> All chapters completed documentation review. None has final lab acceptance. Use disposable environments and obtain authorization before provisioning infrastructure, incurring cloud charges or testing failures. The <a href="PROGRESS-TRACKER.html">progress tracker</a> keeps lab acceptance separate from editorial progress.</p>
 <h2 id="release-review--27-december-2026">Release review · 27 December 2026</h2>
@@ -42,9 +42,17 @@
 <h3 id="local-pages-rehearsal">Local Pages rehearsal</h3>
 <p>The rehearsal resolved 5,708 local links and assets across the root and 132 Kubernetes pages. All 264 Chromium checks at 390 and 1,440 pixels passed with one main title, no broken images and no page-level horizontal overflow. All 86 OpenShift files matched the Pages snapshot byte for byte. The 14 existing diagram sources matched the chapter examples.</p>
 <p>Use the existing Pages shell, stylesheet, diagram assets and keyboard-focusable scrolling wrappers around tables. Omitting the wrappers caused horizontal overflow in the first local rendering. Preserve the OpenShift tree and root navigation. Refresh source footers from the approved GitHub commit during the deployment build. The local preview uses a review footer and local checker files. Verify both source links and checker links again after deployment.</p>
-<h2 id="technical-source-checks--26-december-2026">Technical source checks — 26 December 2026</h2>
-<p>Each row pairs one teaching point with the chapter section and the source consulted. The earlier <a href="REFERENCE-AUDIT.html">reference audit</a> records a historical snapshot. The conditional Flannel requirement below supersedes the broader wording in its Chapter 008 row. Chapter 072 now inspects client and peer authentication separately.</p>
-<p>The 105 checks cover selected claims. They do not establish that every statement, command, lab result or local acceptance threshold has independent support. Recheck provider policies and release versions before a change.</p>
+<h2 id="technical-source-checks--27-december-2026">Technical source checks — 27 December 2026</h2>
+<p>We compared one indexed teaching point in each of the 105 chapters with the linked section and its upstream documentation. The table identifies the exact passages to revisit when the curriculum changes. We also checked related behavior including rolling-update rounding, Helm 4 installation and rollback, API dry runs, HPA timing, EKS encryption and rollback, GKE networking and recovery targets.</p>
+<p>The 1,351 citation occurrences form 1,342 distinct chapter and URL pairs. Each now appears in the section report for the chapter that cites it. Of 1,999 headings, 1,819 link to sources and 180 cover local material such as exercise instructions, acceptance decisions and cleanup. Some reports also draw on related sources from other chapters. The checker enforces the mapping and compares each indexed claim’s source ID and URL with its exact section. This mechanical check cannot determine whether the prose follows from a source.</p>
+<h3 id="corrections-and-limits">Corrections and limits</h3>
+<ul>
+<li><strong>003–021.</strong> Connected the runtime options to the node-components section. Added missing mappings for admission, reads, dry runs, patches and scale preconditions. The PreferNoSchedule explanation is in Chapter 021 section 3. Chapter 013 now identifies the replica field checked by the scale precondition.</li>
+<li><strong>047–070.</strong> Qualified when drain requires the DaemonSet flag. Linked image pull references to the ServiceAccount admission procedure. Added the Pod API deadline reference to both load exercises. Chapter 070 separates iterations that never started from HTTP failures. The numerical load targets are course examples.</li>
+<li><strong>086–088.</strong> Scoped the alias IP statement to the applicable address families. Distinguished single-stack IPv6 subnet allocation from the IPv4 worksheet. Linked Autopilot request limits to the dedicated resource admission guide.</li>
+<li><strong>102.</strong> The quickstart directly illustrates the Cluster API version. The recovery guide still supports the named-target procedure in section 17.</li>
+</ul>
+<p>The 105 source checks are a sample across the curriculum. They do not independently certify every statement, code block or exercise. Provider defaults, software support and allowed upgrades depend on the deployed version. The earlier <a href="REFERENCE-AUDIT.html">reference audit</a> preserves historical retrieval results. No live cluster qualification or independent review was performed in this pass.</p>
 <div style="overflow-x:auto" tabindex="0"><table>
 <thead>
 <tr>
@@ -155,7 +163,7 @@
 <td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/">R317</a></td>
 </tr>
 <tr>
-<td><a href="chapters/021-kubernetes-scheduler-internals.html#2-scheduler-architecture">021</a></td>
+<td><a href="chapters/021-kubernetes-scheduler-internals.html#3-scheduling-decisions-hard-constraints-versus-preferences">021</a></td>
 <td>PreferNoSchedule is a soft constraint.</td>
 <td><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">R286</a></td>
 </tr>
@@ -286,7 +294,7 @@
 </tr>
 <tr>
 <td><a href="chapters/047-cordon-drain-and-node-maintenance.html#8-lab-4--cordon-and-demonstrate-a-blocked-drain">047</a></td>
-<td>Drain requires the DaemonSet exception and leaves those Pods.</td>
+<td>When selected Pods are managed by a DaemonSet, drain requires --ignore-daemonsets and leaves those Pods in place.</td>
 <td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/">R356</a></td>
 </tr>
 <tr>
@@ -361,8 +369,8 @@
 </tr>
 <tr>
 <td><a href="chapters/062-container-startup-and-image-pull-failures.html#6-lab-3--inspect-imagepullsecrets-and-serviceaccounts-safely">062</a></td>
-<td>A ServiceAccount can supply imagePullSecrets.</td>
-<td><a href="https://kubernetes.io/docs/concepts/containers/images/">R257</a></td>
+<td>ServiceAccount admission copies imagePullSecrets when the incoming Pod has none.</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/">R339</a></td>
 </tr>
 <tr>
 <td><a href="chapters/063-pending-evicted-oomkilled-and-crashloopbackoff-pods.html#7-lab-4--diagnose-evicted-pods-and-node-pressure">063</a></td>
@@ -396,7 +404,7 @@
 </tr>
 <tr>
 <td><a href="chapters/069-cpu-memory-network-and-storage-capacity-planning.html#4-lab-2--calculate-cpu-requests-and-utilization">069</a></td>
-<td>Resource requests are computed per resource for the Pod.</td>
+<td>Effective requests account for concurrent containers at each initialization stage, steady state and Pod overhead.</td>
 <td><a href="https://kubernetes.io/docs/concepts/resource-management/effective-pod-requests-limits/">R275</a></td>
 </tr>
 <tr>
@@ -481,13 +489,13 @@
 </tr>
 <tr>
 <td><a href="chapters/086-google-gke-architecture-control-plane-and-cluster-provisioning.html#7-lab-5--vpc-native-networking-and-ip-capacity">086</a></td>
-<td>In VPC-native GKE, Pod addresses come from alias IP ranges.</td>
+<td>VPC-native GKE uses alias ranges for IPv4 and dual-stack clusters. Single-stack IPv6 uses subnet allocations directly.</td>
 <td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">R018</a></td>
 </tr>
 <tr>
 <td><a href="chapters/087-gke-standard-vs-autopilot-node-pools-and-autoscaling.html#4-lab-2--compare-standard-and-autopilot">087</a></td>
 <td>Autopilot supports CPU, memory and ephemeral storage requests, subject to platform limits.</td>
-<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview">R019</a></td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests">R120</a></td>
 </tr>
 <tr>
 <td><a href="chapters/088-gke-networking-vpc-native-clusters-load-balancing-and-storage.html#12-lab-10--disposable-persistent-disk-pvc-test">088</a></td>
@@ -562,7 +570,7 @@
 <tr>
 <td><a href="chapters/102-deploy-a-highly-available-stateful-application.html#7-lab-05--deploy-the-ha-database-custom-resource">102</a></td>
 <td>CloudNativePG Cluster manifests use postgresql.cnpg.io/v1.</td>
-<td><a href="https://cloudnative-pg.io/docs/1.31/recovery/">R052</a></td>
+<td><a href="https://cloudnative-pg.io/docs/1.31/quickstart/">R051</a></td>
 </tr>
 <tr>
 <td><a href="chapters/103-simulate-complex-kubernetes-failures.html#14-lab-13--application-failure-with-suspended-gitops-reconciliation">103</a></td>
@@ -741,7 +749,7 @@
 python kubernetes/check_curriculum.py
 python kubernetes/check_capstones.py
 </code></pre>
-<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/check_curriculum.py">checker</a> checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/check_capstones.py">capstone checker</a> tests assessment behavior and offline models. Run it only after reviewing the embedded Python. PowerShell execution, live Prometheus queries, diagram rendering, database and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e442e9be0a0a3c882e185750ea802cb968a7f682/kubernetes/check_curriculum.py">checker</a> checks navigation, report coverage, reference identifiers, syntax of Bash and Python examples, YAML schemas and assessment allocations. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e442e9be0a0a3c882e185750ea802cb968a7f682/kubernetes/check_capstones.py">capstone checker</a> tests assessment behavior and offline models. Run it only after reviewing the embedded Python. PowerShell execution, live Prometheus queries, diagram rendering, database and website tests are separate. The schema versions are regression baselines. Always validate against the target cluster and installed APIs.</p>
 <h2 id="release-checklist">Release checklist</h2>
 <ul>
 <li>Keep draft notices, evidence limits and cost warnings visible. Obtain release approval before publishing.</li>
@@ -749,4 +757,4 @@ python kubernetes/check_capstones.py
 <li>For operational acceptance, run the remaining Windows, Kubernetes, network, storage, provider, controller, recovery and upgrade workflows in authorized disposable environments. Record versions and cleanup evidence. Resolve outstanding batch limitations, especially network isolation in Chapters 026, 030, 093 and 095.</li>
 <li>Obtain independent technical review before marking chapters complete.</li>
 </ul>
-<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/25ec5bb5e0f7506bce50c0c68092c2fe1a2f51f4/kubernetes/QUALITY-AUDIT.md">Markdown source</a></footer></main></div></body></html>
+<footer><a href="index.html">All 105 chapters</a> · <a href="PROGRESS-TRACKER.html#lab-records">Lab records</a> · <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e442e9be0a0a3c882e185750ea802cb968a7f682/kubernetes/QUALITY-AUDIT.md">Markdown source</a></footer></main></div></body></html>
