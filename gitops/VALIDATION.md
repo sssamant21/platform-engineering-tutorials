@@ -350,7 +350,15 @@ Syntax checked 12 Bash blocks and compared 17 command paths and flags with Argo 
 
 PowerShell, live SSO, UI, TLS, group mapping, GitLab authentication, registration, credential rotation, remote revocation and runtime synchronization remain unverified. No cluster or repository connection settings were changed.
 
-Next review starts at Chapter 039.
+## Chapter 039 findings · 2026-12-27
+
+Reviewed sections 1–26 in [93de6ff](https://github.com/sssamant21/platform-engineering-tutorials/commit/93de6ffada5ee9bb2ec97fdd28c7ba099b17b809). Restored the Chapter 036 Project allowlist and Application naming, chart-relative values and locked dependency. Distinguished bootstrap from Dev sync permissions. Added reviewed revision checks before diff and sync, operation and health verification, and a reversible change to an existing chart-managed Deployment label.
+
+Validated the AppProject and manual and automated Application variants against v3.6.7 CRD schemas. Syntax checked nine Bash blocks and checked 11 Argo CD and kubectl command paths and flags. Helm 3.22.2 and 4.3.3 each traced four environments and 20 objects. In both runs kubectl v1.34.1 local labeling changed only Deployment metadata and the restored JSON matched the original. Simulated diff outcomes, rejected 14 invalid target or result fixtures and checked three resource-version and label precondition cases with a stub.
+
+Live creation, revision authorization, reconciliation, drift detection, recovery and SLOs remain unverified. No live resources changed.
+
+Next review starts at Chapter 040.
 
 ## Chapter status
 
@@ -394,7 +402,7 @@ Next review starts at Chapter 039.
 | [036](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md) | Reviewed and corrected | CRD and local trace checks passed, live inspection pending |
 | [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Reviewed and corrected | Local RBAC and schema checks passed, live installation pending |
 | [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Reviewed and corrected | Local CLI, RBAC and rendering checks passed, live access pending |
-| [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Pending | Unverified |
+| [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Reviewed and corrected | Offline sync and drift checks passed, live exercise pending |
 | [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Pending | Unverified |
 | [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Pending | Unverified |
 | [042](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) | Pending | Unverified |
