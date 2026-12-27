@@ -358,7 +358,15 @@ Validated the AppProject and manual and automated Application variants against v
 
 Live creation, revision authorization, reconciliation, drift detection, recovery and SLOs remain unverified. No live resources changed.
 
-Next review starts at Chapter 040.
+## Chapter 040 findings · 2026-12-27
+
+Reviewed sections 1–25 in [b24a7b7](https://github.com/sssamant21/platform-engineering-tutorials/commit/b24a7b70c694d973aa59deb2f225de6af2fbb3eb). Restored the Chapter 036 Project allowlist, Application names and overlay paths. Added checks for four saved definitions and the missing preflight script. Replaced a fault affecting the shared chart with an isolated Dev-only configuration regression. Clarified required approval, manual synchronization, cleanup and evidence gates.
+
+Checked the Project and four Applications against v3.6.7 CRD schemas and syntax checked six Bash blocks. Helm 3.22.2 and 4.3.3 each traced 20 resources and detected 11 invalid or missing input cases, with successful preflight after each restoration. Each isolated Git revert restored byte-identical Dev manifests after the feature flag and configuration checksum changed, with the image unchanged. The scoring function passed 49 checks including the 85-point boundary and missing recovery evidence.
+
+Part 08 documentation reviewed through Chapter 040. Live acceptance remains INCOMPLETE. No live installation, identity-provider verification, remote GitLab change, Argo CD synchronization, drift recovery, restore drill or SLO validation was performed in this capstone.
+
+Next review starts at Chapter 041.
 
 ## Chapter status
 
@@ -403,7 +411,7 @@ Next review starts at Chapter 040.
 | [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Reviewed and corrected | Local RBAC and schema checks passed, live installation pending |
 | [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Reviewed and corrected | Local CLI, RBAC and rendering checks passed, live access pending |
 | [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Reviewed and corrected | Offline sync and drift checks passed, live exercise pending |
-| [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Pending | Unverified |
+| [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Reviewed and corrected | Offline preflight and Git revert passed, live acceptance incomplete |
 | [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Pending | Unverified |
 | [042](09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md) | Pending | Unverified |
 | [043](09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md) | Pending | Unverified |
