@@ -37,7 +37,9 @@ A GKE application reports intermittent HTTP 503 responses. New Pods remain Pendi
 
 EndpointSlices describe backends. Ingress and Gateway objects configure controllers. None of these API objects forwards packets itself.
 
-In an IPv4 VPC-native cluster, nodes draw from the subnet primary range and Pods use alias IPs from secondary ranges. Service VIPs can use a separate secondary range or a GKE-managed range. By default new Autopilot clusters from 1.27 and Standard clusters from 1.29 use the GKE-managed 34.118.224.0/20 range unless configured otherwise. Check the actual allocation policy before reserving subnet space.
+In an IPv4 VPC-native cluster, nodes draw from the subnet primary range and Pods use alias IPs from secondary ranges. For single-stack IPv6, GKE allocates node and Pod subranges directly from the subnet CIDR without alias ranges. Confirm the IP family before investigating secondary-range exhaustion.
+
+IPv4 Service VIPs can use a separate secondary range or a GKE-managed range. By default new Autopilot clusters from 1.27 and Standard clusters from 1.29 use the GKE-managed 34.118.224.0/20 range unless configured otherwise. Check the actual allocation policy before reserving subnet space.
 
 ## 3. Lab 1 — Verify project, cluster and identity
 

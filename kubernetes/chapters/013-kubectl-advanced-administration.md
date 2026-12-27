@@ -223,6 +223,7 @@ Invoke-Ch013Kubectl -n ch013 get deployment web -o jsonpath='{.spec.replicas}'
 ### Step B1 — Preview a declarative change
 
 ```powershell
+# Check the desired replica count, even if fewer Pods are Ready.
 Invoke-Ch013Kubectl -n ch013 scale deployment/web --current-replicas=2 --replicas=3
 Invoke-Ch013Kubectl -n ch013 rollout status deployment/web --timeout=180s
 # Scope native exit handling to this diff. Exit 1 means a proposed change.
