@@ -342,7 +342,15 @@ Parsed 60 objects from upstream v3.6.7 install.yaml. The compact ApplicationSet 
 
 No cluster changes. PowerShell execution, installation, server admission, Kubernetes authorization, SSO claims, private GitLab access, synchronization and runtime recovery remain unverified.
 
-Next review starts at Chapter 038.
+## Chapter 038 findings · 2026-12-27
+
+Reviewed sections 1–27 in [4b84816](https://github.com/sssamant21/platform-engineering-tutorials/commit/4b84816316b84e76684f93929daec158b0ad0db3). Separated Dev Application access from repository and Kubernetes administration. Corrected TLS, CLI context handling, diff exit handling, GitLab credential selection, project-scoped registration and the Chapter 036–037 values paths. A simulated unreachable endpoint showed that logout can exit zero and remove local credentials despite a server invalidation warning.
+
+Syntax checked 12 Bash blocks and compared 17 command paths and flags with Argo CD v3.6.7 and kubectl v1.34.1 help. Ten file-based access checks passed against the Chapter 037 RBAC example, including eight denials. Exercised four simulated diff return codes. Checked the repository example against the Application source and Project. Both Helm 3.22.2 and 4.3.3 traced 20 resources across four environments, rejected a missing lock, overlay or sibling library and passed again after restoration.
+
+PowerShell, live SSO, UI, TLS, group mapping, GitLab authentication, registration, credential rotation, remote revocation and runtime synchronization remain unverified. No cluster or repository connection settings were changed.
+
+Next review starts at Chapter 039.
 
 ## Chapter status
 
@@ -385,7 +393,7 @@ Next review starts at Chapter 038.
 | [035](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) | Reviewed and corrected | Offline checks passed, capstone acceptance incomplete |
 | [036](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md) | Reviewed and corrected | CRD and local trace checks passed, live inspection pending |
 | [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Reviewed and corrected | Local RBAC and schema checks passed, live installation pending |
-| [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Pending | Unverified |
+| [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Reviewed and corrected | Local CLI, RBAC and rendering checks passed, live access pending |
 | [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Pending | Unverified |
 | [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Pending | Unverified |
 | [041](09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md) | Pending | Unverified |
