@@ -277,6 +277,8 @@ spec:
 
 Capture initial capacity and retain the same session through cleanup. Only proceed if the pool and your approved budget can support this demand.
 
+The placement check needs read access to the Deployment, its ReplicaSets, Pods and assigned Nodes. It follows controller UIDs so another workload with the same label cannot satisfy the check. If any read is denied, record placement as unverified.
+
 ```powershell
 $startPool = Get-Ch082Pool
 $startPool.count
@@ -309,11 +311,32 @@ try {
 $elapsed = [DateTime]::UtcNow - $started
 $elapsed.TotalSeconds
 $eligible = Invoke-Ch081Kube get nodes -l 'kubernetes.azure.com/agentpool=apps' -o json | ConvertFrom-Json
-$pods = Invoke-Ch081Kube -n ch082 get pods -l 'app=burst' -o json | ConvertFrom-Json
+Confirm-Ch082Lab
+$live = Invoke-Ch081Kube -n ch082 get deployment/burst -o json | ConvertFrom-Json -ErrorAction Stop
+if ($live.metadata.uid -cne $labIds['deployment/burst'] -or $live.metadata.deletionTimestamp -or
+    !$live.metadata.generation -or $live.status.observedGeneration -ne $live.metadata.generation -or
+    $live.spec.replicas -ne 3 -or $live.status.replicas -ne 3 -or $live.status.updatedReplicas -ne 3 -or
+    $live.status.availableReplicas -ne 3 -or $live.status.readyReplicas -ne 3) { throw 'Check current rollout' }
+$pods = Invoke-Ch081Kube -n ch082 get pods -l 'app=burst' -o json | ConvertFrom-Json -ErrorAction Stop
 if ($pods.items.Count -ne 3) { throw 'Check replica count' }
 foreach ($pod in $pods.items) {
-    $ready = $pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }
-    if (!$ready -or !$pod.spec.nodeName -or $eligible.items.metadata.name -notcontains $pod.spec.nodeName) { throw 'Verify placement and readiness' }
+    $ready = @($pod.status.conditions | Where-Object type -eq Ready)
+    $owner = @($pod.metadata.ownerReferences | Where-Object controller -eq $true)
+    if ($pod.metadata.deletionTimestamp -or !$pod.spec.nodeName -or $ready.Count -ne 1 -or
+        $ready[0].status -ne 'True' -or $owner.Count -ne 1 -or $owner[0].kind -ne 'ReplicaSet') {
+        throw 'Expected a Ready replica'
+    }
+    $rsName = $owner[0].name
+    $rs = Invoke-Ch081Kube -n ch082 get replicaset $rsName -o json | ConvertFrom-Json -ErrorAction Stop
+    $parent = @($rs.metadata.ownerReferences | Where-Object controller -eq $true)
+    if (!$owner[0].uid -or $rs.metadata.uid -cne $owner[0].uid -or $rs.metadata.deletionTimestamp -or
+        $parent.Count -ne 1 -or $parent[0].kind -ne 'Deployment' -or
+        $parent[0].uid -cne $live.metadata.uid) { throw 'Unexpected workload owner' }
+    $node = Invoke-Ch081Kube get node $pod.spec.nodeName -o json | ConvertFrom-Json -ErrorAction Stop
+    $nodeReady = @($node.status.conditions | Where-Object type -eq Ready)
+    if ($node.metadata.deletionTimestamp -or $nodeReady.Count -ne 1 -or $nodeReady[0].status -ne 'True' -or
+        $node.metadata.labels.'kubernetes.azure.com/agentpool' -cne 'apps') { throw 'Check placement and node health' }
+    $pod.spec.containers | Select-Object -Property @('name','resources')
 }
 Get-Ch082Pool | Select-Object -Property @('count','enableAutoScaling','maxCount')
 ```
@@ -607,16 +630,16 @@ Record final settings, Ready nodes, application health and residual charges. Ass
 
 ## 20. References
 
-- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools)
+- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/create-node-pools)
 - [AKS Cluster Autoscaler](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler)
 - [AKS Spot Node Pools](https://learn.microsoft.com/en-us/azure/aks/spot-node-pool)
-- [AKS Node Image Upgrades](https://learn.microsoft.com/en-us/azure/aks/node-image-upgrade)
-- [AKS Upgrade Cluster](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-cluster)
+- [AKS Node Image Upgrades](https://learn.microsoft.com/en-us/azure/aks/upgrade-node-image)
+- [AKS control-plane-only upgrade](https://learn.microsoft.com/en-us/azure/aks/upgrade-aks-control-plane)
 - [AKS Networking Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
-- [Kubernetes Cluster Autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/cluster-autoscaling/)
-- [Kubernetes Horizontal Pod Autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Kubernetes Cluster Autoscaling](https://kubernetes.io/docs/concepts/cluster-administration/node-autoscaling/)
+- [Kubernetes Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-- [Azure CLI AKS Nodepool](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool)
+- [Azure CLI AKS Nodepool](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest)
 - [System pool requirements](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)
 - [AKS autoscaler behavior and zones](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler-overview)
 - [AKS IP address planning](https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning)

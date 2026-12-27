@@ -119,7 +119,7 @@ swapon --show
 
 ### Step A2 — Enable kernel modules and sysctl settings
 
-These settings target the bridge-based lab. Inspect existing files before writing. Stop if either file contains settings you need to preserve. A built-in kernel feature may be absent from `lsmod`, so verify the effective settings too.
+This IPv4 lab assumes Flannel’s bridge delegate and kube-proxy in `iptables` mode. Flannel requires `br_netfilter` and `net.bridge.bridge-nf-call-iptables=1` for that combination and for the bridge with IPVS. Since Kubernetes 1.30, kubeadm skips this check. Verify the settings yourself before joining nodes. For an nftables proxy or another delegate, check the selected release’s prerequisites before applying these settings. Inspect existing files before writing. Stop if either file contains settings you need to preserve. A built-in kernel feature may be absent from `lsmod`, so verify the effective settings too.
 
 ```bash
 cat <<'EOF' | sudo tee /etc/modules-load.d/k8s.conf
@@ -132,7 +132,6 @@ sudo modprobe br_netfilter
 
 cat <<'EOF' | sudo tee /etc/sysctl.d/99-kubernetes-cri.conf
 net.bridge.bridge-nf-call-iptables = 1
-net.bridge.bridge-nf-call-ip6tables = 1
 net.ipv4.ip_forward = 1
 EOF
 
@@ -141,7 +140,7 @@ lsmod | grep -E 'overlay|br_netfilter'
 sysctl net.ipv4.ip_forward net.bridge.bridge-nf-call-iptables
 ```
 
-**Expected:** required modules loaded and IPv4 forwarding enabled. CNI implementations may have additional requirements; do not assume these settings are sufficient for every dataplane.
+**Expected:** both sysctl values are 1 and the required kernel features are available. For an IPv6 bridge using the same proxy modes, also check `net.bridge.bridge-nf-call-ip6tables=1`. CNI implementations may have additional requirements; do not assume these settings are sufficient for every dataplane.
 
 ### Step A3 — Install containerd
 
@@ -325,10 +324,18 @@ If the control-plane node stays NotReady, inspect Flannel events, the interface 
 Check the SHA-256 digest of the cluster CA public key against the `sha256:` value printed by init. Use a trusted channel to convey the verified digest and endpoint to the worker. The hash pins the expected CA. The temporary bootstrap token allows the worker to request credentials. Keep the token private.
 
 ```bash
-sudo openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
-  openssl pkey -pubin -outform DER |
-  openssl dgst -sha256
+(
+  set -o pipefail
+  digest=$(sudo openssl x509 -in /etc/kubernetes/pki/ca.crt -pubkey -noout |
+    openssl pkey -pubin -outform DER |
+    openssl dgst -sha256 -r) || { echo 'CA extraction failed. Stop.' >&2; exit 1; }
+  hash=${digest%% *}
+  [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid digest. Stop.' >&2; exit 1; }
+  printf 'sha256:%s\n' "$hash"
+)
 ```
+
+Stop if the pipeline fails, produces no pin or differs from the trusted init output. A downstream digest process can hash an empty stream after a failed certificate read. The subshell checks all pipeline stages before displaying a pin.
 
 If the original token expired, generate a short-lived replacement on the **control plane only**. Skip this block while the original is valid.
 
@@ -546,7 +553,7 @@ For a clean rerun, power down both disposable VMs and revert both to their pre-l
 - [Reset limitations](https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/)
 - [Required ports](https://kubernetes.io/docs/reference/networking/ports-and-protocols/)
 - [Debugging with crictl](https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [DNS troubleshooting](https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/)
 - [Flannel installation and prerequisites](https://github.com/flannel-io/flannel)
 - [Supported Kubernetes releases](https://kubernetes.io/releases/)

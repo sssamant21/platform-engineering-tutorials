@@ -294,16 +294,21 @@ Invoke-Ch040Helm install capstone $chart --wait --timeout 3m
 Invoke-Ch040Kubectl -n ch040 run observer --image=busybox:1.36.1 --restart=Never --command '--' sleep 10800
 Invoke-Ch040Kubectl -n ch040 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch040Http {
-    $body = Invoke-Ch040Kubectl -n ch040 exec observer '--' wget -T 5 -qO- http://capstone-app/
-    if ($body -cne 'lab') { throw 'Unexpected Service response' }
+    $body = Invoke-Ch040Kubectl -n ch040 exec observer -c observer '--' wget -T 5 -qO- http://capstone-app/
+    if (@($body).Count -ne 1 -or $body -cne 'lab') { throw 'Unexpected Service response' }
     Get-Date -AsUTC -Format o
     'HTTP response matched lab'
 }
 function Test-Ch040Recovery {
     Invoke-Ch040Kubectl -n ch040 rollout status deployment/capstone-app --timeout=180s
     $d = Invoke-Ch040Kubectl -n ch040 get deployment capstone-app -o json | ConvertFrom-Json
-    $container = $d.spec.template.spec.containers[0]
-    if ($d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
+    $apps = @($d.spec.template.spec.containers | Where-Object name -eq app)
+    if ($apps.Count -ne 1) { throw 'Expected one app container' }
+    $container = $apps[0]
+    if ($d.metadata.deletionTimestamp -or !$d.metadata.generation -or
+        $d.status.observedGeneration -ne $d.metadata.generation -or
+        $d.status.replicas -ne 2 -or $d.status.availableReplicas -ne 2 -or
+        $d.spec.replicas -ne 2 -or $d.status.updatedReplicas -ne 2 -or
         $d.status.readyReplicas -ne 2 -or $container.image -ne 'busybox:1.36.1' -or
         $container.imagePullPolicy -ne 'IfNotPresent') { throw 'Inspect rollout state' }
     Invoke-Ch040Kubectl -n ch040 get 'deployment,replicaset,pods' -o wide

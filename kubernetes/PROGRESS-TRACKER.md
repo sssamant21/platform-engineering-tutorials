@@ -112,6 +112,10 @@
 
 **Documentation review — 105 / 105 chapters (100%)** across 21 parts as of 2026-12-25. The [section reports](QUALITY-AUDIT.md#section-reports) cover all 1,999 second-level headings. The log below preserves the initial reviews and their original test environments. Consult the reports for subsequent corrections.
 
+The [27 December capstone review](REVIEW-101-105.md) completes the follow-up content pass through Chapter 105. Local PostgreSQL replication and recovery checks supplemented the offline models. All chapters retain Draft status pending applicable live tests and independent acceptance.
+
+The 27 December regression covered all 105 evidence rows. The native Linux PowerShell parser accepted all examples. Four isolation exercises still require a successful live retest with an enforcing network plugin. See the [release review](QUALITY-AUDIT.md#release-review--27-december-2026) for remaining validation and deployment checks.
+
 ## Lab records
 
 **Isolated execution for Chapters 001–010.** The [lab record](LAB-001-010.md) lists live Linux results, the BusyBox DNS correction, platform substitutions and outstanding acceptance steps. The historical log below records earlier runs.

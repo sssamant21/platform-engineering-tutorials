@@ -201,21 +201,27 @@ Example waves are 5%, 25%, then full traffic with a fresh decision after each so
 
 Deliver release-a through the approved staging reconciler. Record the applied Git commit, Deployment UID, generation, Pod template and controller-assigned revision. Match the owned ReplicaSet to the reviewed template before trusting the revision. A Git commit and a Deployment revision are different identifiers.
 
+This exercise fixes the desired count at two. During a surge, two available replicas can include an old Pod. Require two total nonterminating replicas, both updated, Ready and available. When terminatingReplicas is absent, inspect the Pod list for deletion timestamps before proceeding. Hold on any remaining terminating Pod.
+
 ```powershell
 function Test-Ch099Release([ValidateRange(1,2147483647)][int]$revision) {
     Confirm-Ch099
     Invoke-Ch099 rollout history deployment/demo-api
     $before = Invoke-Ch099 get deployment/demo-api -o json | ConvertFrom-Json
-    if (!$before.metadata.uid -or $before.metadata.deletionTimestamp -or
+    if (!$before.metadata.uid -or !$before.metadata.generation -or $before.metadata.deletionTimestamp -or
+        $before.spec.paused -or $before.spec.replicas -ne 2 -or
         $before.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision) { throw 'Check selected revision' }
     kubectl @target099 rollout status deployment/demo-api "--revision=$revision" --timeout=180s
     if ($LASTEXITCODE -ne 0) { throw 'Hold promotion and inspect rollout' }
+    Confirm-Ch099
     $after = Invoke-Ch099 get deployment/demo-api -o json | ConvertFrom-Json
     if ($after.metadata.uid -cne $before.metadata.uid -or $after.metadata.deletionTimestamp -or
         $after.metadata.generation -ne $before.metadata.generation -or
         $after.status.observedGeneration -ne $after.metadata.generation -or
         $after.metadata.annotations.'deployment.kubernetes.io/revision' -cne [string]$revision -or
-        $after.spec.replicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.spec.paused -or $after.spec.replicas -ne 2 -or $after.status.replicas -ne 2 -or
+        $after.status.readyReplicas -ne 2 -or $after.status.updatedReplicas -ne 2 -or
+        $after.status.terminatingReplicas -gt 0 -or $after.status.unavailableReplicas -gt 0 -or
         $after.status.availableReplicas -ne 2) { throw 'Hold for stable two-replica rollout evidence' }
     Invoke-Ch099 get deployment/demo-api -o yaml
     Invoke-Ch099 get 'replicasets,pods' -l app=ch099-demo -o wide

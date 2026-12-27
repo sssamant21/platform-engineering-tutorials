@@ -52,7 +52,8 @@ function Get-Ch049Setting($field) {
 }
 $server = Get-Ch049Setting 'server'
 $uri = [uri]$server
-if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo) { throw 'Review endpoint' }
+if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo -or
+    !$uri.Host -or $uri.Port -lt 1 -or $uri.Query -or $uri.Fragment) { throw 'Review endpoint' }
 $connectHost = $uri.DnsSafeHost
 $tlsName = Get-Ch049Setting 'tls-server-name'
 if (!$tlsName) { $tlsName = $connectHost }
@@ -92,7 +93,13 @@ from datetime import datetime, timezone
 
 
 def verify(address, port, name, ca_file=None):
-    if not name.strip() or not address.strip() or not 1 <= port <= 65535:
+    for field in (address, name):
+        if not field or any(ch.isspace() or ch in "/?#@[]" or ord(ch) < 32 for ch in field):
+            raise ValueError("Use a bare host or unbracketed IP, without a URL or credentials")
+        if ":" in field:
+            from ipaddress import IPv6Address
+            IPv6Address(field)
+    if not 1 <= port <= 65535:
         raise ValueError("Expected an address, a TLS identity and a port from 1 to 65535")
     context = ssl.create_default_context(cafile=ca_file)
     context.hostname_checks_common_name = False
@@ -294,7 +301,7 @@ Invoke-Ch049Kubectl -n $appNs get events --field-selector "involvedObject.uid=$u
 | kubeadm | Authorized control-plane operators can inventory locally managed expiry with `kubeadm certs check-expiration` on each control-plane node. Check kubelet rotation separately. Identify external CA dependencies. After manual renewal, follow the release-specific restart procedure because some components do not dynamically reload certificates. |
 | Amazon EKS | Use the [managed control-plane boundary](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html) and provider diagnostics. Inventory customer-operated ingress, webhook and add-on certificates separately. |
 | Azure AKS | Review [AKS certificate rotation](https://learn.microsoft.com/en-us/azure/aks/certificate-rotation) for the cluster configuration. Distinguish automatic renewal from manual CA and client credential changes. Plan node and client impact. |
-| Google GKE | Follow the [GKE credential rotation workflow](https://cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation). Inventory clients and endpoints that must move before completing rotation. |
+| Google GKE | Follow the [GKE credential rotation workflow](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/credential-rotation). Inventory clients and endpoints that must move before completing rotation. |
 
 Do not use kubeadm renewal commands on a provider-managed control plane. On self-managed HA systems, protect etcd and PKI backups and coordinate one failure domain at a time. A blanket renewal is inappropriate for a single webhook trust error. kubeadm does not provide general CA rotation through its leaf renewal workflow.
 

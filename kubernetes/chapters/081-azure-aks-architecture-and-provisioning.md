@@ -483,17 +483,38 @@ function Confirm-Ch081Lab {
 }
 Confirm-Ch081Lab
 Invoke-Ch081Kube -n ch081 create '--dry-run=server' -f .\ch081-smoke.yaml
-Invoke-Ch081Kube -n ch081 create -f .\ch081-smoke.yaml
 $ids = @{}
-foreach ($obj in @('deployment/web','service/web')) {
-    $ids[$obj] = Invoke-Ch081Kube -n ch081 get $obj -o 'jsonpath={.metadata.uid}'
-    if (!$ids[$obj]) { throw 'Missing object identity' }
+$names = @('deployment/web','service/web')
+$records = Invoke-Ch081Kube -n ch081 create -f .\ch081-smoke.yaml -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant()
+    if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $names) { $ids[$key] = $seen[$key] }
 Invoke-Ch081Kube -n ch081 rollout status deployment/web '--timeout=180s'
 Invoke-Ch081Kube -n ch081 get pods -o wide
 Invoke-Ch081Kube -n ch081 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
-$reply = Invoke-Ch081Kube -n ch081 exec deployment/web '--' wget -T 5 -qO- http://web/
+function Confirm-Ch081Web {
+    Confirm-Ch081Lab
+    $deployment = Invoke-Ch081Kube -n ch081 get deployment/web -o json | ConvertFrom-Json -ErrorAction Stop
+    $service = Invoke-Ch081Kube -n ch081 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($deployment.metadata.uid -cne $ids['deployment/web'] -or $deployment.metadata.deletionTimestamp -or
+        $service.metadata.uid -cne $ids['service/web'] -or $service.metadata.deletionTimestamp -or
+        $service.spec.type -ne 'ClusterIP' -or !$deployment.metadata.generation -or
+        $deployment.status.observedGeneration -ne $deployment.metadata.generation -or
+        $deployment.spec.replicas -ne 2 -or $deployment.status.replicas -ne 2 -or
+        $deployment.status.updatedReplicas -ne 2 -or $deployment.status.readyReplicas -ne 2 -or
+        $deployment.status.availableReplicas -ne 2) { throw 'Recheck the Service and current rollout' }
+}
+Confirm-Ch081Web
+$reply = Invoke-Ch081Kube -n ch081 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
 if (@($reply).Count -ne 1 -or $reply -cne 'ch081-ok') { throw 'Unexpected Service response' }
+Confirm-Ch081Web
 ```
 
 Expect two Ready Pods on approved nodes, two distinct ready endpoints on port 8080 and the expected body through Service port 80. Record actual zone placement. One HTTP request does not establish balanced traffic, zone resilience, ingress health or storage durability. No public listener is created. Stop on partial creation and reconcile with the owner instead of adopting an existing namespace.
@@ -650,23 +671,23 @@ Leave namespace retirement to the owner after a full inventory. Retire the isola
 ## 20. References
 
 - [Azure Kubernetes Service Documentation](https://learn.microsoft.com/en-us/azure/aks/)
-- [AKS Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-clusters-workloads)
+- [AKS Concepts](https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts)
 - [AKS Networking Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-network)
 - [Azure CNI Overlay](https://learn.microsoft.com/en-us/azure/aks/azure-cni-overlay)
 - [AKS Private Clusters](https://learn.microsoft.com/en-us/azure/aks/private-clusters)
-- [AKS Managed Identities](https://learn.microsoft.com/en-us/azure/aks/use-managed-identity)
-- [AKS Microsoft Entra Integration](https://learn.microsoft.com/en-us/azure/aks/enable-authentication-microsoft-entra-id)
+- [AKS Managed Identities](https://learn.microsoft.com/en-us/azure/aks/managed-identity-overview)
+- [AKS Microsoft Entra Integration](https://learn.microsoft.com/en-us/azure/aks/entra-id-control-plane-authentication)
 - [AKS Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
-- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/use-multiple-node-pools)
+- [AKS Node Pools](https://learn.microsoft.com/en-us/azure/aks/create-node-pools)
 - [AKS Storage Concepts](https://learn.microsoft.com/en-us/azure/aks/concepts-storage)
-- [Azure CLI AKS Reference](https://learn.microsoft.com/en-us/cli/azure/aks)
+- [Azure CLI AKS Reference](https://learn.microsoft.com/en-us/cli/azure/aks?view=azure-cli-latest)
 - [kubelogin](https://azure.github.io/kubelogin/)
 - [AKS address planning](https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning)
 - [Azure subnet reservations](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq)
 - [System pool requirements](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)
-- [AKS node pool CLI](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool)
+- [AKS node pool CLI](https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest)
 - [Kubeconfig access](https://learn.microsoft.com/en-us/azure/aks/control-kubeconfig-access)
-- [Azure RBAC for Kubernetes](https://learn.microsoft.com/en-us/azure/aks/manage-azure-rbac)
+- [Azure RBAC for Kubernetes](https://learn.microsoft.com/en-us/azure/aks/entra-id-authorization)
 - [kubelogin conversion options](https://azure.github.io/kubelogin/cli/convert-kubeconfig.html)
 - [AKS monitoring](https://learn.microsoft.com/en-us/azure/aks/monitor-aks)
 - [Terraform plan handling](https://developer.hashicorp.com/terraform/cli/commands/plan)

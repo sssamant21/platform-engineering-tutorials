@@ -328,7 +328,7 @@ Get-Ch004WorkerState
 Invoke-Ch004Kubectl -n ch004 get deployment worker-web
 ```
 
-Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Repeat the state check after 15 seconds to confirm the Lease advances. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
+Look for a renewed Lease, a Ready worker, two ready Pods and a 2/2 Deployment. Run `Get-Ch004WorkerState` again after 15 seconds. Compare both post-restart renewal timestamps and require the second to be later. If the renewal interval differs, sample over at least two configured intervals. Record recovery separately from the disruption observation. A stale Ready value alone can be misleading after a brief outage. If recovery stalls, inspect node conditions and Pod events before changing anything.
 
 ### Step C4 — Compare with a scheduler-friendly placement policy
 
@@ -465,7 +465,7 @@ Verify no lab nodes remain. Keep the manifests for comparison. If the private ku
 - [Docker stop behavior](https://docs.docker.com/reference/cli/docker/container/stop/)
 - [EKS upgrades](https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html)
 - [AKS automatic upgrades](https://learn.microsoft.com/en-us/azure/aks/auto-upgrade-cluster)
-- [GKE upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [GKE upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 - [kind node configuration](https://kind.sigs.k8s.io/docs/user/configuration/)
 - [Kubernetes architecture](https://kubernetes.io/docs/concepts/architecture/)
 - [Kubernetes certificate paths](https://kubernetes.io/docs/setup/best-practices/certificates/)

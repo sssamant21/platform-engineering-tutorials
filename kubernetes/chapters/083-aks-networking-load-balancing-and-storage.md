@@ -224,11 +224,18 @@ function Confirm-Ch083Lab {
 function New-Ch083Objects($file, $names) {
     Confirm-Ch083Lab
     Invoke-Ch081Kube -n ch083 create '--dry-run=server' -f $file
-    Invoke-Ch081Kube -n ch083 create -f $file
-    foreach ($name in $names) {
-        $ids[$name] = Invoke-Ch081Kube -n ch083 get $name -o 'jsonpath={.metadata.uid}'
-        if (!$ids[$name]) { throw 'Object identity missing' }
+    $records = Invoke-Ch081Kube -n ch083 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant()
+        $key = $key -replace '^persistentvolumeclaim/', 'pvc/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
     }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
 }
 function Remove-Ch083Object($name) {
     Confirm-Ch083Lab
@@ -245,8 +252,38 @@ Invoke-Ch081Kube -n ch083 get endpointslices -l 'kubernetes.io/service-name=web'
 Expect two Ready Pods and two distinct ready backend IPs on port 8080. In this IPv4 lab use one web Pod as the client and the other as the direct backend. Inspect both Pods before running the checks.
 
 ```powershell
-$pods = Invoke-Ch081Kube -n ch083 get pods -l 'app=web' -o json | ConvertFrom-Json
-if ($pods.items.Count -ne 2) { throw 'Check rollout' }
+function Get-Ch083Backends {
+    Confirm-Ch083Lab
+    $svc = Invoke-Ch081Kube -n ch083 get service/web -o json | ConvertFrom-Json -ErrorAction Stop
+    if ($svc.metadata.uid -cne $ids['service/web'] -or $svc.metadata.deletionTimestamp -or
+        $svc.spec.type -ne 'ClusterIP') { throw 'Service changed' }
+    $pods = Invoke-Ch081Kube -n ch083 get pods -l 'app=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $targets = @{}
+    foreach ($p in $pods.items) {
+        $ready = @($p.status.conditions | Where-Object type -eq Ready)
+        if (!$p.metadata.uid -or !$p.status.podIP -or $p.metadata.deletionTimestamp -or
+            $ready.Count -ne 1 -or $ready[0].status -ne 'True') { throw 'Check backend readiness' }
+        $targets[$p.status.podIP] = $p.metadata.uid
+    }
+    if ($pods.items.Count -ne 2 -or $targets.Count -ne 2) { throw 'Check Pod count and IPs' }
+    $slices = Invoke-Ch081Kube -n ch083 get endpointslices -l 'kubernetes.io/service-name=web' -o json | ConvertFrom-Json -ErrorAction Stop
+    $observed = @{}
+    foreach ($slice in $slices.items) {
+        if ($slice.metadata.deletionTimestamp -or $slice.addressType -ne 'IPv4' -or
+            $slice.ports.port -notcontains 8080) { throw 'Review slice state, port and family' }
+        foreach ($ep in $slice.endpoints) {
+            if ($ep.conditions.ready -ne $true -or $ep.conditions.terminating) { continue }
+            foreach ($ip in $ep.addresses) {
+                if (!$targets.ContainsKey($ip) -or $ep.targetRef.kind -ne 'Pod' -or
+                    $ep.targetRef.uid -cne $targets[$ip]) { throw 'Unexpected ready backend' }
+                $observed[$ip] = $true
+            }
+        }
+    }
+    if ($observed.Count -ne $targets.Count) { throw 'Missing ready backend' }
+    return $pods
+}
+$pods = Get-Ch083Backends
 $client = $pods.items[0].metadata.name
 $backend = $pods.items[1].status.podIP
 $vip = Invoke-Ch081Kube -n ch083 get service/web -o 'jsonpath={.spec.clusterIP}'
@@ -256,6 +293,10 @@ foreach ($url in @("http://${backend}:8080/","http://$vip/","http://web/")) {
     if (@($reply).Count -ne 1 -or $reply -cne 'ch083-ok') { throw "Unexpected response from $url" }
     "$url returned $reply"
 }
+$after = Get-Ch083Backends
+$initialPairs = @($pods.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+$finalPairs = @($after.items | ForEach-Object { "$($_.metadata.uid)/$($_.status.podIP)" })
+if (Compare-Object $initialPairs $finalPairs) { throw 'Backend identity changed during probes' }
 ```
 
 If direct access fails, inspect the listener, Pod path and policies. If only direct access works, inspect the Service mapping and dataplane. If only the name fails, test DNS. The first failure stops the loop. Record later checks as untested. This ClusterIP test creates no Azure load balancer and cannot prove balanced traffic or corporate access. Reconcile partial runs with the owner. Never adopt an existing namespace.
@@ -511,6 +552,13 @@ $expectedHash = 'c3a8377cc6050affd2053e239bc33540fddf03074479efdce5f7b45d5cfb138
 function Test-Ch083Data($pod) {
     Confirm-Ch083Lab
     Invoke-Ch081Kube -n ch083 wait '--for=jsonpath={.status.phase}=Succeeded' $pod '--timeout=300s'
+    $job = Invoke-Ch081Kube -n ch083 get $pod -o json | ConvertFrom-Json -ErrorAction Stop
+    $check = @($job.status.containerStatuses | Where-Object name -eq check)
+    if (!$ids[$pod] -or $job.metadata.uid -cne $ids[$pod] -or $job.metadata.deletionTimestamp -or
+        $job.status.phase -ne 'Succeeded' -or $check.Count -ne 1 -or
+        $check[0].restartCount -ne 0 -or $check[0].state.terminated.exitCode -ne 0) {
+        throw 'Verify the completed checkpoint container'
+    }
     $line = Invoke-Ch081Kube -n ch083 logs $pod -c check
     $observedUid = Invoke-Ch081Kube -n ch083 get $pod -o 'jsonpath={.metadata.uid}'
     if (!$ids[$pod] -or $observedUid -cne $ids[$pod]) { throw 'Checkpoint Pod changed' }
@@ -539,15 +587,25 @@ Record the disk ID and unique ID, PV UID, node and zone. Verify they belong to t
 
 ```powershell
 Remove-Ch083Object 'pod/writer'
-$check = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
-$livePv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
-if ($check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
-    $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
-    $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
-    $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'disk.csi.azure.com' -or
-    $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage changed before reader' }
+function Confirm-Ch083Binding {
+    Confirm-Ch083Lab
+    $check = Invoke-Ch081Kube -n ch083 get pvc/data -o json | ConvertFrom-Json
+    $livePv = Invoke-Ch081Kube get pv $pvName -o json | ConvertFrom-Json
+    if ($livePv.status.phase -ne 'Bound' -or $livePv.spec.persistentVolumeReclaimPolicy -ne 'Delete' -or
+        $check.spec.storageClassName -cne $scName -or $livePv.spec.storageClassName -cne $scName -or
+        $livePv.spec.claimRef.name -cne 'data' -or $livePv.spec.claimRef.namespace -cne 'ch083' -or
+        $check.metadata.uid -cne $ids['pvc/data'] -or $check.spec.volumeName -cne $pvName -or
+        $check.metadata.deletionTimestamp -or $check.status.phase -ne 'Bound' -or
+        $livePv.metadata.uid -cne $pv.metadata.uid -or $livePv.metadata.deletionTimestamp -or
+        $livePv.spec.claimRef.uid -cne $check.metadata.uid -or $livePv.spec.csi.driver -cne 'disk.csi.azure.com' -or
+        $livePv.spec.csi.volumeHandle -cne $diskId) { throw 'Storage binding changed' }
+    $liveDisk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
+    if (!$disk.uniqueId -or $liveDisk.uniqueId -ne $disk.uniqueId) { throw 'Disk replaced' }
+}
+Confirm-Ch083Binding
 New-Ch083Objects '.\ch083-read.yaml' @('pod/reader')
 Test-Ch083Data 'pod/reader'
+Confirm-Ch083Binding
 Invoke-Ch081Kube -n ch083 get pod/reader -o wide
 ```
 
@@ -695,6 +753,14 @@ $liveDisk = Invoke-Ch081Azure disk show --ids $diskId | ConvertFrom-Json
 if (!$disk.uniqueId -or $liveDisk.uniqueId -ne $disk.uniqueId) { throw 'Disk replaced' }
 if ((Read-Host 'Enter approved disposable disk resource ID') -ine $diskId) { throw 'Cancelled' }
 Remove-Ch083Object 'pod/reader'
+$inventory = Invoke-Ch081Kube -n ch083 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $inventory.items) { throw 'Cannot confirm claim consumers' }
+foreach ($item in $inventory.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'data' }) {
+        throw 'Another Pod uses this claim. Stop and reconcile ownership.'
+    }
+}
+Confirm-Ch083Binding
 Remove-Ch083Object 'pvc/data'
 Invoke-Ch081Kube get pv $pvName '--ignore-not-found'
 Invoke-Ch081Azure disk list -g $aks.nodeResourceGroup --query '[].{Id:id,Unique:uniqueId}'

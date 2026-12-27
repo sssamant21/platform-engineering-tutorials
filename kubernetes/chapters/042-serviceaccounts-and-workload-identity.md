@@ -180,6 +180,10 @@ Test-Ch042Access yes get configmaps/app-settings
 Test-Ch042Access no get configmaps/other-settings
 Test-Ch042Access no list configmaps
 Test-Ch042Access no get secrets
+Test-Ch042Access no list secrets
+Test-Ch042Access no watch secrets
+Test-Ch042Access no get pods/projected-token ch042 exec
+Test-Ch042Access no create pods/projected-token ch042 exec
 Test-Ch042Access no delete pods
 Test-Ch042Access no get configmaps/app-settings default
 ```
@@ -261,9 +265,9 @@ spec:
 Invoke-Ch042Kubectl -n ch042 get configmap kube-root-ca.crt -o name
 Invoke-Ch042Kubectl create -f .\ch042-pods.yaml
 Invoke-Ch042Kubectl -n ch042 wait --for=condition=Ready pod/no-auto-token pod/auto-token pod/projected-token --timeout=180s
-Invoke-Ch042Kubectl -n ch042 exec no-auto-token '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
-Invoke-Ch042Kubectl -n ch042 exec auto-token '--' sh -c 'test -s /var/run/secrets/kubernetes.io/serviceaccount/token'
-Invoke-Ch042Kubectl -n ch042 exec projected-token '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token && test -s /var/run/workload-identity/token && test -s /var/run/workload-identity/ca.crt'
+Invoke-Ch042Kubectl -n ch042 exec no-auto-token -c app '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token'
+Invoke-Ch042Kubectl -n ch042 exec auto-token -c app '--' sh -c 'test -s /var/run/secrets/kubernetes.io/serviceaccount/token'
+Invoke-Ch042Kubectl -n ch042 exec projected-token -c app '--' sh -c 'test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token && test -s /var/run/workload-identity/token && test -s /var/run/workload-identity/ca.crt'
 ```
 
 All three file checks should exit silently with success. No file check establishes what the API server will accept. Record the resolved image IDs because the lab tag is mutable.
@@ -295,11 +299,11 @@ def read_token():
     return value
 
 
-def request(method, path, expected, payload=None):
+def request(token, method, path, expected, payload=None):
     ctx = ssl.create_default_context(cafile=str(ROOT / "ca.crt"))
     conn = http.client.HTTPSConnection("kubernetes.default.svc", timeout=10, context=ctx)
     try:
-        headers = {"Authorization": "Bearer " + read_token()}
+        headers = {"Authorization": "Bearer " + token}
         body = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -313,27 +317,29 @@ def request(method, path, expected, payload=None):
         conn.close()
 
 
-def verify():
-    review = request("POST", "/apis/authentication.k8s.io/v1/selfsubjectreviews", (200, 201),
+def verify(token):
+    review = request(token, "POST", "/apis/authentication.k8s.io/v1/selfsubjectreviews", (200, 201),
                      {"apiVersion": "authentication.k8s.io/v1", "kind": "SelfSubjectReview"})
     if review["status"]["userInfo"]["username"] != EXPECTED:
         raise SystemExit("Unexpected API identity")
     base = "/api/v1/namespaces/ch042/configmaps/"
-    if request("GET", base + "app-settings", 200)["data"]["mode"] != "lab":
+    if request(token, "GET", base + "app-settings", 200)["data"]["mode"] != "lab":
         raise SystemExit("Unexpected configuration")
-    request("GET", base + "other-settings", 403)
+    request(token, "GET", base + "other-settings", 403)
     print("Identity matched, allowed read 200, control read 403", flush=True)
 
 
-def observe_rotation():
-    original = read_token()
+def observe_rotation(original):
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
         time.sleep(min(15, max(0, deadline - time.monotonic())))
         if time.monotonic() >= deadline:
             break
-        if read_token() != original:
-            verify()
+        candidate = read_token()
+        if time.monotonic() >= deadline:
+            break
+        if candidate != original:
+            verify(candidate)
             print("Changed token observed and access rechecked")
             return
     raise SystemExit("No token change observed within 15 minutes")
@@ -341,9 +347,10 @@ def observe_rotation():
 
 if __name__ == "__main__":
     try:
-        verify()
+        initial = read_token()
+        verify(initial)
         if sys.argv[1:] == ["rotate"]:
-            observe_rotation()
+            observe_rotation(initial)
     except Exception as error:
         raise SystemExit("Check failed: " + type(error).__name__) from None
 ```
@@ -352,7 +359,7 @@ Stream this reviewed script through standard input. Use the explicit kubeconfig 
 
 ```powershell
 $scriptText = Get-Content .\verify.py -Raw -ErrorAction Stop
-$scriptText | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch042 -n ch042 exec -i projected-token -- python -
+$scriptText | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch042 -n ch042 exec -i projected-token -c app -- python -
 if ($LASTEXITCODE -ne 0) { throw 'Inspect the identity or access failure' }
 ```
 
@@ -361,11 +368,11 @@ Expect the exact reader identity check to pass, HTTP 200 for app-settings and 40
 Run the longer observation in the same session. The process compares the previous and current token in memory without displaying either. It repeats the identity and access tests after a change.
 
 ```powershell
-$scriptText | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch042 -n ch042 exec -i projected-token -- python - rotate
+$scriptText | kubectl --kubeconfig $labConfig --context kind-k8s-admin-ch042 -n ch042 exec -i projected-token -c app -- python - rotate
 if ($LASTEXITCODE -ne 0) { throw 'Rotation remains unverified' }
 ```
 
-A timeout is inconclusive. Inspect the requested lifetime, actual Pod continuity and kubelet events. A change followed by successful reads demonstrates refresh for this client. It cannot establish that a separate SDK refreshes its credentials or that the prior token has expired.
+Each short verification round uses one in-memory token for all three requests. The 15-minute limit covers detection. The subsequent API checks can finish later. A timeout is inconclusive. Inspect the requested lifetime, actual Pod continuity and kubelet events. A change followed by successful reads demonstrates refresh for this client. It cannot establish that a separate SDK refreshes its credentials or that the prior token has expired.
 
 ## 10. Lab 6 — Simulated workload identity federation design
 
@@ -400,6 +407,10 @@ $pod = Invoke-Ch042Kubectl -n ch042 get pod projected-token -o json | ConvertFro
 $volume = $pod.spec.volumes | Where-Object { $_.name -eq 'api-identity' }
 $volume.projected.sources | ForEach-Object { $_.serviceAccountToken } | Select-Object path,expirationSeconds,audience
 Test-Ch042Access no get secrets
+Test-Ch042Access no list secrets
+Test-Ch042Access no watch secrets
+Test-Ch042Access no get pods/projected-token ch042 exec
+Test-Ch042Access no create pods/projected-token ch042 exec
 Invoke-Ch042Kubectl -n ch042 get events --sort-by=.metadata.creationTimestamp
 ```
 
@@ -527,7 +538,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Amazon EKS Pod Identities](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
 - [IAM Roles for Service Accounts](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
 - [Azure Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
-- [Workload Identity Federation for GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [Workload Identity Federation for GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
 ---
 

@@ -263,10 +263,17 @@ function Confirm-Ch080Lab {
 function New-Ch080Resources($file, $names) {
     Confirm-Ch080Lab
     Invoke-Ch079Kube -n ch080 create '--dry-run=server' -f $file
-    Invoke-Ch079Kube -n ch080 create -f $file
-    foreach ($name in $names) {
-        $ids[$name] = Invoke-Ch079Kube -n ch080 get $name -o 'jsonpath={.metadata.uid}'
+    $records = Invoke-Ch079Kube -n ch080 create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $value = $entry -split '=', 2
+        $key = $key.ToLowerInvariant() -replace '^persistentvolumeclaim/', 'pvc/'
+        if (!$value -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+        $seen[$key] = $value
     }
+    if ($seen.Count -ne $names.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+    foreach ($key in $names) { $ids[$key] = $seen[$key] }
 }
 function Remove-Ch080Resource($name) {
     Confirm-Ch080Lab
@@ -278,7 +285,7 @@ New-Ch080Resources '.\ch080-app.yaml' @('deployment/web','service/web')
 Invoke-Ch079Kube -n ch080 rollout status deployment/web '--timeout=180s'
 Invoke-Ch079Kube -n ch080 get pods -o wide
 Invoke-Ch079Kube -n ch080 get endpointslices -l 'kubernetes.io/service-name=web' -o yaml
-$body = Invoke-Ch079Kube -n ch080 exec deployment/web '--' wget -T 5 -qO- http://web/
+$body = Invoke-Ch079Kube -n ch080 exec deployment/web -c web '--' wget -T 5 -qO- http://web/
 if (@($body).Count -ne 1 -or [string]$body -cne 'ch080-ok') { throw 'Service probe failed' }
 ```
 
@@ -454,12 +461,19 @@ function Test-Ch080Checkpoint($pod) {
 New-Ch080Resources '.\ch080-write.yaml' @('pvc/data','pod/writer')
 Test-Ch080Checkpoint 'pod/writer'
 $claim = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json
-if ($claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
+if (!$claim.metadata.uid -or $claim.metadata.deletionTimestamp -or !$claim.spec.volumeName -or
+    $claim.metadata.uid -cne $ids['pvc/data'] -or $claim.status.phase -ne 'Bound' -or $claim.spec.storageClassName -ne $scName) { throw 'Check claim' }
 $pvName = $claim.spec.volumeName
 $pv = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
 $volume = $pv.spec.csi.volumeHandle
-if ($pv.spec.claimRef.uid -cne $claim.metadata.uid -or $pv.spec.csi.driver -ne 'ebs.csi.aws.com' -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check binding' }
-Invoke-Ch079Aws ec2 describe-volumes --volume-ids $volume
+if (!$pv.metadata.uid -or $pv.metadata.deletionTimestamp -or $pv.status.phase -ne 'Bound' -or
+    $pv.spec.claimRef.namespace -cne 'ch080' -or $pv.spec.claimRef.name -cne 'data' -or
+    $pv.spec.claimRef.uid -cne $claim.metadata.uid -or $pv.spec.csi.driver -ne 'ebs.csi.aws.com' -or $volume -notmatch '^vol-[a-f0-9]+$') { throw 'Check binding' }
+$rawDisk = Invoke-Ch079Aws ec2 describe-volumes --volume-ids $volume
+$volumes = @(($rawDisk | ConvertFrom-Json -ErrorAction Stop).Volumes)
+if ($volumes.Count -ne 1 -or $volumes[0].VolumeId -cne $volume -or
+    $volumes[0].Encrypted -ne $true -or $volumes[0].VolumeType -cne 'gp3') { throw 'Unexpected EBS inventory' }
+$volumes[0] | Select-Object VolumeId,AvailabilityZone,VolumeType,Encrypted,State
 Invoke-Ch079Kube -n ch080 get pod/writer -o wide
 ```
 
@@ -467,13 +481,19 @@ Record the PV UID, volume ID, AZ, encryption and node. Stop on mismatches. After
 
 ```powershell
 Remove-Ch080Resource 'pod/writer'
-$live = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json
-$disk = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
-if ($live.metadata.uid -cne $ids['pvc/data'] -or $live.spec.volumeName -cne $pvName -or
-    !$pv.metadata.uid -or $disk.metadata.uid -cne $pv.metadata.uid -or $disk.spec.claimRef.uid -cne $live.metadata.uid -or
-    $disk.spec.csi.volumeHandle -cne $volume) { throw 'Storage changed before remount' }
+function Confirm-Ch080Binding {
+    $live = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json
+    $disk = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
+    if ($live.metadata.deletionTimestamp -or $live.status.phase -ne 'Bound' -or
+        $disk.metadata.deletionTimestamp -or $disk.status.phase -ne 'Bound' -or
+        $disk.spec.csi.driver -cne 'ebs.csi.aws.com' -or $live.metadata.uid -cne $ids['pvc/data'] -or $live.spec.volumeName -cne $pvName -or
+        !$pv.metadata.uid -or $disk.metadata.uid -cne $pv.metadata.uid -or $disk.spec.claimRef.uid -cne $live.metadata.uid -or
+        $disk.spec.csi.volumeHandle -cne $volume) { throw 'Storage changed during remount' }
+}
+Confirm-Ch080Binding
 New-Ch080Resources '.\ch080-read.yaml' @('pod/reader')
 Test-Ch080Checkpoint 'pod/reader'
+Confirm-Ch080Binding
 Invoke-Ch079Kube -n ch080 get pod/reader -o wide
 ```
 
@@ -699,12 +719,31 @@ $bound = Invoke-Ch079Kube get pv $pvName -o json | ConvertFrom-Json
 if (!$volume -or !$pv.metadata.uid -or $now.metadata.uid -cne $ids['pvc/data'] -or $now.spec.volumeName -cne $pvName -or $bound.metadata.uid -cne $pv.metadata.uid -or $bound.spec.claimRef.uid -cne $now.metadata.uid -or $bound.spec.csi.volumeHandle -cne $volume -or $bound.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Storage mismatch' }
 if ((Read-Host 'Enter approved disposable EBS ID') -cne $volume) { throw 'Cancelled' }
 Remove-Ch080Resource 'pod/reader'
+$pods = Invoke-Ch079Kube -n ch080 get pods -o json | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $pods.items) { throw 'Missing consumer inventory' }
+foreach ($item in $pods.items) {
+    if ($item.spec.volumes | Where-Object { $_.persistentVolumeClaim.claimName -ceq 'data' }) {
+        throw 'Another Pod references the claim. Stop and review ownership.'
+    }
+}
+$finalClaim = Invoke-Ch079Kube -n ch080 get pvc/data -o json | ConvertFrom-Json -ErrorAction Stop
+$finalPv = Invoke-Ch079Kube get pv $pv.metadata.name -o json | ConvertFrom-Json -ErrorAction Stop
+if ($finalClaim.metadata.uid -cne $ids['pvc/data'] -or $finalClaim.metadata.deletionTimestamp -or
+    $finalClaim.spec.volumeName -cne $pv.metadata.name -or $finalClaim.status.phase -ne 'Bound' -or
+    $finalPv.metadata.uid -cne $pv.metadata.uid -or $finalPv.metadata.deletionTimestamp -or
+    $finalPv.status.phase -ne 'Bound' -or $finalPv.spec.claimRef.uid -cne $finalClaim.metadata.uid -or
+    $finalPv.spec.csi.driver -cne 'ebs.csi.aws.com' -or $finalPv.spec.csi.volumeHandle -cne $volume -or
+    $finalPv.spec.persistentVolumeReclaimPolicy -ne 'Delete') { throw 'Recheck storage before deletion' }
 Remove-Ch080Resource 'pvc/data'
 Invoke-Ch079Kube get pv $pvName '--ignore-not-found'
-Invoke-Ch079Aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume"
+$inventory = Invoke-Ch079Aws ec2 describe-volumes --filters "Name=volume-id,Values=$volume"
+$reply = $inventory | ConvertFrom-Json -ErrorAction Stop
+if ($null -eq $reply.Volumes -or @($reply.Volumes).Count -ne 0) {
+    throw 'EBS deletion unconfirmed. Repeat the inventory read after reconciliation.'
+}
 ```
 
-After reconciliation confirm successful reads show no PV and an empty Volumes list. Investigate remaining resources or permission errors. Remove the reviewed application separately.
+Repeat only the read commands during reconciliation. Confirm successful reads show no PV and an empty Volumes list. Investigate remaining resources or permission errors. Remove the reviewed application separately.
 
 ```powershell
 Remove-Ch080Resource 'service/web'

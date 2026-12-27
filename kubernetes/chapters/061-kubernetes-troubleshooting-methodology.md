@@ -323,7 +323,11 @@ if ($pvc.spec.storageClassName) {
 if ($pvc.spec.volumeName) {
     $pv = Get-Ch061Object pv $pvc.spec.volumeName
     $ref = $pv.spec.claimRef
-    if (!$pvc.metadata.uid -or $ref.uid -ne $pvc.metadata.uid -or
+    $fresh = Get-Ch061Object pvc $claim $ns
+    if (!$pvc.metadata.uid -or $pvc.metadata.deletionTimestamp -or $pv.metadata.deletionTimestamp -or
+        $fresh.metadata.uid -ne $pvc.metadata.uid -or $fresh.metadata.deletionTimestamp -or
+        $fresh.spec.volumeName -ne $pv.metadata.name -or $fresh.status.phase -ne 'Bound' -or
+        $pv.status.phase -ne 'Bound' -or $ref.uid -ne $pvc.metadata.uid -or
         $ref.namespace -ne $ns -or $ref.name -ne $claim) {
         throw "Binding incomplete or changed. Recheck the PVC and PV before attribution."
     }
@@ -331,7 +335,7 @@ if ($pvc.spec.volumeName) {
 }
 ```
 
-A Pending claim with `WaitForFirstConsumer` can be expected until a consumer can be scheduled. A volume name can be preselected before binding finishes. Match the PV claim reference to the current PVC UID before attributing its topology. For a bound claim, inspect Pod mount and attachment Events. Binding alone establishes neither a successful mount nor healthy database I/O.
+A Pending claim with `WaitForFirstConsumer` can be expected until a consumer can be scheduled. A volume name can be preselected before binding finishes. Check both Bound phases and match the PV claim reference to the current PVC UID before attributing its topology. If either object is terminating, investigate the release sequence separately. For a bound claim, inspect Pod mount and attachment Events. Binding alone establishes neither a successful mount nor healthy database I/O.
 
 ### DBRE safety gates
 

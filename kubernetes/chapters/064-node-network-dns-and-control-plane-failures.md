@@ -102,9 +102,11 @@ kubectl --context $ctx -n $ns get pods -o wide --field-selector "spec.nodeName=$
 kubectl --context $ctx top node $nodeName
 $lease = Get-Ch064Object lease $nodeName 'kube-node-lease'
 $owners = @($lease.metadata.ownerReferences | Where-Object { $_.kind -eq 'Node' })
-if (!$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or !$lease.spec.renewTime -or
+    $lease.spec.holderIdentity -cne $nodeName -or
+    !$node.metadata.uid -or $node.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
     $owners[0].uid -ne $node.metadata.uid -or $owners[0].name -ne $nodeName) {
-    throw "Node and Lease identity unconfirmed. Check replacement history."
+    throw "Lease sample incomplete. Check the holder, replacement history and platform conventions."
 }
 $lease.metadata.uid
 $lease.spec | Select-Object -Property @('holderIdentity','renewTime')

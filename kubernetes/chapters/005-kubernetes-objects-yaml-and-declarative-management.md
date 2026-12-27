@@ -329,10 +329,11 @@ $source.Replace('replicas: 2','replicas: 3') | Set-Content -ErrorAction Stop -En
 Invoke-Ch005Kubectl apply --dry-run=server -f .\ch005-scaled.yaml
 ```
 
-Preview the change. kubectl diff returns 0 for no difference, 1 for differences and a value greater than 1 for an error. The helper expects a difference for both the scale and rollback steps. Inspect the output even when the code is 1.
+Preview the change. kubectl diff returns 0 for no difference, 1 for differences and a value greater than 1 for an error. The helper expects a difference for both the scale and rollback steps. If PowerShell uses `$PSNativeCommandUseErrorActionPreference` with terminating errors, a normal diff exit of 1 can interrupt the exercise. The helper handles native exit codes in its own scope. Inspect the output even when the code is 1.
 
 ```powershell
 function Show-Ch005Change($file) {
+    $PSNativeCommandUseErrorActionPreference = $false
     if (!$env:KUBECTL_EXTERNAL_DIFF -and !(Get-Command diff.exe -CommandType Application -ErrorAction SilentlyContinue)) {
         throw 'Configure a trusted diff executable before continuing'
     }
@@ -361,7 +362,11 @@ Delete one disposable replica. Compare UIDs before and after so you can recogniz
 
 ```powershell
 $before = (Invoke-Ch005Kubectl -n ch005 get pods -l app=web -o json | ConvertFrom-Json).items
-if ($before.Count -ne 3) { throw 'Wait for three stable replicas' }
+$stable = @($before | Where-Object {
+    $_.metadata.uid -and !$_.metadata.deletionTimestamp -and
+    @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1
+})
+if ($before.Count -ne 3 -or $stable.Count -ne 3) { throw 'Wait for 3 Ready Pods with no deletion in progress, then repeat the baseline.' }
 $pod = $before[0].metadata.name
 Invoke-Ch005Kubectl -n ch005 delete pod $pod --timeout=90s
 $recovered = $false

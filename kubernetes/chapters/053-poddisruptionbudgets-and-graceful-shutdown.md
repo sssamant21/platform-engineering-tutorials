@@ -255,6 +255,10 @@ function Get-Ch053Target {
         ($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' })
     })
     if ($ready.Count -ne 3) { throw "Wait for three Ready Pods" }
+    $ids = @($ready | ForEach-Object { $_.metadata.uid })
+    if (@($ids | Where-Object { !$_ }).Count -or @($ids | Sort-Object -Unique).Count -ne 3) {
+        throw "Expected three distinct Pod UIDs"
+    }
     $ready
 }
 $readyPods = @(Get-Ch053Target)
@@ -283,8 +287,14 @@ if (Compare-Object $readyPods.metadata.uid $fresh.metadata.uid) { throw "Pod set
 $raw = kubectl --context $labContext -n ch053 get pdb graceful-web -o json
 if ($LASTEXITCODE -ne 0) { throw "Cannot read PDB" }
 $pdb = $raw | ConvertFrom-Json
+if (!$pdb.metadata.uid -or $pdb.metadata.deletionTimestamp -or !$pdb.metadata.generation -or
+    $pdb.spec.minAvailable -ne 2 -or $pdb.spec.selector.matchLabels.app -cne 'graceful-web' -or
+    @($pdb.spec.selector.matchLabels.PSObject.Properties.Name).Count -ne 1 -or
+    $pdb.spec.selector.matchExpressions) {
+    throw "Inspect the lab budget and selector before proceeding"
+}
 if ($pdb.metadata.generation -ne $pdb.status.observedGeneration -or
-    $pdb.status.currentHealthy -ne 3 -or $pdb.status.desiredHealthy -ne 2 -or
+    $pdb.status.expectedPods -ne 3 -or $pdb.status.currentHealthy -ne 3 -or $pdb.status.desiredHealthy -ne 2 -or
     $pdb.status.disruptionsAllowed -ne 1) { throw "Budget is not ready" }
 $file = [IO.Path]::GetTempFileName()
 try {
@@ -383,6 +393,10 @@ if ($current.metadata.uid -ne $worker.metadata.uid -or $current.metadata.deletio
     !$current.spec.unschedulable -or !($current.status.conditions | Where-Object {
         $_.type -eq 'Ready' -and $_.status -eq 'True'
     })) { throw "Reassess worker state and cordon ownership" }
+foreach ($kindName in 'MemoryPressure','DiskPressure','PIDPressure') {
+    $states = @($current.status.conditions | Where-Object type -eq $kindName)
+    if ($states.Count -ne 1 -or $states[0].status -ne 'False') { throw "Review $kindName before uncordon" }
+}
 kubectl --context $labContext uncordon $node
 if ($LASTEXITCODE -ne 0) { throw "Verify actual scheduling state" }
 kubectl --context $labContext get node $node -o wide
@@ -514,7 +528,7 @@ If the optional drain lab cordoned a node, confirm it is restored to the intende
 - [Termination of Pods](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/)
 - [Budget configuration and rounding](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 - [API-initiated eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/)
-- [PDB API fields](https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/)
+- [PDB API fields](https://kubernetes.io/docs/reference/kubernetes-api/policy/pod-disruption-budget-v1/)
 - [kubectl drain options](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_drain/)
 - [kubectl authorization checks](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/)
 - [Disruptions and PodDisruptionBudgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)

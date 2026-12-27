@@ -512,12 +512,27 @@ function Get-Ch095Servers($ns) {
     }
     $found | Sort-Object
 }
+function Get-Ch095Client($ns) {
+    Confirm-Ch095Lab
+    $list = Invoke-Ch095Kube -n $ns get pods -l 'app=client' -o json | ConvertFrom-Json
+    if ($list.items.Count -ne 1) { throw 'Require exactly one client' }
+    $pod = $list.items[0]
+    $check = @($pod.status.containerStatuses | Where-Object name -eq check)
+    if (!$pod.metadata.uid -or $pod.metadata.deletionTimestamp -or $pod.spec.serviceAccountName -cne 'client' -or
+        $check.Count -ne 1 -or !$check[0].ready -or $check[0].restartCount -ne 0 -or
+        @($pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -ne 1) {
+        throw 'Client unavailable or restarted'
+    }
+    return $pod
+}
+$clients = @{}
 $servers = @{}
 foreach ($ns in $tenants) {
     foreach ($app in @('server','client')) {
         Invoke-Ch095Kube -n $ns rollout status "deployment/$app" '--timeout=180s'
     }
     Invoke-Ch095Kube -n $ns get endpointslices -l 'kubernetes.io/service-name=web' -o wide
+    $clients[$ns] = Get-Ch095Client $ns
     $servers[$ns] = @(Get-Ch095Servers $ns)
 }
 foreach ($stage in @('before','cross','after')) {
@@ -526,16 +541,21 @@ foreach ($stage in @('before','cross','after')) {
         if ($stage -eq 'cross') {
             $to = if ($from -eq $alpha) { $beta } else { $alpha }
         }
+        $client = Get-Ch095Client $from
+        if ($client.metadata.uid -cne $clients[$from].metadata.uid) { throw 'Client replaced' }
+        $clientName = $client.metadata.name
         $current = @(Get-Ch095Servers $to)
         if (Compare-Object $servers[$to] $current) { throw 'Backend changed. Repeat the controls.' }
         $urls = @($current | ForEach-Object { "http://$(($_ -split '@')[1]):8080/" })
         if ($stage -ne 'cross') {
-            Invoke-Ch095Kube -n $from exec deployment/client '--' timeout 8 nslookup web
+            Invoke-Ch095Kube -n $from exec $clientName -c check '--' timeout 8 nslookup web
             $urls += 'http://web:80/'
         }
         foreach ($url in $urls) {
-            $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec deployment/client '--' wget -T 4 -qO- $url
+            $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec $clientName -c check '--' wget -T 4 -qO- $url
             $code = $LASTEXITCODE
+            if ((Get-Ch095Client $from).metadata.uid -cne $client.metadata.uid -or
+                (Compare-Object $servers[$to] @(Get-Ch095Servers $to))) { throw 'Repeat the controls' }
             if ($stage -eq 'cross') {
                 if ($code -eq 0) { throw 'Cross-tenant path open' }
                 "$from to $url returned $code. Require independent evidence of policy denial."

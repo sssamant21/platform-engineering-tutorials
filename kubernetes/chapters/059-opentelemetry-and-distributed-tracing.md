@@ -273,7 +273,10 @@ def provider(name, export):
 
 def identity(span):
     ctx = span.get_span_context()
+    if not ctx.is_valid or (span.parent is not None and not span.parent.is_valid):
+        raise RuntimeError("Invalid trace or span identifier")
     return {
+        "parent_remote": span.parent.is_remote if span.parent else None,
         "trace_id": f"{ctx.trace_id:032x}",
         "span_id": f"{ctx.span_id:016x}",
         "parent_id": f"{span.parent.span_id:016x}" if span.parent else None,
@@ -333,12 +336,16 @@ def run(drop, export):
 
     c, s, h = (spans[k] for k in ("client", "server", "child"))
     print(json.dumps(spans, indent=2))
+    if c["parent_id"] is not None or h["parent_remote"] is not False:
+        raise RuntimeError("Expected a root client and a local child")
+    if len({span["span_id"] for span in (c, s, h)}) != 3:
+        raise RuntimeError("Expected distinct span IDs in this exercise")
     if h["trace_id"] != s["trace_id"] or h["parent_id"] != s["span_id"]:
         raise RuntimeError("Local child context failed")
     if drop:
         if s["parent_id"] is not None or c["trace_id"] == s["trace_id"]:
             raise RuntimeError("Expected a separate server trace")
-    elif c["trace_id"] != s["trace_id"] or s["parent_id"] != c["span_id"]:
+    elif s["parent_remote"] is not True or c["trace_id"] != s["trace_id"] or s["parent_id"] != c["span_id"]:
         raise RuntimeError("HTTP context failed")
     print("PASS local relationships only")
 

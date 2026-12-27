@@ -253,7 +253,7 @@ Inspect the local target, rule state and active alerts after startup. A successf
 ```powershell
 $prom = 'http://127.0.0.1:19090'
 foreach ($path in 'targets?state=active','rules','alerts') {
-    $reply = Invoke-RestMethod -Uri "$prom/api/v1/$path" -TimeoutSec 10 -ErrorAction Stop
+    $reply = Invoke-RestMethod -Uri "$prom/api/v1/$path" -MaximumRedirection 0 -TimeoutSec 10 -ErrorAction Stop
     if ($reply.status -ne 'success') { throw "Query failed" }
     $reply.data | ConvertTo-Json -Depth 12
 }
@@ -361,16 +361,21 @@ $c = $p.status.containerStatuses | Where-Object { $_.name -eq $container }
 if (!$podUid -or !$c) { throw "Check Pod and container identity" }
 $c | Select-Object name,restartCount,lastState | ConvertTo-Json -Depth 5
 kubectl --context $ctx -n $ns logs $pod -c $container --timestamps --since=30m --tail=200 --limit-bytes=65536
+if ($LASTEXITCODE -ne 0) { throw "Current log request failed. Record the evidence gap." }
 if ($c.lastState.terminated) {
     kubectl --context $ctx -n $ns logs $pod -c $container --previous --timestamps --tail=100 --limit-bytes=32768
+    if ($LASTEXITCODE -ne 0) { throw "Previous log request failed. Check log retention." }
 }
 $raw = kubectl --context $ctx -n $ns get pod $pod -o json
 if ($LASTEXITCODE -ne 0) { throw "Cannot recheck log attribution" }
 $check = $raw | ConvertFrom-Json
 $latest = $check.status.containerStatuses | Where-Object { $_.name -eq $container }
-if ($check.metadata.uid -ne $podUid -or !$latest -or $latest.restartCount -ne $c.restartCount -or
+if ($check.metadata.uid -ne $podUid -or !$latest -or
+    $latest.lastState.terminated.containerID -cne $c.lastState.terminated.containerID -or
+    $latest.restartCount -ne $c.restartCount -or
     $latest.containerID -ne $c.containerID) { throw "Pod or container changed. Recollect evidence." }
 kubectl --context $ctx -n $ns get events --field-selector "involvedObject.uid=$podUid"
+if ($LASTEXITCODE -ne 0) { throw "Event query failed. Do not record an empty result." }
 ```
 
 Recheck Pod UID and restart count after collecting logs. If either changed, revisit attribution. Use Chapter 056 for timestamp precedence and Chapter 059 for span parentage. Keep raw output in the approved environment.
@@ -441,7 +446,7 @@ do {
 } until (($status.restartCount -ge 1 -and $status.lastState.terminated.exitCode -eq 42) -or $timer.Elapsed.TotalSeconds -ge 90)
 $status | Select-Object restartCount,lastState | ConvertTo-Json -Depth 5
 if ($timer.Elapsed.TotalSeconds -gt 90 -or $status.restartCount -lt 1 -or
-    $status.lastState.terminated.exitCode -ne 42) {
+    !$status.lastState.terminated.containerID -or $status.lastState.terminated.exitCode -ne 42) {
     throw "Restart evidence incomplete within 90 seconds. Inspect and clean up the lab."
 }
 if ($status.restartCount -ge 1) {

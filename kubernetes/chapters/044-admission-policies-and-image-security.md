@@ -395,7 +395,14 @@ Invoke-Ch044Kubectl apply --dry-run=server --validate=strict -f .\rollout-fixed.
 Invoke-Ch044Kubectl apply -f .\rollout-fixed.json
 Invoke-Ch044Kubectl -n ch044 rollout status deployment/ch044-rollout --timeout=180s
 $live = Invoke-Ch044Kubectl -n ch044 get deployment ch044-rollout -o json | ConvertFrom-Json
-if ($live.spec.template.spec.containers[0].image -cne $approved -or $live.status.readyReplicas -ne 1) {
+if ($live.metadata.deletionTimestamp -or !$live.metadata.generation -or
+    $live.status.observedGeneration -ne $live.metadata.generation -or $live.spec.replicas -ne 1 -or
+    $live.status.replicas -ne 1 -or $live.status.updatedReplicas -ne 1 -or
+    $live.status.availableReplicas -ne 1 -or $live.status.readyReplicas -ne 1) {
+    throw 'Recheck the current rollout before recording recovery'
+}
+$app = @($live.spec.template.spec.containers | Where-Object name -eq app)
+if ($app.Count -ne 1 -or $app[0].image -cne $approved) {
     throw 'Check image and replacement readiness'
 }
 Invoke-Ch044Kubectl -n ch044 get 'replicasets,pods' -l app=ch044-rollout -o wide
@@ -553,7 +560,7 @@ Keep the report and manifests. If the private kubeconfig remains after deletion,
 - [Namespace name label](https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/)
 - [Docker Buildx image inspection](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)
 - [Sigstore](https://docs.sigstore.dev/)
-- [Kyverno](https://kyverno.io/docs/)
+- [Kyverno](https://kyverno.io/docs/introduction/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
 
 ---

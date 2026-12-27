@@ -396,6 +396,12 @@ Invoke-Ch041Kubectl -n ch041 delete rolebinding incident-reader-log
 Invoke-Ch041Kubectl -n ch041 delete role diagnostic-log
 Test-Ch041Access no get pods/log-source ch041 log
 Test-Ch041Access yes get pods/log-source
+Test-Ch041Access no list configmaps
+Test-Ch041Access no get secrets
+Test-Ch041Access no list secrets
+Test-Ch041Access no watch secrets
+Test-Ch041Access no get pods/log-source ch041 exec
+Test-Ch041Access no create pods/log-source ch041 exec
 ```
 
 | Evidence to record | Expected observation |

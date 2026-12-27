@@ -242,7 +242,7 @@ $client | ConvertTo-Json -Depth 12 | Set-Content .\observer.json -Encoding utf8 
 Invoke-Ch047Kubectl create -f .\observer.json
 Invoke-Ch047Kubectl -n ch047 wait --for=condition=Ready pod/observer --timeout=180s
 function Test-Ch047Http {
-    $body = Invoke-Ch047Kubectl -n ch047 exec observer '--' wget -T 5 -qO- http://maintenance-demo/
+    $body = Invoke-Ch047Kubectl -n ch047 exec observer -c client '--' wget -T 5 -qO- http://maintenance-demo/
     if (($body -join ' ') -notmatch 'Welcome to nginx') { throw 'Check Service and endpoints' }
     Get-Date -AsUTC -Format o
     'Expected nginx response received'
@@ -277,11 +277,12 @@ function Get-Ch047Worker([string]$name) {
     $n = Invoke-Ch047Kubectl get node $name -o json | ConvertFrom-Json
     if (!$workerIds[$name] -or $n.metadata.deletionTimestamp -or
         $uid -ne $clusterUid -or $lab -ne $nsUid -or $n.metadata.uid -ne $workerIds[$name] -or
+        $n.metadata.labels.'kubernetes.io/hostname' -cne $name -or
         $n.metadata.labels.'ch047-pool' -ne 'demo') { throw 'Cluster, namespace or worker changed' }
     foreach ($kindName in @('Ready','MemoryPressure','DiskPressure','PIDPressure')) {
-        $state = $n.status.conditions | Where-Object { $_.type -eq $kindName }
+        $state = @($n.status.conditions | Where-Object { $_.type -eq $kindName })
         $expected = if ($kindName -eq 'Ready') { 'True' } else { 'False' }
-        if ($state.status -ne $expected) { throw "Inspect $kindName on $name" }
+        if ($state.Count -ne 1 -or $state[0].status -ne $expected) { throw "Inspect $kindName on $name" }
     }
     return $n
 }
@@ -408,7 +409,7 @@ function Restore-Ch047Worker {
     $two = Invoke-Ch047Kubectl -n kube-node-lease get lease $node -o json | ConvertFrom-Json
     foreach ($lease in @($one,$two)) {
         $owners = @($lease.metadata.ownerReferences | Where-Object kind -eq Node)
-        if (!$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
+        if ($lease.spec.holderIdentity -cne $node -or !$lease.metadata.uid -or $lease.metadata.deletionTimestamp -or $owners.Count -ne 1 -or
             $owners[0].uid -ne $workerIds[$node] -or $owners[0].name -cne $node) {
             throw 'Verify the Lease belongs to this kind worker before reopening it'
         }
@@ -418,7 +419,9 @@ function Restore-Ch047Worker {
         throw 'Review Lease evidence'
     }
     Test-Ch047Http
-    if (!(Get-Ch047Worker $node).spec.unschedulable) { throw 'Cordon changed' }
+    $latest = Get-Ch047Worker $node
+    $extra = @($latest.spec.taints | Where-Object { $_.key -ne 'node.kubernetes.io/unschedulable' })
+    if (!$latest.spec.unschedulable -or $extra.Count) { throw 'Cordon or taints changed' }
     Invoke-Ch047Kubectl uncordon $node
     if ((Get-Ch047Worker $node).spec.unschedulable) { throw 'Uncordon not confirmed' }
 }

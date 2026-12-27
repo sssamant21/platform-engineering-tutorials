@@ -129,11 +129,17 @@ function Confirm-Ch089Lab {
 }
 Confirm-Ch089Lab
 Invoke-Ch086Kube -n ch089 create '--dry-run=server' -f '.\ch089-rbac.yaml'
-Invoke-Ch086Kube -n ch089 create -f '.\ch089-rbac.yaml'
-foreach ($obj in $objects) {
-    $ids[$obj] = Invoke-Ch086Kube -n ch089 get $obj -o 'jsonpath={.metadata.uid}'
-    if (!$ids[$obj]) { throw 'Missing UID' }
+$records = Invoke-Ch086Kube -n ch089 create -f '.\ch089-rbac.yaml' -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+$seen = @{}
+foreach ($entry in (($records -join '') -split ';')) {
+    if (!$entry) { continue }
+    $key, $value = $entry -split '=', 2
+    $key = $key.ToLowerInvariant()
+    if (!$value -or $key -notin $objects -or $seen.ContainsKey($key)) { throw 'Unexpected creation record' }
+    $seen[$key] = $value
 }
+if ($seen.Count -ne $objects.Count) { throw 'Incomplete creation evidence. Inspect partial setup.' }
+foreach ($key in $objects) { $ids[$key] = $seen[$key] }
 
 function Test-Ch089Access($verb,$resource,$ns,$expected) {
     Confirm-Ch089Lab
@@ -143,9 +149,9 @@ function Test-Ch089Access($verb,$resource,$ns,$expected) {
              '--as-group=system:authenticated')
     $extra = @()
     $targetResource = $resource
-    if ($resource -eq 'pods/log') {
+    if ($resource -in 'pods/log','pods/exec') {
         $targetResource = 'pods'
-        $extra = @('--subresource=log')
+        $extra = @("--subresource=$($resource.Split('/')[1])")
     }
     $result = kubectl --kubeconfig $kube --context $ctx auth can-i $verb $targetResource -n $ns @who @extra
     $code = $LASTEXITCODE
@@ -162,11 +168,19 @@ Test-Ch089Access list pods ch089 yes
 Test-Ch089Access watch pods ch089 yes
 Test-Ch089Access get pods/log ch089 yes
 Test-Ch089Access get secrets ch089 no
+Test-Ch089Access list secrets ch089 no
+Test-Ch089Access watch secrets ch089 no
+Test-Ch089Access get pods/exec ch089 no
+Test-Ch089Access create pods/exec ch089 no
 Test-Ch089Access create pods ch089 no
 Test-Ch089Access get pods default no
+foreach ($obj in $objects) {
+    $uid = Invoke-Ch086Kube -n ch089 get $obj -o 'jsonpath={.metadata.uid}'
+    if (!$uid -or $uid -cne $ids[$obj]) { throw 'Identity changed during authorization review' }
+}
 ```
 
-The explicit kubectl invocation preserves the expected nonzero exit for a negative decision. A Forbidden error on impersonation or access review is inconclusive. Stop and record Not run for untested cases. Investigate unexpected grants through other bindings before proceeding. No Secret is fetched. A successful check covers authorization only. Pod logs can contain sensitive data, so omit the log rule if unnecessary and change the expected log decision to no.
+The explicit kubectl invocation preserves the expected nonzero exit for a negative decision. A Forbidden error on impersonation or access review is inconclusive. Stop and record Not run for untested cases. Investigate unexpected grants through other bindings before proceeding. Both get and create on pods/exec and get, list and watch on Secrets must be denied. No Secret is fetched. A successful check covers authorization only. Pod logs can contain sensitive data, so omit the log rule if unnecessary and change the expected log decision to no.
 ## 6. Lab 4 — Workload Identity Federation for GKE
 
 Workload Identity Federation for GKE enables Kubernetes workloads to access supported Google Cloud APIs using short-lived credentials. In a direct principal binding pattern, IAM grants target a Kubernetes service account identity from the workload identity pool. In a service account impersonation pattern, the Kubernetes principal is permitted to impersonate a Google Cloud service account.
@@ -585,17 +599,17 @@ Confirm the three named objects are absent. Leave namespace retirement to its ow
 
 ## 20. References
 
-- [GKE Authentication](https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
-- [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
-- [GKE Security Overview](https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview)
-- [GKE Security Posture](https://cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard)
-- [Secret Manager](https://cloud.google.com/secret-manager/docs/overview)
-- [Cloud Audit Logs](https://cloud.google.com/logging/docs/audit)
-- [GKE Logging](https://cloud.google.com/kubernetes-engine/docs/concepts/about-logs)
+- [GKE Authentication](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl)
+- [GKE Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [GKE Security Overview](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/security-overview)
+- [GKE Security Posture](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard)
+- [Secret Manager](https://docs.cloud.google.com/secret-manager/docs/overview)
+- [Cloud Audit Logs](https://docs.cloud.google.com/logging/docs/audit)
+- [GKE Logging](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs)
 - [GKE Monitoring](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-metrics)
-- [Managed Service for Prometheus](https://cloud.google.com/stackdriver/docs/managed-prometheus)
-- [GKE Release Channels](https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
-- [GKE Upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
+- [Managed Service for Prometheus](https://docs.cloud.google.com/stackdriver/docs/managed-prometheus)
+- [GKE Release Channels](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
+- [GKE Upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [Configure workload identity](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
 - [Secret Manager managed CSI component](https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component)

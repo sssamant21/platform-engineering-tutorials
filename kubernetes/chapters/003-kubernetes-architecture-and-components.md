@@ -279,7 +279,7 @@ Invoke-Ch003Kubectl -n ch003 get events --field-selector involvedObject.name=uns
 | `PodScheduled=False` with reason `Unschedulable` | The scheduler evaluated the Pod and found no feasible node. |
 | `FailedScheduling` mentions node affinity or selectors | Compare the required label with the node inventory. Adding CPU cannot fix a missing label. |
 
-If the wait times out, run the read-only diagnostics above. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.
+The wait checks the condition value only. Verify the reason and the failed scheduling event before changing the manifest. A timeout stops the helper. In that case, run the three read-only commands after the wait separately. A missing condition alone cannot establish the cause. Check that the scheduler is running and inspect the actual events before attempting recovery.
 
 ### Recover safely
 
@@ -425,7 +425,7 @@ Keep the two manifests for comparison. If the dedicated kubeconfig remains, veri
 - [kind cluster configuration](https://kind.sigs.k8s.io/docs/user/quick-start/)
 - [Amazon EKS security responsibilities](https://docs.aws.amazon.com/eks/latest/userguide/security.html)
 - [AKS core concepts](https://learn.microsoft.com/en-us/azure/aks/core-aks-concepts)
-- [GKE shared responsibility](https://cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility)
+- [GKE shared responsibility](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility)
 - [kubectl wait conditions](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
 
 ## 17. Status and next chapter

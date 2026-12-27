@@ -126,7 +126,7 @@ QoS is **not** an SLA, scheduler priority class, guaranteed availability, or imm
 | Symptom | Primary cause | Evidence | Immediate investigation |
 |---|---|---|---|
 | Latency rises under load | CPU quota throttling or contention | Container CPU throttling metrics; CPU usage; traces | Inspect CPU limit and latency correlation |
-| `OOMKilled`, exit code 137 | Container exceeded effective memory constraints / OOM | Last terminated state, reason, memory trend | Heap, off-heap, cache, spikes and limits |
+| `OOMKilled`, exit code 137 | Possible container-limit or node-wide OOM. Exit 137 alone does not establish OOM | Last terminated state, reason, memory trend | Heap, off-heap, cache, spikes and limits |
 | `Evicted` Pod | Kubelet resource-pressure eviction | Pod status message, node events/conditions | Node memory/disk/PID pressure and requests |
 | Pending `Insufficient cpu` | Scheduler cannot fit request | FailedScheduling event, node allocatable | Requests, reserved capacity, autoscaler |
 | Quota admission error | Namespace ResourceQuota exceeded | API error; `describe quota` | Namespace quota and aggregate requests |
@@ -726,9 +726,16 @@ try {
     if ($quota -eq 'max' -or [long]$period -le 0 -or [long]$quota * 10 -ne [long]$period) {
         throw 'Cannot verify a 100m quota at this cgroup path'
     }
+    $instance = $cpuPod.status.containerStatuses[0].containerID
+    if (!$instance -or !$cpuPod.metadata.uid) { throw 'Missing container or Pod identity' }
     $start = Get-Ch024CpuStat
     Start-Sleep 5
     $finish = Get-Ch024CpuStat
+    $after = Get-Ch024Pod cpu-throttle
+    if ($after.metadata.uid -ne $cpuPod.metadata.uid -or $after.metadata.deletionTimestamp -or
+        $after.status.containerStatuses[0].containerID -ne $instance -or !$after.status.containerStatuses[0].state.running) {
+        throw 'Container changed or stopped. Discard the counter interval.'
+    }
     $periods = $finish.nr_throttled - $start.nr_throttled
     $micros = $finish.throttled_usec - $start.throttled_usec
     Write-Output "Throttled periods added=$periods, throttled microseconds added=$micros"
@@ -740,7 +747,7 @@ try {
 
 BusyBox sends KILL after 60 seconds if the disposable loop is still running. This fallback can itself produce exit 137, another reason to check termination context. The Pod also has a deadline and cannot restart. Run the block together. If interrupted, verify removal and delete only the lab Pod if it remains.
 
-**Interpretation.** On cgroup v2, `cpu.max` reports quota and period in microseconds. For example, 10000 divided by 100000 gives 0.1 CPU. Positive changes in both counters support throttling during the sample. A single cumulative reading cannot establish when throttling occurred. If the relevant cgroup is hidden or the platform uses v1, record the measurement as Blocked. If counters remain flat, record the observed deltas and investigate.
+**Interpretation.** On cgroup v2, `cpu.max` reports quota and period in microseconds. For example, 10000 divided by 100000 gives 0.1 CPU. Compare counters from the same running container. Replacement can reset the counters. Positive changes in both counters support throttling during the sample. A single cumulative reading cannot establish when throttling occurred. If the relevant cgroup is hidden or the platform uses v1, record the measurement as Blocked. If counters remain flat, record the observed deltas and investigate.
 
 `kubectl top` samples usage and depends on the metrics API. It cannot establish throttling by itself. Correlate throttling with latency before changing a production CPU limit.
 

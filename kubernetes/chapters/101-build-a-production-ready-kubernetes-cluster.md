@@ -107,17 +107,17 @@ $changes101 = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes101) { throw 'Require a clean reviewed checkout' }
 $base101 = Read-Host 'Full baseline commit for the reviewed change'
 if ($base101 -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') { throw 'Invalid baseline' }
-git diff --check $base101 $head101 --
+git diff --check $base101 $head101 '--'
 if ($LASTEXITCODE -ne 0) { throw 'Check baseline availability and whitespace errors' }
 terraform fmt -check -recursive infra
 if ($LASTEXITCODE -ne 0) { throw 'Format check failed' }
-terraform "-chdir=$root101" init -input=false -lockfile=readonly
+terraform "-chdir=$root101" init '-input=false' '-lockfile=readonly'
 if ($LASTEXITCODE -ne 0) { throw 'Initialization failed' }
 $workspace101 = terraform "-chdir=$root101" workspace show
 if ($LASTEXITCODE -ne 0 -or $workspace101 -cne 'staging') { throw 'Check workspace' }
 terraform "-chdir=$root101" validate
 if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
-terraform "-chdir=$root101" plan -input=false -lock-timeout=60s -detailed-exitcode "-out=$plan101"
+terraform "-chdir=$root101" plan '-input=false' '-lock-timeout=60s' -detailed-exitcode "-out=$plan101"
 switch ($LASTEXITCODE) {
     0 { 'No changes. Check the expected build state.' }
     2 { 'Changes proposed. Review the saved plan before approval.' }
@@ -224,9 +224,12 @@ function Confirm-Reader101 {
     $principal = kubectl @reader101 auth whoami -o 'jsonpath={.status.userInfo.username}'
     if ($LASTEXITCODE -ne 0 -or $principal -cne $readerName) { throw 'Wrong reader' }
 }
-Confirm-Reader101
-kubectl @reader101 get pods -n ch101
-if ($LASTEXITCODE -ne 0) { throw 'Expected namespace list permission' }
+function Test-ReaderList101 {
+    Confirm-Reader101
+    kubectl @reader101 get pods -n ch101 -o name
+    if ($LASTEXITCODE -ne 0) { throw 'Expected namespace list permission' }
+}
+Test-ReaderList101
 function Test-ReaderDenial101($verb,$resource,$namespace) {
     Confirm-Reader101
     $answer = kubectl @reader101 auth can-i $verb $resource -n $namespace
@@ -240,6 +243,7 @@ Test-ReaderDenial101 create rolebindings.rbac.authorization.k8s.io ch101
 Test-ReaderDenial101 get pods ch101
 Test-ReaderDenial101 patch deployments.apps ch101
 foreach ($verb in @('get','list','watch')) { Test-ReaderDenial101 $verb secrets ch101 }
+Test-ReaderList101
 ```
 
 These checks assume the dedicated reader has only the illustrated Pod list permission in this namespace. They query authorization without retrieving any Secret. A collection read uses `list`. Reading a named object uses `get`. Review group and cluster grants too. The negative test queries authorization without attempting to grant privileges. Confirm the reader cannot list Pods in another tenant. Separately bind a workload identity to a dedicated service account and test one permitted and one denied cloud resource. Avoid static credentials and disable automatic API token mounting when unused.
@@ -250,7 +254,19 @@ On existing namespaces evaluate audit and warn findings before enforcing. The ne
 
 ```powershell
 Confirm-Ch101
-Invoke-Ch101 get namespace ch101 --show-labels
+$nsUid101 = Read-Host 'Approved ch101 namespace UID'
+$policy101 = Read-Host 'Approved enforce-version label such as v1.34'
+function Confirm-Policy101 {
+    Confirm-Ch101
+    $ns = Invoke-Ch101 get namespace ch101 -o json | ConvertFrom-Json
+    if (!$nsUid101 -or $ns.metadata.uid -cne $nsUid101 -or $ns.metadata.deletionTimestamp -or
+        $policy101 -cnotmatch '^v1[.][0-9]+$' -or
+        $ns.metadata.labels.'pod-security.kubernetes.io/enforce' -cne 'restricted' -or
+        $ns.metadata.labels.'pod-security.kubernetes.io/enforce-version' -cne $policy101) {
+        throw 'Check namespace identity and admission labels'
+    }
+}
+Confirm-Policy101
 Invoke-Ch101 auth can-i create pods -n ch101
 $image101 = Read-Host 'Approved BusyBox image with sha256 digest'
 if ($image101 -cmatch '@sha256:0{64}$' -or $image101 -cnotmatch '^\S+@sha256:[0-9a-f]{64}$') { throw 'Expected pinned image' }
@@ -270,8 +286,8 @@ $pod101 = @{
     }
 }
 function Test-Ch101Admission {
-    Confirm-Ch101
-    $pod101 | ConvertTo-Json -Depth 12 | kubectl @target101 '--request-timeout=20s' create -n ch101 --dry-run=server -f -
+    Confirm-Policy101
+    $pod101 | ConvertTo-Json -Depth 12 | kubectl @target101 '--request-timeout=20s' create -n ch101 '--dry-run=server' -f '-'
 }
 Test-Ch101Admission
 if ($LASTEXITCODE -ne 0) { throw 'Investigate compliant Pod failure' }
@@ -280,11 +296,15 @@ $denial101 = Test-Ch101Admission 2>&1
 $exit101 = $LASTEXITCODE
 $text101 = $denial101 | Out-String
 $text101
-if ($exit101 -eq 0 -or $text101 -notmatch 'violates PodSecurity "restricted:' -or
+if ($exit101 -ne 1 -or $text101 -notmatch 'violates PodSecurity "restricted:' -or
     $text101 -notmatch 'runAsNonRoot') { throw 'Missing expected restricted Pod Security denial' }
+$pod101.spec.containers[0].securityContext.Remove('runAsNonRoot')
+Test-Ch101Admission
+if ($LASTEXITCODE -ne 0) { throw 'Compliant control failed after denial' }
+Confirm-Policy101
 ```
 
-Require the first dry-run to succeed and the second to name the restricted PodSecurity rule for runAsNonRoot. A schema error, permission failure, unreachable webhook or different policy denial is inconclusive for this control. Never submit the negative fixture without server dry-run. Verify the namespace remains unchanged.
+Use the namespace UID and policy version from the approved provisioning record. Require the first and last dry-runs to succeed and the middle one to name the restricted PodSecurity rule for runAsNonRoot. A schema error, permission failure, unreachable webhook or different policy denial is inconclusive for this control. Never submit the negative fixture without server dry-run. Verify the namespace remains unchanged.
 
 Use separate scoped rules for image provenance, approved registries and requests. Test both allowed and denied inputs for each. Review webhook availability, timeout behavior, exemptions and emergency access.
 
@@ -304,7 +324,7 @@ Invoke-Ch101 get storageclass
 Invoke-Ch101 get csidrivers
 Invoke-Ch101 get pv
 Invoke-Ch101 get pvc -n ch101
-Invoke-Ch101 api-resources --api-group=snapshot.storage.k8s.io
+Invoke-Ch101 api-resources '--api-group=snapshot.storage.k8s.io'
 ```
 
 Document the default class, encryption keys, reclaim policy, expansion support, zone constraints and recovery owner. With WaitForFirstConsumer a Pending claim before scheduling may be expected. Use a consuming Pod and inspect its scheduling events. Avoid bypassing the scheduler with nodeName.
@@ -321,7 +341,7 @@ Ensure the cluster has working Pod networking, DNS and repository access before 
 Confirm-Ch101
 Invoke-Ch101 get deployments -A
 Invoke-Ch101 get crds
-Invoke-Ch101 get events -n ch101 --sort-by=.metadata.creationTimestamp
+Invoke-Ch101 get events -n ch101 '--sort-by=.metadata.creationTimestamp'
 ```
 
 **Acceptance:** approved Git changes converge, drift is detected and a test rollback restores desired state. Record controller identities and emergency recovery procedure if GitOps is unavailable.
@@ -339,8 +359,8 @@ Install a supported metrics/logs/traces stack. Instrument:
 ```powershell
 Confirm-Ch101
 Invoke-Ch101 get pods -A
-Invoke-Ch101 get events -n ch101 --sort-by=.metadata.creationTimestamp
-Invoke-Ch101 api-resources --api-group=metrics.k8s.io
+Invoke-Ch101 get events -n ch101 '--sort-by=.metadata.creationTimestamp'
+Invoke-Ch101 api-resources '--api-group=metrics.k8s.io'
 ```
 
 Where the resource metrics API is available, commonly through Metrics Server, run `Invoke-Ch101 top nodes` and `Invoke-Ch101 top pods -n ch101`. These samples do not provide historical latency or cost evidence. Event creation order can differ from the latest repeated occurrence. Trigger one synthetic alert and confirm notification to the correct on-call team. A dashboard existing does not prove alert acceptance.
@@ -420,7 +440,7 @@ spec:
 
 ```powershell
 Confirm-Ch101
-Invoke-Ch101 create --dry-run=server -n ch101 -f ./web101.yaml
+Invoke-Ch101 create '--dry-run=server' -n ch101 -f ./web101.yaml
 Invoke-Ch101 get nodes -L topology.kubernetes.io/zone
 ```
 
@@ -572,7 +592,7 @@ Verify provider inventories for disks, load balancers, snapshots, addresses, log
 - [Volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [Topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [kubectl top](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/)
 - [Service accounts](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/)
 - [Gateway API](https://kubernetes.io/docs/concepts/services-networking/gateway/)

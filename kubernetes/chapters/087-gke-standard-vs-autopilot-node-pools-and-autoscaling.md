@@ -262,6 +262,8 @@ spec:
 
 ScheduleAnyway favors a smaller zone skew but can still place all replicas in one zone. The server is intentionally idle. The initial manifest requests 750m CPU and 768 MiB before admission changes.
 
+The placement check needs read access to the Deployment, its ReplicaSets, Pods and assigned Nodes. It follows controller UIDs so another workload with the same label cannot satisfy the check. If any read is denied, record placement as unverified.
+
 ```powershell
 Confirm-Ch086Operator
 $labUid = Invoke-Ch086Kube create namespace ch087 -o 'jsonpath={.metadata.uid}'
@@ -294,16 +296,32 @@ try {
     Invoke-Ch086Kube get nodes -L 'cloud.google.com/gke-nodepool,topology.kubernetes.io/zone'
 }
 ([DateTime]::UtcNow - $start).TotalSeconds
-$running = Invoke-Ch086Kube -n ch087 get pods -l 'app=burst' -o json | ConvertFrom-Json
-if ($running.items.Count -ne 3) { throw 'Check replica count' }
-foreach ($pod in $running.items) {
-    $ready = $pod.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }
-    if (!$ready -or !$pod.spec.nodeName) { throw 'Pod not ready' }
-    $pod.spec.containers | Select-Object -Property @('name','resources')
-    if (!$auto) {
-        $node = Invoke-Ch086Kube get node $pod.spec.nodeName -o json | ConvertFrom-Json
-        if ($node.metadata.labels.'cloud.google.com/gke-nodepool' -cne $pool) { throw 'Unexpected placement' }
+Confirm-Ch087Lab
+$live = Invoke-Ch086Kube -n ch087 get deployment/burst -o json | ConvertFrom-Json -ErrorAction Stop
+if ($live.metadata.uid -cne $labIds['deployment/burst'] -or $live.metadata.deletionTimestamp -or
+    !$live.metadata.generation -or $live.status.observedGeneration -ne $live.metadata.generation -or
+    $live.spec.replicas -ne 3 -or $live.status.replicas -ne 3 -or $live.status.updatedReplicas -ne 3 -or
+    $live.status.availableReplicas -ne 3 -or $live.status.readyReplicas -ne 3) { throw 'Check current rollout' }
+$pods = Invoke-Ch086Kube -n ch087 get pods -l 'app=burst' -o json | ConvertFrom-Json -ErrorAction Stop
+if ($pods.items.Count -ne 3) { throw 'Check replica count' }
+foreach ($pod in $pods.items) {
+    $ready = @($pod.status.conditions | Where-Object type -eq Ready)
+    $owner = @($pod.metadata.ownerReferences | Where-Object controller -eq $true)
+    if ($pod.metadata.deletionTimestamp -or !$pod.spec.nodeName -or $ready.Count -ne 1 -or
+        $ready[0].status -ne 'True' -or $owner.Count -ne 1 -or $owner[0].kind -ne 'ReplicaSet') {
+        throw 'Expected a Ready replica'
     }
+    $rsName = $owner[0].name
+    $rs = Invoke-Ch086Kube -n ch087 get replicaset $rsName -o json | ConvertFrom-Json -ErrorAction Stop
+    $parent = @($rs.metadata.ownerReferences | Where-Object controller -eq $true)
+    if (!$owner[0].uid -or $rs.metadata.uid -cne $owner[0].uid -or $rs.metadata.deletionTimestamp -or
+        $parent.Count -ne 1 -or $parent[0].kind -ne 'Deployment' -or
+        $parent[0].uid -cne $live.metadata.uid) { throw 'Unexpected workload owner' }
+    $node = Invoke-Ch086Kube get node $pod.spec.nodeName -o json | ConvertFrom-Json -ErrorAction Stop
+    $nodeReady = @($node.status.conditions | Where-Object type -eq Ready)
+    if ($node.metadata.deletionTimestamp -or $nodeReady.Count -ne 1 -or $nodeReady[0].status -ne 'True' -or
+        (!$auto -and $node.metadata.labels.'cloud.google.com/gke-nodepool' -cne $pool)) { throw 'Check placement and node health' }
+    $pod.spec.containers | Select-Object -Property @('name','resources')
 }
 ```
 
@@ -608,16 +626,16 @@ Leave namespace retirement to its owner after full inventory. Even when the work
 
 ## 20. References
 
-- [Choose a GKE Cluster Mode](https://cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
-- [GKE Standard Node Pools](https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools)
-- [GKE Cluster Autoscaler](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
-- [GKE Autopilot Overview](https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
-- [GKE Spot VMs](https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms)
-- [GKE Release Channels](https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
-- [GKE Node Auto-upgrades](https://cloud.google.com/kubernetes-engine/docs/concepts/node-auto-upgrades)
-- [Kubernetes HPA](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+- [Choose a GKE Cluster Mode](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode)
+- [GKE Standard Node Pools](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pools)
+- [GKE Cluster Autoscaler](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
+- [GKE Autopilot Overview](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
+- [GKE Spot VMs](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/spot-vms)
+- [GKE Release Channels](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels)
+- [GKE Node Auto-upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/node-auto-upgrades)
+- [Kubernetes HPA](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Kubernetes Pod Disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-- [gcloud container node-pools](https://cloud.google.com/sdk/gcloud/reference/container/node-pools)
+- [gcloud container node-pools](https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools)
 - [Node pool update CLI](https://docs.cloud.google.com/sdk/gcloud/reference/container/node-pools/update)
 - [Autopilot resource admission](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests)
 - [Vertical Pod autoscaling](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/verticalpodautoscaler)
@@ -625,7 +643,7 @@ Leave namespace retirement to its owner after full inventory. Even when the work
 - [Node upgrade strategies](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies)
 - [Per-zone and total scaling limits](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-autoscaler)
 - [GKE upgrade and recovery options](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster)
-- [GKE billing models](https://docs.cloud.google.com/kubernetes-engine/pricing)
+- [GKE billing models](https://cloud.google.com/kubernetes-engine/pricing)
 - [Disruption budget examples](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 
 ---

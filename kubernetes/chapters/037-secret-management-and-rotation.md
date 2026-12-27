@@ -279,14 +279,19 @@ function Wait-Ch037Decision {
     $initialClient = @($initial.status.containerStatuses | Where-Object name -eq client)
     if ($initialClient.Count -ne 1) { throw 'Expected one client container' }
     $id = $initialClient[0].containerID
-    if (!$id) { throw 'No running client' }
+    if (!$initial.metadata.uid -or $initial.metadata.deletionTimestamp -or !$initialClient[0].state.running -or !$id) { throw 'No running client' }
     foreach ($attempt in 1..48) {
         $answer = Invoke-Ch037Kubectl -n ch037 exec $Name -c client '--' python /authority/check.py inspect
         $p = Invoke-Ch037Kubectl -n ch037 get pod $Name -o json | ConvertFrom-Json
-        $status = $p.status.containerStatuses | Where-Object name -eq client
+        $clients = @($p.status.containerStatuses | Where-Object name -eq client)
+        if ($clients.Count -ne 1 -or !$clients[0].state.running) { throw 'Expected a running client' }
+        $status = $clients[0]
+        $podReady = @($p.status.conditions | Where-Object type -eq Ready)
+        $wanted = if ($Expected.EndsWith(' accepted')) { 'True' } else { 'False' }
         if ($p.metadata.uid -ne $initial.metadata.uid -or $p.metadata.deletionTimestamp -or
             $status.containerID -ne $id) { throw 'Client changed during observation' }
-        if ($answer -ceq $Expected -and $status.ready -eq $Expected.EndsWith(' accepted')) {
+        if (@($answer).Count -eq 1 -and $answer -ceq $Expected -and
+            $podReady.Count -eq 1 -and $podReady[0].status -eq $wanted -and $status.ready -eq $Expected.EndsWith(' accepted')) {
             Write-Host "$([DateTime]::UtcNow.ToString('o')) $Name $answer ready=$($status.ready)"
             return "$($p.metadata.uid)/$id"
         }

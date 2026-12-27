@@ -149,17 +149,27 @@ kubectl --context $lab -n $veleroNs get schedules.velero.io
 kubectl --context $lab -n $veleroNs get backups.velero.io
 $backup = Read-Host 'Backup name from the inventory'
 if (!$backup) { throw 'Backup name required' }
-$backupUid = kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o 'jsonpath={.metadata.uid}'
-if ($LASTEXITCODE -ne 0 -or !$backupUid) { throw 'Verify Backup identity' }
-kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o 'custom-columns=UID:.metadata.uid,PHASE:.status.phase,START:.status.startTimestamp,END:.status.completionTimestamp,ERRORS:.status.errors,WARNINGS:.status.warnings,EXPIRES:.status.expiration'
+$raw = kubectl --context $lab -n $veleroNs get backups.velero.io $backup -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read Backup' }
+$job = $raw | ConvertFrom-Json -ErrorAction Stop
+$backupUid = $job.metadata.uid
+if (!$backupUid -or $job.metadata.deletionTimestamp) { throw 'Verify Backup identity and retention' }
+$job.status | Select-Object phase,startTimestamp,completionTimestamp,errors,warnings,expiration
+if ($job.status.phase -ne 'Completed' -or !$job.status.completionTimestamp -or
+    $job.status.errors -gt 0 -or $job.status.warnings -gt 0 -or !$job.status.expiration -or
+    [DateTimeOffset]$job.status.expiration -le [DateTimeOffset]::UtcNow) {
+    throw 'Review completion, warnings and remaining retention before selecting a recovery candidate'
+}
+$backupUid
 ```
 
 Compare schedule scope, included namespaces, exclusions, selectors and cluster-scoped resources with the inventory. Inspect warnings and partial failures. A healthy backup location proves neither complete volume coverage nor access from a different region.
 
-Confirm the displayed UID matches the captured value. For CSI snapshot data movement, check the related uploads on the original backup cluster. Velero 1.18 labels these with the Backup UID. Long names can be transformed for labels, and synchronized backup objects on another cluster can have different UIDs.
+Record the UID and status from this single read. This exercise requires a clean, unexpired candidate. Recheck retention against the planned end of the drill. For CSI snapshot data movement, check the related uploads on the original backup cluster. Velero 1.18 labels these with the Backup UID. Long names can be transformed for labels, and synchronized backup objects on another cluster can have different UIDs.
 
 ```powershell
 kubectl --context $lab -n $veleroNs get datauploads.velero.io -l "velero.io/backup-uid=$backupUid"
+if ($LASTEXITCODE -ne 0) { throw 'Upload inventory unavailable' }
 ```
 
 Match each expected volume to its backup method and evidence. For data movement, verify completed transfers and repository access. For provider snapshots, verify the provider snapshot identifiers and failure domain. For file-system backup, check the corresponding PodVolumeBackup records. Missing upload rows alone cannot establish success or failure across all methods. Record a restore result for every required path.

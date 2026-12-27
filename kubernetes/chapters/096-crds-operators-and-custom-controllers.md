@@ -244,18 +244,20 @@ Invoke-Ch096Kube -n $ns get deployments
 
 With the status subresource enabled, the main resource endpoint ignores status writes. The status endpoint isolates controller reporting from desired state. For this schema, changing spec increments generation. Metadata-only and status-only changes do not. resourceVersion is an opaque concurrency token and can change on either kind of write.
 
-**Approved staging change.** Change the replica intent once with an optimistic concurrency check. Use a merge patch file named `replicas.json` generated from the current object. Run in a clean working directory.
+**Approved staging change.** Change the replica intent once with an optimistic concurrency check. Use a merge patch file named `replicas.json` generated from the current object. Run in a clean working directory. Include the original UID and resourceVersion. If the server reports a conflict, read the object again, compare identity and intent and obtain a fresh review before retrying. Never increment the token yourself.
 
 ```powershell
 $before = Get-Ch096Demo
 if ($before.spec.replicas -ne 2 -or $before.metadata.deletionTimestamp) { throw 'Review current state' }
-if (!$before.metadata.resourceVersion) { throw 'Missing concurrency token' }
-$patch = @{ metadata = @{ resourceVersion = $before.metadata.resourceVersion }; spec = @{ replicas = 3 } }
+if (!$before.metadata.generation -or !$before.metadata.resourceVersion) { throw 'Missing concurrency token' }
+$patch = @{ metadata = @{ uid = $demoUid; resourceVersion = $before.metadata.resourceVersion }; spec = @{ replicas = 3 } }
 $patch | ConvertTo-Json -Depth 4 | Out-File -LiteralPath './replicas.json' -Encoding utf8NoBOM -NoClobber
 Confirm-Ch096Lab
 Invoke-Ch096Kube -n $ns patch $type demo '--type=merge' '--patch-file=replicas.json'
 $after = Get-Ch096Demo
-if ($after.spec.replicas -ne 3 -or $after.metadata.generation -ne ($before.metadata.generation + 1)) { throw 'Unexpected generation' }
+if ($after.metadata.deletionTimestamp -or !$after.metadata.resourceVersion -or
+    $after.metadata.resourceVersion -ceq $before.metadata.resourceVersion -or
+    $after.spec.replicas -ne 3 -or $after.metadata.generation -ne ($before.metadata.generation + 1)) { throw 'Unexpected generation' }
 $after.status
 ```
 

@@ -79,12 +79,17 @@ function Confirm-Ch093Lab($ns) {
 function New-Ch093Objects($ns,$file,$names) {
     Confirm-Ch093Lab $ns
     Invoke-Ch093Kube -n $ns create '--dry-run=server' -f $file
-    Invoke-Ch093Kube -n $ns create -f $file
-    foreach ($name in $names) {
-        $uid = Invoke-Ch093Kube -n $ns get $name -o 'jsonpath={.metadata.uid}'
-        if (!$uid) { throw 'Object identity missing' }
-        $ids["$ns/$name"] = $uid
+    $records = Invoke-Ch093Kube -n $ns create -f $file -o 'go-template={{.kind}}/{{.metadata.name}}={{.metadata.uid}};'
+    $seen = @{}
+    foreach ($entry in (($records -join '') -split ';')) {
+        if (!$entry) { continue }
+        $key, $uid = $entry -split '=', 2
+        $key = $key.ToLowerInvariant()
+        if (!$uid -or $key -notin $names -or $seen.ContainsKey($key)) { throw 'Unexpected creation evidence' }
+        $seen[$key] = $uid
     }
+    if ($seen.Count -ne $names.Count) { throw 'Inspect partial creation before continuing' }
+    foreach ($name in $names) { $ids["$ns/$name"] = $seen[$name] }
 }
 Confirm-Ch093Target
 Invoke-Ch093Kube auth can-i create namespaces
@@ -427,7 +432,7 @@ foreach ($ns in @($alpha,$beta)) {
     if (!$addresses[$ns]) { throw 'No backend IP' }
     Invoke-Ch093Kube -n $ns get endpointslices -l 'kubernetes.io/service-name=web' -o wide
 }
-function Test-Ch093Path($from,$to,$expected) {
+function Confirm-Ch093Path($from,$to) {
     Confirm-Ch093Lab $from
     Confirm-Ch093Lab $to
     foreach ($pair in @(@($from,'client'),@($to,'server'))) {
@@ -441,8 +446,13 @@ function Test-Ch093Path($from,$to,$expected) {
     }
     $ip = Invoke-Ch093Kube -n $to get pod/server -o 'jsonpath={.status.podIP}'
     if (!$ip -or $ip -cne $addresses[$to]) { throw 'Backend changed' }
+    return $ip
+}
+function Test-Ch093Path($from,$to,$expected) {
+    $ip = Confirm-Ch093Path $from $to
     $reply = kubectl --kubeconfig $kube --context $ctx -n $from exec client '--' wget -T 4 -O - "http://${ip}:8080/"
     $code = $LASTEXITCODE
+    if ((Confirm-Ch093Path $from $to) -cne $ip) { throw 'Repeat the controls' }
     "$from to $to exit=$code"
     if ($expected -eq 'allow') {
         if ($code -ne 0 -or @($reply).Count -ne 1 -or $reply -cne $to) { throw 'Positive control failed' }

@@ -142,7 +142,7 @@ The recovery point objective (RPO) limits acceptable data loss in time. The reco
 
 ## 8. Lab 5 — Prove the recovery point
 
-Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Run this only in a fresh training VM. Check all four ports are unused and prevent other processes from starting on them during the exercise. A successful endpoint probe alone cannot identify the process that owns a port. Plain HTTP is limited to this isolated loopback exercise. Save the block as `rehearse.sh` and run `env -i PATH="$PATH" bash rehearse.sh` with a trusted PATH.
+Use a fresh, single-user disposable Linux VM with no cluster credentials, no other etcd processes, free ports 12379–12380 and 22379–22380, Bash, GNU core utilities and matching 3.6.x releases of etcd, etcdctl and etcdutl. Verify versions before starting. Run this only in a fresh training VM. Check all four ports are unused and prevent other processes from starting on them during the exercise. Neither endpoint health nor the empty-keyspace check proves process ownership. Confirm exclusive use before starting. Plain HTTP is limited to this isolated loopback exercise. Save the block as `rehearse.sh` and run `env -i PATH="$PATH" bash rehearse.sh` with a trusted PATH.
 
 Predict which value will survive. The script writes a second value after the snapshot and verifies that the live store changed before stopping it.
 
@@ -191,6 +191,12 @@ expect_value() {
 }
 
 start_member live 12379 12380
+# A fresh member must have no application keys, including empty-valued keys.
+key_bytes=$("${client[@]}" get "" --prefix --keys-only --limit=1 | wc -c)
+if (( key_bytes != 0 )); then
+  echo "Unexpected data. Stop and verify the isolated lab." >&2
+  exit 1
+fi
 "${client[@]}" put "$key" before
 expect_value before
 "${client[@]}" snapshot save "$lab/snapshot.db"

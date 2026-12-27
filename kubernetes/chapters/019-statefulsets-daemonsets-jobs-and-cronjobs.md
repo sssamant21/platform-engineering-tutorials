@@ -682,15 +682,31 @@ do {
             $_.controller -and $_.uid -eq $cron.metadata.uid
         })
     })
-    if ($scheduled.Count -gt 0) { break }
+    if ($scheduled.Count -gt 0) {
+        $duplicates = @($scheduled | Group-Object { $_.metadata.annotations.$stampKey } | Where-Object Count -gt 1)
+        if ($duplicates.Count) { throw 'Multiple Jobs for one scheduled instant. Review execution history and task idempotency.' }
+        break
+    }
     if ((Get-Date) -ge $deadline) { throw 'Inspect CronJob events, version and scheduling' }
     Start-Sleep 5
 } while ($true)
+# Compare the original schedule with the manifest, independently of actual Job start time.
 $run = $scheduled[0].metadata.name
-$scheduled[0].metadata.annotations.$stampKey
+$rawStamp = $scheduled[0].metadata.annotations.$stampKey
+if ($rawStamp -is [datetime]) {
+    $stamp = $rawStamp.ToUniversalTime()
+} else {
+    $stamp = [DateTimeOffset]::Parse([string]$rawStamp, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+if (($stamp.Minute % 5) -ne 0 -or $stamp.Second -ne 0) { throw 'Check the original scheduled time against the five-minute UTC schedule' }
+$stamp.ToString('o')
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=Complete "job/$run" --timeout=180s
-Invoke-Ch019Kubectl -n ch019 logs "job/$run"
+$reportLines = Invoke-Ch019Kubectl -n ch019 logs "job/$run"
+$reportLines
+if ($reportLines -notcontains 'periodic-report') { throw 'Check report output' }
 ```
+
+The timestamp records the intended trigger. Job creation and Pod startup can occur later. This check can detect duplicates only among Jobs still present in the same sample. Use an idempotent task and durable execution records for production.
 
 Compare the scheduled UTC time with the five-minute cadence and inspect the report output. One trigger demonstrates scheduling only for that occurrence. It does not test overlap prevention or history pruning.
 
@@ -699,7 +715,9 @@ Compare the scheduled UTC time with the five-minute cadence and inspect the repo
 ```powershell
 Invoke-Ch019Kubectl -n ch019 create job manual-report --from=cronjob/periodic-report
 Invoke-Ch019Kubectl -n ch019 wait --for=condition=complete job/manual-report --timeout=180s
-Invoke-Ch019Kubectl -n ch019 logs job/manual-report
+$reportLines = Invoke-Ch019Kubectl -n ch019 logs job/manual-report
+$reportLines
+if ($reportLines -notcontains 'periodic-report') { throw 'Check report output' }
 Invoke-Ch019Kubectl -n ch019 get jobs
 ```
 

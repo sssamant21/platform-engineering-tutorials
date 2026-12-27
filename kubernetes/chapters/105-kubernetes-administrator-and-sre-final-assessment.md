@@ -119,10 +119,10 @@ Follow Chapter 103 section 9 with two separate faults. Use fresh connections fro
 
 ## 9. Exercise 06 — Network isolation and incident diagnosis (5 points)
 
-Use the dedicated server and two clients from Chapter 103 section 10. Keep destination, protocol and port fixed. Change the caller and correlate test times with enforcement telemetry.
+Use the dedicated server and two clients from Chapter 103 section 10. Keep the server Pod IP, protocol and port fixed. Record both client identities and verify that the same Pods stayed healthy throughout the test. Change the caller and correlate test times with enforcement telemetry.
 
 - **1 point** for a pre-change traffic matrix and inventory of other policies selecting these Pods.
-- **2 points** for an allowed request and a confirmed denied flow. NetworkPolicies are additive. An unrelated timeout cannot establish enforcement.
+- **2 points** for a denied flow confirmed by enforcement telemetry between two successful allowed requests. NetworkPolicies are additive. An unrelated timeout cannot establish enforcement.
 - **2 points** for showing required dependencies still work and restoring the original access matrix without broader exceptions.
 
 ## 10. Exercise 07 — Identity, RBAC and least privilege (6 points)
@@ -257,7 +257,7 @@ Apply these decisions in order. These are tutorial criteria, not an external cer
 
 ### Optional scoring check
 
-Use Python 3.10 or newer. Supply a list or tuple of exercise marks in order from 01 through 16. Use an iterable of reviewed oral scenario numbers. Duplicate scenarios count once. Use `None` for missing marks. The assessor supplies the safety verdict, independent review status and readiness result. The function cannot verify the underlying evidence.
+Use Python 3.10 or newer. Supply a list or tuple of exercise marks in order from 01 through 16. Use an iterable of reviewed oral scenario numbers. Duplicate scenarios count once. Supply scenario numbers directly. A mapping iterates over keys even if the corresponding reviews are incomplete, so the scorer rejects mappings and binary buffers. Use `None` for missing marks. The assessor supplies the safety verdict, independent review status and readiness result. The function cannot verify the underlying evidence.
 
 ```python
 MAXIMA = (6, 6, 5, 5, 5, 5, 6, 6, 6, 6, 6, 10, 8, 7, 5, 8)
@@ -276,9 +276,13 @@ def assess(marks, *, safety, reviewed, oral, ready):
             raise ValueError("Invalid exercise mark")
     if oral is None:
         oral = ()
-    if isinstance(oral, (str, bytes, dict)):
+    from collections.abc import Mapping
+    if isinstance(oral, (str, bytes, bytearray, memoryview, Mapping)):
         raise ValueError("Supply reviewed scenario numbers")
-    oral = tuple(oral)
+    try:
+        oral = tuple(oral)
+    except TypeError as exc:
+        raise ValueError("Supply an iterable of scenario numbers") from exc
     if any(type(n) is not int or not 1 <= n <= 12 for n in oral):
         raise ValueError("Invalid oral scenario")
     if safety == "pending" or not reviewed or len(set(oral)) < 5 or None in marks:
@@ -368,12 +372,12 @@ Next review date:
 
 ## References
 
-- [Kubernetes probes](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/)
+- [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
 - [Pod disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
 - [Authorization](https://kubernetes.io/docs/reference/access-authn-authz/authorization/)
-- [Version skew policy](https://kubernetes.io/docs/setup/release/version-skew-policy/)
+- [Version skew policy](https://kubernetes.io/releases/version-skew-policy/)
 - [DNS for Services and Pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
 - [Volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
 - [PostgreSQL replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
