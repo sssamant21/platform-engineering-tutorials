@@ -414,7 +414,15 @@ Argo CD CLI v3.6.7 validated the local ConfigMap and returned 10 expected allows
 
 These checks do not verify effective server policy, SSO/MFA, sessions, Project enforcement, Kubernetes identity permissions, admission or emergency access. No cluster or identity changes.
 
-Next review starts at Chapter 047.
+## Chapter 047 findings · 2026-12-27
+
+Reviewed sections 1–18 in [20f0d53](https://github.com/sssamant21/platform-engineering-tutorials/commit/20f0d53aaa1a228a7b88058e4316d1010c131bc4). Pinned argo-cd 10.20.14 (Argo CD v3.6.7) and matched the package SHA-256 to the chart index. Clarified cluster sharding and singleton limitations. Replaced direct Pod deletion with a UID-guarded eviction, removed automatic emptyDir loss from drain instructions and checked Staging against compared and applied source revisions.
+
+Helm 3.22.2 and 4.3.3 each rendered 76 objects including eight Deployments/StatefulSets and five disruption budgets. Verified selectors, replica counts, minimums, hostname anti-affinity and ApplicationSet leader-election configuration. All 15 Bash blocks passed syntax checks and three chapter links resolved. Mock tests passed for eight eviction, eight Staging and seven node scenarios.
+
+Offline evidence only. Live installation, scheduling, election, eviction, drain, failover, dependency recovery, bootstrap restoration and runtime SLOs remain unverified. No cluster changes.
+
+Next review starts at Chapter 048.
 
 ## Chapter status
 
@@ -466,7 +474,7 @@ Next review starts at Chapter 047.
 | [044](09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.md) | Reviewed and corrected | Offline package, source and mock sync checks passed, live execution pending |
 | [045](09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live assessment incomplete |
 | [046](10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md) | Reviewed and corrected | Offline RBAC and Project checks passed, live identity tests pending |
-| [047](10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) | Pending | Unverified |
+| [047](10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md) | Reviewed and corrected | Offline Helm and simulated drills passed, live HA checks pending |
 | [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Pending | Unverified |
 | [049](10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) | Pending | Unverified |
 | [050](10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.md) | Pending | Unverified |
