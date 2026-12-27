@@ -446,7 +446,15 @@ Argo CD v3.6.7 CLI returned four expected allows and 38 denials. Kustomize v5.7.
 
 Part 10 content review complete. Live capstone assessment INCOMPLETE and unscored. The image and endpoint fixtures are synthetic. No cluster changes. Identity, admission, release execution, fault recovery, credential rotation, audit delivery, SLOs and independent sign-off require live evidence.
 
-Next review starts at Chapter 051.
+## Chapter 051 findings · 2026-12-27
+
+Reviewed sections 1–22 in [98ac950](https://github.com/sssamant21/platform-engineering-tutorials/commit/98ac950a8548ff2b0ba5be777c2eb25c3e66e9c2). Restored the Test stage and missing Service, supplied strict digest and overlay checks, documented separate GitLab approval sections and restricted the sample release jobs to protected default-branch pushes. Added a reviewed revision check before manual sync and verified applied state separately. Replaced the known-bad promotion with an isolated rollback exercise.
+
+Kustomize v5.7.1 rendered four overlays. Eight workload objects and eight Application and Project objects passed schema validation. In a temporary Git repository each promotion changed one overlay. Reverting the production-simulation commit restored the previous digest there while the other three retained the candidate. Seven invalid render inputs were rejected. Twelve simulated sync paths, five Bash syntax checks, GitLab CI JSON schema validation and three chapter links passed.
+
+Synthetic artifacts only. GitLab CI Lint and execution, actual approvals, registry provenance, admission, live sync, runtime identity and SLO recovery remain unverified. No cluster changes.
+
+Next review starts at Chapter 052.
 
 ## Chapter status
 
@@ -502,7 +510,7 @@ Next review starts at Chapter 051.
 | [048](10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.md) | Reviewed and corrected | Offline RBAC, Helm, policy and mock drift checks passed, live audit pending |
 | [049](10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.md) | Reviewed and corrected | Offline schema, role and fleet checks passed, live operations pending |
 | [050](10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.md) | Reviewed and corrected | Offline tenant and deployment checks passed, live assessment incomplete |
-| [051](11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md) | Pending | Unverified |
+| [051](11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.md) | Reviewed and corrected | Offline promotion, Git revert and mock sync checks passed, live delivery pending |
 | [052](11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.md) | Pending | Unverified |
 | [053](11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md) | Pending | Unverified |
 | [054](11-environment-promotion-release-governance/054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.md) | Pending | Unverified |
