@@ -288,22 +288,23 @@ Refresh the node map and count only nonterminating Ready Pods on Ready nodes. In
 ```powershell
 $zones = @{}
 foreach ($n in (Get-Ch054Items -Query @('get','nodes'))) {
-    $condition = $n.status.conditions | Where-Object { $_.type -eq 'Ready' }
-    if (!$n.metadata.deletionTimestamp -and $condition.status -eq 'True') {
+    $condition = @($n.status.conditions | Where-Object { $_.type -eq 'Ready' })
+    if (!$n.metadata.deletionTimestamp -and $condition.Count -eq 1 -and $condition[0].status -eq 'True') {
         $zones[$n.metadata.name] = $n.metadata.labels.'topology.kubernetes.io/zone'
     }
 }
 $pods = @(Get-Ch054Items -Query @('-n','ch054','get','pods','-l','app=zone-aware-api'))
 $rows = @(foreach ($p in $pods) {
     $node = $p.spec.nodeName
+    $web = @($p.status.containerStatuses | Where-Object name -eq web)
     $zone = if ($node) { $zones[$node] } else { $null }
-    $condition = $p.status.conditions | Where-Object { $_.type -eq 'Ready' }
+    $condition = @($p.status.conditions | Where-Object { $_.type -eq 'Ready' })
     [pscustomobject]@{
         Pod = $p.metadata.name
         Node = $node
         Zone = $zone
-        ImageID = ($p.status.containerStatuses | Select-Object -First 1).imageID
-        Counted = [bool]($zone -and !$p.metadata.deletionTimestamp -and $condition.status -eq 'True')
+        ImageID = if ($web.Count -eq 1) { $web[0].imageID }
+        Counted = [bool]($zone -and $web.Count -eq 1 -and $web[0].ready -and !$p.metadata.deletionTimestamp -and $condition.Count -eq 1 -and $condition[0].status -eq 'True')
     }
 })
 $rows | Format-Table Pod,Node,Zone,Counted

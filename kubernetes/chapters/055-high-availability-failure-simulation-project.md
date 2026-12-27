@@ -314,7 +314,7 @@ In a second PowerShell window, verify the exact context from Section 3. The obse
 ```powershell
 $probeContext = 'REPLACE_WITH_VERIFIED_SANDBOX_CONTEXT'
 $log = Join-Path $PWD ("ch055-" + [guid]::NewGuid().ToString() + ".log")
-Get-Content -Raw .\probe.py | kubectl --context $probeContext -n ch055 exec -i observer -- python -u - | Tee-Object -FilePath $log
+Get-Content -Raw .\probe.py -ErrorAction Stop | kubectl --context $probeContext -n ch055 exec -i observer -c observer -- python -u - | Tee-Object -FilePath $log -ErrorAction Stop
 if ($LASTEXITCODE -ne 0) { throw "Probe interrupted" }
 ```
 
@@ -336,11 +336,17 @@ function Get-Ch055State {
     $raw = kubectl --context $ctx --request-timeout=10s -n ch055 get pdb ha-web -o json
     if ($LASTEXITCODE -ne 0) { throw "Cannot read budget" }
     $pdb = $raw | ConvertFrom-Json
+    if (!$pdb.metadata.uid -or $pdb.metadata.deletionTimestamp -or !$pdb.metadata.generation -or
+        $pdb.spec.minAvailable -ne 2 -or $pdb.spec.selector.matchLabels.app -cne 'ha-web' -or
+        @($pdb.spec.selector.matchLabels.PSObject.Properties.Name).Count -ne 1 -or
+        $pdb.spec.selector.matchExpressions) {
+        throw "Inspect the lab budget and selector before proceeding"
+    }
     $ok = ($pods.Count -eq 3 -and $ready.Count -eq 3 -and
         $pdb.status.observedGeneration -eq $pdb.metadata.generation -and
-        $pdb.status.currentHealthy -eq 3 -and $pdb.status.desiredHealthy -eq 2 -and
+        $pdb.status.expectedPods -eq 3 -and $pdb.status.currentHealthy -eq 3 -and $pdb.status.desiredHealthy -eq 2 -and
         $pdb.status.disruptionsAllowed -eq 1)
-    [pscustomobject]@{ Healthy = $ok; Pods = $pods }
+    [pscustomobject]@{ Healthy = $ok; Pods = $pods; BudgetUID = $pdb.metadata.uid }
 }
 kubectl --context $ctx -n ch055 get rs,pods -o wide
 $before = Get-Ch055State
@@ -370,6 +376,10 @@ $body = @{
 $file = [IO.Path]::GetTempFileName()
 try {
     [IO.File]::WriteAllText($file, $body, [Text.UTF8Encoding]::new($false))
+    $fresh = Get-Ch055State
+    $freshIds = @($fresh.Pods | ForEach-Object { $_.metadata.uid })
+    if (!$fresh.Healthy -or $fresh.BudgetUID -ne $before.BudgetUID -or
+        (Compare-Object $baselineIds $freshIds)) { throw "Baseline changed. Reassess before eviction." }
     $start = [DateTime]::UtcNow
     $clock = [Diagnostics.Stopwatch]::StartNew()
     kubectl --context $ctx --request-timeout=15s create --raw "/api/v1/namespaces/ch055/pods/$($target.name)/eviction" -f $file
@@ -380,6 +390,7 @@ try {
 do {
     Start-Sleep -Seconds 2
     $after = Get-Ch055State
+    if ($after.BudgetUID -ne $before.BudgetUID) { throw "Budget replaced. Reassess recovery." }
     $ids = @($after.Pods | ForEach-Object { $_.metadata.uid })
     if (@($survivors | Where-Object { $_ -notin $ids }).Count) { throw "Additional baseline Pod lost" }
     $newIds = @($ids | Where-Object { $_ -and $_ -notin $baselineIds })
@@ -393,7 +404,7 @@ $ids
 if (!$recovered -or $clock.Elapsed.TotalSeconds -gt 300) { throw "Recovery target missed" }
 ```
 
-A 429 can mean a budget denial or throttling. A timeout leaves the outcome uncertain. Inspect the target UID, events and budget before deciding what happened. Stop further changes on probe errors, additional Pod loss or unexpected placement. Keep monitoring and let the Deployment reconcile. Never bypass the budget. Resolve image, probe, capacity or scheduling failures before another exercise.
+The last read cannot freeze the other Pods or the budget. The UID precondition protects the target, and admission evaluates the actual eviction. A 429 can mean a budget denial or throttling. A timeout leaves the outcome uncertain. Inspect the target UID, events and budget before deciding what happened. Stop further changes on probe errors, additional Pod loss or unexpected placement. Keep monitoring and let the Deployment reconcile. Never bypass the budget. Resolve image, probe, capacity or scheduling failures before another exercise.
 
 ```powershell
 kubectl --context $ctx -n ch055 get pods -o wide

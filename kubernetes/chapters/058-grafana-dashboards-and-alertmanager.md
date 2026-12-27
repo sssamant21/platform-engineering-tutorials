@@ -246,23 +246,40 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
 class Capture(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
+    def log_message(self, *args):
+        pass
+
     def do_POST(self):
         if self.path != "/alerts":
             self.send_error(404)
             return
         try:
-            size = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
+                raise ValueError
+            size = int(self.headers["Content-Length"])
             if not 0 < size <= 65536:
                 raise ValueError
-            data = json.loads(self.rfile.read(size))
-            if data["receiver"] != "training-webhook" or not data["alerts"]:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError
+            data = json.loads(raw)
+            if (data["version"] != "4" or data["receiver"] != "training-webhook" or data["truncatedAlerts"] != 0
+                    or not isinstance(data["alerts"], list) or not data["alerts"]):
                 raise ValueError
             rows = []
             for alert in data["alerts"]:
                 labels = alert["labels"]
+                if (alert["status"] not in ("firing", "resolved") or not labels.get("alertname")
+                        or labels.get("team") != "training" or labels.get("cluster") != "lab"
+                        or labels.get("service") != "example-api"):
+                    raise ValueError
                 rows.append([alert["status"], labels["alertname"],
                              labels.get("exercise"), labels.get("instance")])
-        except (KeyError, ValueError, TypeError, AttributeError):
+        except (KeyError, ValueError, TypeError, AttributeError, TimeoutError):
             self.send_error(400)
             return
         print(datetime.now(timezone.utc).isoformat(), json.dumps(rows), flush=True)
@@ -277,7 +294,7 @@ if __name__ == "__main__":
 
 ### Start the isolated receiver stack
 
-Keep the capture service running. In a second terminal use a fresh directory containing only the reviewed configuration. Reserve ports 18080 and 19093 on loopback. Run the API examples in a third terminal after verifying the listeners and active configuration.
+This training receiver expects an untruncated Alertmanager v4 webhook payload with a single Content-Length and the three training route labels on every alert. A rejected delivery is a test failure. Keep the capture service running. In a second terminal use a fresh directory containing only the reviewed configuration. Reserve ports 18080 and 19093 on loopback. Run the API examples in a third terminal after verifying the listeners and active configuration.
 
 ```powershell
 amtool check-config ch058-alertmanager.yml
