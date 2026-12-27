@@ -334,7 +334,15 @@ Checked the AppProject and four derived Applications in manual and automated var
 
 These checks simulate the chapter's explicit policy only. No live Argo CD server, controller, CLI session, cluster admission, permission enforcement, reconciliation or SLO recovery was exercised.
 
-Next review starts at Chapter 037.
+## Chapter 037 findings · 2026-12-27
+
+Reviewed sections 1–24 in [cf449a4](https://github.com/sssamant21/platform-engineering-tutorials/commit/cf449a4ba6551b1b4fa02591aa522c207e3594f9). Added context and checksum checks, server-side installation and CRD readiness, scoped default and group permissions, and alignment with the Chapter 036 AppProject, Helm release names and values paths.
+
+Parsed 60 objects from upstream v3.6.7 install.yaml. The compact ApplicationSet CRD was about 387 KB, above the client-side last-applied annotation limit. Tested the Bash hash comparison with matching and mismatched inputs. Syntax checked 12 Bash blocks. Verified the Linux CLI against its release checksum and ran file-based RBAC validation with v3.6.7. All 12 tests passed (four allows and eight denials). Checked the Project and four derived Applications against the bundled CRD schemas. Repeated the four-environment trace on Helm 3.22.2 and 4.3.3, 20 resources each.
+
+No cluster changes. PowerShell execution, installation, server admission, Kubernetes authorization, SSO claims, private GitLab access, synchronization and runtime recovery remain unverified.
+
+Next review starts at Chapter 038.
 
 ## Chapter status
 
@@ -376,7 +384,7 @@ Next review starts at Chapter 037.
 | [034](07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md) | Reviewed and corrected | Offline release checks passed, live rollback pending |
 | [035](07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md) | Reviewed and corrected | Offline checks passed, capstone acceptance incomplete |
 | [036](08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md) | Reviewed and corrected | CRD and local trace checks passed, live inspection pending |
-| [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Pending | Unverified |
+| [037](08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md) | Reviewed and corrected | Local RBAC and schema checks passed, live installation pending |
 | [038](08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md) | Pending | Unverified |
 | [039](08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md) | Pending | Unverified |
 | [040](08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md) | Pending | Unverified |
