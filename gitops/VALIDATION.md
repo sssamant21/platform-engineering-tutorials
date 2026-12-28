@@ -742,7 +742,15 @@ Two composed PrometheusRule objects passed Prometheus Operator v0.85.0 CRD schem
 
 Promtool was unavailable. Native PromQL execution, upstream evidence collection and authenticity, GitLab CI Lint and pipeline enforcement, live traffic, notification delivery and recovery drills remain pending. No infrastructure changes.
 
-Next review starts at Chapter 088.
+## Chapter 088 findings · 2026-12-28
+
+Reviewed sections 1–57, eighteen lab procedures, twenty troubleshooting scenarios and eight runbooks in [2c3270f](https://github.com/sssamant21/platform-engineering-tutorials/commit/2c3270f1dc135d1c9c3c16b7b26a56eff84b6c33). Added explicit context and namespace UID checks for workload, runner and management clusters, bounded container logs, scoped Helm server dry-run and an illustrative Service selector RCA. Distinguished blocked creation, Pod scheduling, image pull and container restart failures. Moved selector fault injection to offline proposals and clarified evidence preservation and recovery criteria.
+
+All seven Bash blocks passed syntax checks. Fifty mocked cases exercised command arguments, context and UID mismatches, missing inputs, failure propagation, previous logs and Helm dry-run behavior. Verified chapter structure, fences, rubric, scenario counts and adjacent titles.
+
+Kubectl and Helm were unavailable. Real rendering, admission, controller behavior, cloud identity and networking, evidence collection, storage recovery and the integrated incident drill remain pending. No infrastructure changes.
+
+Next review starts at Chapter 089.
 
 ## Chapter status
 
@@ -835,7 +843,7 @@ Next review starts at Chapter 088.
 | [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Reviewed and corrected | Offline checks passed, native rendering and live capstone pending |
 | [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Reviewed and corrected | Offline checks passed, native telemetry and live labs pending |
 | [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Reviewed and corrected | Offline checks passed, native rules and live release gates pending |
-| [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Pending | Unverified |
+| [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Reviewed and corrected | Offline checks passed, native commands and incident drills pending |
 | [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Pending | Unverified |
 | [090](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) | Pending | Unverified |
 | [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Pending | Unverified |
