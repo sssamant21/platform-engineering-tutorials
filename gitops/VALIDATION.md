@@ -806,7 +806,13 @@ Reviewed 14 sections, ten requirements, 18 design labs, 20 troubleshooting scena
 
 Passed 19 local release checks using the Chapter 097 Application and synthetic rendered objects, 3,600 capacity combinations, six invalid inputs and the scorecard total. Chapter 097 still needs review of its moving main reference and broader project permissions. YAML parsing and field checks do not establish CRD compatibility or enforcement. Live GitLab controls, Argo CD reconciliation, RBAC, admission, network isolation, capacity, recovery and owner signoff remain pending.
 
-Next review starts at Chapter 097.
+## Chapter 097 findings · 2026-12-28
+
+Reviewed 15 sections, 18 labs, 20 troubleshooting scenarios and eight runbooks in [060637a](https://github.com/sssamant21/platform-engineering-tutorials/commit/060637a5997f6623af3557e5d74e18f95e571161). Replaced the moving branch with a required reviewed commit placeholder and aligned the AppProject with Chapter 096. Added Deployment and Service templates, shared Helm inputs and a digest and manifest verifier. Separated local Terraform validation from remote planning and manual CI review from deployment.
+
+Passed syntax checks for five Bash blocks and three CI scripts, 22 verifier cases using synthetic manifests, seven Chapter 096 integration cases and three mocked CI cases. YAML parsing and fixture substitution do not validate Helm rendering or installed CRDs. Native Terraform and Helm execution, GitLab CI Lint, application tests, signature verification, live RBAC, admission, reconciliation, secret adoption and rollback remain pending. Supply real lab identifiers, pinned revisions, digests, API fixtures and infrastructure modules before execution.
+
+Next review starts at Chapter 098.
 
 ## Chapter status
 
@@ -908,7 +914,7 @@ Next review starts at Chapter 097.
 | [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Reviewed and corrected | Offline checks passed, live recovery automation pending |
 | [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone pending |
 | [096](20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) | Reviewed and corrected | Offline checks passed, live controls and design signoff pending |
-| [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Pending | Unverified |
+| [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Reviewed and corrected | Offline checks passed, native tools and live implementation pending |
 | [098](20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md) | Pending | Unverified |
 | [099](20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.md) | Pending | Unverified |
 | [100](20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.md) | Pending | Unverified |
