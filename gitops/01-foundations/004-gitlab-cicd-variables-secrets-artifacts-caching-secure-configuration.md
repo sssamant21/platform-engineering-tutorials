@@ -93,7 +93,7 @@ For Kubernetes workloads, use External Secrets Operator or a comparable approved
 
 Without explicit job dependencies, later stages normally fetch artifacts from previous stages. With `needs`, only listed producers are eligible and artifact download defaults to true for each. Set it to false to wait for a job without transferring its files. Avoid mixing `needs` and `dependencies` in one job. Restrict artifact access and review retention. GitLab may keep the latest successful artifacts per ref beyond `expire_in`.
 
-GitLab separates protected and unprotected caches by default. Inspect project settings, runner storage and access controls before relying on isolation. Cache keys select content and cannot authenticate it. A cold cache must be safe.
+GitLab enables separate caches for protected branches by default. That setting does not partition every key solely by branch. Since GitLab 18.4.5, a pipeline started by a Maintainer or Owner can also receive the `-protected` suffix on an unprotected branch. The global fallback key is exempt from automatic suffixing. Test the effective key with the actual initiating role before sharing runners or storage. Inspect project settings, runner storage and access controls before relying on isolation. Cache keys select content and cannot authenticate it. A cold cache must be safe.
 
 ## 6. Hands-on lab — safe variables, artifacts and caching
 
@@ -102,15 +102,18 @@ GitLab separates protected and unprotected caches by default. Inspect project se
 Use a fresh disposable project initialized with a README on `main`, a clean clone, Bash and an isolated Docker or Kubernetes runner that accepts untagged jobs. Keep existing tutorial projects intact. Use no production credentials or Kubernetes privileges. Check the remote and clean status before continuing. Stop on any error.
 
 ```bash
-git remote -v
-git status --short
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch004-secure-ci
-mkdir -p src tests
+git remote -v &&
+git status --short &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch004-secure-ci &&
+mkdir -p src tests &&
+touch src/__init__.py tests/__init__.py
 ```
 
 ### Step A — Create files
+
+Keep both empty `__init__.py` files in Git. Running from the project root then resolves the local packages even if a later import path contains another regular package named `src` or `tests`. Without these files, that package can take precedence over a local namespace package.
 
 `src/calculator.py`:
 
@@ -238,7 +241,7 @@ The validation job checks the channel and reads a line from the file path. Missi
 Check the complete configuration in GitLab CI Lint. A default-branch simulation cannot prove MR behavior. Review the staged changes before committing.
 
 ```bash
-git add .gitlab-ci.yml src/calculator.py tests/test_calculator.py
+git add .gitlab-ci.yml src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py
 git diff --cached --check
 git diff --cached
 ```
@@ -355,6 +358,7 @@ The release artifact is built once and identified by a digest. Promote the **sam
 
 ## Official references
 
+- [Python import resolution for namespace packages](https://peps.python.org/pep-0420/)
 - [Variable types, protection and precedence](https://docs.gitlab.com/ci/variables/)
 - [OIDC ID tokens and claims](https://docs.gitlab.com/ci/secrets/id_token_authentication/)
 - [CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/)

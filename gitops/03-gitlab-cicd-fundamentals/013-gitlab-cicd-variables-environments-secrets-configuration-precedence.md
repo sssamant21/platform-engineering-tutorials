@@ -142,12 +142,12 @@ Use environment scope `*` and disable expansion. Select Masked for the synthetic
 Replace the URL, verify the remote and work from a fresh clone. Stop on unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch013-variables
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch013-variables &&
 mkdir -p scripts
 ```
 

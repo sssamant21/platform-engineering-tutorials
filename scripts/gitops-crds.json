@@ -1,0 +1,102 @@
+{
+  "AnalysisTemplate": {
+    "sha256": "28e467d1ecd482cb8ebc407559c9281a20a0c33708721014f23c6fad79d3105c",
+    "url": "https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.8.3/manifests/crds/analysis-template-crd.yaml"
+  },
+  "AppProject": {
+    "sha256": "800ee1bbf5156d37141bbff352ba1281d3166e3fc980a34000f0be1313c3fc90",
+    "url": "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/appproject-crd.yaml"
+  },
+  "Application": {
+    "sha256": "50560168087c75a9dd08976e89115ac6433edc9d6a8848b88f828cd45e72715d",
+    "url": "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/application-crd.yaml"
+  },
+  "ApplicationSet": {
+    "sha256": "de3c5a932e5924bb4495a129215bd24a57968037451f78224bb43b3217064f49",
+    "url": "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/crds/applicationset-crd.yaml"
+  },
+  "Backup": {
+    "sha256": "07b34602d6dbaf86300d9dd2e858e35e04142c00d1852a2728e01e5af029806d",
+    "url": "https://raw.githubusercontent.com/vmware-tanzu/velero/v1.16.2/config/crd/v1/bases/velero.io_backups.yaml"
+  },
+  "ClusterPolicy": {
+    "sha256": "24f6f0a4a71451ba50aea442b2b15334f0bc0404bf87a363892ea2b493f4e90e",
+    "url": "https://raw.githubusercontent.com/kyverno/kyverno/v1.14.4/config/crds/kyverno/kyverno.io_clusterpolicies.yaml"
+  },
+  "ConstraintTemplate": {
+    "sha256": "0f5353899a5db5bddec6d247d57010c8879011a7e64305ad37b696fe9b424359",
+    "url": "https://raw.githubusercontent.com/open-policy-agent/gatekeeper/v3.19.0/deploy/gatekeeper.yaml"
+  },
+  "EC2NodeClass": {
+    "sha256": "b52eaed43967b1cbaec35baa0b80406417ed92a5f9a495e36a74af00bc6c332f",
+    "url": "https://raw.githubusercontent.com/aws/karpenter-provider-aws/v1.6.0/pkg/apis/crds/karpenter.k8s.aws_ec2nodeclasses.yaml"
+  },
+  "ExternalSecret": {
+    "sha256": "e737ae91e05e40873da85b27db84b9f56d589d431bcb9d0f39b10f0e21ae4979",
+    "url": "https://raw.githubusercontent.com/external-secrets/external-secrets/v0.19.2/deploy/crds/bundle.yaml"
+  },
+  "Gateway": {
+    "sha256": "0549d158fc8c698898c476960abf32de23ce5160ac25abb8d8f8f52e51ba77d6",
+    "url": "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.4.0/config/crd/standard/gateway.networking.k8s.io_gateways.yaml"
+  },
+  "HTTPRoute": {
+    "sha256": "1c678f3102a98dbee3e951d630b87d50b22cd1da6e904043d5aea86e1c1cd271",
+    "url": "https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.4.0/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml"
+  },
+  "HealthCheckPolicy": {
+    "sha256": "809bdf67656cd1587ac841c4d1b13c35f6e3fe7ce7108ea36506199563807a9a",
+    "url": "https://raw.githubusercontent.com/GoogleCloudPlatform/gke-gateway-api/main/config/crd/networking.gke.io_healthcheckpolicies.yaml"
+  },
+  "NodePool": {
+    "sha256": "511023dc8a4f802de2caf70042f6f7ba17d3142c5c92a4cb233d9ac00b1d866f",
+    "url": "https://raw.githubusercontent.com/aws/karpenter-provider-aws/v1.6.0/pkg/apis/crds/karpenter.sh_nodepools.yaml"
+  },
+  "PodMonitoring": {
+    "sha256": "75ccfd04a79a6ffa82869665b59a5d1454fea9048ab6d7a052ae41c2a9edec1b",
+    "url": "https://raw.githubusercontent.com/GoogleCloudPlatform/prometheus-engine/v0.15.3/manifests/setup.yaml"
+  },
+  "PrometheusRule": {
+    "sha256": "dc9145496ef57d59052d604bba2dd3e6e4d211cf4bf4592eb0407c221355d0a1",
+    "url": "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.84.0/example/prometheus-operator-crd/monitoring.coreos.com_prometheusrules.yaml"
+  },
+  "Restore": {
+    "sha256": "d72e1d71feb66d716b857f16c1fe8a51880db2b7f3af62ab5eab508a0644eb3c",
+    "url": "https://raw.githubusercontent.com/vmware-tanzu/velero/v1.16.2/config/crd/v1/bases/velero.io_restores.yaml"
+  },
+  "Rollout": {
+    "sha256": "22baa187ce0fa5b13cab92436c7f3169e42e6c140c05eaec773e3953eae4f5b2",
+    "url": "https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.8.3/manifests/crds/rollout-crd.yaml"
+  },
+  "Rules": {
+    "sha256": "389fc6fb00ce25fcb2e633f7d83c6cb8e9e69130c6d7ee89971f227e2834ebee",
+    "url": "https://raw.githubusercontent.com/GoogleCloudPlatform/prometheus-engine/v0.15.3/manifests/setup.yaml"
+  },
+  "SealedSecret": {
+    "sha256": "e6b73d662bfa6495aacaa183de51cbfa5dc4257979ca3ca7fcfe74c2db7f999e",
+    "url": "https://raw.githubusercontent.com/bitnami-labs/sealed-secrets/v0.30.0/helm/sealed-secrets/crds/bitnami.com_sealedsecrets.yaml"
+  },
+  "SecretProviderClass": {
+    "sha256": "72b3a5da77b57428d23ca43a823c3d52c54c26234b27916e603f683bdf4bec36",
+    "url": "https://raw.githubusercontent.com/kubernetes-sigs/secrets-store-csi-driver/v1.5.3/deploy/secrets-store.csi.x-k8s.io_secretproviderclasses.yaml"
+  },
+  "SecretStore": {
+    "sha256": "100f8f6e943a75590a53830c9ddfb601bf08765e437ad8aae15fc04daef23cd5",
+    "url": "https://raw.githubusercontent.com/external-secrets/external-secrets/v0.19.2/deploy/crds/bundle.yaml"
+  },
+  "ServiceMonitor": {
+    "sha256": "8ed9e390b0c115e4c290b3d589eda1011eb58dfa2ea0ebc052d06d03f2bf4436",
+    "url": "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.84.0/example/prometheus-operator-crd/monitoring.coreos.com_servicemonitors.yaml"
+  },
+  "VirtualService": {
+    "sha256": "6463ebf8c2541ecd7795c868cea66627cd996c7464b22905c8f7c246342af42c",
+    "url": "https://raw.githubusercontent.com/istio/istio/1.26.2/manifests/charts/base/files/crd-all.gen.yaml"
+  },
+  "VolumeSnapshot": {
+    "sha256": "0d7c7a7715d1cbc578dc9b7806e90d96779584fcd98730d8d8a0ea2d6766a894",
+    "url": "https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.3.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml"
+  },
+  "VolumeSnapshotClass": {
+    "sha256": "48c3358628216957b3ceafdd2f3541833cc88464c64f45928892c091ab8281eb",
+    "url": "https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/v8.3.0/client/config/crd/snapshot.storage.k8s.io_volumesnapshotclasses.yaml"
+  }
+}

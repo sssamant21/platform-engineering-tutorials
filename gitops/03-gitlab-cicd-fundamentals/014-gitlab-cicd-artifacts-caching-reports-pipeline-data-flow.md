@@ -193,14 +193,14 @@ Depending on supported GitLab features, pipelines can ingest code quality, secur
 Initialize a fresh project with a README on main. Use Bash (Git Bash on Windows), Python 3.12 and an isolated Docker or Kubernetes runner accepting untagged jobs. Replace the URL and verify the remote before editing. Stop on unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch014-artifacts
-mkdir -p src tests scripts
-touch src/__init__.py tests/__init__.py scripts/__init__.py
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch014-artifacts &&
+mkdir -p src tests scripts &&
+touch src/__init__.py tests/__init__.py scripts/__init__.py &&
 printf '__pycache__/\n*.pyc\ndist/\nreports/\n.cache/\n' > .gitignore
 ```
 
@@ -528,7 +528,7 @@ cache_demo:
       printf '%s\n' synthetic-cache-data > .cache/demo/marker.txt
 ```
 
-Append the job to the lab YAML. Run two MR pipelines on the same branch and inspect runner logs for cache restoration and upload. A marker alone cannot prove a restore because a reused workspace may retain files. Cache availability depends on runner storage, branch protection partitioning and configuration; the second run may miss. **Never make a required build result depend on a cache hit.**
+Append the job to the lab YAML. Run two MR pipelines on the same branch and inspect runner logs for cache restoration and upload. A marker alone cannot prove a restore because a reused workspace may retain files. Cache availability depends on runner storage, branch protection, the triggering user’s role and configuration. On GitLab 18.4.5 and later, a Maintainer or Owner can receive the protected suffix even on an unprotected branch. Use the same test role for both runs. Even then, the second run may miss. **Never make a required build result depend on a cache hit.**
 
 For a production dependency cache, use dependency lockfile keys, separate protected/unprotected cache scopes and verify downloaded packages independently.
 

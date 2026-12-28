@@ -152,13 +152,13 @@ Within one section only the last matching rule applies. Separate sections retain
 Use the Developer account in a fresh directory. Replace the URL and verify the remote, branch and existing setup files before continuing. Stop on unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch010-governance-capstone
-mkdir -p security src tests
+git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch010-governance-capstone &&
+mkdir -p security src tests &&
 touch src/__init__.py tests/__init__.py
 ```
 

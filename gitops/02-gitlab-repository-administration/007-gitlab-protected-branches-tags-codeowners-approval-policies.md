@@ -212,15 +212,15 @@ Choose Maintainers under **Allowed to create** for this lab. Confirm no addition
 As the Developer, replace the URL with the disposable project URL. Start in a fresh directory. Stop on errors and verify the remote before pushing.
 
 ```bash
-git clone https://gitlab.example.com/training-platform/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch007-branch-protection
-printf '\nReview and governance test.\n' >> README.md
-git add README.md
-git commit -m "docs: validate repository governance"
+git clone https://gitlab.example.com/training-platform/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch007-branch-protection &&
+printf '\nReview and governance test.\n' >> README.md &&
+git add README.md &&
+git commit -m "docs: validate repository governance" &&
 git push -u origin feature/ch007-branch-protection
 ```
 

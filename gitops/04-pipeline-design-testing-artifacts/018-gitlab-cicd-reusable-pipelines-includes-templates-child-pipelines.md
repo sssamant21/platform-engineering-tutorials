@@ -141,12 +141,12 @@ child_pipeline:
 Replace the example URL with your training project. Run the remaining steps from its root.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch018-reusable-pipelines
-mkdir -p ci src tests scripts
+git clone https://gitlab.example.com/training/demo-app.git &&
+cd demo-app &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch018-reusable-pipelines &&
+mkdir -p ci src tests scripts &&
 touch src/__init__.py
 ```
 

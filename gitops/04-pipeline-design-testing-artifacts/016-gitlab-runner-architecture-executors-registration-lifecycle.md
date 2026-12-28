@@ -164,13 +164,13 @@ Commands depend on installation type; `systemctl` applies to service-managed Lin
 Initialize a fresh disposable project with a README on protected main. Replace the placeholder URL and check the remote before editing. Stop on unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch016-runner-lab
-mkdir -p tests
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch016-runner-lab &&
+mkdir -p tests &&
 touch tests/__init__.py
 ```
 

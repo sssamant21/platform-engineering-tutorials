@@ -235,14 +235,14 @@ Use separate authenticated sessions. Verify the account and the training project
 **Developer A.** In a fresh workspace, replace the placeholder URL and stop on errors. Check that the remote is the private application project before pushing.
 
 ```bash
-git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git switch -c feature/ch006-access-check
-printf '\nTraining access check\n' >> README.md
-git add README.md
-git diff --cached --check
+git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git switch -c feature/ch006-access-check &&
+printf '\nTraining access check\n' >> README.md &&
+git add README.md &&
+git diff --cached --check &&
 git diff --cached
 ```
 

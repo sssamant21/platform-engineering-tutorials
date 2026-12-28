@@ -6,6 +6,43 @@
 
 [Curriculum](README.md) · [Chapter evidence](VALIDATION.md) · [Reference inventory](references.csv)
 
+## Detailed verification in progress
+
+**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. This second review adds course-wide checks and deeper evidence for the foundations module. Comprehensive claim verification remains open in all 100 chapters. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
+
+### Foundations evidence
+
+| Chapter and scope | Evidence and result | Still open |
+|---|---|---|
+| 001 §§1–5 | OpenGitOps principles, Argo CD Helm rendering, [external values](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/) and [sync policy](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/) support the controller behavior. A values source with a path can also generate manifests. The four environments and promotion order are course decisions. | Validate the cloud-specific configurations against installed versions. |
+| 001 §6 | Tested kubectl 1.35.0 with two local contexts pointing at different synthetic URLs. The explicit context selected the intended server even with a different default. The [namespace lookup](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/) now precedes all writes. Eight mock cases covered fresh names, collision at the last name, denied creation rights, failed lookup, a concurrent conflict, active namespaces, termination and forbidden workload listing. | Real authorization, admission, creation races, traffic and cleanup. Earlier writes may survive a later failure. |
+| 002 §§3–6 | Checked [branch rule precedence](https://docs.gitlab.com/user/project/repository/branches/protected/), [target-branch ownership](https://docs.gitlab.com/user/project/codeowners/) and [pipeline requirements](https://docs.gitlab.com/user/project/merge_requests/auto_merge/). Tested exact heading checks on baseline, edited and restored files plus empty and near-match inputs on each merge path. | GitLab tier, effective inherited rules, approvals and remote evidence. |
+| 002 §6 recovery | Local Git 2.56.1 restored the first-parent tree after both a squash commit and a two-parent merge. In each case an extra change prevented the simulated push through the [diff exit status](https://git-scm.com/docs/git-diff). No remote push was made by the lab. | Server-side MR recovery, conflicts and cleanup. |
+| 003 §§2–4 | Reviewed workflow conditions against [GitLab workflow](https://docs.gitlab.com/ci/yaml/workflow/). Ran compilation, the named unit test and packaging locally. A wrong result failed the test. In 003 and 004 a second regular package named tests broke discovery before the fix. Local package markers fixed both cases, consistent with [Python import resolution](https://peps.python.org/pep-0420/). | Event creation, actual runner selection, cancellation and retention. |
+| 004 §§1–6 | Checked [cache partitioning](https://docs.gitlab.com/ci/caching/) including the role exception from 18.4.5 and the global fallback exception. Ran four job scripts with a synthetic file variable. The wrong release channel, wrong calculation and corrupt archive each failed their respective checks. | Cache storage and separation across real runners, masking and broker trust. |
+| 005 §§4–7 | Ran validate, unit tests, package and verify locally. Wrong arithmetic, a damaged archive and a changed pipeline ID failed. The checksum and metadata checks establish consistency within this fixture. They do not authenticate a publisher. | GitLab report ingestion, independent provenance and enforced merge gates. |
+| 002 and 006–020 | All 16 clone blocks now chain setup commands. Simulated clone failure and failed directory change for each. All 32 cases stopped before later Git commands. | Branch and runner operations on a disposable GitLab instance. |
+
+### Course-wide example checks
+
+- Enumerated 1,538 fenced blocks and 20,713 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
+- In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.
+- ShellCheck 0.12.0 found no error-level findings across 595 standalone Bash blocks. The 16 directory warnings were resolved. Of 319 remaining warnings, 317 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
+- Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.
+- Rendered eight Kustomization files in six overlay builds across Chapters 050, 051, 055 and 074. Checked namespaces, selectors, image and replica overrides where configured. The Chapter 074 mount is a patch. Validated the resulting Deployment and its read-only CSI mount. Checked the Chapter 063 constraint against its template kind and dry-run mode and the Chapter 078 BackendConfig against the Service port mapping and namespace. These ten documents have composition checks only.
+- The remaining review includes prose, tables, command semantics, embedded code, negative paths, cloud and product version constraints, live operations and recovery procedures. Preserve evidence per claim. Keep unrun checks open.
+
+### Reproducing the supplemental checks
+
+Use an isolated Python 3.12 environment with PyYAML, jsonschema, kubernetes-validate 1.37.0, python-hcl2 8.3.0, promql-parser 0.12.0, Bash and kubectl 1.35.0 with Kustomize 5.7.1. Review the upstream addresses in `scripts/gitops-crds.json` before downloading. From the repository root, place each distinct source in a new directory as a separate YAML file, keeping multi-document bundles intact. The checker compares each parsed CRD spec with its recorded hash and stops if it changed.
+
+```bash
+python gitops/check_gitops.py
+python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locations.csv
+```
+
+The CSV destination must be new. Treat the output as source text. The supplemental checker parses job commands without executing them, renders local manifests and checks the listed resource relationships. The Git, mock and Python experiments above were separate local runs.
+
 ## Original publication audit
 
 The audit covers the GitOps track at baseline `9e78dfc72daa1c6f8e156f6fbb08cf6ed9568132` plus the original publication corrections. It does not regrade the other tracks.
@@ -41,11 +78,11 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The final chapters contain 1,409 external link occurrences across 575 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The final chapters contain 1,427 external link occurrences across 577 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 559 | Retrieved source content, including replacement destinations |
+| Web reader | 561 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |

@@ -90,12 +90,12 @@ demo-app/
 Start with a fresh training project initialized with a README on `main`. Substitute your authorized training URL. Use Bash from here through section 10.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch020-enterprise-capstone
-mkdir -p ci src tests scripts docs
+git clone https://gitlab.example.com/training/demo-app.git &&
+cd demo-app &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch020-enterprise-capstone &&
+mkdir -p ci src tests scripts docs &&
 touch src/__init__.py scripts/__init__.py
 ```
 

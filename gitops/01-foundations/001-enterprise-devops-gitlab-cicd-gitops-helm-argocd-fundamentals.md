@@ -29,7 +29,7 @@ After completing this chapter, you will be able to:
 
 **Continuous integration (CI)** tests changes as developers integrate them. **Continuous delivery** keeps a tested release ready for deployment, which may require manual approval. **Continuous deployment** automatically releases passing changes to production.
 
-**GitOps** describes how the system is managed. Desired state is declarative, versioned with immutable history, pulled automatically by an agent and continuously reconciled. Here GitLab hosts the history and runs CI. Argo CD uses Helm to render manifests and compares them with live resources. A difference can appear as `OutOfSync` while the application remains healthy.
+**GitOps** describes how the system is managed. Desired state is declarative, versioned with immutable history, pulled automatically by an agent and continuously reconciled. Here GitLab hosts the history and runs CI. Argo CD uses Helm to render manifests and compares them with live resources. Sync compares desired and live state. Health assesses the managed resources. A difference can appear as `OutOfSync` while the application remains healthy.
 
 For example, Git declares three replicas and someone manually changes the live count to two. With manual sync, an operator can review and apply the change back to three. Automated sync handles eligible revision changes. Enable `selfHeal` with automated sync to correct live-only drift automatically. Automatic deletion of resources removed from Git requires separate pruning configuration. Review diffs and ownership before enabling either option.
 
@@ -122,7 +122,7 @@ platform-gitops/
   policies/
 ```
 
-Use Argo CD multi-source Applications when charts and environment values live in separate repositories. Pin chart versions and image digests. Pin the values revision too. For external Helm values, set `ref: values` on the Git source and start the value file path with `$values/` relative to that repository’s root. Protect the target branch, block direct pushes and require Code Owner approval where your GitLab tier supports it. A CODEOWNERS file alone does not enforce review.
+Argo CD 2.6 and later can use a multi-source Application to combine a Helm chart and values from a separate Git repository. Pin chart versions and image digests. Pin the values revision too. For external Helm values, set `ref: values` on the Git source and start the value file path with `$values/` relative to that repository’s root. Omit `path` on a values-only source. If you set it, Argo CD also tries to generate resources from that path. Protect the target branch, block direct pushes and require Code Owner approval where your GitLab tier supports it. A CODEOWNERS file alone does not enforce review.
 
 ## 5. Release lifecycle
 
@@ -142,7 +142,7 @@ Production releases should support progressive delivery, explicit abort criteria
 
 ### Prerequisites
 
-Use Bash and kubectl with a dedicated, disposable training cluster. You need permission to list namespaces and the resources inspected below. Creation is optional. If you only have read access, use a prepared lab with the four namespaces. Stop if you cannot independently verify the lab API endpoint.
+Use Bash and kubectl with a dedicated, disposable training cluster. You need permission to list namespaces, get individual namespaces and list the namespaced resources inspected below. Creation is optional. If you only have read access, use a prepared lab with the four namespaces. Stop if you cannot independently verify the lab API endpoint.
 
 ### Step A — Verify the target before connecting
 
@@ -167,13 +167,21 @@ labctl get namespaces
 
 ### Step B — Create namespaces only on a fresh lab cluster
 
-Skip this step for a prepared lab. If any demo name already exists on a fresh cluster, stop and investigate. The following subshell stops on denial or the first failed creation. Earlier successful creations remain.
+Skip this step for a prepared lab. If any demo name already exists on a fresh cluster, stop and investigate. The following subshell stops on denial or the first failed creation. It checks all four names before creating anything. Only an absent namespace may produce an empty result from a successful lookup. The checks and creates are separate API requests. A concurrent creation or a later denial can still leave partial results. Stop on a nonzero exit and inspect ownership before retrying.
 
 ```bash
 (
   set -e
-  labctl auth can-i create namespaces
-  for ns in demo-dev demo-test demo-staging demo-prod; do
+  names=(demo-dev demo-test demo-staging demo-prod)
+  labctl auth can-i create namespaces || exit 1
+  for ns in "${names[@]}"; do
+    existing=$(labctl get namespace "$ns" --ignore-not-found -o name) || exit 1
+    if [[ -n $existing ]]; then
+      printf 'Stop. Namespace already exists: %s\n' "$ns" >&2
+      exit 1
+    fi
+  done
+  for ns in "${names[@]}"; do
     labctl create namespace "$ns"
   done
 )
@@ -182,10 +190,14 @@ Skip this step for a prepared lab. If any demo name already exists on a fresh cl
 ### Step C — Inspect workloads
 
 ```bash
-for ns in demo-dev demo-test demo-staging demo-prod; do
-  labctl get namespace "$ns"
-  labctl get deployments,statefulsets,daemonsets,pods,services -n "$ns"
-done
+(
+  set -e
+  for ns in demo-dev demo-test demo-staging demo-prod; do
+    phase=$(labctl get namespace "$ns" -o jsonpath='{.status.phase}')
+    [[ $phase == Active ]] || { printf 'Stop. Check %s (phase=%s)\n' "$ns" "$phase" >&2; exit 1; }
+    labctl get deployments,statefulsets,daemonsets,pods,services -n "$ns"
+  done
+)
 ```
 
 Expect four Active namespaces. An empty workload list is normal on a new lab. A Forbidden response means access is missing. Neither this selection nor `kubectl get all` inventories every resource.
@@ -193,12 +205,12 @@ Expect four Active namespaces. An empty workload list is normal on a new lab. A 
 ### Step D — Check policy and access
 
 ```bash
-labctl get resourcequota,limitrange,networkpolicy -n demo-prod
-labctl get role,rolebinding -n demo-prod
+labctl get resourcequota,limitrange,networkpolicy -n demo-prod &&
+labctl get role,rolebinding -n demo-prod &&
 labctl auth can-i create deployments.apps -n demo-prod
 ```
 
-The authorization check applies to your current identity. A **no** can be correct for a read-only learner. ClusterRoleBindings can grant access even when local bindings are absent. Investigate missing policies and test allowed and denied traffic with a network plugin that enforces NetworkPolicy. Listing objects cannot establish isolation.
+Stop on any listing error. The authorization check applies to your current identity. A denied check returns a nonzero status. Distinguish an explicit denial from a client or API error. A **no** can be correct for a read-only learner. ClusterRoleBindings can grant access even when local bindings are absent. Investigate missing policies and test allowed and denied traffic with a network plugin that enforces NetworkPolicy. Listing objects cannot establish isolation.
 
 ### Step E — Finish safely
 
@@ -243,6 +255,14 @@ You can explain the complete delivery chain, verify a Kubernetes context, inspec
 
 ## Official references
 
+- [kubectl get and missing resources](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/)
+- [Workload Identity Federation for GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [Microsoft Entra Workload ID](https://learn.microsoft.com/azure/aks/workload-identity-overview)
+- [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+- [NetworkPolicy enforcement](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Kubernetes RBAC scope](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [kubectl context filtering](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/)
+- [Argo CD resource health](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/)
 - [OpenGitOps principles](https://opengitops.dev/)
 - [Argo CD automated sync, pruning and self-healing](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Argo CD multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)

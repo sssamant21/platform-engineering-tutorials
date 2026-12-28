@@ -233,13 +233,13 @@ The runner combines `before_script` and `script` in the same shell. It starts `a
 Replace the URL, start in a fresh directory and check the remote before editing. Stop on unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch011-ci-yaml
-mkdir -p src tests
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch011-ci-yaml &&
+mkdir -p src tests &&
 touch src/__init__.py tests/__init__.py
 ```
 

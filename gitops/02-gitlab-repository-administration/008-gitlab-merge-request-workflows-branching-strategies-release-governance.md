@@ -229,12 +229,12 @@ Use CI Lint and confirm the default-branch pipeline passes before starting. This
 Replace the example URL with your disposable project. Work in one Bash session from a fresh directory. Stop on errors except for the deliberate merge conflict in Step 5. Check the remote, branch and README before changing files.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-cat README.md
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+cat README.md &&
 git switch -c feature/health-version
 ```
 

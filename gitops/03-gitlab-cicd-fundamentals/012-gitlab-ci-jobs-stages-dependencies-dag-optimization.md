@@ -235,14 +235,14 @@ Monitor pending job count, queue age, CPU, memory, executor concurrency and per-
 Initialize a fresh project with a README on `main`. Use an isolated Docker or Kubernetes runner accepting untagged jobs. Replace the placeholder URL. Stop at unexpected errors and verify the remote before editing.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch012-dag-optimization
-mkdir -p src tests scripts
-touch src/__init__.py tests/__init__.py
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch012-dag-optimization &&
+mkdir -p src tests scripts &&
+touch src/__init__.py tests/__init__.py &&
 printf 'dist/\n__pycache__/\n*.pyc\n' > .gitignore
 ```
 

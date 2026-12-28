@@ -187,12 +187,12 @@ Protect main as in [Chapter 007](007-gitlab-protected-branches-tags-codeowners-a
 As the Developer, replace the URL and start in a fresh directory. Confirm the remote before writing files. Stop at unexpected errors.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch009-security-controls
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch009-security-controls &&
 mkdir -p security
 ```
 

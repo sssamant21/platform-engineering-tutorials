@@ -324,13 +324,13 @@ The manager deployment may be healthy while job pod creation is still blocked by
 In a separate Git Bash or Bash session, use a fresh private training project initialized with a README on protected main. Check that no other eligible runner shares the tag. Replace the example URL and verify the remote before editing.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch017-kubernetes-runner
-mkdir -p tests
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch017-kubernetes-runner &&
+mkdir -p tests &&
 touch tests/__init__.py
 ```
 

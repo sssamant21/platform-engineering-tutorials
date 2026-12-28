@@ -149,12 +149,12 @@ demo-app/
 ```
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch019-quality-gates
-mkdir -p src tests scripts
+git clone https://gitlab.example.com/training/demo-app.git &&
+cd demo-app &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch019-quality-gates &&
+mkdir -p src tests scripts &&
 touch src/__init__.py scripts/__init__.py
 ```
 

@@ -139,7 +139,7 @@ Use GitLab CI Lint and confirm a successful default-branch pipeline. The job che
 Have a maintainer check these settings before the exercise.
 
 1. Under **Settings → Repository → Branch rules**, protect `main`. Set **Allowed to push and merge** explicitly to **No one**, **Allowed to merge** to **Maintainers**, and disable force pushes. Inspect overlapping wildcard and group rules because the most permissive permission can apply. Configure protected release tags separately.
-2. Under **Settings → Merge requests**, enable **Pipelines must succeed**. Leave the option allowing skipped pipelines to count as successful disabled. An absent pipeline also blocks merging under this gate.
+2. Under **Settings → Merge requests**, enable **Pipelines must succeed**. Leave the option allowing skipped pipelines to count as successful disabled. An absent pipeline also blocks merging under this gate. Confirm that the required job appears in the relevant pipeline. A successful pipeline that omitted the job does not establish that the job ran.
 3. On Premium or Ultimate, require Code Owner approval for the protected branch, verify eligible reviewers and prevent author approval. Check the target branch’s CODEOWNERS file. For this lab use a squash merge with fast-forward or a normal merge commit. Record the method.
 
 ### Step 2 — Clone and inspect
@@ -147,14 +147,14 @@ Have a maintainer check these settings before the exercise.
 Replace the URL with the disposable project URL. Run each block in order in one Bash session in a fresh directory. Stop at any error or unexpected output. Configure your Git author name and email locally if needed. Never put a token in the URL.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git status
-git branch -a
-git log --oneline -5
-git switch main
-git pull --ff-only origin main
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git status &&
+git branch -a &&
+git log --oneline -5 &&
+git switch main &&
+git pull --ff-only origin main &&
 cat docs/health-checks.md
 ```
 
@@ -225,11 +225,11 @@ git revert --no-edit -m 1 "$target"
 If conflicts occur, stop. Use `git revert --abort` to cancel an in-progress revert. Reverting a merge affects what later merges can reintroduce. Review the Git documentation before reusing the original branch.
 
 ```bash
-git diff --exit-code "$target^1" HEAD
+git diff --exit-code "$target^1" HEAD &&
 git push -u origin revert/health-documentation
 ```
 
-The diff must be empty in this isolated exercise. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.
+The diff must be empty in this isolated exercise. A difference or a command error prevents the push. Stop and inspect the target and worktree if either command fails. Open a new MR to main, obtain the same reviews and passing pipeline, merge and verify the restored file on main. Never force-push shared history.
 
 ### Step 8 — Cleanup
 
@@ -304,6 +304,14 @@ Record the evidence for each gate, including any tier limitations. Claim an enfo
 
 ## Official references
 
+- [GitLab CI job rules](https://docs.gitlab.com/ci/yaml/)
+- [Kubernetes image digests](https://kubernetes.io/docs/concepts/containers/images/)
+- [Kubernetes tenant isolation](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+- [GitLab runner matching](https://docs.gitlab.com/ci/runners/configure_runners/)
+- [Kubernetes readiness and liveness](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
+- [GitLab merged results pipelines](https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/)
+- [Git merge and squash behavior](https://git-scm.com/docs/git-merge)
+- [Git diff exit codes](https://git-scm.com/docs/git-diff)
 - [GitLab branch rules](https://docs.gitlab.com/user/project/repository/branches/protected/)
 - [Code Owners](https://docs.gitlab.com/user/project/codeowners/)
 - [Merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)

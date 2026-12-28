@@ -51,12 +51,12 @@ Initialize a fresh disposable GitLab project with a README on `main`. Have a mai
 Use Python 3.12 and Bash (Git Bash on Windows). In a clean clone, verify the training remote and an empty status before continuing. Stop on any error.
 
 ```bash
-git remote -v
-git status --short
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch005-foundations-capstone
-mkdir -p src tests scripts
+git remote -v &&
+git status --short &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch005-foundations-capstone &&
+mkdir -p src tests scripts &&
 touch src/__init__.py tests/__init__.py
 ```
 

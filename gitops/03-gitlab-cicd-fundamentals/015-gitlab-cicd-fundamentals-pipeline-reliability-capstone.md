@@ -48,14 +48,14 @@ A later trusted workflow publishes an image digest and proposes a separate GitOp
 Initialize a fresh private training project with a README on protected `main`. Use Git, Bash (Git Bash on Windows), Python 3.12 and an isolated Docker or Kubernetes runner accepting untagged jobs. Arrange an independent reviewer and authorized merger. Enable **Pipelines must succeed**. Replace the URL below and confirm the remote before editing. Stop on any unexpected error.
 
 ```bash
-git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch015-pipeline-capstone
-mkdir -p src tests scripts docs
-touch src/__init__.py tests/__init__.py scripts/__init__.py
+git clone https://gitlab.example.com/training/demo-app.git demo-app &&
+cd demo-app &&
+git remote -v &&
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c feature/ch015-pipeline-capstone &&
+mkdir -p src tests scripts docs &&
+touch src/__init__.py tests/__init__.py scripts/__init__.py &&
 printf '__pycache__/\n*.pyc\ndist/\nreports/\n.cache/\n' > .gitignore
 ```
 
