@@ -734,7 +734,15 @@ Validated one Service against the Kubernetes 1.32 strict schema and a ServiceMon
 
 Promtool and Collector binaries were unavailable. Native query and rule evaluation, Collector configuration loading, actual scraping, certificate exchange, log redaction, sampling, dashboard behavior, notifications and incident exercises remain pending. No infrastructure changes.
 
-Next review starts at Chapter 087.
+## Chapter 087 findings · 2026-12-28
+
+Reviewed sections 1–52, fourteen practical exercises, one policy tabletop, eighteen troubleshooting scenarios and six runbooks in [5760617](https://github.com/sssamant21/platform-engineering-tutorials/commit/576061740de9732fd697fec132ff57c98c7a8312). Corrected inclusive latency buckets and low-volume ratios. Aligned counter dimensions with Chapters 084 and 086. Added seven recording windows, four burn tiers, missing-outcome detection and a Python validator for protected canary evidence.
+
+Two composed PrometheusRule objects passed Prometheus Operator v0.85.0 CRD schema checks. An offline model checked 144 burn-window pairs. The validator passed 270 field and boundary cases plus eleven command-line cases including stale, malformed, missing and replayed evidence. Verified worked examples, section numbering, counts, fences, rubric and neighboring titles.
+
+Promtool was unavailable. Native PromQL execution, upstream evidence collection and authenticity, GitLab CI Lint and pipeline enforcement, live traffic, notification delivery and recovery drills remain pending. No infrastructure changes.
+
+Next review starts at Chapter 088.
 
 ## Chapter status
 
@@ -826,7 +834,7 @@ Next review starts at Chapter 087.
 | [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Reviewed and corrected | Offline checks passed, native rules and live DR tests pending |
 | [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Reviewed and corrected | Offline checks passed, native rendering and live capstone pending |
 | [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Reviewed and corrected | Offline checks passed, native telemetry and live labs pending |
-| [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Pending | Unverified |
+| [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Reviewed and corrected | Offline checks passed, native rules and live release gates pending |
 | [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Pending | Unverified |
 | [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Pending | Unverified |
 | [090](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) | Pending | Unverified |
