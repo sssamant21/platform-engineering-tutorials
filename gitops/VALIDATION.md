@@ -788,7 +788,13 @@ Reviewed sections 1–14, eighteen exercises, twenty troubleshooting scenarios a
 
 Offline checks passed for 15 Bash blocks (syntax), 28 mocked command and HTTP cases, 13 ordered-ledger examples including invalid histories, and the 100-point total. Mocks exercise control flow only. Live staging fault containment, alert delivery, restore integrity, writer isolation, failover, failback and measured recovery objectives remain unverified.
 
-Next review starts at Chapter 094.
+## Chapter 094 findings · 2026-12-28
+
+Reviewed sections 1–14, 18 exercises, 20 troubleshooting scenarios and eight runbooks in [7160fae](https://github.com/sssamant21/platform-engineering-tutorials/commit/7160fae8739758bffd763bbb840041529d10d006). Corrected list permissions, target checks, protected planning and evidence transfer. Separated dry-run privileges from inspection, bounded restore scope and distinguished writer fencing, transaction integrity and recovery objectives from health checks.
+
+Passed two Bash syntax checks, YAML parsing for CI and the ConfigMap, 16 mocked preflight cases, three local plan cases and 57 synthetic decision checks. The runner image is a placeholder. GitLab CI Lint and permissions, Kubernetes admission, isolated Velero restore, database fencing, client transactions, rollback and timed recovery remain pending.
+
+Next review starts at Chapter 095.
 
 ## Chapter status
 
@@ -887,7 +893,7 @@ Next review starts at Chapter 094.
 | [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Reviewed and corrected | Offline checks passed, live HA and recovery drills pending |
 | [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Reviewed and corrected | Offline checks passed, live restore and failover drills pending |
 | [093](19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.md) | Reviewed and corrected | Offline checks passed, live continuity drills pending |
-| [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Pending | Unverified |
+| [094](19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md) | Reviewed and corrected | Offline checks passed, live recovery automation pending |
 | [095](19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md) | Pending | Unverified |
 | [096](20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.md) | Pending | Unverified |
 | [097](20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md) | Pending | Unverified |
