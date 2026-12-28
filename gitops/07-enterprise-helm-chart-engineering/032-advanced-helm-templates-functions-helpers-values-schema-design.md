@@ -74,83 +74,7 @@ Use the [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals
 
 ## 4. Understand template context and scope
 
-Helm supplies `.Values`, `.Chart`, `.Release`, `.Capabilities`, `.Files` and `.Template`. Inside `range` and `with`, the meaning of `.` changes. `# Chapter 032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design
-
-**Part 07 — Enterprise Helm Chart Engineering** | **Chapter 032 / 100**  
-**Audience:** Platform engineers, Kubernetes administrators and SREs  
-**Prerequisite:** Chapter 031's reusable `charts/demo-app` Helm chart  
-**Operating model:** GitLab CI validates; Argo CD reconciles. Dev, Test, Staging and Production are separate namespaces within the same Kubernetes cluster.
-
-> **Lab safety:** Use generic names, synthetic nonsecret configuration and an approved disposable namespace. Rendering is offline. Never store credentials in Helm values, and never install the sample image placeholder. Pin and verify real image digests for cluster testing.
-
-## 1. Objectives
-
-After this chapter, you can:
-
-1. Explain Helm Go-template context, scopes, pipelines, functions and whitespace control.
-2. Build reusable named helpers for stable labels, names and ServiceAccounts.
-3. Use `include`, `required`, `default`, `quote`, `toYaml`, `nindent`, `dict`, `list`, `range` and `with` safely.
-4. Understand values merge precedence, maps vs lists, `null` and type coercion.
-5. Enforce value contracts with `values.schema.json` and template-level guards.
-6. Add optional HPA, PDB and NetworkPolicy templates without unsafe defaults.
-7. Validate four environment overlays and detect selector/configuration drift.
-8. Test negative cases and document release troubleshooting and recovery.
-
-## 2. Helm rendering pipeline
-
-```text
-Chart.yaml + values.yaml + values.schema.json
-                |
-      -f environment overlay
-                |
-        CLI / Argo CD parameters
-                |
-       Go templates + Sprig
-                |
-         Kubernetes YAML
-                |
-   lint / schema / policy / API validation
-                |
-     GitOps-reviewed deployment
-```
-
-Helm template functions generate text, not validated Kubernetes objects. A chart that renders successfully can still violate admission policy or fail at runtime.
-
-## 3. Lab directory
-
-Extend [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals.md)'s chart:
-
-```text
-charts/demo-app/
-├── Chart.yaml
-├── values.yaml
-├── values.schema.json
-└── templates/
-    ├── _helpers.tpl
-    ├── configmap.yaml
-    ├── deployment.yaml
-    ├── service.yaml
-    ├── serviceaccount.yaml
-    ├── hpa.yaml
-    ├── pdb.yaml
-    └── networkpolicy.yaml
-environments/
-├── dev/values.yaml
-├── test/values.yaml
-├── staging/values.yaml
-└── prod/values.yaml
-tests/
-└── negative-values/
-    ├── invalid-replicas.yaml
-    ├── invalid-image.yaml
-    └── invalid-network.yaml
-```
-
-Use the [Chapter 031](031-helm-architecture-charts-templates-values-fundamentals.md) chart as the starting point; keep its Service and ServiceAccount templates. Append section 6 to the defaults, replace the named files and prepend section 13 to the new Deployment before running any checks. Work in a separate copy with synthetic values.
-
-## 4. Understand template context and scope
-
-Helm supplies `.Values`, `.Chart`, `.Release`, `.Capabilities`, `.Files` and `.Template`. Inside `range` and `with`, the meaning of `.` changes.  refers to the initial argument of the current template. A helper called with a dictionary receives that dictionary as its root. For example, `dict "root" $ "ports" (list 80 443)` lets the helper read `.root.Release.Name` and iterate over `.ports`.
+Helm supplies `.Values`, `.Chart`, `.Release`, `.Capabilities`, `.Files` and `.Template`. Inside `range` and `with`, the meaning of `.` changes. `$` refers to the initial argument of the current template. A helper called with a dictionary receives that dictionary as its root. For example, `dict "root" $ "ports" (list 80 443)` lets the helper read `.root.Release.Name` and iterate over `.ports`.
 
 Example:
 
@@ -171,20 +95,29 @@ RELEASE_NAME: {{ $.Release.Name | quote }}
 
 Do not use untrusted values as arbitrary template source with `tpl` unless your security design explicitly permits template execution. Treat chart inputs as code-adjacent.
 
+Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.
+
 ## 5. Reusable helper templates
 
 Replace `charts/demo-app/templates/_helpers.tpl`:
 
 ```gotemplate
 {{- define "demo-app.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimAll "-" -}}
 {{- end -}}
 
 {{- define "demo-app.fullname" -}}
 {{- if .Values.fullnameOverride -}}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Values.fullnameOverride | trunc 63 | trimAll "-" -}}
 {{- else -}}
-{{- printf "%s-%s" .Release.Name (include "demo-app.name" .) | trunc 63 | trimSuffix "-" -}}
+{{- $name := printf "%s-%s" .Release.Name (include "demo-app.name" .) -}}
+{{- if not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $name) -}}
+{{- fail "use a letter-led release name with lowercase letters, digits and hyphens" -}}
+{{- end -}}
+{{- if gt (len $name) 63 -}}
+{{- fail "combined name exceeds 63 characters, choose a shorter name" -}}
+{{- end -}}
+{{- $name -}}
 {{- end -}}
 {{- end -}}
 
@@ -462,7 +395,7 @@ Replace `charts/demo-app/values.schema.json` with:
       "additionalProperties": false,
       "required": ["repository","digest","pullPolicy"],
       "properties": {
-        "repository": {"type":"string","pattern":"^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
+        "repository": {"type":"string","pattern":"^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+(:[1-9][0-9]{0,4})?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
         "digest": {"type":"string","pattern":"^sha256:[a-f0-9]{64}$","maxLength":71},
         "pullPolicy": {"enum":["IfNotPresent","Always"]}
       }
@@ -815,6 +748,9 @@ Run this block from the repository root. The baseline must succeed. Each invalid
       exit 1
     }
   }
+  reject repository --set-string image.repository=team/demo-app
+  reject "combined name exceeds" --set-string nameOverride="$(printf '%060d' 0 | tr 0 z)"
+  reject "progressDeadlineSeconds must" --set deployment.progressDeadlineSeconds=5
   reject replicaCount -f tests/negative-values/invalid-replicas.yaml
   reject digest -f tests/negative-values/invalid-image.yaml
   reject networkPolicy -f tests/negative-values/invalid-network.yaml
@@ -967,6 +903,7 @@ Open risks and owners:
 
 ## Official references
 
+- [Helm template root and scope](https://helm.sh/docs/chart_template_guide/control_structures/)
 - [Helm named templates](https://helm.sh/docs/chart_template_guide/named_templates/)
 - [Helm function list](https://helm.sh/docs/chart_template_guide/function_list/)
 - [Kubernetes horizontal autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)

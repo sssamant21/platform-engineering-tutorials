@@ -55,8 +55,9 @@ Prefer SSO for humans, least-privilege short-lived credentials for automation an
 These examples use Argo CD v3.6.7. Check your installed CLI help. Use a dedicated Bash session. Kubernetes access is optional for the Argo CD API exercises. For cluster reads, verify the context and endpoint against the approved inventory first. Run only the commands permitted by your role.
 
 ```bash
+set -eu -o pipefail
 argocd version --client --short
-read -r -p "Approved Kubernetes context: " ctx
+read -r -p "Approved Kubernetes context: " ctx || exit 1
 kubectl --context="${ctx:?}" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
 read -r -p "Retype verified context: " confirm
 [[ "$ctx" == "$confirm" ]] || exit 1
@@ -116,10 +117,11 @@ session_dir=$(mktemp -d) || exit 1
 cfg="$session_dir/config"
 readonly cfg
 transport=()
-argocd login "$server" --sso --config "$cfg" "${transport[@]}" || exit 1
+argocd login "$server" --sso --name "$server" --config "$cfg" "${transport[@]}" || exit 1
 lab_argo() {
   argocd "$@" --config "$cfg" --argocd-context "$server" "${transport[@]}"
 }
+# Confirm the mapped SSO identity before proceeding to the authorization checks.
 lab_argo account get-user-info
 lab_argo version
 lab_argo account can-i get applications demo-platform/demo-app-dev
@@ -265,6 +267,8 @@ This changes Argo CD configuration. Use a disposable instance and an authorized 
 ```bash
 read -r -p "Approved public GitLab HTTPS clone URL: " repo
 [[ "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
+read -r -p "Paste the exact authorized Project source URL: " expected_repo
+[[ "$repo" == "$expected_repo" ]] || exit 1
 lab_argo repo add "$repo" --type git --project demo-platform --name demo-gitops &&
   lab_argo repo get "$repo" --project demo-platform --refresh hard
 ```

@@ -8,7 +8,7 @@
 
 ## Detailed verification in progress
 
-**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification) and [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification). Live control validation remains open. Detailed verification of Chapters 031–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
+**2026-12-28 · Baseline [cecce70](https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654).** The previous source table samples one claim per chapter. The expanded review includes course-wide checks with [detailed evidence for Chapters 001–010](#governance-and-recovery-evidence), [Chapters 011–020](#gitlab-ci-and-runner-verification), [Chapters 021–030](#container-supply-chain-and-kubernetes-delivery-verification) and [Chapters 031–040](#helm-and-argo-cd-verification). Live control validation remains open. Detailed verification of Chapters 041–100 is pending. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.
 
 ### Foundations evidence
 
@@ -90,11 +90,34 @@ Separately validated 30 native objects against strict Kubernetes 1.34 schemas wi
 
 Open work includes real Docker build and runtime enforcement, scoped push and reader pull, scanner database and SBOM coverage, signing and trust validation, actual GitLab jobs and permissions, admission, DNS, policy enforcement, autoscaling, disruptions and recovery. Validate each supported platform and provider before claiming live coverage.
 
+### Helm and Argo CD verification
+
+Reviewed Chapters 031–040 from [e7758bc](https://github.com/sssamant21/platform-engineering-tutorials/commit/e7758bc2f5631fc733bf4fddf6c69ceff1322f27). After removing a duplicated opening in Chapter 032, the batch contains 256 numbered sections and 198 fenced examples. The checks below cover the assembled tutorial fixtures. They do not certify an operating control plane.
+
+| Chapter | Findings and evidence |
+| --- | --- |
+| 031 | Reconstructed the chart from the templates and linted and rendered four overlays. Restricted registry hosts and generated Service names. The optional upgrade now compares the approved image with the installed and proposed images. This assumes an isolated release and stable context. |
+| 032 | Restored the [root variable](https://helm.sh/docs/chart_template_guide/control_structures/) explanation. Nine negative cases cover registry names, length, timing, replicas, digest, networking, HPA, PDB and reserved labels. Tested the optional NetworkPolicy separately. |
+| 033 | Built the local library, generated Chart.lock, rebuilt dependencies and packaged the parent. [Dependency build](https://helm.sh/docs/helm/helm_dependency_build/) falls back to update without a lock. Reviewed publisher checks for the exact archive, trusted signer, OCI readback and byte comparison. A local dependency still requires review of its source. |
+| 034 | Rendered base, upgrade and isolated faulty readiness configurations. The recovery comparison checks the [historical manifest](https://helm.sh/docs/helm/helm_get_manifest/) against the healthy upgrade. It accepted that render and rejected the original and faulty renders. These were local files. No release was rolled back in a cluster. |
+| 035 | Verified four packaged overlays. Added CPU utilization, stabilization and execution checks. Nine altered renders were rejected, including an added resource, a command override and competing replica ownership. Release mode rejected the default placeholder. |
+| 036 | Traced values files and selectors with Argo CD release names. Dev and Test rendered four objects each, Staging and Prod six each. Rejected duplicate keys, extra sources and unexpected project settings. [Argo CD uses Helm for rendering](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/). Helm release history is separate. |
+| 037 | Argo CD 3.6.7 validated the policy and returned the expected output and status in 32 local checks covering designated and cross-environment access, unmapped identities, mutation, override, repository and project restrictions. Effective [RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/) also depends on live defaults, policy fragments, roles and identity claims. |
+| 038 | Verified CLI options for login context, application inspection, repository registration and refresh. Required exact approved URL confirmation. Rebuilt and traced all overlays. Authentication, server TLS and repository connectivity need live verification. |
+| 039 | Exercised 12 synthetic target checks and six post-sync checks, including owner references, termination, active operations, revision drift and health. Rehearsed label drift and exact restoration with local kubectl. A revision-specific sync can require override privileges. A preflight cannot prevent every concurrent edit. |
+| 040 | Checked the exact project allowlist independently of the trace. Both checkers rejected nine policy or Application mutations. Missing Dev values stopped the trace. A real temporary Git revert reproduced the original render byte for byte. Ten assessment cases included boundary scores, missing gates and repeated recovery IDs. [Automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/) must be considered before rollback. |
+
+Run `python scripts/test_gitops_helm.py` in a trusted, isolated checkout with Bash, Git, jq, sha256sum, Python 3.12, PyYAML, kubectl 1.35.0, Argo CD CLI 3.6.7 and Helm on PATH. It executes chapter code. Ran the suite with Helm 3.22.0 and 4.0.0. Counts above represent distinct scenarios across the two runs. The script builds its own unsigned fixture for the offline rollback comparison.
+
+Additional checks outside that script used checksum-verified upstream CLIs. On each Helm version, 20 baseline objects and five objects with the optional network policy passed strict Kubernetes 1.35 schema checks. With a temporary test signing key, the signed package job passed using a synthetic non-default image reference. Helm verified the package and rejected a modified copy. The signing test also exercised the readiness fault and recovery comparisons. It established local package integrity only. No keys or packages are stored in this repository.
+
+Open checks include remote OCI push and verified pull, live install, upgrade, automatic recovery and uninstall, GitLab approvals, SSO, effective permissions, server reconciliation, synchronization, prune, drift repair, traffic and recovery timing. The 60 standalone ShellCheck warnings in this batch concern shared variables and later function arguments. Use the documented session boundaries.
+
 ### Course-wide example checks
 
-- Enumerated 1,542 fenced blocks and 20,767 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
+- Enumerated 1,540 fenced blocks and 20,755 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.
 - In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.
-- ShellCheck 0.12.0 found no error-level findings across 599 standalone Bash blocks. The 16 directory warnings were resolved. Of 303 remaining warnings in Chapters 021–100, 301 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
+- ShellCheck 0.12.0 found no error-level findings across 599 standalone Bash blocks. The 16 directory warnings were resolved. Of 305 remaining warnings in Chapters 021–100, 303 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.
 - Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.
 - Rendered eight Kustomization files in six overlay builds across Chapters 050, 051, 055 and 074. Checked namespaces, selectors, image and replica overrides where configured. The Chapter 074 mount is a patch. Validated the resulting Deployment and its read-only CSI mount. Checked the Chapter 063 constraint against its template kind and dry-run mode and the Chapter 078 BackendConfig against the Service port mapping and namespace. These ten documents have composition checks only.
 - The remaining review includes prose, tables, command semantics, embedded code, negative paths, cloud and product version constraints, live operations and recovery procedures. Preserve evidence per claim. Keep unrun checks open.
@@ -145,11 +168,11 @@ Separately ran the reviewed Python examples from Chapters 093–100 in an isolat
 
 ## Reference coverage
 
-The final chapters contain 1,460 external link occurrences across 579 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
+The final chapters contain 1,462 external link occurrences across 581 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.
 
 | Method | Distinct URLs | Limitation |
 |---|---:|---|
-| Web reader | 563 | Retrieved source content, including replacement destinations |
+| Web reader | 565 | Retrieved source content, including replacement destinations |
 | GitHub file | 10 | Retrieved the referenced file at its specified ref through GitHub |
 | GitHub directory sample | 2 | Confirmed one representative child file per directory |
 | Provider source | 4 | Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead |

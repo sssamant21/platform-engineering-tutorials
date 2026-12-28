@@ -307,6 +307,10 @@ def check(env):
                 "HPA target")
         require(hpa["minReplicas"] == 3 and hpa["maxReplicas"] == (6 if env == "staging" else 8),
                 "HPA bounds")
+        require(hpa["metrics"] == [dict(type="Resource", resource=dict(name="cpu",
+                target=dict(type="Utilization", averageUtilization=70)))], "HPA CPU target")
+        require(hpa["behavior"] == dict(scaleDown=dict(stabilizationWindowSeconds=300)),
+                "HPA stabilization")
         require(pdb == dict(minAvailable=2, selector=dep["selector"]), "PDB")
     else:
         require(dep["replicas"] == 2, "fixed replicas")
@@ -325,6 +329,9 @@ def check(env):
             and security["runAsGroup"] == 65532 and security["seccompProfile"] == {"type": "RuntimeDefault"},
             "Pod security")
     container, = spec["containers"]
+    require(container["name"] == "demo-app" and container["imagePullPolicy"] == "IfNotPresent"
+            and not set(container).intersection({"command", "args", "lifecycle", "volumeMounts"}),
+            "unexpected execution settings")
     require(container["securityContext"] == dict(allowPrivilegeEscalation=False,
             readOnlyRootFilesystem=True, capabilities={"drop": ["ALL"]}), "container security")
     require(container["envFrom"] == [{"configMapRef": {"name": name + "-config"}}]
@@ -335,7 +342,7 @@ def check(env):
     for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
         require(container[probe]["httpGet"] == dict(path="/healthz", port="http"), probe)
     image = container["image"]
-    require(re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
+    require(re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[1-9][0-9]{0,4})?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
             "image format")
     if mode == "release":
         require(image == approved and not image.startswith("registry.example.com/")
@@ -381,7 +388,7 @@ Create malformed values files or use approved overrides to prove rejection:
 | Missing config | Set `config.appEnv` to null to remove the inherited value | Schema or template failure |
 | Secret in values | Synthetic sentinel string matching secret-scan rule | Policy failure |
 
-Run the six [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.
+Run the nine [Chapter 032](032-advanced-helm-templates-functions-helpers-values-schema-design.md) tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.
 
 ```bash
 sh tests/negative.sh
@@ -457,14 +464,23 @@ helm_publish:
   script:
     - |
       set -eu
-      sha256sum -c dist/SHA256SUMS
+      pkg=dist/demo-app-0.1.0.tgz
+      test -s "$pkg" && test -s "$pkg.prov" || exit 1
+      test ! -L "$pkg" && test ! -L "$pkg.prov" || exit 1
+      sha256sum "$pkg" | cmp - dist/SHA256SUMS
       helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
       test -n "$REGISTRY_USER"
       test -n "$REGISTRY_PASSWORD"
       trap 'helm registry logout registry.example.com' EXIT
       printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
-      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts
+      helm push "$pkg" oci://registry.example.com/platform/charts
+      mkdir pulled
+      helm pull oci://registry.example.com/platform/charts/demo-app \
+        --version 0.1.0 --destination pulled --verify --keyring "$PUBLIC_RING"
+      cmp "$pkg" pulled/demo-app-0.1.0.tgz
 ```
+
+Include cmp and sha256sum in the publisher image. Compare the checksum line for the specific archive, then verify with the separately trusted signer keyring. A matching checksum alone cannot establish approval. The publisher must have pull access and registry support for Helm provenance. If readback fails, the push may already have succeeded. Stop promotion, preserve the OCI manifest digest and investigate before retrying. Never overwrite a release tag to repair a failed check.
 
 Configure separate protected signing and publication environments as in Chapter 033. Provide signing keys only to the reviewed signing job and registry credentials only to publication. Provide the public keyring independently to both. Set `APPROVED_IMAGE` from trusted evidence in the signing job. Review all job and test code before signing. Use fresh runners with sh, grep, sha256sum, Helm, Python and PyYAML. Retain only the signed package, provenance and checksum as build artifacts.
 

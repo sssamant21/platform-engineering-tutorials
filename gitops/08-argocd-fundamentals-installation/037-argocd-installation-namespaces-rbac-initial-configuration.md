@@ -254,8 +254,16 @@ for action in get sync; do
 done
 check_access No unmapped-user get applications demo-platform/demo-app-dev
 check_access No "$dev" update projects demo-platform
-check_access No "$dev" delete applications demo-platform/demo-app-dev
+check_access No "$dev" sync applications demo-platform/demo-app-staging
 check_access No "$prod" sync applications other/demo-app-prod
+for group in "$dev" "$prod"; do
+  for action in create update override delete; do
+    check_access No "$group" "$action" applications demo-platform/demo-app-dev
+    check_access No "$group" "$action" applications demo-platform/demo-app-prod
+  done
+  check_access No "$group" create repositories demo-platform/demo-gitops
+  check_access No "$group" update projects demo-platform
+done
 ```
 
 Merge only through the installation owner's configuration process. Check all policy fragments, effective default grants, project roles and actual SSO claims. Default grants cannot be revoked by a later deny. A user in both groups inherits both grants. This policy assumes separate identities. A sync permission authorizes a deployment action and does not enforce independent approval. Protect changes to source revisions and verify the approved revision before sync. Test with real non-admin accounts before retiring bootstrap access.
@@ -300,6 +308,8 @@ Review source URLs, namespaces and required resource kinds before creating:
 ```bash
 lab_kube create --dry-run=server --validate=strict -n argocd -f demo-platform-project.yaml
 # Run only after reviewing the result and authorizing a new Project.
+read -r -p "Type demo-platform-project.yaml after review to create it: " approved_file
+[[ "$approved_file" == "demo-platform-project.yaml" ]] || exit 1
 lab_kube create -n argocd -f demo-platform-project.yaml
 lab_kube get appprojects.argoproj.io demo-platform -n argocd
 ```
@@ -344,6 +354,8 @@ Only after repository and Project approval:
 ```bash
 lab_kube create --dry-run=server --validate=strict -n argocd -f demo-app-dev.yaml
 # Confirm no prior Application exists and the repository is approved.
+read -r -p "Type demo-app-dev.yaml after review to create it: " approved_file
+[[ "$approved_file" == "demo-app-dev.yaml" ]] || exit 1
 lab_kube create -n argocd -f demo-app-dev.yaml
 lab_kube get applications.argoproj.io demo-app-dev -n argocd
 ```

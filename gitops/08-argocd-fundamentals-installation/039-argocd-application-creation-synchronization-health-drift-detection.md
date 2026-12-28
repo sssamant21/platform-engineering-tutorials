@@ -181,6 +181,8 @@ Kubernetes reads require their own permissions. Stop on any unexpected denial. I
 ```bash
 lab_kube create --dry-run=server --validate=strict -n argocd -f apps/demo-app-dev.yaml
 # After reviewing the dry run and confirming creation approval
+read -r -p "Type apps/demo-app-dev.yaml after review to create it: " approved_file
+[[ "$approved_file" == "apps/demo-app-dev.yaml" ]] || exit 1
 lab_kube create -n argocd -f apps/demo-app-dev.yaml
 ```
 
@@ -193,11 +195,13 @@ These commands target Argo CD v3.6.7, a single Git source and a full 40-characte
 ```bash
 read -r -p "Approved repository URL: " repo
 read -r -p "Reviewed Git commit: " revision
-[[ "$revision" =~ ^[0-9a-f]{40}$ && -n "$repo" ]] || exit 1
+[[ "$revision" =~ ^[0-9a-f]{40}$ && "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
 verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
     jq -e --arg repo "$repo" --arg rev "$revision" '
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
+      .metadata.deletionTimestamp == null and
+      ((.metadata.ownerReferences // []) | length) == 0 and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-dev"} and
       .spec.source == {repoURL:$repo,targetRevision:"main",path:"charts/demo-app",
@@ -205,7 +209,9 @@ verify_target() {
       (.spec.sources // [] | length) == 0 and
       (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // [] | length) == 0 and
-      .operation == null and .status.sync.revision == $rev and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
+      .status.sync.revision == $rev and
       (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
       ([.status.conditions[]? | select(.type | endswith("Error"))] | length) == 0
     ' >/dev/null
@@ -235,6 +241,9 @@ Only after the diff and exact commit have been approved, run the following block
 ```bash
 read -r -p "Retype approved commit to sync Dev: " confirm_sha
 [[ "$confirm_sha" == "$revision" ]] || exit 1
+review_diff || exit 1
+read -r -p "Type sync after reviewing this exact diff: " decision
+[[ "$decision" == sync ]] || exit 1
 verify_target || exit 1
 lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300
 lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
@@ -242,6 +251,7 @@ verify_target || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
   jq -e --arg rev "$revision" '
     .status.operationState.phase == "Succeeded" and
+    .status.operationState.operation.sync.revision == $rev and
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
     .status.health.status == "Healthy"

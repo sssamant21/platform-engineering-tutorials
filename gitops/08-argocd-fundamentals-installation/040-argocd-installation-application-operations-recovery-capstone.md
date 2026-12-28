@@ -180,7 +180,12 @@ api = "argoproj.io/v1alpha1"
 server = "https://kubernetes.default.svc"
 project = load(Path("projects/demo-platform.yaml"))
 spec = project["spec"]
-if (project["kind"] != "AppProject" or project["apiVersion"] != api or
+kinds = [("", "Service"), ("", "ServiceAccount"), ("", "ConfigMap"),
+         ("apps", "Deployment"), ("autoscaling", "HorizontalPodAutoscaler"),
+         ("policy", "PodDisruptionBudget")]
+if (set(project) != {"apiVersion", "kind", "metadata", "spec"} or
+        spec["namespaceResourceWhitelist"] != [dict(group=g, kind=k) for g, k in kinds] or
+        project["kind"] != "AppProject" or project["apiVersion"] != api or
         project["metadata"] != dict(name="demo-platform", namespace="argocd") or
         set(spec) != {"description", "sourceRepos", "destinations",
                       "clusterResourceWhitelist", "namespaceResourceWhitelist"} or
@@ -523,20 +528,26 @@ Apply the following rules in order. Record each category score within its maximu
 2. **INCOMPLETE** if any mandatory evidence, live test, gate, critical control result or reviewer sign-off is missing or untested. An offline revert cannot satisfy the live recovery gate.
 3. **PASS** only if the completed assessment scores at least 85, all required gates and critical controls pass and four distinct failure cases have documented results and recovery.
 
-Use this Python function to check the decision after reviewing the evidence. Supply scores in table order, one result for each of the 12 section 16 gates and eight critical controls in order, and the distinct case IDs with verified recovery. Mark recovery **NOT TESTED** in both lists when only the local rehearsal ran. The reviewer must validate the evidence and signatures independently.
+Use this Python function to check the decision after reviewing the evidence. Use a list or tuple for each ordered input and a list, tuple or set of nonempty case IDs. IDs that differ only in case or surrounding whitespace count once. Supply scores in table order, one result for each of the 12 section 16 gates and eight critical controls in order, and the distinct case IDs with verified recovery. Mark recovery **NOT TESTED** in both lists when only the local rehearsal ran. The reviewer must validate the evidence and signatures independently.
 
 ```python
 def decision(scores, gates, controls, recovered_cases, evidence_complete, signed_off):
     limits = (10, 10, 15, 10, 10, 10, 10, 15, 5, 5)
+    if not all(isinstance(items, (list, tuple)) for items in (gates, controls)):
+        return "INCOMPLETE"
     statuses = tuple(gates) + tuple(controls)
     if "FAIL" in statuses:
         return "NOT READY"
     if (len(gates) != 12 or len(controls) != 8 or
             any(status != "PASS" for status in statuses) or
             evidence_complete is not True or signed_off is not True or
-            len({case.strip() for case in recovered_cases if case.strip()}) < 4):
+            not isinstance(recovered_cases, (list, tuple, set)) or
+            any(not isinstance(case, str) or not case.strip() for case in recovered_cases) or
+            len({case.strip().casefold() for case in recovered_cases}) < 4):
         return "INCOMPLETE"
-    if len(scores) != len(limits) or any(
+    if not isinstance(scores, (list, tuple)) or len(scores) != len(limits):
+        return "INCOMPLETE"
+    if any(
         type(n) is not int or not 0 <= n <= cap for n, cap in zip(scores, limits)
     ):
         raise ValueError("Check the ten integer category scores")

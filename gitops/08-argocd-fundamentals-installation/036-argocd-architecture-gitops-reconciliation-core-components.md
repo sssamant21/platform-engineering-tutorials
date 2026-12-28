@@ -164,9 +164,16 @@ from pathlib import Path
 import subprocess
 import yaml
 
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("duplicate YAML key")
+        return mapping
+
 root = Path.cwd().resolve()
 def read(path):
-    return yaml.safe_load((root / path).read_text(encoding="utf-8"))
+    return yaml.load((root / path).read_text(encoding="utf-8"), Loader=UniqueLoader)
 
 def check(ok, message):
     if not ok:
@@ -175,6 +182,19 @@ def check(ok, message):
 base = read("apps/demo-app-dev.yaml")
 project = read("projects/demo-platform.yaml")
 rules = project["spec"]
+api = "argoproj.io/v1alpha1"
+check(base["kind"] == "Application" and project["kind"] == "AppProject"
+      and base["apiVersion"] == project["apiVersion"] == api, "resource identity")
+check(set(base) == set(project) == {"kind", "apiVersion", "metadata", "spec"}
+      and set(base["metadata"]) == {"name", "namespace"}
+      and project["metadata"] == {"name": "demo-platform", "namespace": "argocd"},
+      "unexpected metadata or operation")
+check(set(rules) == {"description", "sourceRepos", "destinations",
+                     "clusterResourceWhitelist", "namespaceResourceWhitelist"},
+      "unexpected project settings")
+check(set(base["spec"]) == {"project", "source", "destination"}
+      and set(base["spec"]["source"]) == {"repoURL", "targetRevision", "path", "helm"},
+      "unexpected Application options")
 check(base["metadata"]["namespace"] == project["metadata"]["namespace"] == "argocd",
       "control-plane namespace")
 check(rules["clusterResourceWhitelist"] == [], "cluster scope")
@@ -183,7 +203,7 @@ envs = ("dev", "test", "staging", "prod")
 expected_kinds = {("", "Service"), ("", "ConfigMap"), ("", "ServiceAccount"),
                   ("apps", "Deployment"), ("autoscaling", "HorizontalPodAutoscaler"),
                   ("policy", "PodDisruptionBudget")}
-check(allowed == expected_kinds, "resource outside baseline")
+check(allowed == expected_kinds and len(rules["namespaceResourceWhitelist"]) == len(allowed), "resource outside baseline")
 check(rules["sourceRepos"] == ["https://gitlab.example.com/platform/demo-gitops.git"]
       and len(rules["destinations"]) == len(envs), "project mismatch")
 for env in envs:
@@ -211,7 +231,7 @@ for env in envs:
     result = subprocess.run(["helm", "template", release, str(chart), "--namespace", ns,
                              "--include-crds", "-f", str(values)], check=True,
                             text=True, capture_output=True)
-    objects = [o for o in yaml.safe_load_all(result.stdout) if o is not None]
+    objects = [o for o in yaml.load_all(result.stdout, Loader=UniqueLoader) if o is not None]
     expected = {"Service", "Deployment", "ConfigMap", "ServiceAccount"}
     if env in ("staging", "prod"):
         expected.update({"HorizontalPodAutoscaler", "PodDisruptionBudget"})

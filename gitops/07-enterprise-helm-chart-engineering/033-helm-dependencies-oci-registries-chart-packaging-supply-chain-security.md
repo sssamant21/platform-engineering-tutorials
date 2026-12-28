@@ -142,7 +142,7 @@ helm lint charts/demo-app --strict
 
 Expected: `charts/demo-app/Chart.lock` is generated and a packaged dependency is available in `charts/demo-app/charts/`.
 
-Commit the library source, parent templates, schema, `Chart.yaml` and `Chart.lock`. Establish a repository policy for whether vendored `.tgz` dependencies are committed or reconstructed in CI; either way, make the policy explicit and test offline build requirements.
+The lock records dependency resolution. It does not authenticate the bytes of a local library. A change under the same local version can change the rebuilt package. Review and pin the entire source revision. Commit the library source, parent templates, schema, `Chart.yaml` and `Chart.lock`. Establish a repository policy for whether vendored `.tgz` dependencies are committed or reconstructed in CI; either way, make the policy explicit and test offline build requirements.
 
 **Local path caveat:** `file://../platform-common` is convenient for a monorepo but requires that sibling directory in CI. A standalone checkout of `charts/demo-app` cannot resolve it.
 
@@ -388,14 +388,23 @@ helm_publish:
   script:
     - |
       set -eu
-      sha256sum -c dist/SHA256SUMS
+      pkg=dist/demo-app-0.1.0.tgz
+      test -s "$pkg" && test -s "$pkg.prov" || exit 1
+      test ! -L "$pkg" && test ! -L "$pkg.prov" || exit 1
+      sha256sum "$pkg" | cmp - dist/SHA256SUMS
       helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
       test -n "$REGISTRY_USER"
       test -n "$REGISTRY_PASSWORD"
       trap 'helm registry logout registry.example.com' EXIT
       printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
-      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts
+      helm push "$pkg" oci://registry.example.com/platform/charts
+      mkdir pulled
+      helm pull oci://registry.example.com/platform/charts/demo-app \
+        --version 0.1.0 --destination pulled --verify --keyring "$PUBLIC_RING"
+      cmp "$pkg" pulled/demo-app-0.1.0.tgz
 ```
+
+Include cmp and sha256sum in the publisher image. Compare the checksum line for the specific archive, then verify with the separately trusted signer keyring. A matching checksum alone cannot establish approval. The publisher must have pull access and registry support for Helm provenance. If readback fails, the push may already have succeeded. Stop promotion, preserve the OCI manifest digest and investigate before retrying. Never overwrite a release tag to repair a failed check.
 
 Keep `tests/negative.sh` from Chapter 032. Use fresh isolated workspaces, protected runners and two separately protected environments with restricted approvers. Provision signing files only in chart-signing and registry credentials only in chart-publication. Provide the trusted public keyring independently to both. Use a pinned image with sh, Helm, grep and sha256sum. Disable debug tracing. Require external policy and source review before signing and verify the pushed digest and signed pull before promotion. Update the exact versioned filenames together on each bump.
 
