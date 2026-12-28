@@ -750,7 +750,15 @@ All seven Bash blocks passed syntax checks. Fifty mocked cases exercised command
 
 Kubectl and Helm were unavailable. Real rendering, admission, controller behavior, cloud identity and networking, evidence collection, storage recovery and the integrated incident drill remain pending. No infrastructure changes.
 
-Next review starts at Chapter 089.
+## Chapter 089 findings · 2026-12-28
+
+Reviewed sections 1–58, eighteen exercises including tabletops, twenty troubleshooting scenarios and eight runbooks in [656d3f1](https://github.com/sssamant21/platform-engineering-tutorials/commit/656d3f1f9ad870665e939083158f5a2f7383c1b1). Clarified escalation, explicit handoff, reconciliation controls, scoped diagnostics and recovery evidence. Separated the latency experiment from the availability burn replay and defined stop conditions and independent rollback ownership.
+
+The offline Python probe checker passed 4,176 cases, including all binary latency sequences across the six- and twelve-sample windows, late streaks and invalid samples. Bash syntax and fourteen mocked diagnostic cases passed. Checked the experiment YAML, section and exercise sequence, scenario and runbook counts, rubric, fences and neighboring chapter titles.
+
+No live pages, fault injection or cluster changes. Native kubectl, alert evaluation, human acknowledgement and escalation, automatic stop enforcement, identity, failover and integrated drills remain unverified. Offline streak tests cannot establish operational readiness.
+
+Next review starts at Chapter 090.
 
 ## Chapter status
 
@@ -844,7 +852,7 @@ Next review starts at Chapter 089.
 | [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Reviewed and corrected | Offline checks passed, native telemetry and live labs pending |
 | [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Reviewed and corrected | Offline checks passed, native rules and live release gates pending |
 | [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Reviewed and corrected | Offline checks passed, native commands and incident drills pending |
-| [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Pending | Unverified |
+| [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Reviewed and corrected | Offline checks passed, live paging and reliability drills pending |
 | [090](18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md) | Pending | Unverified |
 | [091](19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md) | Pending | Unverified |
 | [092](19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md) | Pending | Unverified |
