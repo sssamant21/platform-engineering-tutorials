@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-enterprise-identity-and-authorization-architecture">2. Enterprise identity and authorization architecture</a><a href="#3-shared-cluster-multi-tenancy-threat-model">3. Shared-cluster multi-tenancy threat model</a><a href="#4-role-and-permission-design">4. Role and permission design</a><a href="#5-understand-argo-cd-rbac-policy-format">5. Understand Argo CD RBAC policy format</a><a href="#6-example-least-privilege-rbac">6. Example least-privilege RBAC</a><a href="#7-rbac-testing-before-rollout">7. RBAC testing before rollout</a><a href="#8-ssooidc-integration-design">8. SSO/OIDC integration design</a><a href="#9-sso-configuration-illustration">9. SSO configuration illustration</a><a href="#10-lab-a--security-inventory-read-only">10. Lab A — Security inventory (read-only)</a><a href="#11-lab-b--appproject-isolation">11. Lab B — AppProject isolation</a><a href="#12-lab-c--validate-the-project-boundary">12. Lab C — Validate the Project boundary</a><a href="#13-lab-d--validate-kubernetes-rbac-independently">13. Lab D — Validate Kubernetes RBAC independently</a><a href="#14-gitlab-and-repository-authorization">14. GitLab and repository authorization</a><a href="#15-secrets-and-workload-identity">15. Secrets and workload identity</a><a href="#16-multi-tenancy-architecture-choices">16. Multi-tenancy architecture choices</a><a href="#17-incident-developer-can-sync-production">17. Incident: Developer can sync Production</a><a href="#18-incident-sso-login-outage">18. Incident: SSO login outage</a><a href="#19-troubleshooting-matrix">19. Troubleshooting matrix</a><a href="#20-failure-injection-and-policy-testing">20. Failure-injection and policy testing</a><a href="#21-monitoring-and-audit">21. Monitoring and audit</a><a href="#22-eks-aks-and-gke-considerations">22. EKS, AKS and GKE considerations</a><a href="#23-operational-readiness-checklist">23. Operational readiness checklist</a><a href="#24-evidence-worksheet">24. Evidence worksheet</a><a href="#25-knowledge-checks">25. Knowledge checks</a><a href="#26-completion">26. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-046--argo-cd-enterprise-rbac-sso-appproject-security-and-multi-tenancy">Chapter 046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy</h1>
+<p><strong>Part 10 — Argo CD Security, Multi-Tenancy and High Availability</strong> | <strong>Chapter 046 of 100</strong><br>
+<strong>Audience:</strong> SREs, platform administrators, security engineers and Kubernetes operators<br>
+<strong>Prerequisites:</strong> Chapters 036–045; working Argo CD installation, GitLab governance and approved Kubernetes access<br>
+<strong>Reference:</strong> One Kubernetes cluster; <code>argocd</code> control plane; <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code> workload namespaces.</p>
+<blockquote>
+<p><strong>Safety:</strong> Perform security configuration changes only in a disposable cluster or through an approved change window with a tested break-glass path. A malformed RBAC policy or SSO connector can lock out administrators; an overly broad role can expose production. Never paste passwords, client secrets, tokens or full Secret YAML into Git, logs or evidence.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>You will learn to:</p>
+<ol type="1">
+<li>Separate Argo CD RBAC, AppProject boundaries, Kubernetes RBAC and cloud IAM.</li>
+<li>Integrate enterprise OIDC/SSO with group claims and least-privilege roles.</li>
+<li>Separate observer, environment operator and privileged administrator duties.</li>
+<li>Limit access to specific Applications, Projects and environments.</li>
+<li>Design Project source/destination/resource restrictions.</li>
+<li>Evaluate multi-tenancy threats in a shared Kubernetes cluster.</li>
+<li>Test allowed and denied actions before production rollout.</li>
+<li>Secure GitLab repository access and application secrets.</li>
+<li>Troubleshoot SSO group mapping, token claims and permission denials.</li>
+<li>Recover safely from lockout or authorization drift.</li>
+</ol>
+<h2 id="2-enterprise-identity-and-authorization-architecture">2. Enterprise identity and authorization architecture</h2>
+<pre class="text" tabindex="0"><code>Enterprise Identity Provider (OIDC / SAML via supported broker)
+             |
+        SSO login + MFA
+             |
+       Argo CD API server
+             |
+      Argo CD RBAC (Casbin)
+             |
+         AppProject policy
+             |
+       Argo CD controllers
+             |
+       Kubernetes API RBAC
+             |
+         ONE cluster
+  demo-dev | demo-test | demo-staging | demo-prod
+             |
+      Admission / NetworkPolicy / Quotas</code></pre>
+<p><strong>Critical distinction:</strong> Argo CD RBAC controls what a user can do through Argo CD. AppProjects constrain application sources, destinations and resource kinds. Kubernetes RBAC governs the privileges of Argo CD's Kubernetes identities. Cloud IAM/workload identity and admission controls enforce additional boundaries. None is a substitute for the others.</p>
+<h2 id="3-shared-cluster-multi-tenancy-threat-model">3. Shared-cluster multi-tenancy threat model</h2>
+<p>Four namespaces provide organizational boundaries, <strong>not hard isolation</strong>. Shared cluster control plane, nodes, CNI, DNS, storage, admission and controllers remain common failure/security domains.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Threat</th>
+<th>Example</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Unauthorized prod sync</td>
+<td>Dev operator deploys to <code>demo-prod</code></td>
+<td>Argo CD RBAC, approval gates</td>
+</tr>
+<tr class="even">
+<td>Cross-namespace deployment</td>
+<td>App destination changed</td>
+<td>AppProject + Kubernetes RBAC</td>
+</tr>
+<tr class="odd">
+<td>Malicious manifest</td>
+<td>Privileged Pod/hostPath</td>
+<td>Admission and Pod Security</td>
+</tr>
+<tr class="even">
+<td>Repo compromise</td>
+<td>Unauthorized GitOps change</td>
+<td>GitLab protected branches, CODEOWNERS</td>
+</tr>
+<tr class="odd">
+<td>Credential theft</td>
+<td>Repo/registry token exposed</td>
+<td>Scoped secrets, rotation, auditing</td>
+</tr>
+<tr class="even">
+<td>Project escape</td>
+<td>Application selects broad Project</td>
+<td>Project creation/update restrictions</td>
+</tr>
+<tr class="odd">
+<td>Shared resource collision</td>
+<td>Two Applications own one object</td>
+<td>Ownership checks, shared-resource detection</td>
+</tr>
+<tr class="even">
+<td>Noisy neighbor</td>
+<td>Workload exhausts nodes/API</td>
+<td>Quotas, PriorityClasses, capacity</td>
+</tr>
+<tr class="odd">
+<td>Lateral movement</td>
+<td>Pod reaches another namespace</td>
+<td>NetworkPolicy, identity, egress control</td>
+</tr>
+<tr class="even">
+<td>Control-plane outage</td>
+<td>Repo-server/controller unavailable</td>
+<td>HA, backups, monitoring</td>
+</tr>
+</tbody>
+</table>
+</div><p>For high-assurance production isolation, consider separate clusters/accounts even if this tutorial intentionally uses one cluster.</p>
+<h2 id="4-role-and-permission-design">4. Role and permission design</h2>
+<p>Use one test identity per row. These are the entire intended Application grants for this exercise.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Group</th>
+<th>Read</th>
+<th>Sync</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>platform-demo-observers</code></td>
+<td>All four demo Applications</td>
+<td>None</td>
+</tr>
+<tr class="even">
+<td><code>platform-demo-dev-operators</code></td>
+<td>Dev</td>
+<td>Dev</td>
+</tr>
+<tr class="odd">
+<td><code>platform-demo-test-operators</code></td>
+<td>Test</td>
+<td>Test</td>
+</tr>
+<tr class="even">
+<td><code>platform-demo-release-operators</code></td>
+<td>Staging</td>
+<td>Staging</td>
+</tr>
+<tr class="odd">
+<td>Unmapped user</td>
+<td>None</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+</div><p>No listed identity can sync Production, edit Applications or manage the platform. Keep privileged administration and emergency recovery separate. The platform owner must preserve a tested recovery route. This policy replaces the earlier training example for offline testing. Combining it with <a href="../08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a>'s production grant would change the expected results.</p>
+<p>Sync permission alone does not enforce a change approval, select a safe revision or constrain the destination namespace. Review who can alter Git, the parent template and child specs. Protect explicit revision syncs using the installed version's override controls and an authorized workflow. Never grant extra permissions simply to make a lab pass.</p>
+<h2 id="5-understand-argo-cd-rbac-policy-format">5. Understand Argo CD RBAC policy format</h2>
+<p>Argo CD uses policy rules resembling:</p>
+<pre class="text" tabindex="0"><code>p, role:observer, applications, get, demo-platform/demo-app-dev, allow
+g, platform-observers, role:observer</code></pre>
+<ul>
+<li><code>p</code> defines a permission: subject, resource, action, object, effect.</li>
+<li><code>g</code> maps a subject/group to a role.</li>
+<li>For Applications in <code>argocd</code>, use <code>&lt;project&gt;/&lt;application&gt;</code>. With Applications in any namespace, review the additional Application namespace segment. This is distinct from the destination namespace.</li>
+<li>In glob mode, <code>/</code> does not bound a wildcard. Prefer exact objects. A matching deny takes precedence during subject evaluation, but cannot remove access already granted by the default role.</li>
+<li>ApplicationSets, repositories, clusters and projects have their own resource/action categories.</li>
+</ul>
+<p>Verify the installed Argo CD version's RBAC syntax, glob matching and available actions before applying policies. Never assume Kubernetes namespace names are the Argo CD RBAC object identifier.</p>
+<h2 id="6-example-least-privilege-rbac">6. Example least-privilege RBAC</h2>
+<p>Save as <code>argocd-rbac-cm.yaml</code> for offline testing. Never replace an installed ConfigMap with this stand-alone example. Inspect all policy fragments, local accounts, Project roles and actual IdP group values before merging a reviewed change.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: argocd
+data:
+  policy.default: role:authenticated
+  policy.matchMode: glob
+  scopes: '[groups]'
+  policy.csv: |
+    p, role:demo-observer, applications, get, demo-platform/demo-app-dev, allow
+    p, role:demo-observer, applications, get, demo-platform/demo-app-test, allow
+    p, role:demo-observer, applications, get, demo-platform/demo-app-staging, allow
+    p, role:demo-observer, applications, get, demo-platform/demo-app-prod, allow
+    p, role:demo-dev, applications, get, demo-platform/demo-app-dev, allow
+    p, role:demo-dev, applications, sync, demo-platform/demo-app-dev, allow
+    p, role:demo-test, applications, get, demo-platform/demo-app-test, allow
+    p, role:demo-test, applications, sync, demo-platform/demo-app-test, allow
+    p, role:demo-staging, applications, get, demo-platform/demo-app-staging, allow
+    p, role:demo-staging, applications, sync, demo-platform/demo-app-staging, allow
+    g, platform-demo-observers, role:demo-observer
+    g, platform-demo-dev-operators, role:demo-dev
+    g, platform-demo-test-operators, role:demo-test
+    g, platform-demo-release-operators, role:demo-staging</code></pre>
+<p>The custom default role has no grants. The built-in <code>role:readonly</code> would expose resources outside this Project. Check anonymous access is disabled. A user in multiple groups can inherit grants from each. Check for collisions between usernames, group names and other subject claims. Avoid granting ApplicationSet creation to these groups because it can indirectly create Applications. Review access to logs, terminal sessions, overrides, repository credentials and Kubernetes API writes separately.</p>
+<h2 id="7-rbac-testing-before-rollout">7. RBAC testing before rollout</h2>
+<p>Run in Bash with the trusted Argo CD v3.6.7 CLI. This version initializes a Kubernetes client even with a local file. Use an isolated shell, a loopback address, an empty kubeconfig and the literal dummy token below. The helper checks both output and return code so errors cannot masquerade as permission denials.</p>
+<pre class="bash" tabindex="0"><code>set -eu
+flags=(--policy-file argocd-rbac-cm.yaml --kubeconfig /dev/null
+       --server https://127.0.0.1:1 --token offline-placeholder)
+argocd admin settings rbac validate "${flags[@]}"
+check_access() {
+  local expected=$1 subject=$2 action=$3 resource=$4 object=$5 result rc=0
+  result=$(argocd admin settings rbac can "$subject" "$action" "$resource" \
+           "$object" "${flags[@]}") || rc=$?
+  case "$expected:$result:$rc" in
+    Yes:Yes:0|No:No:1) printf '%s %s %s %s\n' "$subject" "$action" "$object" "$result" ;;
+    *) echo "Unexpected RBAC result for $subject $action $object" &gt;&amp;2; return 1 ;;
+  esac
+}
+for subject in platform-demo-observers platform-demo-dev-operators \
+               platform-demo-test-operators platform-demo-release-operators unmapped-user; do
+  for env in dev test staging prod; do
+    read_ok=No
+    sync_ok=No
+    case "$subject:$env" in
+      platform-demo-observers:*) read_ok=Yes ;;
+      platform-demo-dev-operators:dev|platform-demo-test-operators:test|platform-demo-release-operators:staging)
+        read_ok=Yes
+        sync_ok=Yes ;;
+    esac
+    check_access "$read_ok" "$subject" get applications "demo-platform/demo-app-$env"
+    check_access "$sync_ok" "$subject" sync applications "demo-platform/demo-app-$env"
+  done
+  check_access No "$subject" get applications other/demo-app-dev
+  check_access No "$subject" sync applications other/demo-app-dev
+  check_access No "$subject" get applications demo-platform/demo-app-extra
+  check_access No "$subject" update applications demo-platform/demo-app-dev
+  check_access No "$subject" delete applications demo-platform/demo-app-dev
+  check_access No "$subject" override applications demo-platform/demo-app-dev
+  check_access No "$subject" create applicationsets demo-platform/demo-multisource
+  check_access No "$subject" update projects demo-platform
+done</code></pre>
+<p>Expect 80 decisions, including 10 allows and 70 denials. These are individual subject checks against a local file. They cannot establish SSO membership, session revocation or the deployed policy.</p>
+<p>For live checks use <a href="../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a> helpers in a verified session. Sign in separately as each approved non-admin test user. Repeat the matrix with <code>lab_argo account can-i</code> and capture redacted decisions. For the Dev group alone expect yes, yes, no and no in order.</p>
+<pre class="bash" tabindex="0"><code>lab_argo account can-i get applications demo-platform/demo-app-dev
+lab_argo account can-i sync applications demo-platform/demo-app-dev
+lab_argo account can-i sync applications demo-platform/demo-app-prod
+lab_argo account can-i get applications other/demo-app-dev</code></pre>
+<p>Run each probe independently. Distinguish an explicit denial from an authentication, transport or command failure. Test overlapping groups and a user missing the group claim. Verify the production operator and emergency path separately. No deployment is necessary to query access.</p>
+<h2 id="8-ssooidc-integration-design">8. SSO/OIDC integration design</h2>
+<p>Use the organization's approved OIDC identity provider (for example, Microsoft Entra ID, Okta or another enterprise IdP).</p>
+<p>Required design decisions:</p>
+<ol type="1">
+<li>HTTPS Argo CD external URL and redirect URI.</li>
+<li>OIDC issuer, client ID and approved scopes.</li>
+<li>Client secret managed outside Git (if confidential client).</li>
+<li>Group claim mapping and group overage behavior.</li>
+<li>MFA/conditional access enforcement at IdP.</li>
+<li>Token expiration, refresh and session lifetime.</li>
+<li>Account disablement/revocation propagation.</li>
+<li>Emergency access and recovery ownership.</li>
+<li>Certificate rotation and IdP outage response.</li>
+<li>Audit trail linking Argo CD actions to user identity.</li>
+</ol>
+<p><strong>Do not copy a generic OIDC client secret into <code>argocd-cm</code>.</strong> Use Argo CD-supported secret references and a tested external secret delivery mechanism.</p>
+<h2 id="9-sso-configuration-illustration">9. SSO configuration illustration</h2>
+<p>An OIDC configuration shape in <code>argocd-cm</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: argocd
+data:
+  users.anonymous.enabled: "false"
+  url: https://argocd.example.com
+  oidc.config: |
+    name: EnterpriseSSO
+    issuer: https://idp.example.com/oauth2/default
+    clientID: demo-argocd-client
+    clientSecret: $oidc.enterprise.clientSecret
+    requestedScopes:
+      - openid
+      - profile
+      - email
+      - groups</code></pre>
+<p>For this direct OIDC browser flow, register <code>https://argocd.example.com/auth/callback</code>. A broker such as Dex has its own upstream callback. Review the CLI client and redirect separately. The <code>$oidc.enterprise.clientSecret</code> reference resolves to the key <code>oidc.enterprise.clientSecret</code> in <code>argocd-secret</code>. Provision it through the approved secret manager. Never replace the whole ConfigMap or Secret with a fragment.</p>
+<p>Request <code>groups</code> only when supported. Confirm the actual claim name, values, case, issuer and audience in a private test session. Some providers return group IDs or omit groups on overage. Requesting a scope cannot guarantee a claim. Test a fresh login, a removed membership and an existing session after revocation. Retain only redacted results. Verify MFA at the IdP and test rollback with an independent administrator before changing login settings.</p>
+<h2 id="10-lab-a--security-inventory-read-only">10. Lab A — Security inventory (read-only)</h2>
+<p>In the verified Kubernetes context, inspect resource names and configuration keys. Keep output private. Even a ConfigMap can contain sensitive configuration.</p>
+<pre class="bash" tabindex="0"><code>lab_kube get pods,deployments,statefulsets -n argocd
+lab_kube get configmap argocd-rbac-cm argocd-cm -n argocd \
+  -o go-template='{{range .items}}{{.metadata.name}}{{"\n"}}{{range $key, $value := .data}}  {{$key}}{{"\n"}}{{end}}{{end}}'
+lab_kube get appprojects.argoproj.io,applications.argoproj.io -n argocd
+lab_kube get serviceaccounts,roles,rolebindings -n argocd
+lab_kube auth can-i get applications.argoproj.io -n argocd</code></pre>
+<p>The last query evaluates the current Kubernetes caller. Review the effective policy and OIDC settings through the restricted configuration process, including any additional <code>policy.*.csv</code> keys. Listing keys alone cannot establish permissions.</p>
+<h2 id="11-lab-b--appproject-isolation">11. Lab B — AppProject isolation</h2>
+<p>Save the platform-owned <a href="../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">Chapter 045</a> baseline as <code>demo-platform.yaml</code>. Keep only the chart and values repositories for the multi-source lab. The older Git-hosted chart is a different exercise.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-platform
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://charts.example.com
+    - https://gitlab.example.com/platform/demo-gitops-values.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: demo-dev
+    - server: https://kubernetes.default.svc
+      namespace: demo-test
+    - server: https://kubernetes.default.svc
+      namespace: demo-staging
+    - server: https://kubernetes.default.svc
+      namespace: demo-prod
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}</code></pre>
+<p>A shared Project accepts all four destinations. A Dev Application retargeted to <code>demo-prod</code> can still match both the Project and the Dev operator's Application name. Protect the source-to-namespace mapping, generated manifests and parent definition. A permitted Deployment can itself run powerful code. Restrict service accounts, Pod privileges, secret access and egress independently.</p>
+<p>For stronger separation use one Project per trust domain with its own exact destinations. Change the parent, RBAC object names, ownership checks and release procedures together. Revalidate every affected operator before migration. Avoid granting access to the Argo CD control namespace.</p>
+<h2 id="12-lab-c--validate-the-project-boundary">12. Lab C — Validate the Project boundary</h2>
+<p>Run this Python 3 and PyYAML fixture offline. It checks the literal lab lists and illustrates an allowed namespace mismatch. It does not implement Argo CD matching, Project inheritance, admission or live authorization.</p>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+import yaml
+
+def require(ok, why):
+    if not ok:
+        raise SystemExit(why)
+
+doc = yaml.safe_load(Path("demo-platform.yaml").read_text(encoding="utf-8"))
+require(doc["kind"] == "AppProject" and doc["apiVersion"] == "argoproj.io/v1alpha1"
+        and doc["metadata"] == dict(name="demo-platform", namespace="argocd"), "Identity")
+spec = doc["spec"]
+server = "https://kubernetes.default.svc"
+envs = ["dev", "test", "staging", "prod"]
+destinations = [dict(server=server, namespace="demo-" + e) for e in envs]
+sources = ["https://charts.example.com",
+           "https://gitlab.example.com/platform/demo-gitops-values.git"]
+kinds = [("", "Service"), ("", "ServiceAccount"), ("", "ConfigMap"),
+         ("apps", "Deployment"), ("autoscaling", "HorizontalPodAutoscaler"),
+         ("policy", "PodDisruptionBudget")]
+require(spec == dict(sourceRepos=sources, destinations=destinations,
+                     clusterResourceWhitelist=[],
+                     namespaceResourceWhitelist=[dict(group=g, kind=k) for g, k in kinds]),
+        "Project differs from reviewed fixture")
+require(dict(server=server, namespace="demo-outside") not in spec["destinations"],
+        "Outside destination")
+require(dict(server=server, namespace="demo-prod") in spec["destinations"],
+        "This shared Project includes Prod")
+print("PASS: exact Project fixture only")</code></pre>
+<p>A Kubernetes dry run can check the CRD and admission without running the Argo CD controller. For live verification use a separately approved disposable instance and a dedicated test Application with manual sync and no pending operation. Have the platform owner compare a known-good control with one change at a time, such as an unlisted <code>demo-outside</code> destination or an unapproved test source. Require an explicit Project denial in the API response or Application conditions. A missing namespace, transport error or missing permission to create the test object is inconclusive. Do not sync or modify the generated children. Record the sanitized reason and restore the test fixture.</p>
+<h2 id="13-lab-d--validate-kubernetes-rbac-independently">13. Lab D — Validate Kubernetes RBAC independently</h2>
+<p>Identify the credential used for the actual destination. A controller Pod's ServiceAccount can differ from the identity in a registered cluster or an impersonated sync identity. Inspect the workload first.</p>
+<pre class="bash" tabindex="0"><code>lab_kube get deployments,statefulsets -n argocd \
+  -o custom-columns='NAME:.metadata.name,SERVICEACCOUNT:.spec.template.spec.serviceAccountName'</code></pre>
+<p>Only for a confirmed local ServiceAccount in <code>argocd</code>, with authorized user and group impersonation, run the following in the destination context. Include the normal service account groups so group-based grants are considered.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Verified controller ServiceAccount name: " sa
+[[ -n "$sa" ]] || exit 1
+identity=(--as="system:serviceaccount:argocd:$sa"
+          --as-group=system:serviceaccounts --as-group=system:serviceaccounts:argocd
+          --as-group=system:authenticated)
+lab_kube auth can-i create deployments.apps -n demo-dev "${identity[@]}"</code></pre>
+<p>Run the out-of-scope query separately. It requests an authorization decision without creating a workload.</p>
+<pre class="bash" tabindex="0"><code>lab_kube auth can-i create deployments.apps -n demo-outside "${identity[@]}"</code></pre>
+<p>Expect Dev access only if the controller provisions Deployments there. An explicit outside <code>yes</code> exposes broader Kubernetes permission than the Project permits. Review ClusterRoleBindings and scope with the platform owner. An explicit <code>no</code> covers only this verb, resource, identity and namespace. A forbidden impersonation request, missing group permission or network error leaves access unverified. Repeat for the required verbs and kinds. An allowed decision does not imply admission success.</p>
+<h2 id="14-gitlab-and-repository-authorization">14. GitLab and repository authorization</h2>
+<p>Use GitLab protected branches, CODEOWNERS, required MR approvals and CI validation for:</p>
+<ul>
+<li>Application/AppProject/ApplicationSet definitions.</li>
+<li>Production Helm values.</li>
+<li>Chart source changes and version updates.</li>
+<li>Container image digest promotion.</li>
+<li>RBAC policy and SSO configuration.</li>
+<li>Cluster registration and destination changes.</li>
+</ul>
+<p>Argo CD repository credentials should be read-only and scoped to approved repositories. Avoid giving Argo CD a GitLab write token or the GitLab runner a broad production kubeconfig.</p>
+<h2 id="15-secrets-and-workload-identity">15. Secrets and workload identity</h2>
+<p>Secrets must not be committed to GitOps values or ApplicationSet generator files. Use approved external secret management, such as AWS Secrets Manager, Azure Key Vault or Google Secret Manager, with cloud workload identity and narrowly scoped policies.</p>
+<p>Workload identity grants cloud API access to Pods; it does <strong>not</strong> replace Argo CD user RBAC, AppProject restrictions or Kubernetes admission controls.</p>
+<h2 id="16-multi-tenancy-architecture-choices">16. Multi-tenancy architecture choices</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Advantages</th>
+<th>Limitations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>One Argo CD, one shared Project</td>
+<td>Simple</td>
+<td>Weak environment isolation</td>
+</tr>
+<tr class="even">
+<td>One Argo CD, Project per environment</td>
+<td>Better source/destination separation</td>
+<td>Shared controller blast radius</td>
+</tr>
+<tr class="odd">
+<td>One Argo CD, Project per tenant/team</td>
+<td>Delegated governance</td>
+<td>Complex RBAC and cluster privileges</td>
+</tr>
+<tr class="even">
+<td>Separate Argo CD installations</td>
+<td>Stronger management separation</td>
+<td>More operational overhead</td>
+</tr>
+<tr class="odd">
+<td>Separate Kubernetes clusters</td>
+<td>Stronger runtime isolation</td>
+<td>More infrastructure and cost</td>
+</tr>
+</tbody>
+</table>
+</div><p>For the tutorial's one-cluster topology, favor Project-per-environment and GitLab approval gates for production. Strongly regulated workloads may require independent clusters despite the training architecture.</p>
+<h2 id="17-incident-developer-can-sync-production">17. Incident: Developer can sync Production</h2>
+<p><strong>Scenario:</strong> A developer unexpectedly receives permission to synchronize <code>demo-app-prod</code>.</p>
+<ol type="1">
+<li>Pause unapproved releases, notify the security owner and confirm identity, SSO groups and current role mappings.</li>
+<li>Capture sanitized <code>argocd-rbac-cm</code> and AppProject policy.</li>
+<li>Check whether the permission comes from <code>policy.default</code>, group membership or wildcard grants.</li>
+<li>Review Argo CD operations, applied revisions and Kubernetes audit records for actual changes. Check for direct API access and altered Application destinations.</li>
+<li>Revoke excess grants through an approved change. Follow the session revocation procedure and verify existing and new sessions.</li>
+<li>Test allowed Dev sync and denied Production sync with real test identities.</li>
+<li>Check GitLab protected branch approvals and audit logs for unauthorized changes.</li>
+<li>Record impact, detection, remediation and preventive RBAC tests.</li>
+</ol>
+<p>Do not remove all administrator access before validating the break-glass path.</p>
+<h2 id="18-incident-sso-login-outage">18. Incident: SSO login outage</h2>
+<p><strong>Scenario:</strong> IdP certificate rotation or OIDC issuer changes prevent login.</p>
+<ol type="1">
+<li>Confirm Argo CD server and Kubernetes health separately.</li>
+<li>Review SSO redirect URI, issuer, TLS chain, client configuration and group claims.</li>
+<li>Inspect sanitized Argo CD server logs and IdP audit events.</li>
+<li>Use only the documented, audited break-glass procedure if necessary.</li>
+<li>Restore approved SSO configuration through change control.</li>
+<li>Validate login, group mapping, MFA and permission tests.</li>
+<li>Rotate any exposed credentials and close temporary access.</li>
+<li>Record outage duration and add certificate/issuer expiry alerts.</li>
+</ol>
+<p>Existing workloads may continue serving even if the Argo CD UI/SSO login is unavailable.</p>
+<h2 id="19-troubleshooting-matrix">19. Troubleshooting matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First checks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SSO login loop</td>
+<td>Redirect URI or cookie/TLS mismatch</td>
+<td>Argo CD URL, IdP redirect</td>
+</tr>
+<tr class="even">
+<td>User has no access</td>
+<td>Missing group claim or role mapping</td>
+<td>Token claims, <code>policy.csv</code></td>
+</tr>
+<tr class="odd">
+<td>User has too much access</td>
+<td>Broad default role or wildcard</td>
+<td><code>policy.default</code>, inherited groups</td>
+</tr>
+<tr class="even">
+<td>Sync denied</td>
+<td>Argo CD RBAC</td>
+<td>Application object scope</td>
+</tr>
+<tr class="odd">
+<td>Project destination denied</td>
+<td>AppProject destination rules</td>
+<td><code>destinations</code></td>
+</tr>
+<tr class="even">
+<td>Kubernetes forbidden</td>
+<td>Controller ServiceAccount RBAC</td>
+<td>RoleBindings/ClusterRoleBindings</td>
+</tr>
+<tr class="odd">
+<td>Repo authentication fails</td>
+<td>Scoped token expired</td>
+<td>Repo credentials, GitLab logs</td>
+</tr>
+<tr class="even">
+<td>Privileged Pod blocked</td>
+<td>Admission/Pod Security</td>
+<td>Admission events</td>
+</tr>
+<tr class="odd">
+<td>User can read another tenant’s Applications</td>
+<td>Overbroad Project/default role</td>
+<td>Project split and read permissions</td>
+</tr>
+<tr class="even">
+<td>Emergency access unavailable</td>
+<td>Untested break-glass</td>
+<td>Recovery owner and secret delivery</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="20-failure-injection-and-policy-testing">20. Failure-injection and policy testing</h2>
+<p>Use an approved disposable environment and dedicated test identities:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Expected result</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Observer checks Dev sync</td>
+<td>Denied</td>
+<td>Investigate unexpected grant</td>
+</tr>
+<tr class="even">
+<td>Dev operator checks Dev sync</td>
+<td>RBAC allows, separate approval required</td>
+<td>Validate audit event</td>
+</tr>
+<tr class="odd">
+<td>Dev operator checks Prod sync</td>
+<td>Denied</td>
+<td>Correct role if not</td>
+</tr>
+<tr class="even">
+<td>Application targets <code>demo-outside</code></td>
+<td>AppProject denies</td>
+<td>Restore approved namespace</td>
+</tr>
+<tr class="odd">
+<td>Application uses unapproved repo</td>
+<td>AppProject denies</td>
+<td>Restore source</td>
+</tr>
+<tr class="even">
+<td>Unauthorized Role in chart</td>
+<td>Project rejects resource during processing</td>
+<td>Remove forbidden object</td>
+</tr>
+<tr class="odd">
+<td>Missing IdP group claim (tabletop)</td>
+<td>User lacks intended role</td>
+<td>Fix IdP mapping</td>
+</tr>
+<tr class="even">
+<td>SSO outage (tabletop)</td>
+<td>Break-glass recovery documented</td>
+<td>Restore identity path</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not intentionally break the shared IdP or production SSO integration. Record whether each test was live or simulated.</p>
+<h2 id="21-monitoring-and-audit">21. Monitoring and audit</h2>
+<p>Track:</p>
+<ul>
+<li>SSO login failure rates and token/CA expiration.</li>
+<li>Argo CD RBAC denied actions and privileged role changes.</li>
+<li>AppProject source/destination denials.</li>
+<li>Application sync operations and initiator identity.</li>
+<li>GitLab MR approvals and protected branch modifications.</li>
+<li>Repository token rotation and authentication errors.</li>
+<li>Kubernetes RBAC denials and admission rejections.</li>
+<li>Cross-namespace network policy violations where telemetry exists.</li>
+<li>Argo CD API availability and controller reconciliation health.</li>
+<li>Production SLOs following authorized sync.</li>
+</ul>
+<p>Retain audit evidence according to organizational policy and redact sensitive tokens.</p>
+<h2 id="22-eks-aks-and-gke-considerations">22. EKS, AKS and GKE considerations</h2>
+<p>The Argo CD authorization model is the same across clouds, but identity and admission differ:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>EKS</th>
+<th>AKS</th>
+<th>GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Workload identity</td>
+<td>EKS Pod Identity / IRSA</td>
+<td>Entra Workload ID</td>
+<td>Workload Identity Federation</td>
+</tr>
+<tr class="even">
+<td>Enterprise SSO</td>
+<td>Approved OIDC IdP</td>
+<td>Often Entra ID</td>
+<td>Approved OIDC IdP</td>
+</tr>
+<tr class="odd">
+<td>Secrets</td>
+<td>AWS Secrets Manager</td>
+<td>Azure Key Vault</td>
+<td>Secret Manager</td>
+</tr>
+<tr class="even">
+<td>Network</td>
+<td>VPC/CNI/NetworkPolicy</td>
+<td>VNet/CNI/NetworkPolicy</td>
+<td>VPC/CNI/NetworkPolicy</td>
+</tr>
+<tr class="odd">
+<td>Cluster access</td>
+<td>IAM + Kubernetes RBAC</td>
+<td>Entra + Kubernetes RBAC</td>
+<td>IAM + Kubernetes RBAC</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not confuse cloud IAM privileges with Argo CD RBAC. This chapter retains the one-cluster/four-namespace reference model on each provider.</p>
+<h2 id="23-operational-readiness-checklist">23. Operational readiness checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Argo CD RBAC, AppProjects and Kubernetes RBAC distinguished.</label></li>
+<li><label><input type="checkbox">SSO/OIDC issuer, redirect URI and MFA reviewed.</label></li>
+<li><label><input type="checkbox">Group claims mapped to least-privilege roles.</label></li>
+<li><label><input type="checkbox">Default role exposure assessed.</label></li>
+<li><label><input type="checkbox">Dev/Test/Staging/Prod sync permissions explicitly tested.</label></li>
+<li><label><input type="checkbox">Project-per-environment option evaluated.</label></li>
+<li><label><input type="checkbox">Repository source and destination allowlists enforced.</label></li>
+<li><label><input type="checkbox">No plaintext secrets in Git or evidence.</label></li>
+<li><label><input type="checkbox">GitLab protected branch and CODEOWNERS governance verified.</label></li>
+<li><label><input type="checkbox">Break-glass access tested under change control.</label></li>
+<li><label><input type="checkbox">Unauthorized destination and repo tests denied.</label></li>
+<li><label><input type="checkbox">Monitoring, audit and escalation owners documented.</label></li>
+<li><label><input type="checkbox">Multi-tenant blast radius and shared-cluster limits acknowledged.</label></li>
+</ul>
+<h2 id="24-evidence-worksheet">24. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 046 — ENTERPRISE RBAC, SSO AND MULTI-TENANCY
+Date:
+Operator/reviewer:
+Cluster/context:
+Argo CD version:
+SSO provider and issuer (sanitized):
+MFA policy:
+Redirect URI:
+Group claim mapping:
+Default RBAC role:
+Role matrix and CLI version:
+Offline checks versus authenticated results:
+Session revocation and group overage evidence:
+Dev sync allow test:
+Prod sync deny test:
+AppProject source/destination test:
+Kubernetes controller RBAC review:
+GitLab CODEOWNERS/approval policy:
+Repository credential scope:
+External secret mechanism:
+Break-glass test reference:
+SSO outage tabletop:
+Audit log location:
+Open risks:
+Decision: PASS / NOT READY / NOT TESTED</code></pre>
+<h2 id="25-knowledge-checks">25. Knowledge checks</h2>
+<ol type="1">
+<li>How do Argo CD RBAC, AppProjects and Kubernetes RBAC differ?</li>
+<li>Why is a shared Project across all four environments insufficient for strong separation?</li>
+<li>Why can <code>policy.default: role:readonly</code> expose more than expected?</li>
+<li>What happens when OIDC group claims are missing?</li>
+<li>Why must Production sync permission be combined with GitLab approval gates?</li>
+<li>What is the difference between cloud workload identity and Argo CD SSO?</li>
+<li>Why is a tested break-glass path essential before SSO changes?</li>
+<li>What threats remain when environments are separated only by namespaces?</li>
+<li>How would you investigate a developer unexpectedly gaining Production sync access?</li>
+<li>What evidence demonstrates least-privilege access in practice?</li>
+</ol>
+<h2 id="26-completion">26. Completion</h2>
+<p><strong>Pass:</strong> You can define least-privilege roles, validate SSO/group mapping, constrain sources and destinations, test allowed/denied operations and recover safely from authorization or login failures.</p>
+<p>Mark live checks NOT TESTED until verified with real test identities. Offline policy results alone cannot establish tenant isolation.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">Argo CD RBAC</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/">OIDC and user management</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">AppProjects</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/">ApplicationSet security</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/argocd-cm-yaml/">Argo CD configuration</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_admin_settings_rbac_can/">Offline RBAC command</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/authorization/">Kubernetes authorization</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl auth can-i</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">Kubernetes service accounts</a></li>
+</ul>
+<hr>
+<p><a href="../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">← Previous · 045</a> · <a href="../index.html">GitOps index</a> · <a href="047-argocd-high-availability-scaling-production-resilience.html">Next · 047 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.md">Markdown source</a></footer></main></div></body></html>

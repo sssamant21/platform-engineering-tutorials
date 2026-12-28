@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 079 — GKE Security, Workload Identity Federation, Observability and Upgrade Operations</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-security-threat-model">3. Security threat model</a><a href="#4-iam-and-kubernetes-rbac">4. IAM and Kubernetes RBAC</a><a href="#5-kubernetes-role-example">5. Kubernetes Role example</a><a href="#6-control-plane-access">6. Control-plane access</a><a href="#7-workload-identity-federation-for-gke">7. Workload Identity Federation for GKE</a><a href="#8-direct-workload-principal-iam-example">8. Direct workload principal IAM example</a><a href="#9-direct-access-serviceaccount-and-deployment">9. Direct-access ServiceAccount and Deployment</a><a href="#10-iam-service-account-impersonation">10. IAM service account impersonation</a><a href="#11-secret-manager-integration">11. Secret Manager integration</a><a href="#12-secret-manager-csi-design">12. Secret Manager CSI design</a><a href="#13-artifact-registry-access">13. Artifact Registry access</a><a href="#14-binary-authorization">14. Binary Authorization</a><a href="#15-pod-security-admission">15. Pod Security Admission</a><a href="#16-workload-securitycontext">16. Workload securityContext</a><a href="#17-networkpolicy-and-admission-governance">17. NetworkPolicy and admission governance</a><a href="#18-gitlab-federation-to-google-cloud">18. GitLab federation to Google Cloud</a><a href="#19-argo-cd-boundaries">19. Argo CD boundaries</a><a href="#20-cloud-audit-logs">20. Cloud Audit Logs</a><a href="#21-cloud-logging-queries">21. Cloud Logging queries</a><a href="#22-cloud-monitoring-and-managed-prometheus">22. Cloud Monitoring and Managed Prometheus</a><a href="#23-slo-and-alert-design">23. SLO and alert design</a><a href="#24-gke-release-channels-and-upgrades">24. GKE release channels and upgrades</a><a href="#25-upgrade-readiness-commands">25. Upgrade readiness commands</a><a href="#26-lab-a--security-inventory">26. Lab A — Security inventory</a><a href="#27-lab-b--least-privilege-kubernetes-rbac">27. Lab B — Least-privilege Kubernetes RBAC</a><a href="#28-lab-c--direct-workload-identity-federation">28. Lab C — Direct Workload Identity Federation</a><a href="#29-lab-d--iam-service-account-impersonation">29. Lab D — IAM service account impersonation</a><a href="#30-lab-e--secret-manager-access">30. Lab E — Secret Manager access</a><a href="#31-lab-f--artifact-registry-pull-and-ci-push">31. Lab F — Artifact Registry pull and CI push</a><a href="#32-lab-g--binary-authorization-enforcement">32. Lab G — Binary Authorization enforcement</a><a href="#33-lab-h--pod-security-admission">33. Lab H — Pod Security Admission</a><a href="#34-lab-i--gitlab-oidc-federation">34. Lab I — GitLab OIDC federation</a><a href="#35-lab-j--argo-cd-appproject-restrictions">35. Lab J — Argo CD AppProject restrictions</a><a href="#36-lab-k--cloud-audit-logs">36. Lab K — Cloud Audit Logs</a><a href="#37-lab-l--managed-prometheus">37. Lab L — Managed Prometheus</a><a href="#38-lab-m--deprecated-api-and-add-on-scan">38. Lab M — Deprecated API and add-on scan</a><a href="#39-lab-n--node-upgrade-rehearsal">39. Lab N — Node upgrade rehearsal</a><a href="#40-lab-o--security-and-upgrade-incident-capstone">40. Lab O — Security and upgrade incident capstone</a><a href="#41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</a><a href="#42-runbook--gke-iamrbac-lockout">42. Runbook — GKE IAM/RBAC lockout</a><a href="#43-runbook--workload-identity-federation-failure">43. Runbook — Workload Identity Federation failure</a><a href="#44-runbook--supply-chain-or-admission-incident">44. Runbook — supply-chain or admission incident</a><a href="#45-runbook--logging-or-monitoring-outage">45. Runbook — logging or monitoring outage</a><a href="#46-runbook--gke-upgrade-stalled">46. Runbook — GKE upgrade stalled</a><a href="#47-evidence-template">47. Evidence template</a><a href="#48-scored-operational-readiness">48. Scored operational readiness</a><a href="#49-final-acceptance-checklist">49. Final acceptance checklist</a><a href="#50-knowledge-check">50. Knowledge check</a><a href="#51-references">51. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-079--gke-security-workload-identity-federation-observability-and-upgrade-operations">Chapter 079 — GKE Security, Workload Identity Federation, Observability and Upgrade Operations</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 16:</strong> Google Kubernetes Engine (GKE)<br>
+<strong>Chapter:</strong> 079 / 100<br>
+<strong>Audience:</strong> SREs, Platform Engineers, Security Engineers, DevSecOps and Kubernetes Administrators</p>
+<blockquote>
+<p><strong>Safety:</strong> Use an approved, isolated GKE staging project with synthetic identities and data. Do not revoke production access, disable audit logging, enforce untested admission policies or upgrade live clusters without a change window, tested backups and a recovery plan. Google Cloud IAM changes may take time to propagate. GKE control-plane downgrade is not a routine recovery method.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter, you can:</p>
+<ol type="1">
+<li>Design least-privilege Google Cloud IAM and Kubernetes RBAC.</li>
+<li>Explain Google Cloud IAM versus Kubernetes API authorization.</li>
+<li>Configure Workload Identity Federation for GKE without service account keys.</li>
+<li>Integrate Secret Manager and approved CSI/secret delivery.</li>
+<li>Secure Artifact Registry and verify software supply-chain controls.</li>
+<li>Enforce Pod Security Admission and supported GKE policy controls.</li>
+<li>Use Binary Authorization and signed artifact policy where supported.</li>
+<li>Collect Cloud Audit Logs, GKE logs, metrics and traces.</li>
+<li>Build Cloud Monitoring, Managed Service for Prometheus and SLO alerts.</li>
+<li>Rehearse safe GKE release channel, node and control-plane upgrades.</li>
+<li>Diagnose identity, security, telemetry and upgrade failures.</li>
+<li>Execute documented production recovery runbooks.</li>
+</ol>
+<h2 id="2-architecture">2. Architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Actor</th>
+<th>Authorization boundary</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Human observer</td>
+<td>Endpoint, IAM and Kubernetes RBAC</td>
+<td>List Pods and verify Secret access is denied</td>
+</tr>
+<tr class="even">
+<td>GitLab job</td>
+<td>External OIDC provider and repository IAM</td>
+<td>Publish from an approved ref only</td>
+</tr>
+<tr class="odd">
+<td>Argo CD controller</td>
+<td>AppProject and destination credentials</td>
+<td>Reject out-of-scope resources</td>
+</tr>
+<tr class="even">
+<td>Admitted Pod</td>
+<td>Pod Security and Binary Authorization</td>
+<td>Check each denial independently</td>
+</tr>
+<tr class="odd">
+<td>Kubelet</td>
+<td>Node identity and image repository</td>
+<td>Pull the approved digest</td>
+</tr>
+<tr class="even">
+<td>Application</td>
+<td>Kubernetes ServiceAccount and workload pool</td>
+<td>Read one synthetic resource</td>
+</tr>
+<tr class="odd">
+<td>Monitoring operator</td>
+<td>Audit log access and telemetry collection</td>
+<td>Correlate a known event with an alert</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Trust boundaries:</strong> IAM project permissions, Kubernetes API authorization, admission, workload-to-Google-API identity, image pull permissions and GitOps repository privileges must be reviewed independently.</p>
+<h2 id="3-security-threat-model">3. Security threat model</h2>
+<p>Review compromise or misconfiguration of human access, CI federation, cluster administration, Kubernetes ServiceAccounts, node service accounts, Artifact Registry, secret delivery, admission webhooks, audit pipelines and upgrades.</p>
+<p>Controls should include prevention, detection, containment, recovery and independently reviewed evidence. Avoid shared wildcard permissions across production namespaces and projects.</p>
+<h2 id="4-iam-and-kubernetes-rbac">4. IAM and Kubernetes RBAC</h2>
+<p>IAM governs Google Cloud resources and can also authorize Kubernetes API operations on GKE. Kubernetes RBAC grants additional in-cluster permissions. A missing RBAC grant cannot cancel a broader IAM allowance. Check inherited roles, other bindings, group membership and the authenticated subject. Endpoint access and admission are separate checks.</p>
+<p>Append the Bash examples at the appropriate lab stage to <a href="./076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> Sections 5, 6 and 19 before the temporary kubeconfig is removed. Use its verified gc and k arrays, Bash strict mode and jq. Run observer tests as the actual test user. For inventory use a separately approved read-only session with required visibility and the same target checks. Stop on unexpected identity, target or command errors. Do not widen the observer role to perform inventory.</p>
+<pre class="bash" tabindex="0"><code>"${gc[@]}" container clusters describe "$cluster" --region="$region" \
+  --format="yaml(workloadIdentityConfig,releaseChannel,loggingConfig,monitoringConfig,binaryAuthorization,networkConfig)"
+"${gc[@]}" container node-pools describe apps --cluster="$cluster" --region="$region" \
+  --format="yaml(config.workloadMetadataConfig,config.serviceAccount,config.labels)"</code></pre>
+<p>Use Google Groups for human access where configured, narrow roles and time-bound elevation. Never assume that a successful gcloud login grants Kubernetes cluster-admin.</p>
+<h2 id="5-kubernetes-role-example">5. Kubernetes Role example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: app-observer
+  namespace: demo-staging
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-observer
+  namespace: demo-staging
+subjects:
+  - kind: Group
+    name: gke-staging-observers@example.com
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: app-observer
+  apiGroup: rbac.authorization.k8s.io</code></pre>
+<p>For Google Groups for RBAC, enable the integration and replace the example address with the exact group email. Nest that group under gke-security-groups@YOUR_DOMAIN. Confirm propagation before testing and after revocation. Review Pod specs and Events for sensitive metadata even in read-only roles.</p>
+<pre class="bash" tabindex="0"><code>"${k[@]}" auth can-i list pods
+require_denied() {
+  local result rc=0
+  result=$("${k[@]}" auth can-i "$@") || rc=$?
+  if [[ $rc != 1 || $result != no ]]; then
+    printf 'Expected explicit denial for %s\n' "$*" &gt;&amp;2
+    return 1
+  fi
+}
+for verb in get list watch; do
+  require_denied "$verb" secrets
+done
+require_denied patch deployments.apps
+require_denied create pods
+require_denied get pods --subresource=log</code></pre>
+<p>These checks request authorization decisions without reading Secret data. Network errors and unexpected allows fail the test. A successful access review does not test admission. Keep diagnostics separate from application logs.</p>
+<h2 id="6-control-plane-access">6. Control-plane access</h2>
+<p>Select approved GKE control-plane endpoint configuration and authorized management connectivity. Private nodes do not necessarily imply a private control-plane endpoint. Review Cloud DNS, firewall, authorized networks and any proxy or Connect Gateway design.</p>
+<p>Use the gke-gcloud-auth-plugin with approved identities and avoid sharing static admin kubeconfigs.</p>
+<h2 id="7-workload-identity-federation-for-gke">7. Workload Identity Federation for GKE</h2>
+<p>Workload Identity Federation for GKE lets workloads use Kubernetes identity to obtain scoped Google Cloud credentials without distributing long-lived service account keys.</p>
+<p>Two common patterns are:</p>
+<ul>
+<li><strong>Direct resource access:</strong> Grant a supported Google Cloud resource role to the Kubernetes workload principal.</li>
+<li><strong>IAM service account impersonation:</strong> Bind the workload principal to a dedicated IAM service account and annotate the KSA as required by that pattern.</li>
+</ul>
+<p>The pool belongs to the cluster project. The same namespace and KSA name in another cluster sharing this pool can identify the same principal. Inventory matching identities before granting access. Separate trust domains and restrict who can create Pods or modify controllers using the KSA. The three exercises use distinct accounts to isolate their effects.</p>
+<h2 id="8-direct-workload-principal-iam-example">8. Direct workload principal IAM example</h2>
+<pre class="bash" tabindex="0"><code>bucket=${APPROVED_SYNTHETIC_BUCKET:?}
+[[ $bucket =~ ^[a-z0-9][a-z0-9.-]+[a-z0-9]$ ]]
+number=${APPROVED_PROJECT_NUMBER:?}
+pool="$project.svc.id.goog"
+"${gc[@]}" storage buckets describe "gs://$bucket" --raw --format=json |
+  jq -e --arg b "$bucket" --arg n "$number" '
+    .name == $b and (.projectNumber|tostring) == $n and
+    .iamConfiguration.uniformBucketLevelAccess.enabled == true' &gt;/dev/null
+principal="principal://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/subject/ns/demo-staging/sa/reader-direct-79"
+printf 'Bucket gs://%s  Role roles/storage.objectViewer  Member %s\n' "$bucket" "$principal"</code></pre>
+<p>This prints a proposal only. Supply the bare bucket name from the approved inventory. Use a new same-project bucket containing only synthetic objects with uniform bucket-level access enabled. Direct federated access requires this setting. Avoid changing ACL behavior on existing buckets. Verify the numeric project number and textual pool ID separately. Apply the single bucket-level binding through the IAM owner, preserving other bindings. Object Viewer permits listing and reading objects throughout this bucket.</p>
+<p>Use a workload with Application Default Credentials and a known synthetic object. Compare its checksum without printing contents. Check storage.objects.create is absent using the bucket testIamPermissions API. Require an explicit permission denial for an unrelated KSA on the same known object. A timeout, missing object or invalid credential is inconclusive. Remove only the grant introduced for this test and verify loss of access after propagation.</p>
+<h2 id="9-direct-access-serviceaccount-and-deployment">9. Direct-access ServiceAccount and Deployment</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reader-direct-79
+  namespace: demo-staging
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reader-direct-79
+  namespace: demo-staging
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: reader-direct-79}
+  template:
+    metadata:
+      labels: {app: reader-direct-79}
+    spec:
+      serviceAccountName: reader-direct-79
+      nodeSelector:
+        workload_tier: applications
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: REGION-docker.pkg.dev/PROJECT_ID/demo/app@sha256:REPLACE_WITH_REAL_DIGEST
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]</code></pre>
+<p>This example targets the <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> Standard apps pool with GKE_METADATA. Use a verified digest, numeric nonroot user and a test client with bounded retries during metadata startup. Check the workload pool and both node labels. On Autopilot remove these Standard placement selectors and validate its managed constraints.</p>
+<h2 id="10-iam-service-account-impersonation">10. IAM service account impersonation</h2>
+<p>When direct access is unsupported or policy requires IAM service account identity, use a dedicated IAM service account with narrow resource roles, a precise workload identity binding and the KSA annotation:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reader-linked-79
+  namespace: demo-staging
+  annotations:
+    iam.gke.io/gcp-service-account: demo-reader@PROJECT_ID.iam.gserviceaccount.com</code></pre>
+<p>Replace PROJECT_ID before sync. Enable the IAM Service Account Credentials API. Use these separate grants through the IAM owner for a same-project test.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Target</th>
+<th>Role</th>
+<th>Member</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>demo-reader@PROJECT_ID.iam.gserviceaccount.com</code></td>
+<td>roles/iam.workloadIdentityUser</td>
+<td>serviceAccount:PROJECT_ID.svc.id.goog[demo-staging/reader-linked-79]</td>
+</tr>
+<tr class="even">
+<td>Synthetic bucket</td>
+<td>roles/storage.objectViewer</td>
+<td><code>serviceAccount:demo-reader@PROJECT_ID.iam.gserviceaccount.com</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>Use a separate copy of the Section 9 Deployment with a unique name and matching selector/template labels and serviceAccountName reader-linked-79. Leave this KSA without a direct bucket grant. Verify the expected principal in available audit evidence. Test the negative case with an unbound KSA. Remove temporary trust and resource grants after testing. Never export a service account key.</p>
+<h2 id="11-secret-manager-integration">11. Secret Manager integration</h2>
+<p>Prefer Secret Manager API access using Workload Identity Federation or a supported Secret Manager CSI driver. Control access at the secret or project resource as appropriate, with least-privilege IAM, audit logging, rotation and reload tests.</p>
+<p>Mounting secrets into Pods and synchronizing them into Kubernetes Secrets have different lifecycle and RBAC risks. Avoid committing secret values or exposing them in CI output.</p>
+<h2 id="12-secret-manager-csi-design">12. Secret Manager CSI design</h2>
+<p>Enable the GKE Secret Manager add-on, Secret Manager API and workload identity. Grant roles/secretmanager.secretAccessor on just the synthetic secret to the Section 8 principal format ending in /sa/secret-reader-79. Replace PROJECT_ID and the image reference. Use a global synthetic secret with an enabled version 1 and an application that reports only whether it loaded the credential.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ServiceAccount
+metadata: {name: secret-reader-79, namespace: demo-staging}
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata: {name: demo-79-gke, namespace: demo-staging}
+spec:
+  provider: gke
+  parameters:
+    secrets: |
+      - resourceName: "projects/PROJECT_ID/secrets/demo-79/versions/1"
+        path: "credential"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: secret-reader-79, namespace: demo-staging}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: secret-reader-79}
+  template:
+    metadata:
+      labels: {app: secret-reader-79}
+    spec:
+      serviceAccountName: secret-reader-79
+      nodeSelector:
+        workload_tier: applications
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reader
+          image: REGION-docker.pkg.dev/PROJECT_ID/demo/reader@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: material, mountPath: /var/run/demo, readOnly: true}
+      volumes:
+        - name: material
+          csi:
+            driver: secrets-store-gke.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: demo-79-gke</code></pre>
+<p>The file is /var/run/demo/credential. This version pin stays on version 1. Rotate by creating a new version, referencing it in a new class and updating the Pod template to trigger a rollout. Validate new authentication and rollback before retiring the old version. For automatic refresh, verify add-on version support, enable rotation, use a moving reference such as latest and test file reopening and application reload. Never cat the mount or log secret values. Keep the class and Pods in the same namespace.</p>
+<h2 id="13-artifact-registry-access">13. Artifact Registry access</h2>
+<p>Artifact Registry pull authorization normally depends on the node's image-pull identity and repository permissions, while application Google API calls depend on workload identity.</p>
+<p>Grant roles/artifactregistry.reader to the node identity on the required repository, including across project boundaries. Check node OAuth scopes and network reachability. Grant push only to protected CI identities, pull only to approved node identities, and use immutable digests. Review private network egress and regional repository availability.</p>
+<h2 id="14-binary-authorization">14. Binary Authorization</h2>
+<p>Binary Authorization can enforce deployment policies using attestations or approved image constraints, subject to supported GKE modes and policy configuration. Pair it with provenance generation, signature verification and restricted CI permissions.</p>
+<p>Compare two otherwise compliant digests, one attested by a trusted attestor and one without that attestation. Check project and cluster policy selection, exemptions and break-glass activity. DRYRUN_AUDIT_LOG_ONLY permits creation. Require an enforcement denial attributed to Binary Authorization. An image pull error or unrelated admission failure is inconclusive.</p>
+<p><strong>Important:</strong> Image signing alone does not enforce admission. Validate a negative test that an untrusted synthetic image is denied in the intended enforcement scope.</p>
+<h2 id="15-pod-security-admission">15. Pod Security Admission</h2>
+<p>Have the namespace owner merge the following labels into a dedicated test namespace after checking existing labels and exemptions. Use the tested Kubernetes minor for version labels. v1.33 is illustrative. Preserve existing enforcement and keep namespace writes outside application roles.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Namespace
+metadata:
+  name: psa-lab-79
+  labels:
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.33
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.33</code></pre>
+<p>Warn and audit alone allow admission. Review warnings and audit annotations, then add enforce and enforce-version under the same prefix with the same level and minor through a reviewed change. Use server-side dry-run with a direct Pod fixture. A Deployment can be accepted while its Pods are denied. Existing Pods are not evicted by relabeling.</p>
+<h2 id="16-workload-securitycontext">16. Workload securityContext</h2>
+<pre class="yaml" tabindex="0"><code>securityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+containers:
+  - name: app
+    image: REGION-docker.pkg.dev/PROJECT_ID/demo/app@sha256:REPLACE_WITH_REAL_DIGEST
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]</code></pre>
+<p>This is a PodSpec fragment. Validate application write paths, user IDs and filesystem needs; use writable ephemeral volumes for required temporary data.</p>
+<h2 id="17-networkpolicy-and-admission-governance">17. NetworkPolicy and admission governance</h2>
+<p>Enforce network isolation with a supported GKE dataplane and policy mode. Use approved admission policy tooling (such as Policy Controller/Gatekeeper or equivalent) for organization-specific constraints.</p>
+<p>For workloads under default-deny egress, check the GKE metadata path. Current Dataplane V2 guidance lists 169.254.169.254/32 TCP 80 and 8080. For the documented non-V2 path on GKE 1.21.0-gke.1000 and later, check 169.254.169.252/32 TCP 988 and 987. Confirm the applicable version and allow only required paths, including DNS and approved API destinations. Test from the actual workload. Keep platform exceptions explicit and audited.</p>
+<h2 id="18-gitlab-federation-to-google-cloud">18. GitLab federation to Google Cloud</h2>
+<p>Use supported GitLab OIDC federation to Google Cloud Workload Identity Federation for CI workloads, with exact audience, issuer, attribute conditions and protected branch/environment restrictions.</p>
+<p>Use a separate external provider for GitLab. For a GitLab.com push-only publisher, validate the issuer and exact ID-token audience in the provider, map google.subject to assertion.sub and restrict the provider condition. Replace the two sample IDs with approved stable identifiers. Check claim types against the deployed GitLab version without printing tokens.</p>
+<pre class="text" tabindex="0"><code>assertion.namespace_id == '12345' &amp;&amp;
+assertion.project_id == '67890' &amp;&amp;
+assertion.pipeline_source == 'push' &amp;&amp;
+assertion.ref_type == 'branch' &amp;&amp;
+assertion.ref == 'main' &amp;&amp;
+assertion.ref_protected == 'true'</code></pre>
+<p>Limit the IAM binding to the intended mapped principal in the pool. Restrict which jobs can run on protected runners. Validate rejection of forks, merge requests, tags, unprotected refs and mismatched audiences. Use separate deployment trust with a protected environment and approvals. Keep Git repository authorization separate from Google Cloud credentials. A publisher needs no cluster-admin access.</p>
+<h2 id="19-argo-cd-boundaries">19. Argo CD boundaries</h2>
+<p>Restrict Argo CD AppProjects by repository, namespace, destination cluster and cluster-scoped resource kinds. Protect Argo CD SSO, admin break-glass, repository credentials and signing configuration.</p>
+<p>GitLab CODEOWNERS approval should be required for IAM-adjacent manifests, RBAC, policies and shared platform controllers. Record Git commit SHA and Argo CD sync revision for incident correlation.</p>
+<h2 id="20-cloud-audit-logs">20. Cloud Audit Logs</h2>
+<p>Google Cloud Audit Logs include Admin Activity, System Event, Policy Denied and Data Access categories with differing default availability, retention and cost behavior. Review which Data Access logs must be explicitly enabled.</p>
+<p>GKE Kubernetes audit logs and Google Cloud IAM activity are related but not interchangeable. Confirm where required Kubernetes API audit events are delivered and how they are retained.</p>
+<h2 id="21-cloud-logging-queries">21. Cloud Logging queries</h2>
+<p>Select the staging project and a narrow test window in Logs Explorer. Replace REGION. Search Kubernetes API records without a severity threshold so successful activity remains visible.</p>
+<pre class="text" tabindex="0"><code>resource.type="k8s_cluster"
+resource.labels.cluster_name="gke-staging"
+resource.labels.location="REGION"
+protoPayload.serviceName="k8s.io"
+(log_id("cloudaudit.googleapis.com/activity") OR
+ log_id("cloudaudit.googleapis.com/data_access"))</code></pre>
+<p>For Google Cloud operations use the relevant resource project and service. For example, investigate denied Secret Manager requests with the following separate query.</p>
+<pre class="text" tabindex="0"><code>protoPayload.serviceName="secretmanager.googleapis.com"
+protoPayload.status.code=7</code></pre>
+<p>Admin Activity and System Event logs are generated by default. Most Data Access logs require explicit enablement. Confirm the service logs the tested method, audit exemptions, routing, retention and viewer permissions. Policy Denied is a distinct category. Do not expect every authorization error to appear there. An auth can-i review does not attempt the underlying read. Correlate timestamp, method, principal and resource with real synthetic activity.</p>
+<p>Avoid exporting credentials, secret payloads or full authorization tokens to logging sinks.</p>
+<h2 id="22-cloud-monitoring-and-managed-prometheus">22. Cloud Monitoring and Managed Prometheus</h2>
+<p>Use Cloud Monitoring for cluster, node, Pod, load balancer and Google Cloud service metrics. Managed Service for Prometheus supports Prometheus-style workload metrics with managed collection and querying.</p>
+<p>Monitor:</p>
+<ul>
+<li>Control-plane/API access failures.</li>
+<li>Node Ready and available capacity by zone.</li>
+<li>Pod Pending, restarts, OOM and CPU throttling.</li>
+<li>Cluster DNS, ingress/Gateway and load balancer errors.</li>
+<li>Persistent Disk/Filestore latency and CSI failures.</li>
+<li>Workload identity/Secret Manager errors.</li>
+<li>Argo CD reconciliation drift.</li>
+<li>Upgrade progress and SLO regression.</li>
+</ul>
+<p>For a synthetic app labeled app=demo-api in demo-staging, expose a named container port metrics for /metrics using an instrumented image. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The <a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> readiness endpoint alone does not provide metrics.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata: {name: demo-api-79, namespace: demo-staging}
+spec:
+  selector:
+    matchLabels: {app: demo-api}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s</code></pre>
+<p>Check managed collection, discovered targets, scrape health and fresh samples. Avoid user, session or request IDs as metric labels. For tracing, instrument request handling and propagate trace context through dependencies. Verify a synthetic trace across services with sampled, redacted attributes. Logging alone does not collect distributed traces.</p>
+<h2 id="23-slo-and-alert-design">23. SLO and alert design</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Service</th>
+<th>Signal</th>
+<th>Alert condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Application</td>
+<td>Request success and latency</td>
+<td>Error-budget burn</td>
+</tr>
+<tr class="even">
+<td>Node pool</td>
+<td>Ready capacity</td>
+<td>Below required headroom</td>
+</tr>
+<tr class="odd">
+<td>DNS</td>
+<td>Resolution errors</td>
+<td>Sustained failures</td>
+</tr>
+<tr class="even">
+<td>Ingress</td>
+<td>5xx and unhealthy backends</td>
+<td>User impact</td>
+</tr>
+<tr class="odd">
+<td>Identity</td>
+<td>Google API permission errors</td>
+<td>Sustained auth failures</td>
+</tr>
+<tr class="even">
+<td>Secrets</td>
+<td>Secret Manager access</td>
+<td>Credential unavailable</td>
+</tr>
+<tr class="odd">
+<td>GitOps</td>
+<td>Degraded/OutOfSync</td>
+<td>Prolonged drift</td>
+</tr>
+<tr class="even">
+<td>Storage</td>
+<td>CSI attach/mount failures</td>
+<td>Persistent workload impact</td>
+</tr>
+<tr class="odd">
+<td>Upgrades</td>
+<td>Node unavailable duration</td>
+<td>Exceeds change threshold</td>
+</tr>
+</tbody>
+</table>
+</div><p>The example objective requires that 99.9% of eligible requests avoid HTTP 5xx over 30 days. At one million requests the error budget is 1,000. A 2% error ratio burns the budget at 20 times the sustainable rate. The example counter must include only eligible requests. The diagnostic alert uses a rolling five-minute window and requires over 1% errors and at least 100 estimated requests for two minutes. Tune thresholds and add long-window confirmation before paging.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: monitoring.googleapis.com/v1
+kind: Rules
+metadata: {name: demo-api-79, namespace: demo-staging}
+spec:
+  groups:
+    - name: demo-api-79
+      interval: 30s
+      rules:
+        - alert: DemoApiHighErrorRatio
+          expr: |
+            (
+              sum(rate(demo_api_requests_total{code=~"5.."}[5m]))
+              / sum(rate(demo_api_requests_total[5m])) &gt; 0.01
+            )
+            and (sum(increase(demo_api_requests_total[5m])) &gt;= 100)
+          for: 2m
+          labels:
+            severity: warning
+        - alert: DemoApiMetricsMissing
+          expr: absent_over_time(demo_api_requests_total[10m])
+          for: 2m
+          labels:
+            severity: warning</code></pre>
+<p>Managed Rules scope these expressions to the resource project, cluster and namespace. Reserve this metric name for the demo API. Ensure the application initializes its counters even during idle periods. Missing series differ from zero traffic. Check individual scrape failures separately. Configure the managed rule evaluator and alert delivery path and verify both firing and resolution.</p>
+<h2 id="24-gke-release-channels-and-upgrades">24. GKE release channels and upgrades</h2>
+<p>Choose a supported release channel and maintenance policy based on compatibility and operational needs. Review target Kubernetes versions, version skew, deprecated APIs, admission webhooks, CNI/CSI, Argo CD and workload identity.</p>
+<p>For Standard node pools, evaluate surge/blue-green upgrade support, PodDisruptionBudgets, quota, reservations, zone headroom and persistent volume topology. Autopilot upgrade operations follow its managed lifecycle and constraints.</p>
+<h2 id="25-upgrade-readiness-commands">25. Upgrade readiness commands</h2>
+<pre class="bash" tabindex="0"><code>"${gc[@]}" container clusters describe "$cluster" --region="$region" \
+  --format="yaml(currentMasterVersion,releaseChannel,maintenancePolicy,status)"
+"${gc[@]}" container get-server-config --region="$region" \
+  --format="yaml(channels,validMasterVersions,validNodeVersions)"
+"${gc[@]}" container node-pools list --cluster="$cluster" --region="$region" \
+  --format="yaml(name,version,locations,management,upgradeSettings,autoscaling)"
+"${k[@]}" get nodes -o wide
+"${k[@]}" get pdb -A
+"${k[@]}" get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pre>
+<p>Use a separately authorized inventory reader for cluster-wide checks. Offered versions are candidates only. Confirm channel eligibility and supported control-plane and node skew. Test rendered manifests and webhooks against the target API in a disposable cluster, inspect historical deprecated API usage and verify a restore. Capture a baseline for identity, TLS, mounts, alert delivery and SLOs.</p>
+<p>Manual upgrades begin immediately and ignore maintenance windows. During an approved window, verify a supported control-plane step before the canary node pool and then remaining pools. For a surge drain, GKE can force eviction after respecting PDB and graceful termination settings for up to one hour. Follow <a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> for zone-loss capacity and <a href="078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">Chapter 078</a> for storage and route tests. Hold further rollout on failed probes, a blocked drain, missing telemetry or SLO regression. Escalate before the drain deadline and restore capacity. Do not assume an active operation can be cancelled.</p>
+<p>Never assume a failed GKE control-plane upgrade can be rolled back by downgrading. Prepare supported forward repair, backup restoration or replacement-cluster migration.</p>
+<h2 id="26-lab-a--security-inventory">26. Lab A — Security inventory</h2>
+<ol type="1">
+<li>Verify project, region, cluster and GKE mode.</li>
+<li>Review IAM bindings, Organization Policy and access paths.</li>
+<li>Inventory Kubernetes ClusterRoleBindings.</li>
+<li>Inspect node and workload service accounts.</li>
+<li>Record Binary Authorization and admission posture.</li>
+<li>Archive redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> privilege boundaries are documented.</p>
+<h2 id="27-lab-b--least-privilege-kubernetes-rbac">27. Lab B — Least-privilege Kubernetes RBAC</h2>
+<ol type="1">
+<li>Create a synthetic staging observer group with a dedicated test user.</li>
+<li>Grant namespace read-only permissions.</li>
+<li>Verify allowed Pod list.</li>
+<li>Verify denied Secret read and Deployment mutation.</li>
+<li>Inspect Kubernetes audit evidence.</li>
+<li>Revoke temporary test access.</li>
+</ol>
+<p><strong>Pass:</strong> least privilege is proven.</p>
+<h2 id="28-lab-c--direct-workload-identity-federation">28. Lab C — Direct Workload Identity Federation</h2>
+<ol type="1">
+<li>Create reader-direct-79 in the isolated demo-staging namespace.</li>
+<li>Retrieve project number and workload pool.</li>
+<li>Grant exact workload principal read access to synthetic bucket.</li>
+<li>Deploy supported workload on WIF-enabled nodes.</li>
+<li>Verify allowed read.</li>
+<li>Verify missing write permission and unrelated KSA denial, then remove the disposable binding.</li>
+</ol>
+<p><strong>Pass:</strong> no JSON service account key is used.</p>
+<h2 id="29-lab-d--iam-service-account-impersonation">29. Lab D — IAM service account impersonation</h2>
+<ol type="1">
+<li>Create dedicated IAM service account.</li>
+<li>Bind exact workload principal for impersonation.</li>
+<li>Annotate reader-linked-79 and verify it has no direct grant.</li>
+<li>Verify token exchange and allowed API call.</li>
+<li>Test wrong KSA denial.</li>
+<li>Remove the temporary trust and resource bindings.</li>
+</ol>
+<p><strong>Pass:</strong> trust is scoped to intended workload.</p>
+<h2 id="30-lab-e--secret-manager-access">30. Lab E — Secret Manager access</h2>
+<ol type="1">
+<li>Create synthetic Secret Manager secret.</li>
+<li>Grant scoped access to workload principal.</li>
+<li>Retrieve through supported API/CSI mechanism.</li>
+<li>Verify unauthorized KSA denial.</li>
+<li>Rotate secret and validate reload.</li>
+<li>Confirm no secret value appears in logs.</li>
+</ol>
+<p><strong>Pass:</strong> secret lifecycle and access are controlled.</p>
+<h2 id="31-lab-f--artifact-registry-pull-and-ci-push">31. Lab F — Artifact Registry pull and CI push</h2>
+<ol type="1">
+<li>Inspect repository permissions.</li>
+<li>Configure scoped CI writer.</li>
+<li>Configure approved node pull identity.</li>
+<li>Push signed digest-pinned synthetic image.</li>
+<li>Verify deployment.</li>
+<li>Test an uncached digest in a separate disposable repository without a node grant. Confirm IAM denial before cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> build and runtime permissions are separate.</p>
+<h2 id="32-lab-g--binary-authorization-enforcement">32. Lab G — Binary Authorization enforcement</h2>
+<ol type="1">
+<li>Review current policy in staging.</li>
+<li>Sign/attest approved synthetic image.</li>
+<li>Deploy approved digest.</li>
+<li>Attempt untrusted synthetic digest.</li>
+<li>Confirm denial in enforced scope.</li>
+<li>Restore reviewed policy.</li>
+</ol>
+<p><strong>Pass:</strong> admission verifies trusted artifacts.</p>
+<h2 id="33-lab-h--pod-security-admission">33. Lab H — Pod Security Admission</h2>
+<ol type="1">
+<li>Stage the Section 15 labels on psa-lab-79 and verify exemptions.</li>
+<li>Deploy a compliant nonroot Pod in psa-lab-79 with its own local ServiceAccount.</li>
+<li>Dry-run privileged Pod.</li>
+<li>Inspect warnings/audit.</li>
+<li>Enable enforcement after compatibility review.</li>
+<li>Repeat the direct Pod server-side dry-run and require a Pod Security denial.</li>
+</ol>
+<p><strong>Pass:</strong> restricted policy works without breaking platform add-ons.</p>
+<h2 id="34-lab-i--gitlab-oidc-federation">34. Lab I — GitLab OIDC federation</h2>
+<ol type="1">
+<li>Configure approved Google Cloud workload identity provider.</li>
+<li>Restrict issuer/audience and protected branch claims.</li>
+<li>Run short-lived CI authentication.</li>
+<li>Verify permitted Artifact Registry action.</li>
+<li>Verify provider denial for a test token from an unprotected branch. A skipped job alone proves no provider decision.</li>
+<li>Remove test grants.</li>
+</ol>
+<p><strong>Pass:</strong> CI does not store static Google service account keys.</p>
+<h2 id="35-lab-j--argo-cd-appproject-restrictions">35. Lab J — Argo CD AppProject restrictions</h2>
+<ol type="1">
+<li>Create restricted staging AppProject.</li>
+<li>Register approved repository and namespace.</li>
+<li>Sync permitted application.</li>
+<li>Attempt unauthorized cluster-scoped resource.</li>
+<li>Confirm denial.</li>
+<li>Restore approved GitOps revision.</li>
+</ol>
+<p><strong>Pass:</strong> GitOps cannot bypass platform boundaries.</p>
+<h2 id="36-lab-k--cloud-audit-logs">36. Lab K — Cloud Audit Logs</h2>
+<ol type="1">
+<li>Review Admin Activity, Data Access and Policy Denied configuration.</li>
+<li>Record an approved temporary IAM binding change and its API service.</li>
+<li>Use an unbound test KSA to attempt access to the synthetic secret without logging any response body.</li>
+<li>Locate both events in Logs Explorer.</li>
+<li>Validate retention and alert routing.</li>
+<li>Revert IAM change.</li>
+</ol>
+<p><strong>Pass:</strong> privileged and denied operations are auditable.</p>
+<h2 id="37-lab-l--managed-prometheus">37. Lab L — Managed Prometheus</h2>
+<ol type="1">
+<li>Configure approved managed collection.</li>
+<li>Verify node/Pod/controller metrics.</li>
+<li>Install the scoped scrape and rule examples, verify samples and create a workload SLO dashboard.</li>
+<li>Generate sustained synthetic 5xx traffic above both thresholds. Separately interrupt only the test scrape.</li>
+<li>Confirm each alert routes and resolves when the test stops.</li>
+<li>Review metrics cardinality and cost.</li>
+</ol>
+<p><strong>Pass:</strong> monitoring detects service degradation.</p>
+<h2 id="38-lab-m--deprecated-api-and-add-on-scan">38. Lab M — Deprecated API and add-on scan</h2>
+<ol type="1">
+<li>Select supported target GKE version.</li>
+<li>Inventory manifests, CRDs and admission webhooks.</li>
+<li>Run approved deprecation scanner.</li>
+<li>Add synthetic deprecated fixture.</li>
+<li>Verify GitLab validation fails.</li>
+<li>Migrate fixture to supported API.</li>
+</ol>
+<p><strong>Pass:</strong> compatibility blockers are caught before upgrade.</p>
+<h2 id="39-lab-n--node-upgrade-rehearsal">39. Lab N — Node upgrade rehearsal</h2>
+<ol type="1">
+<li>Inspect node pool upgrade strategy and maintenance window.</li>
+<li>Verify surge capacity, PDB and zone placement.</li>
+<li>Confirm the control plane is compatible and rehearse the approved canary pool update.</li>
+<li>Observe drain and replacement.</li>
+<li>Verify CSI, ingress, identity and SLO.</li>
+<li>Document recovery strategy.</li>
+</ol>
+<p><strong>Pass:</strong> node maintenance preserves required availability.</p>
+<h2 id="40-lab-o--security-and-upgrade-incident-capstone">40. Lab O — Security and upgrade incident capstone</h2>
+<ol type="1">
+<li>Use a disposable unbound KSA to reproduce the access failure.</li>
+<li>Simulate separate admission denial.</li>
+<li>Correlate Cloud Audit Logs, GKE events and Argo CD revision.</li>
+<li>Restore reviewed IAM/GitOps state.</li>
+<li>Verify positive/negative access and workload SLO.</li>
+<li>Produce incident timeline and corrective actions.</li>
+</ol>
+<p><strong>Pass:</strong> recovery restores service without excessive permissions.</p>
+<h2 id="41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>kubectl authentication fails</td>
+<td>Auth plugin/identity</td>
+<td>Repair client auth</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>kubectl Forbidden</td>
+<td>IAM or RBAC</td>
+<td>Verify subject and effective permissions</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Google API AccessDenied</td>
+<td>Principal, scope or deny policy</td>
+<td>Verify resource and effective policy before changes</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>WIF token exchange fails</td>
+<td>Wrong KSA/workload pool</td>
+<td>Correct trust</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>IAM impersonation denied</td>
+<td>Missing binding/annotation</td>
+<td>Repair exact principal</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Secret Manager access denied</td>
+<td>IAM/resource path</td>
+<td>Restore scoped access</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Secret CSI mount fails</td>
+<td>Driver/permissions/network</td>
+<td>Inspect CSI</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Secret rotation stale</td>
+<td>Reload/refresh</td>
+<td>Repair rotation</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Artifact Registry pull fails</td>
+<td>Node IAM/egress</td>
+<td>Restore pull access</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Binary Authorization rejects image</td>
+<td>Missing attestation/policy</td>
+<td>Verify artifact</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Privileged Pod admitted</td>
+<td>Admission not enforced</td>
+<td>Correct policy scope</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Argo CD sync denied</td>
+<td>AppProject/admission</td>
+<td>Fix reviewed manifest</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Cloud Audit Logs missing</td>
+<td>Category/sink configuration</td>
+<td>Restore logging</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Managed Prometheus no metrics</td>
+<td>Collector/target</td>
+<td>Repair scrape</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Alert noise or high cost</td>
+<td>Threshold/cardinality</td>
+<td>Tune collection</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Upgrade blocked</td>
+<td>Deprecated APIs/webhooks</td>
+<td>Migrate blockers</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Node upgrade stalls</td>
+<td>PDB/quota/surge</td>
+<td>Restore capacity</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Workload degrades post-upgrade</td>
+<td>Add-on/runtime mismatch</td>
+<td>Supported forward repair</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="42-runbook--gke-iamrbac-lockout">42. Runbook — GKE IAM/RBAC lockout</h2>
+<ol type="1">
+<li>Identify affected principal, project and cluster.</li>
+<li>Verify gcloud identity and auth plugin.</li>
+<li>Inspect Google Cloud IAM and Kubernetes RBAC separately.</li>
+<li>Use approved break-glass access if necessary.</li>
+<li>Restore only required permissions.</li>
+<li>Test allowed and denied actions.</li>
+<li>Preserve audit evidence and revoke emergency elevation.</li>
+</ol>
+<h2 id="43-runbook--workload-identity-federation-failure">43. Runbook — Workload Identity Federation failure</h2>
+<ol type="1">
+<li>Identify KSA, namespace, workload pool and target Google API.</li>
+<li>Inspect node WIF support and workload placement.</li>
+<li>Review exact IAM principal and optional impersonation binding.</li>
+<li>Verify Secret Manager/resource permissions and network.</li>
+<li>Restore scoped trust.</li>
+<li>Validate authorized/denied calls.</li>
+<li>Record RCA.</li>
+</ol>
+<h2 id="44-runbook--supply-chain-or-admission-incident">44. Runbook — supply-chain or admission incident</h2>
+<ol type="1">
+<li>Identify image digest, signature/attestation and admission policy.</li>
+<li>Stop unsafe promotions.</li>
+<li>Verify trusted CI build provenance and Artifact Registry permissions.</li>
+<li>Restore reviewed policy or approved signed image.</li>
+<li>Validate denial of untrusted artifacts.</li>
+<li>Confirm application SLO.</li>
+<li>Record evidence and preventive controls.</li>
+</ol>
+<h2 id="45-runbook--logging-or-monitoring-outage">45. Runbook — logging or monitoring outage</h2>
+<ol type="1">
+<li>Determine whether Cloud Audit Logs, GKE logs or metrics are missing.</li>
+<li>Inspect collection configuration, sinks and IAM.</li>
+<li>Check Managed Prometheus target health and cardinality.</li>
+<li>Restore collection without exposing secrets.</li>
+<li>Generate synthetic audit event and application alert.</li>
+<li>Verify routing, retention and budget.</li>
+<li>Document coverage gap.</li>
+</ol>
+<h2 id="46-runbook--gke-upgrade-stalled">46. Runbook — GKE upgrade stalled</h2>
+<ol type="1">
+<li>Freeze concurrent platform changes.</li>
+<li>Inspect GKE operation, release channel and target version.</li>
+<li>Record drain start and strategy. Check disruptionsAllowed, surge quota, spare nodes and storage topology. Escalate before forced eviction.</li>
+<li>Check CRDs, admission webhooks and deprecated APIs.</li>
+<li>Restore supported add-on compatibility and capacity.</li>
+<li>Plan supported forward remediation or replacement cluster.</li>
+<li>Validate identity, ingress, storage and SLO.</li>
+<li>Record incident and approval.</li>
+</ol>
+<h2 id="47-evidence-template">47. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change/incident ID:
+GCP organization, project, region, cluster:
+GKE mode, release channel and Kubernetes version:
+Human IAM and Kubernetes RBAC:
+Workload pool, KSA and IAM principal:
+Secret Manager permission and rotation:
+Artifact Registry digest and signature:
+Binary Authorization policy and negative test:
+Pod Security Admission / policy controller:
+GitLab OIDC and Argo CD revision:
+Cloud Audit Logs and GKE logs:
+Managed Prometheus metrics and alerts:
+Deprecated API scan and upgrade strategy:
+Node upgrade result and measured SLO:
+Approvers, owner and recovery evidence:</code></pre>
+<p>Do not archive access tokens, secret payloads, private keys or privileged kubeconfigs.</p>
+<h2 id="48-scored-operational-readiness">48. Scored operational readiness</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>IAM and Kubernetes authorization</td>
+<td style="text-align: right;">20</td>
+<td>Positive/negative access</td>
+</tr>
+<tr class="even">
+<td>Workload Identity Federation and secrets</td>
+<td style="text-align: right;">20</td>
+<td>Scoped identity and rotation</td>
+</tr>
+<tr class="odd">
+<td>Artifact trust and admission</td>
+<td style="text-align: right;">20</td>
+<td>Signed image and denial</td>
+</tr>
+<tr class="even">
+<td>Cloud Audit Logs and observability</td>
+<td style="text-align: right;">20</td>
+<td>Synthetic event and alert</td>
+</tr>
+<tr class="odd">
+<td>Upgrade safety and recovery</td>
+<td style="text-align: right;">15</td>
+<td>Rehearsal and compatibility</td>
+</tr>
+<tr class="even">
+<td>Documentation and ownership</td>
+<td style="text-align: right;">5</td>
+<td>Evidence packet</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failure: static service account keys in workloads, unscoped cluster-admin, unauthorized secret access, unenforced required artifact admission, missing security audit evidence or unsupported upgrade without recovery plan.</p>
+<h2 id="49-final-acceptance-checklist">49. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Google Cloud IAM and Kubernetes RBAC reviewed.</label></li>
+<li><label><input type="checkbox">Human authentication and break-glass access tested.</label></li>
+<li><label><input type="checkbox">Workload Identity Federation positive/negative tests passed.</label></li>
+<li><label><input type="checkbox">Secret Manager delivery and rotation verified.</label></li>
+<li><label><input type="checkbox">Artifact Registry access separated by identity.</label></li>
+<li><label><input type="checkbox">Binary Authorization or approved image trust enforced.</label></li>
+<li><label><input type="checkbox">Pod Security Admission and policy scope validated.</label></li>
+<li><label><input type="checkbox">GitLab OIDC federation and protected MRs reviewed.</label></li>
+<li><label><input type="checkbox">Argo CD AppProject restrictions verified.</label></li>
+<li><label><input type="checkbox">Cloud Audit Logs and GKE logging operational.</label></li>
+<li><label><input type="checkbox">Managed Prometheus and SLO alerts tested.</label></li>
+<li><label><input type="checkbox">Deprecated APIs and add-ons scanned.</label></li>
+<li><label><input type="checkbox">Node upgrade rehearsed with recovery plan.</label></li>
+<li><label><input type="checkbox">Fifteen labs completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Five SRE runbooks validated.</label></li>
+</ul>
+<h2 id="50-knowledge-check">50. Knowledge check</h2>
+<ol type="1">
+<li>Why does Google Cloud IAM not replace Kubernetes RBAC?</li>
+<li>What are the two common GKE Workload Identity Federation patterns?</li>
+<li>Why is a KSA annotation alone insufficient for IAM impersonation?</li>
+<li>How do Artifact Registry pull permissions differ from application API access?</li>
+<li>Why does image signing not automatically enforce trusted deployments?</li>
+<li>How do Pod Security Admission and Binary Authorization differ?</li>
+<li>Which Cloud Audit Log categories may require additional configuration?</li>
+<li>Why is Managed Prometheus cardinality a cost concern?</li>
+<li>What must be validated before a GKE minor version upgrade?</li>
+<li>Why is replacement-cluster recovery sometimes safer than attempting downgrade?</li>
+</ol>
+<p><strong>Answer guide</strong></p>
+<ol type="1">
+<li>Review both authorization paths. A narrow namespace Role cannot override an IAM grant.</li>
+<li>Grant a resource role directly to a workload principal or link a KSA to an IAM service account.</li>
+<li>The link also requires an impersonation grant and the target account needs resource access.</li>
+<li>The node pulls the image. The workload obtains credentials for its own API calls.</li>
+<li>A verifier must enforce an applicable admission rule.</li>
+<li>Pod Security evaluates Pod configuration. Binary Authorization evaluates image deployment policy.</li>
+<li>Check Data Access settings, service coverage, routing and retention.</li>
+<li>More distinct label sets increase time series and sample volume.</li>
+<li>Check supported versions, deprecated APIs, add-ons, drains, capacity and restore evidence.</li>
+<li>A tested replacement avoids depending on unsupported version reversal and still requires data and traffic recovery.</li>
+</ol>
+<h2 id="51-references">51. References</h2>
+<ul>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/security-overview">GKE security overview</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/access-control">GKE IAM access control</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">Workload Identity Federation for GKE</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity">Configure Workload Identity Federation for GKE</a></li>
+<li><a href="https://cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component">Secret Manager with GKE</a></li>
+<li><a href="https://cloud.google.com/binary-authorization/docs">Binary Authorization</a></li>
+<li><a href="https://cloud.google.com/artifact-registry/docs">Artifact Registry</a></li>
+<li><a href="https://cloud.google.com/logging/docs/audit">Cloud Audit Logs</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/observability">GKE observability</a></li>
+<li><a href="https://cloud.google.com/stackdriver/docs/managed-prometheus">Managed Service for Prometheus</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/release-channels">GKE release channels</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">GKE cluster upgrades</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Kubernetes Pod Security Admission</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/google-groups-rbac">Google Groups for RBAC</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/audit-logging">GKE audit logs</a></li>
+<li><a href="https://docs.cloud.google.com/stackdriver/docs/managed-prometheus/setup-managed">Managed collection</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">Node upgrade strategies</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines">Deployment pipeline federation</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/uniform-bucket-level-access">Uniform bucket-level access</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/network-policy">Metadata server egress</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/maintenance-windows-and-exclusions">Maintenance windows</a></li>
+<li><a href="https://docs.cloud.google.com/artifact-registry/docs/integrate-gke">Artifact Registry on GKE</a></li>
+<li><a href="https://docs.cloud.google.com/binary-authorization/docs/reference/rest/Shared.Types/EnforcementMode">Binary Authorization enforcement modes</a></li>
+<li><a href="https://docs.gitlab.com/ci/secrets/id_token_authentication/">GitLab ID token claims</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/bucket-metadata">Cloud Storage bucket metadata</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/storage/buckets/describe">Bucket describe flags</a></li>
+<li><a href="https://docs.cloud.google.com/stackdriver/docs/managed-prometheus/rules-managed">Managed alert rules</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/json_api/v1/buckets">Bucket API fields</a></li>
+</ul>
+<hr>
+<p><a href="./078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">Chapter 078</a> · <a href="./080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Chapter 080</a></p>
+<hr>
+<p><a href="078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">← Previous · 078</a> · <a href="../index.html">GitOps index</a> · <a href="080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Next · 080 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>

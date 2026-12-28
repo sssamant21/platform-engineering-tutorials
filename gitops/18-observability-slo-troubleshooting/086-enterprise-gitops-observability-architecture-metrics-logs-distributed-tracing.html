@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-learning-outcomes">1. Mission and learning outcomes</a><a href="#2-observability-reference-architecture">2. Observability reference architecture</a><a href="#3-telemetry-signals">3. Telemetry signals</a><a href="#4-golden-signals-and-usered-methods">4. Golden signals and USE/RED methods</a><a href="#5-label-and-attribute-contract">5. Label and attribute contract</a><a href="#6-gitlab-cicd-observability">6. GitLab CI/CD observability</a><a href="#7-gitlab-runner-telemetry">7. GitLab runner telemetry</a><a href="#8-argo-cd-observability">8. Argo CD observability</a><a href="#9-argo-cd-health-versus-sync">9. Argo CD health versus sync</a><a href="#10-applicationset-observability">10. ApplicationSet observability</a><a href="#11-kubernetes-infrastructure-metrics">11. Kubernetes infrastructure metrics</a><a href="#12-prometheus-operator-monitoring">12. Prometheus Operator monitoring</a><a href="#13-opentelemetry-collector">13. OpenTelemetry Collector</a><a href="#14-collector-deployment-patterns">14. Collector deployment patterns</a><a href="#15-promql-essentials">15. PromQL essentials</a><a href="#16-alert-rule-example">16. Alert rule example</a><a href="#17-grafana-dashboard-design">17. Grafana dashboard design</a><a href="#18-structured-application-logging">18. Structured application logging</a><a href="#19-log-collection-and-retention">19. Log collection and retention</a><a href="#20-distributed-tracing">20. Distributed tracing</a><a href="#21-trace-propagation-failures">21. Trace propagation failures</a><a href="#22-synthetics-and-black-box-probes">22. Synthetics and black-box probes</a><a href="#23-security-and-audit-telemetry">23. Security and audit telemetry</a><a href="#24-telemetry-reliability-and-finops">24. Telemetry reliability and FinOps</a><a href="#25-operational-acceptance">25. Operational acceptance</a><a href="#26-lab-a--telemetry-inventory">26. Lab A — Telemetry inventory</a><a href="#27-lab-b--gitlab-pipeline-instrumentation">27. Lab B — GitLab pipeline instrumentation</a><a href="#28-lab-c--argo-cd-metrics">28. Lab C — Argo CD metrics</a><a href="#29-lab-d--applicationset-telemetry">29. Lab D — ApplicationSet telemetry</a><a href="#30-lab-e--kubernetes-metrics">30. Lab E — Kubernetes metrics</a><a href="#31-lab-f--prometheus-servicemonitor">31. Lab F — Prometheus ServiceMonitor</a><a href="#32-lab-g--opentelemetry-collector">32. Lab G — OpenTelemetry collector</a><a href="#33-lab-h--structured-logs">33. Lab H — Structured logs</a><a href="#34-lab-i--distributed-tracing">34. Lab I — Distributed tracing</a><a href="#35-lab-j--grafana-service-dashboard">35. Lab J — Grafana service dashboard</a><a href="#36-lab-k--alert-routing">36. Lab K — Alert routing</a><a href="#37-lab-l--synthetic-user-journey">37. Lab L — Synthetic user journey</a><a href="#38-lab-m--audit-correlation">38. Lab M — Audit correlation</a><a href="#39-lab-n--cardinality-and-cost">39. Lab N — Cardinality and cost</a><a href="#40-lab-o--end-to-end-incident">40. Lab O — End-to-end incident</a><a href="#41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</a><a href="#42-runbook--gitlab-pipeline-observability-incident">42. Runbook — GitLab pipeline observability incident</a><a href="#43-runbook--argo-cd-reconciliation-monitoring-failure">43. Runbook — Argo CD reconciliation monitoring failure</a><a href="#44-runbook--metrics-or-collector-outage">44. Runbook — metrics or collector outage</a><a href="#45-runbook--distributed-tracing-gap">45. Runbook — distributed tracing gap</a><a href="#46-runbook--alert-noise-or-blind-spot">46. Runbook — alert noise or blind spot</a><a href="#47-runbook--telemetry-data-exposure">47. Runbook — telemetry data exposure</a><a href="#48-evidence-template">48. Evidence template</a><a href="#49-scored-observability-readiness">49. Scored observability readiness</a><a href="#50-final-acceptance-checklist">50. Final acceptance checklist</a><a href="#51-knowledge-check">51. Knowledge check</a><a href="#52-references">52. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-086--enterprise-gitops-observability-architecture-metrics-logs-and-distributed-tracing">Chapter 086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 18:</strong> Observability, SLOs and Troubleshooting<br>
+<strong>Chapter:</strong> 086 / 100<br>
+<strong>Audience:</strong> SREs, Platform Engineers, DevOps, Observability Engineers, Security Engineers and Incident Commanders</p>
+<blockquote>
+<p><strong>Safety:</strong> Run labs on isolated staging clusters with synthetic data. Do not enable verbose production logs containing tokens, export sensitive traces, disable audit logging, or deploy unbounded metric labels. Verify telemetry retention, access control, data residency, cardinality and cost before rollout.</p>
+</blockquote>
+<h2 id="1-mission-and-learning-outcomes">1. Mission and learning outcomes</h2>
+<p>Build an observable enterprise GitOps delivery system covering GitLab CI/CD, container registries, Argo CD controllers, ApplicationSets, Kubernetes, ingress/Gateway, applications, databases and provider APIs.</p>
+<p>At completion, you can design telemetry pipelines, instrument services, build service and platform dashboards, correlate releases with incidents, detect collector outages, define monitoring ownership and validate an end-to-end troubleshooting workflow.</p>
+<h2 id="2-observability-reference-architecture">2. Observability reference architecture</h2>
+<pre class="text" tabindex="0"><code>GitLab pipeline / runners / registry
+               |
+       CI events and audit
+               |
+Argo CD API / repo-server / controller / ApplicationSet
+               |
+         GitOps metrics and logs
+               |
+Kubernetes nodes / API / CNI / CSI / Gateway
+               |
+       metrics / logs / traces
+               |
+     OpenTelemetry collectors
+       /         |         \
+ Prometheus   log backend   trace backend
+       \         |         /
+          Grafana dashboards
+               |
+       SLO and alert routing
+               |
+        SRE incident command</code></pre>
+<p>The diagram groups signals by source. In this lab Prometheus scrapes the application directly, a separate log agent reads application output, and a Collector sidecar forwards traces. The traces pipeline does not configure metrics or log ingestion.</p>
+<p>Keep local collection and critical alerting available if central telemetry aggregation fails. A central dashboard is not a substitute for independent cloud-provider and cluster-level monitoring.</p>
+<h2 id="3-telemetry-signals">3. Telemetry signals</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Purpose</th>
+<th>Typical sources</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Metrics</td>
+<td>Trends, rates, saturation and SLOs</td>
+<td>Prometheus, cloud metrics</td>
+</tr>
+<tr class="even">
+<td>Logs</td>
+<td>Discrete errors, state transitions</td>
+<td>CI jobs, controllers, apps</td>
+</tr>
+<tr class="odd">
+<td>Traces</td>
+<td>Distributed request dependency timing</td>
+<td>OpenTelemetry SDKs</td>
+</tr>
+<tr class="even">
+<td>Events</td>
+<td>Kubernetes scheduling and reconciliation</td>
+<td>Kubernetes API</td>
+</tr>
+<tr class="odd">
+<td>Audit</td>
+<td>Actor, action, time and resource</td>
+<td>GitLab, Argo CD, cloud IAM</td>
+</tr>
+<tr class="even">
+<td>Synthetic</td>
+<td>User journey and endpoint validation</td>
+<td>External/internal probes</td>
+</tr>
+<tr class="odd">
+<td>Profiles</td>
+<td>CPU and allocation investigation</td>
+<td>Approved profiling tools</td>
+</tr>
+</tbody>
+</table>
+</div><p>Correlate these signals using service name, cluster, namespace, environment, region, provider, revision and trace identifiers. Avoid placing personally identifying data in labels.</p>
+<h2 id="4-golden-signals-and-usered-methods">4. Golden signals and USE/RED methods</h2>
+<p>For user-facing services: latency, traffic, errors and saturation. For resources: utilization, saturation and errors (USE). For services: rate, errors and duration (RED).</p>
+<p>A healthy controller or Pod is not proof that user requests succeed. Instrument ingress, application and dependencies.</p>
+<h2 id="5-label-and-attribute-contract">5. Label and attribute contract</h2>
+<pre class="yaml" tabindex="0"><code>service.name: demo-api
+deployment.environment.name: staging
+k8s.cluster.name: eks-staging
+k8s.namespace.name: demo-staging
+cloud.provider: aws
+cloud.region: us-east-1
+service.version: git-sha-placeholder
+team: platform-sre</code></pre>
+<p>Use these OpenTelemetry resource attributes for logs and traces. The team field is a local convention. Treat service.version as the deployed build version. Record the separate GitOps revision in deployment events. For Prometheus use the bounded <a href="../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> labels service_name, environment, cluster_id, provider and region. Map them explicitly using the Service in Section 12. Do not assume automatic renaming. Keep service.version, commit hashes, trace IDs, request IDs, raw URLs and Pod UIDs out of high-volume metric dimensions. Access-control logs and traces and exclude customer data.</p>
+<h2 id="6-gitlab-cicd-observability">6. GitLab CI/CD observability</h2>
+<p>Capture pipeline duration, queue time, runner saturation, failure rate, deployment frequency, artifact digest, job retry count and release approval latency.</p>
+<p>Build a release record linking source commit, pipeline and job IDs, artifact digest, GitOps MR and commit, generated Application, destination cluster and observed runtime digest. Never assume the source commit equals the GitOps commit. Verify each link before attributing an incident to a release. Never export masked CI variables or OIDC tokens.</p>
+<h2 id="7-gitlab-runner-telemetry">7. GitLab runner telemetry</h2>
+<p>Monitor runner manager and executor resource utilization, concurrent job limits, Kubernetes executor Pod Pending time, image pull errors, cache availability and job failures.</p>
+<p>For a self-managed runner, inspect the runner manager's listen_address and /metrics endpoint. Limit access to authorized scrapers and keep the diagnostics listener off public networks. Runner metrics alone cannot supply every project or approval event. Use scoped GitLab API or webhook data with deduplication by event ID. Distinguish waiting for a runner from waiting for a Kubernetes executor Pod and from a later deployment failure.</p>
+<h2 id="8-argo-cd-observability">8. Argo CD observability</h2>
+<p>Collect controller, repo-server, API server, ApplicationSet controller and notifications component telemetry according to the installed version.</p>
+<p>Run this read-only Bash script against the approved management cluster. Supply a trusted single-file kubeconfig, context and independently recorded kube-system UID. The example assumes Argo CD runs in the argocd namespace.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+: "${KUBECONFIG:?}" "${MGMT_CONTEXT:?}" "${EXPECTED_UID:?}"
+k=(kubectl --kubeconfig "$KUBECONFIG" --context "$MGMT_CONTEXT" --request-timeout=15s)
+uid=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "$EXPECTED_UID" ]]
+"${k[@]}" -n argocd get deployment,statefulset,pod,service
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io
+"${k[@]}" -n argocd get events --sort-by=.metadata.creationTimestamp</code></pre>
+<p>Creation time orders event objects, not every occurrence of a repeated event. Compare event times, last observed times and controller logs in UTC. Select the actual Pod and container from discovery. For authorized inspection in the same verified session, use <code>"${k[@]}" -n argocd logs "$POD" -c "$CONTAINER" --since=15m --tail=200</code>. Inspect previous container logs after a restart when available. Redact before sharing. Check all relevant replicas.</p>
+<p>Look for argocd_app_info on the application controller metrics endpoint. Inspect sync_status and health_status together with the observed revision and last operation. Verify actual Services and ports from the installed chart. A missing series could mean failed discovery, access or scraping.</p>
+<h2 id="9-argo-cd-health-versus-sync">9. Argo CD health versus sync</h2>
+<p><strong>Synced</strong> indicates desired-state comparison, while <strong>Healthy</strong> reflects supported resource health assessments. Both can be green during an application-level outage.</p>
+<p>Track OutOfSync age, sync failures, repo fetch failures, application health, cluster API connectivity and actual synthetic user checks.</p>
+<h2 id="10-applicationset-observability">10. ApplicationSet observability</h2>
+<p>Record generator type, target count, expected versus actual Applications, reconciliation errors, controller restarts and unexpected deletion events.</p>
+<p>Compare expected and observed Application names, owners, servers, namespaces and revisions with the independently approved inventory. A valid selector can replace a target without changing the count or causing a reconciliation error. Detect retained Applications separately from newly generated results.</p>
+<h2 id="11-kubernetes-infrastructure-metrics">11. Kubernetes infrastructure metrics</h2>
+<p>Track node Ready, CPU, memory, disk pressure, Pod Pending, restart counts, HPA, autoscaler, API server availability, kubelet, the configured DNS resolver, CNI, CSI, ingress/Gateway and PVC capacity.</p>
+<p>The scheduler uses resource requests for placement. CPU limits can cause throttling. For a CPU utilization HPA, check requests on all relevant containers and verify the resource metrics API. Scraping Prometheus alone does not provide an HPA metrics API.</p>
+<h2 id="12-prometheus-operator-monitoring">12. Prometheus Operator monitoring</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api-metrics
+  namespace: demo-staging
+  labels:
+    observability: demo-api
+    service_name: demo-api
+    environment: staging
+    cluster_id: eks-staging
+    provider: aws
+    region: us-east-1
+spec:
+  selector:
+    app: demo-api
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: demo-api
+  namespace: monitoring
+spec:
+  targetLabels: [service_name, environment, cluster_id, provider, region]
+  namespaceSelector:
+    matchNames: [demo-staging]
+  selector:
+    matchLabels:
+      observability: demo-api
+  endpoints:
+    - port: metrics
+      interval: 30s
+      path: /metrics</code></pre>
+<p>Reuse <a href="../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> resources if already present. Avoid a second scrape of the same endpoint. Substitute approved per-cluster labels. The demo-api Pod must expose /metrics on TCP 9090. This example uses HTTP on an isolated synthetic network. Restrict traffic to approved scrapers and configure trusted HTTPS when required.</p>
+<ol type="1">
+<li>Verify the installed Prometheus instance selects the monitoring namespace and ServiceMonitor labels. Add any required release label to the monitor.</li>
+<li>The monitor selects Services in demo-staging by observability. The Service selects Pods by app. The endpoint references the Service port name.</li>
+<li>Check EndpointSlices, discovery RBAC, source egress, destination ingress and scrape errors. Confirm the actual sample labels and one scrape per intended endpoint. A missing target differs from a discovered target with up equal to zero.</li>
+</ol>
+<h2 id="13-opentelemetry-collector">13. OpenTelemetry Collector</h2>
+<pre class="yaml" tabindex="0"><code>receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+  batch:
+    send_batch_size: 256
+    send_batch_max_size: 512
+    timeout: 5s
+exporters:
+  otlp_grpc:
+    endpoint: telemetry-gateway.example.internal:4317
+    tls:
+      insecure: false
+      ca_file: /etc/otel/tls/ca.crt
+      cert_file: /etc/otel/tls/client.crt
+      key_file: /etc/otel/tls/client.key
+    sending_queue:
+      enabled: true
+      queue_size: 100
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 60s
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_grpc]</code></pre>
+<p>Run this as a traces-only sidecar in a trusted test Pod. The local SDK sends plaintext OTLP/gRPC to 127.0.0.1:4317. There is no HTTP receiver here. Other Pods cannot use this loopback endpoint. A shared gateway needs its own reachable listener, client authentication, TLS and ingress controls.</p>
+<p>Use a pinned distribution with the otlp_grpc exporter. Some releases use otlp instead. Verify component names with the installed build and validate the file with its validate command before starting. Replace the gateway hostname and mount the CA, client certificate and private key read-only. Require the gateway to verify client identity and check that the server certificate covers the hostname. A successful config check cannot establish connectivity or trust.</p>
+<h2 id="14-collector-deployment-patterns">14. Collector deployment patterns</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Pattern</th>
+<th>Benefit</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DaemonSet</td>
+<td>Local node collection</td>
+<td>Node pressure</td>
+</tr>
+<tr class="even">
+<td>Deployment gateway</td>
+<td>Central filtering/batching</td>
+<td>Shared bottleneck</td>
+</tr>
+<tr class="odd">
+<td>Sidecar</td>
+<td>Per-workload isolation</td>
+<td>High overhead</td>
+</tr>
+<tr class="even">
+<td>Agent plus gateway</td>
+<td>Balanced topology</td>
+<td>More moving parts</td>
+</tr>
+</tbody>
+</table>
+</div><p>The batch trigger is 256 spans and the maximum batch size is 512 spans. Neither bounds bytes per span. Leave container memory headroom above the 256 MiB limiter setting. The limiter can refuse data and the in-memory queue can overflow or disappear on restart. Track accepted, refused, exported and failed spans plus queue occupancy. Test recovery after a bounded outage with a known input count. A successful retry can duplicate data. Compare distinct span IDs after draining.</p>
+<h2 id="15-promql-essentials">15. PromQL essentials</h2>
+<p>Use the <a href="../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> demo_requests_total counter. Initialize both good and bad outcome series for every target, increment exactly once per eligible request, and include timeouts in the bad outcome at the chosen measurement boundary. The classic latency histogram below is an additional application metric in seconds. Run each query separately.</p>
+<p><strong>Eligible requests per second</strong></p>
+<pre class="promql" tabindex="0"><code>sum by (cluster_id, environment, service_name) (
+  rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[5m])
+)</code></pre>
+<p><strong>Failed requests per second</strong></p>
+<pre class="promql" tabindex="0"><code>sum by (cluster_id, environment, service_name) (
+  rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[5m])
+)</code></pre>
+<p><strong>Estimated 99th percentile in seconds</strong></p>
+<pre class="promql" tabindex="0"><code>histogram_quantile(
+  0.99,
+  sum by (le, cluster_id, environment, service_name) (
+    rate(demo_request_duration_seconds_bucket{environment="staging",service_name="demo-api"}[5m])
+  )
+)</code></pre>
+<p>Apply rate before aggregation to handle counter resets per target. Keep le for classic histograms and use compatible cumulative bucket boundaries including +Inf across replicas. Native histograms use the histogram metric directly. Aggregate distributions before computing percentiles. Averaging Pod percentiles gives an invalid fleet estimate. Display observation volume with p99. Use the exact threshold bucket divided by count for a latency objective when the bucket exists.</p>
+<h2 id="16-alert-rule-example">16. Alert rule example</h2>
+<p>This native Prometheus rule warns when the five-minute bad fraction stays above 5% with at least 100 estimated requests per window. It complements <a href="../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a>'s multi-window SLO alert. Save the groups document as rules.yml. With Prometheus Operator, place groups under spec of a selected PrometheusRule.</p>
+<pre class="yaml" tabindex="0"><code>groups:
+  - name: demo-api
+    interval: 30s
+    rules:
+      - record: demo:eligible_requests:increase5m
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            increase(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[5m])
+          )
+      - alert: DemoApiHighErrorRate
+        expr: |
+          (
+            sum by (cluster_id, environment, service_name) (
+              increase(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[5m])
+            )
+            / demo:eligible_requests:increase5m{environment="staging",service_name="demo-api"}
+          ) &gt; 0.05
+          and on (cluster_id, environment, service_name)
+          (demo:eligible_requests:increase5m{environment="staging",service_name="demo-api"} &gt;= 100)
+        for: 10m
+        labels:
+          severity: warning
+          team: platform-sre
+        annotations:
+          summary: 'Demo API bad fraction above 5% on {{ $labels.cluster_id }}'
+          runbook_url: https://runbooks.example.internal/demo-api-errors</code></pre>
+<p>Replace the runbook URL with an accessible team resource. At 100 eligible requests, five failures do not exceed the threshold and six do. At 99 requests even a total outage is below the volume gate. Use an independent synthetic alert for sparse or silent services. Detect missing outcomes, missing targets and rule evaluation failures separately. Do not treat an absent warning as evidence of availability.</p>
+<p>Prometheus estimates increase at range boundaries. The pending timer starts at the first qualifying evaluation for each label set and resets when the condition disappears. A five-minute window can produce values before five full minutes of history exist. Alertmanager grouping and notification delays are additional. Check for label collisions if a rule engine injects extra labels.</p>
+<p>Run <code>promtool check rules rules.yml</code> and <code>promtool test rules tests.yml</code> with this synthetic fixture. EKS has six bad requests per hundred. AKS stays below threshold. The first check is inside the pending period.</p>
+<pre class="yaml" tabindex="0"><code>rule_files: [rules.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'demo_requests_total{cluster_id="eks-staging",environment="staging",service_name="demo-api",outcome="bad"}'
+        values: '0+6x40'
+      - series: 'demo_requests_total{cluster_id="eks-staging",environment="staging",service_name="demo-api",outcome="good"}'
+        values: '0+94x40'
+      - series: 'demo_requests_total{cluster_id="aks-staging",environment="staging",service_name="demo-api",outcome="bad"}'
+        values: '0+1x40'
+      - series: 'demo_requests_total{cluster_id="aks-staging",environment="staging",service_name="demo-api",outcome="good"}'
+        values: '0+99x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DemoApiHighErrorRate
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: DemoApiHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              cluster_id: eks-staging
+              environment: staging
+              service_name: demo-api
+              severity: warning
+              team: platform-sre
+            exp_annotations:
+              summary: Demo API bad fraction above 5% on eks-staging
+              runbook_url: https://runbooks.example.internal/demo-api-errors</code></pre>
+<h2 id="17-grafana-dashboard-design">17. Grafana dashboard design</h2>
+<p>Provide fleet overview, GitLab delivery, Argo CD reconciliation, Kubernetes health, ingress, application RED, database dependencies, security audit, backup and cost views.</p>
+<p>Every dashboard should include owner, datasource, time range, units, query links and relevant runbook. Prefer ratios and rates over raw counter values.</p>
+<h2 id="18-structured-application-logging">18. Structured application logging</h2>
+<pre class="json" tabindex="0"><code>{
+  "timestamp": "2026-10-15T10:00:00Z",
+  "level": "ERROR",
+  "service_name": "demo-api",
+  "environment": "staging",
+  "cluster_id": "eks-staging",
+  "release": "demo-2026-10-15",
+  "span_id": "0000000000000002",
+  "trace_id": "00000000000000000000000000000001",
+  "message": "dependency timeout",
+  "dependency": "synthetic-database",
+  "duration_ms": 1800
+}</code></pre>
+<p>This is application JSON. Map its fields explicitly to the backend's timestamp, severity, resource, trace ID and span ID fields. Use the active span context in real systems. Keep identifiers in searchable fields without creating a separate indexed log stream for each trace. Never log passwords, bearer tokens, session cookies or raw patient/customer data.</p>
+<h2 id="19-log-collection-and-retention">19. Log collection and retention</h2>
+<p>Use approved collectors and backends (for example Fluent Bit, OpenTelemetry Collector or provider agents). Set parsing, redaction, retention, access and storage tiers.</p>
+<p>Avoid infinite retry loops and unbounded disk buffers. Protect audit evidence from ordinary application operators.</p>
+<h2 id="20-distributed-tracing">20. Distributed tracing</h2>
+<p>Instrument ingress, API, database calls and queue consumers. Propagate W3C trace context and capture service/dependency span timing.</p>
+<p>For a synthetic synchronous request, the upstream caller can send this W3C traceparent header.</p>
+<pre class="text" tabindex="0"><code>00-00000000000000000000000000000001-0000000000000003-01</code></pre>
+<p>The API keeps the 32-hex trace ID and records the incoming 16-hex parent ID as its parent. Its new server span uses its own ID, illustrated by the log in Section 18. A downstream call propagates the current outgoing span ID. Neither ID may be all zeroes. Treat inbound context as untrusted and avoid credentials or personal data in baggage.</p>
+<p>Head sampling can discard a request before its error is known. For tail sampling route spans for a trace to the same decision instance and account for late spans, memory limits and decision latency. Tail sampling cannot recover spans already discarded upstream. A valid log trace ID does not guarantee a stored trace.</p>
+<h2 id="21-trace-propagation-failures">21. Trace propagation failures</h2>
+<p>Missing parent spans may indicate proxy header stripping, SDK mismatch, sampling, async context loss or exporter outage. Confirm propagation at each hop with a synthetic request.</p>
+<h2 id="22-synthetics-and-black-box-probes">22. Synthetics and black-box probes</h2>
+<p>Probe health and critical user workflows from approved regions. Distinguish liveness from real business transaction success.</p>
+<p>Use non-sensitive synthetic accounts and ensure tests do not mutate production data or create costly workloads.</p>
+<h2 id="23-security-and-audit-telemetry">23. Security and audit telemetry</h2>
+<p>Monitor cloud IAM changes, Kubernetes RBAC changes, GitLab protected branch events, Argo CD AppProject edits, ApplicationSet changes, admission denials and secret access failures.</p>
+<p>Preserve who, what, when, where and approved change reference. Audit logging must be tested, not assumed enabled.</p>
+<h2 id="24-telemetry-reliability-and-finops">24. Telemetry reliability and FinOps</h2>
+<p>Set sampling, retention, cardinality budgets, collector capacity, compression and egress constraints. For 20 targets with 10 existing series each, adding four values of a new dimension to every combination can grow 200 series to 800. At 30-second scrapes this changes the daily sample estimate from 576,000 to 2,304,000 before replication and recording rules. Estimate cost per provider and region.</p>
+<p>Monitoring infrastructure is production infrastructure: give it SLOs, backup/recovery procedures, ownership and safe change management.</p>
+<h2 id="25-operational-acceptance">25. Operational acceptance</h2>
+<p>The system should detect a synthetic bad rollout, identify its GitLab revision, show Argo CD drift/sync state, trace user latency to a dependency, retain cloud/Kubernetes audit context and support recovery with documented evidence.</p>
+<p>Before fault injection, document the healthy baseline, a single disposable target, time and resource limits, a rollback owner and an independent observation path. Stop if evidence disappears or a shared service is affected. Restore and verify baseline between tests.</p>
+<h2 id="26-lab-a--telemetry-inventory">26. Lab A — Telemetry inventory</h2>
+<ol type="1">
+<li>List GitLab, Argo CD, Kubernetes and app telemetry sources.</li>
+<li>Record provider, cluster and environment.</li>
+<li>Identify missing metrics/logs/traces/audit.</li>
+<li>Check retention and access.</li>
+<li>Review collector resources and costs.</li>
+<li>Archive redacted inventory.</li>
+</ol>
+<p><strong>Pass:</strong> coverage and ownership documented.</p>
+<h2 id="27-lab-b--gitlab-pipeline-instrumentation">27. Lab B — GitLab pipeline instrumentation</h2>
+<ol type="1">
+<li>Run protected synthetic pipeline.</li>
+<li>Record queue, execution and retry duration.</li>
+<li>Associate commit SHA and MR ID.</li>
+<li>Capture artifact digest.</li>
+<li>Simulate a failing test.</li>
+<li>Verify dashboard attribution.</li>
+</ol>
+<p><strong>Pass:</strong> delivery failure traceable to pipeline.</p>
+<h2 id="28-lab-c--argo-cd-metrics">28. Lab C — Argo CD metrics</h2>
+<ol type="1">
+<li>Inspect installed Argo CD chart/version.</li>
+<li>Discover actual metrics Services.</li>
+<li>Configure supported scraping.</li>
+<li>Change a tracked top-level annotation on a disposable Deployment under an approved self-heal pause.</li>
+<li>Observe sync and health metrics.</li>
+<li>Reconcile the approved revision and restore the prior self-heal setting.</li>
+</ol>
+<p><strong>Pass:</strong> reconciliation visible.</p>
+<h2 id="29-lab-d--applicationset-telemetry">29. Lab D — ApplicationSet telemetry</h2>
+<ol type="1">
+<li>Record expected target count.</li>
+<li>Reconcile disposable ApplicationSet.</li>
+<li>Observe generated Applications.</li>
+<li>Test a malformed selector and a valid same-count target substitution in offline copies.</li>
+<li>Require rejection of the malformed input and an inventory mismatch for the substituted destination.</li>
+<li>Restore inventory.</li>
+</ol>
+<p><strong>Pass:</strong> fleet placement anomalies observable.</p>
+<h2 id="30-lab-e--kubernetes-metrics">30. Lab E — Kubernetes metrics</h2>
+<ol type="1">
+<li>Inspect node and Pod metrics.</li>
+<li>Deploy synthetic resource-constrained workload.</li>
+<li>Confirm CPU requests, metrics availability, HPA bounds and quota before capped CPU demand.</li>
+<li>Observe requests, limits and HPA.</li>
+<li>Verify alerts.</li>
+<li>Remove workload.</li>
+</ol>
+<p><strong>Pass:</strong> saturation and scheduling correlated.</p>
+<h2 id="31-lab-f--prometheus-servicemonitor">31. Lab F — Prometheus ServiceMonitor</h2>
+<ol type="1">
+<li>Expose synthetic /metrics endpoint.</li>
+<li>Verify named Service port.</li>
+<li>Apply ServiceMonitor.</li>
+<li>Confirm target Up.</li>
+<li>On a disposable endpoint verify a scoped policy change blocks the scraper. Check for overlapping allows and confirm the discovered target reports up equal to zero.</li>
+<li>Restore and verify samples.</li>
+</ol>
+<p><strong>Pass:</strong> discovery and failure detection work.</p>
+<h2 id="32-lab-g--opentelemetry-collector">32. Lab G — OpenTelemetry collector</h2>
+<ol type="1">
+<li>Deploy supported collector.</li>
+<li>Configure OTLP receiver and TLS exporter.</li>
+<li>Generate synthetic spans.</li>
+<li>Inspect collector memory and queue.</li>
+<li>Simulate destination outage.</li>
+<li>Restore export and verify queue drain, deduplicated delivery, dropped spans and application latency.</li>
+</ol>
+<p><strong>Pass:</strong> telemetry pipeline bounded and resilient.</p>
+<h2 id="33-lab-h--structured-logs">33. Lab H — Structured logs</h2>
+<ol type="1">
+<li>Emit synthetic JSON application logs.</li>
+<li>Add service, cluster, release and trace_id.</li>
+<li>Verify parsing and search.</li>
+<li>Use a nonsecret sentinel in a disposable sensitive field before the redaction stage.</li>
+<li>Confirm the sentinel is absent from exported data, buffers and error paths while a benign control field survives.</li>
+<li>Check retention controls.</li>
+</ol>
+<p><strong>Pass:</strong> logs searchable without secret exposure.</p>
+<h2 id="34-lab-i--distributed-tracing">34. Lab I — Distributed tracing</h2>
+<ol type="1">
+<li>Instrument frontend and API.</li>
+<li>Propagate W3C trace context.</li>
+<li>Add synthetic slow dependency.</li>
+<li>Identify high-latency span.</li>
+<li>Correlate log by trace ID.</li>
+<li>Verify sampling and redaction.</li>
+</ol>
+<p><strong>Pass:</strong> latency root cause traceable.</p>
+<h2 id="35-lab-j--grafana-service-dashboard">35. Lab J — Grafana service dashboard</h2>
+<ol type="1">
+<li>Build RED panels.</li>
+<li>Add deployment revision annotation.</li>
+<li>Display error fraction and p99 latency.</li>
+<li>Link logs and traces.</li>
+<li>Link runbook.</li>
+<li>Review with service owner.</li>
+</ol>
+<p><strong>Pass:</strong> dashboard supports incident triage.</p>
+<h2 id="36-lab-k--alert-routing">36. Lab K — Alert routing</h2>
+<ol type="1">
+<li>Create staging error alert.</li>
+<li>Generate bounded synthetic 5xx classified as bad above the Section 16 threshold and volume gate for the full pending period.</li>
+<li>Verify threshold and duration.</li>
+<li>Confirm team routing.</li>
+<li>Recover workload.</li>
+<li>Check resolution in Prometheus and verify delivery if the receiver enables resolved notifications.</li>
+</ol>
+<p><strong>Pass:</strong> alerts actionable and deduplicated.</p>
+<h2 id="37-lab-l--synthetic-user-journey">37. Lab L — Synthetic user journey</h2>
+<ol type="1">
+<li>Create approved synthetic endpoint.</li>
+<li>Run regional black-box probe.</li>
+<li>Record TLS, DNS and request timing.</li>
+<li>Simulate endpoint failure.</li>
+<li>Verify alert.</li>
+<li>Restore and compare metrics.</li>
+</ol>
+<p><strong>Pass:</strong> user impact detectable.</p>
+<h2 id="38-lab-m--audit-correlation">38. Lab M — Audit correlation</h2>
+<ol type="1">
+<li>Use an approved disposable read-only Role change through the platform workflow and restore its previous state.</li>
+<li>Trigger denied cloud IAM access.</li>
+<li>Find GitLab/Argo CD change context.</li>
+<li>Correlate actor, cluster and timestamp.</li>
+<li>Verify audit retention.</li>
+<li>Archive redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> change history attributable.</p>
+<h2 id="39-lab-n--cardinality-and-cost">39. Lab N — Cardinality and cost</h2>
+<ol type="1">
+<li>Measure current series count and ingestion.</li>
+<li>Use a separate synthetic metric family with exactly four fixed label values, a series cap and an automatic stop time.</li>
+<li>Observe growth and cost proxy.</li>
+<li>Stop the fixture. Never drop a distinguishing label if doing so would merge separate time series into identical label sets.</li>
+<li>Check active series and ingestion after staleness. Historical series remain until retention removes them.</li>
+<li>Document guardrail.</li>
+</ol>
+<p><strong>Pass:</strong> cardinality explosion controlled.</p>
+<h2 id="40-lab-o--end-to-end-incident">40. Lab O — End-to-end incident</h2>
+<ol type="1">
+<li>Deploy synthetic bad revision through GitLab.</li>
+<li>Observe Argo CD sync and application regression.</li>
+<li>Trigger user-facing error alert.</li>
+<li>Trace failing request to dependency.</li>
+<li>Revert the affected cohort through a reviewed GitOps MR and manually sync where automation is disabled.</li>
+<li>Verify recovery and write RCA.</li>
+</ol>
+<p><strong>Pass:</strong> all telemetry supports a complete incident timeline.</p>
+<h2 id="41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Discovered target Down</td>
+<td>Endpoint, TLS or traffic failure</td>
+<td>Inspect last scrape error</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Metrics absent</td>
+<td>Exporter/port mismatch</td>
+<td>Inspect endpoint</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Metrics cardinality spikes</td>
+<td>Unbounded labels</td>
+<td>Bound dimensions at source</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Incorrect p99</td>
+<td>Histogram aggregation</td>
+<td>Correct query</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Argo CD metrics missing</td>
+<td>Component service/version</td>
+<td>Inspect chart</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>ApplicationSet drift invisible</td>
+<td>Missing target metric</td>
+<td>Add diff checks</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>GitLab pipeline dashboard empty</td>
+<td>No exporter/API</td>
+<td>Restore source</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Collector OOM</td>
+<td>Queue/batch pressure</td>
+<td>Bound memory</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>OTLP export fails</td>
+<td>TLS/endpoint/auth</td>
+<td>Repair trust</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Trace parent missing</td>
+<td>Context propagation</td>
+<td>Check sanitized context IDs</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Logs unparseable</td>
+<td>Schema mismatch</td>
+<td>Fix parser</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Secret appears in logs</td>
+<td>Redaction gap</td>
+<td>Contain and rotate</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Alerts never fire</td>
+<td>Query/route mismatch</td>
+<td>Test rule</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Alert storm</td>
+<td>Grouping/silence issue</td>
+<td>Tune routing</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Synthetics false positive</td>
+<td>Probe dependency</td>
+<td>Cross-check</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Cloud audit missing</td>
+<td>Sink/category disabled</td>
+<td>Restore collection</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Dashboard slow</td>
+<td>Expensive query</td>
+<td>Reduce cardinality</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Telemetry cost spike</td>
+<td>Retention/egress</td>
+<td>Apply budget</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="42-runbook--gitlab-pipeline-observability-incident">42. Runbook — GitLab pipeline observability incident</h2>
+<ol type="1">
+<li>Identify project, pipeline, runner and commit.</li>
+<li>Inspect queue time, runner health and job logs.</li>
+<li>Verify artifact digest and registry availability.</li>
+<li>Distinguish CI failure from Argo CD deployment failure.</li>
+<li>Restore scoped runner or pipeline dependency.</li>
+<li>Confirm new synthetic job succeeds.</li>
+<li>Document RCA.</li>
+</ol>
+<h2 id="43-runbook--argo-cd-reconciliation-monitoring-failure">43. Runbook — Argo CD reconciliation monitoring failure</h2>
+<ol type="1">
+<li>Identify affected controller and cluster.</li>
+<li>Check Argo CD component health and metrics Services.</li>
+<li>Inspect repo-server and controller logs.</li>
+<li>Verify scrape permissions and NetworkPolicy.</li>
+<li>Restore metrics without altering app desired state.</li>
+<li>Test OutOfSync detection.</li>
+<li>Record evidence.</li>
+</ol>
+<h2 id="44-runbook--metrics-or-collector-outage">44. Runbook — metrics or collector outage</h2>
+<ol type="1">
+<li>Determine affected signals and clusters.</li>
+<li>Inspect collector Pods, CPU, memory and queues.</li>
+<li>Verify endpoints, TLS, credentials and egress.</li>
+<li>Restore provider-local critical alerts.</li>
+<li>Apply bounded retry/memory configuration.</li>
+<li>Generate synthetic metrics/traces.</li>
+<li>Document missing-data window.</li>
+</ol>
+<h2 id="45-runbook--distributed-tracing-gap">45. Runbook — distributed tracing gap</h2>
+<ol type="1">
+<li>Identify service and trace propagation boundary.</li>
+<li>Inspect W3C trace context at each hop.</li>
+<li>Verify SDK sampling and exporter status.</li>
+<li>Restore context and secure export.</li>
+<li>Generate synthetic transaction.</li>
+<li>Confirm full span tree and log correlation.</li>
+<li>Record prevention.</li>
+</ol>
+<h2 id="46-runbook--alert-noise-or-blind-spot">46. Runbook — alert noise or blind spot</h2>
+<ol type="1">
+<li>Identify service SLI and alert rule.</li>
+<li>Review numerator, denominator and windows.</li>
+<li>Inspect routing, grouping and inhibition.</li>
+<li>Test synthetic degradation.</li>
+<li>Tune thresholds without hiding user impact.</li>
+<li>Verify alert resolution and configured receiver behavior.</li>
+<li>Update runbook.</li>
+</ol>
+<h2 id="47-runbook--telemetry-data-exposure">47. Runbook — telemetry data exposure</h2>
+<ol type="1">
+<li>Contain affected logs/traces and restrict access.</li>
+<li>Identify secret or sensitive field and affected retention.</li>
+<li>Rotate exposed credentials through approved security process.</li>
+<li>Repair application redaction and collector filters.</li>
+<li>Verify negative tests.</li>
+<li>Preserve compliant audit evidence.</li>
+<li>Complete incident review.</li>
+</ol>
+<h2 id="48-evidence-template">48. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change/incident ID:
+GitLab pipeline, MR, commit and artifact digest:
+Argo CD ApplicationSet/Application and revision:
+Provider, region, cluster, namespace and service:
+Metric source, query and retention:
+Log source, parsing and redaction:
+Trace ID, sampling and dependency:
+Synthetic check and endpoint:
+Alert rule, threshold and routing:
+Audit event and actor:
+Collector status and missing-data window:
+Recovery timeline and SLO:
+Cost, owner and approval:</code></pre>
+<h2 id="49-scored-observability-readiness">49. Scored observability readiness</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Architecture and source inventory</td>
+<td style="text-align: right;">15</td>
+<td>Ownership and topology</td>
+</tr>
+<tr class="even">
+<td>Metrics and GitOps monitoring</td>
+<td style="text-align: right;">20</td>
+<td>Prometheus/Argo CD</td>
+</tr>
+<tr class="odd">
+<td>Logs, traces and correlation</td>
+<td style="text-align: right;">20</td>
+<td>End-to-end trace</td>
+</tr>
+<tr class="even">
+<td>Dashboards and synthetics</td>
+<td style="text-align: right;">15</td>
+<td>User-facing health</td>
+</tr>
+<tr class="odd">
+<td>Alerting and incident response</td>
+<td style="text-align: right;">20</td>
+<td>Synthetic failure</td>
+</tr>
+<tr class="even">
+<td>Security, cost and recovery</td>
+<td style="text-align: right;">10</td>
+<td>Redaction and budget</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 with mandatory gates: user-impacting outage detectable, GitOps change traceable, sensitive fields redacted, required audit logs available and critical alerts not dependent on a single telemetry backend.</p>
+<h2 id="50-final-acceptance-checklist">50. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">GitLab, Argo CD, Kubernetes and application signals inventoried.</label></li>
+<li><label><input type="checkbox">Provider/cluster/environment label contract enforced.</label></li>
+<li><label><input type="checkbox">Prometheus targets and Argo CD metrics verified.</label></li>
+<li><label><input type="checkbox">ApplicationSet target count monitored.</label></li>
+<li><label><input type="checkbox">OpenTelemetry collector bounded and secured.</label></li>
+<li><label><input type="checkbox">Structured logs parsed and redacted.</label></li>
+<li><label><input type="checkbox">Distributed traces correlate dependencies.</label></li>
+<li><label><input type="checkbox">Grafana dashboards include release annotations.</label></li>
+<li><label><input type="checkbox">Synthetic checks validate user journeys.</label></li>
+<li><label><input type="checkbox">Alerts tested and routed to owners.</label></li>
+<li><label><input type="checkbox">Cloud and Kubernetes audit evidence collected.</label></li>
+<li><label><input type="checkbox">Telemetry failure and cardinality limits tested.</label></li>
+<li><label><input type="checkbox">Fifteen hands-on labs completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Six production runbooks validated.</label></li>
+<li><label><input type="checkbox">Readiness score signed off.</label></li>
+</ul>
+<h2 id="51-knowledge-check">51. Knowledge check</h2>
+<ol type="1">
+<li>How do metrics, logs and traces complement each other?</li>
+<li>Why does Argo CD Synced not prove user-facing availability?</li>
+<li>What labels should be normalized across EKS, AKS and GKE?</li>
+<li>Why are unbounded metric labels dangerous?</li>
+<li>How does a ServiceMonitor select scrape targets?</li>
+<li>What does the OpenTelemetry Collector memory limiter protect?</li>
+<li>How can you correlate a GitLab release with a slow request?</li>
+<li>Why do you need independent synthetic checks?</li>
+<li>How should audit data be protected from ordinary application operators?</li>
+<li>What happens when central telemetry aggregation fails?</li>
+</ol>
+<h2 id="52-references">52. References</h2>
+<ul>
+<li><p><a href="https://docs.gitlab.com/runner/monitoring/">GitLab Runner monitoring</a></p></li>
+<li><p><a href="https://prometheus-operator.dev/docs/api-reference/api/">Prometheus Operator API</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus alert state</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/collector/configuration/">Collector configuration</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/collector/resiliency/">Collector resiliency</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/collector/deploy/gateway/">Gateway trace routing</a></p></li>
+<li><p><a href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/specs/otel/logs/data-model/">OpenTelemetry log fields</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/specs/semconv/resource/deployment-environment/">Deployment environment attributes</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">Kubernetes log options</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Prometheus rule unit testing</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/">OpenTelemetry</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/collector/">OpenTelemetry Collector</a></p></li>
+<li><p><a href="https://prometheus.io/docs/">Prometheus</a></p></li>
+<li><p><a href="https://prometheus.io/docs/alerting/latest/overview/">Prometheus alerting</a></p></li>
+<li><p><a href="https://grafana.com/docs/grafana/latest/">Grafana</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD metrics</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/">Argo CD ApplicationSet</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/cluster-administration/observability/">Kubernetes observability</a></p></li>
+<li><p><a href="https://sre.google/workbook/table-of-contents/">Google SRE workbook</a></p></li>
+</ul>
+<hr>
+<p><strong>Chapter 086 complete — Part 18 started.</strong></p>
+<hr>
+<p><a href="../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.html">← Previous · 085</a> · <a href="../index.html">GitOps index</a> · <a href="087-gitops-slis-slos-error-budgets-reliability-alerting.html">Next · 087 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md">Markdown source</a></footer></main></div></body></html>

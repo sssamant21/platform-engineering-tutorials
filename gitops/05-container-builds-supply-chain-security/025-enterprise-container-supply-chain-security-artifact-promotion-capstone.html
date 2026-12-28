@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 025 — Enterprise Container Supply-Chain Security and Artifact Promotion Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-learning-outcomes">2. Learning outcomes</a><a href="#3-end-to-end-architecture">3. End-to-end architecture</a><a href="#4-deliverables">4. Deliverables</a><a href="#5-capstone-repository-structure">5. Capstone repository structure</a><a href="#6-application-and-secure-image">6. Application and secure image</a><a href="#7-offline-promotion-policy-environment-rules">7. Offline promotion policy: environment rules</a><a href="#8-offline-release-evidence">8. Offline release evidence</a><a href="#9-offline-policy-evaluator">9. Offline policy evaluator</a><a href="#10-policy-unit-and-failure-injection-tests">10. Policy unit and failure-injection tests</a><a href="#11-generate-a-digest-only-promotion-plan">11. Generate a digest-only promotion plan</a><a href="#12-gitlab-ci--offline-acceptance-pipeline">12. GitLab CI — offline acceptance pipeline</a><a href="#13-authorized-integration-track-build-scan-sbom-and-sign">13. Authorized integration track: build, scan, SBOM and sign</a><a href="#14-gitops-deployment-model">14. GitOps deployment model</a><a href="#15-enterprise-failure-injection-matrix">15. Enterprise failure-injection matrix</a><a href="#16-sre-incident-simulation">16. SRE incident simulation</a><a href="#17-operations-runbook">17. Operations runbook</a><a href="#18-operational-reliability-metrics">18. Operational reliability metrics</a><a href="#19-acceptance-scoring">19. Acceptance scoring</a><a href="#20-evidence-worksheet">20. Evidence worksheet</a><a href="#21-knowledge-checks">21. Knowledge checks</a><a href="#22-part-05-completion">22. Part 05 completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-025--enterprise-container-supply-chain-security-and-artifact-promotion-capstone">Chapter 025 — Enterprise Container Supply-Chain Security and Artifact Promotion Capstone</h1>
+<p><strong>Part 05 — Final Capstone</strong> | <strong>Chapter 025 / 100</strong><br>
+<strong>Audience:</strong> SRE, platform engineering, DevSecOps, CI/CD and release operations<br>
+<strong>Scope:</strong> GitLab CI → secure OCI build → registry digest → SBOM and vulnerability scan → signing and provenance → policy gates → reviewed GitOps promotion<br>
+<strong>Reference environment:</strong> Dev, Test, Staging and Production are separate namespaces in the <strong>same</strong> Kubernetes cluster, rendered from Helm charts and reconciled by separate Argo CD Applications. Labs do not deploy to production.</p>
+<blockquote>
+<p><strong>Safety:</strong> All names are synthetic. Use disposable repositories and a test registry. Never use production signing keys, expose secrets in CI logs, give MR runners write access to release repositories, or bypass admission controls to make the lab pass. The self-contained offline policy exercise deliberately uses simulated evidence; it is <strong>not</strong> production-grade cryptographic verification.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>As the release-platform SRE, establish a traceable and enforceable supply-chain workflow that answers:</p>
+<ul>
+<li>Which source commit produced this artifact?</li>
+<li>Which isolated builder created it?</li>
+<li>Which registry manifest/index digest identifies the exact image?</li>
+<li>What components and vulnerabilities were present at scan time?</li>
+<li>Who signed the image and attested to its origin?</li>
+<li>Who approved each promotion?</li>
+<li>Is the <strong>same</strong> image digest deployed across environments?</li>
+<li>Can the team safely reject, quarantine and roll back a compromised release?</li>
+</ul>
+<p>This capstone combines Chapters 021–024. It has an <strong>offline runnable acceptance track</strong> and an <strong>optional authorized registry integration track</strong>. Do not confuse a simulated pass with completion of the integration track.</p>
+<h2 id="2-learning-outcomes">2. Learning outcomes</h2>
+<ol type="1">
+<li>Build a non-root multi-stage container image and validate its runtime.</li>
+<li>Generate CycloneDX/SPDX SBOMs and vulnerability reports.</li>
+<li>Sign an immutable image digest and verify signatures and attestations.</li>
+<li>Apply explicit release gates with environment-specific approvals.</li>
+<li>Produce a consistent digest promotion plan for four namespaces.</li>
+<li>Run negative tests for tampering, missing evidence, stale scans and approval failures.</li>
+<li>Investigate registry, builder, scanner, signer and GitOps failures.</li>
+<li>Complete a documented operational readiness assessment with evidence.</li>
+</ol>
+<h2 id="3-end-to-end-architecture">3. End-to-end architecture</h2>
+<figure><img src="../flow-025-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["MR checks and approved merge"] --&gt; B["Isolated build publishes one digest"]
+    B --&gt; C["Platform SBOMs and scan"]
+    B --&gt; D["Signature and builder provenance"]
+    C --&gt; E["Verify evidence for that digest"]
+    D --&gt; E
+    E --&gt; F["Dev review and validation"]
+    F --&gt; G["Test acceptance"]
+    G --&gt; H["Staging readiness"]
+    H --&gt; I["Production approval"]
+    I --&gt; J["Reconcile and verify SLOs"]</code></pre>
+</details></figure><p>The promotion arrows are logical approval progression, not separate clusters. All four namespaces share cluster-level failure domains; use stronger isolation for production-critical workloads.</p>
+<h2 id="4-deliverables">4. Deliverables</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Deliverable</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Secure OCI image</td>
+<td>Dockerfile, image digest, runtime UID and health test</td>
+</tr>
+<tr class="even">
+<td>Registry record</td>
+<td>Actual immutable digest and platform metadata</td>
+</tr>
+<tr class="odd">
+<td>SBOM</td>
+<td>CycloneDX and SPDX files bound to artifact</td>
+</tr>
+<tr class="even">
+<td>Vulnerability scan</td>
+<td>Tool/database versions, findings and policy decision</td>
+</tr>
+<tr class="odd">
+<td>Signature</td>
+<td>Verified trusted signing identity</td>
+</tr>
+<tr class="even">
+<td>Provenance</td>
+<td>Verified subject, source and trusted builder</td>
+</tr>
+<tr class="odd">
+<td>Release manifest</td>
+<td>Digest, source commit, evidence references</td>
+</tr>
+<tr class="even">
+<td>Promotion policy</td>
+<td>Enforced gates, approvals and freshness</td>
+</tr>
+<tr class="odd">
+<td>GitOps change</td>
+<td>Reviewed digest-only environment change</td>
+</tr>
+<tr class="even">
+<td>Operations runbook</td>
+<td>Failure triage, quarantine, rollback</td>
+</tr>
+<tr class="odd">
+<td>Acceptance report</td>
+<td>Negative tests, evidence and reviewer decision</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="5-capstone-repository-structure">5. Capstone repository structure</h2>
+<pre class="text" tabindex="0"><code>demo-supply-chain/
+├── .gitlab-ci.yml
+├── Dockerfile
+├── .dockerignore
+├── README.md
+├── src/
+│   ├── __init__.py
+│   └── server.py
+├── tests/
+│   ├── test_server.py
+│   └── test_release.py
+├── policy/
+│   ├── __init__.py
+│   ├── evaluate.py
+│   └── environments.json
+├── evidence/
+│   ├── approved.json
+│   └── rejected.json
+├── scripts/
+│   ├── __init__.py
+│   └── promotion_plan.py
+└── docs/
+    └── OPERATIONS-RUNBOOK.md</code></pre>
+<p>Use Python 3.12 and Bash in a fresh disposable directory. Create the folders shown above and empty <code>src/__init__.py</code>, <code>policy/__init__.py</code> and <code>scripts/__init__.py</code>. Save each example at the indicated path. The offline track uses sections 6–12 without Docker. The HTTP server is for local training only.</p>
+<h2 id="6-application-and-secure-image">6. Application and secure image</h2>
+<p><code>src/server.py</code>:</p>
+<pre class="python" tabindex="0"><code>import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+def response(path):
+    if path == "/healthz":
+        return 200, {"status": "ok"}
+    return 404, {"error": "not found"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        status, body = response(self.path)
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+if __name__ == "__main__":
+    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()</code></pre>
+<p><code>tests/test_server.py</code>:</p>
+<pre class="python" tabindex="0"><code>import unittest
+from src.server import response
+
+
+class AppTests(unittest.TestCase):
+    def test_health(self):
+        self.assertEqual(response("/healthz"), (200, {"status": "ok"}))
+
+    def test_missing(self):
+        self.assertEqual(response("/missing")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p><code>Dockerfile</code>:</p>
+<pre class="dockerfile" tabindex="0"><code># syntax=docker/dockerfile:1
+# Training base tag; production should pin a reviewed digest.
+FROM python:3.12-slim AS build
+WORKDIR /build
+COPY src/__init__.py src/server.py ./src/
+RUN python -m compileall -q src
+
+FROM python:3.12-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY --from=build /build/src/__init__.py /build/src/server.py /app/src/
+USER 65532:65532
+EXPOSE 8080
+CMD ["python", "-m", "src.server"]</code></pre>
+<p><code>.dockerignore</code>:</p>
+<pre class="dockerignore" tabindex="0"><code>**
+!Dockerfile
+!src/
+src/**
+!src/__init__.py
+!src/server.py</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-supply-chain
+
+Disposable Chapter 025 container supply-chain capstone.
+Offline tests use synthetic evidence; real artifact verification is separate.</code></pre>
+<h3 id="local-application-verification">Local application verification</h3>
+<pre class="bash" tabindex="0"><code>python -B -m unittest discover -s tests -p test_server.py -v</code></pre>
+<p>Expect two passing tests. Section 13 builds and runs the image once for the optional integration track. The builder stage checks syntax. Only the source modules enter the runtime stage.</p>
+<h2 id="7-offline-promotion-policy-environment-rules">7. Offline promotion policy: environment rules</h2>
+<p><code>policy/environments.json</code>:</p>
+<pre class="json" tabindex="0"><code>{
+  "demo-dev": {
+    "max_scan_age_hours": 72,
+    "required_roles": [
+      "engineering-owner"
+    ]
+  },
+  "demo-test": {
+    "max_scan_age_hours": 48,
+    "required_roles": [
+      "test-owner"
+    ]
+  },
+  "demo-staging": {
+    "max_scan_age_hours": 24,
+    "required_roles": [
+      "release-owner",
+      "test-owner"
+    ]
+  },
+  "demo-prod": {
+    "max_scan_age_hours": 12,
+    "required_roles": [
+      "release-owner",
+      "operations-owner"
+    ]
+  }
+}</code></pre>
+<p>These training rules use Chapter 024’s role names and maximum scan ages. The capstone combines the four stage records in one synthetic release snapshot. Each decision checks the selected stage and all its predecessors. A stage’s <code>checks_passed</code> represents its recorded validation result. A full plan replays completed decisions for review. It cannot grant future approvals.</p>
+<h2 id="8-offline-release-evidence">8. Offline release evidence</h2>
+<p><code>evidence/approved.json</code>:</p>
+<pre class="json" tabindex="0"><code>{
+  "release_id": "demo-025",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "image": "registry.example.com/training/demo-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "trusted_builder": true,
+  "tests_passed": true,
+  "scan_completed": true,
+  "scan_age_hours": 2,
+  "critical_findings": 0,
+  "high_findings": 0,
+  "sbom_verified": true,
+  "signature_verified": true,
+  "provenance_verified": true,
+  "source_verified": true,
+  "provenance_commit": "0123456789abcdef0123456789abcdef01234567",
+  "approved_exceptions": [],
+  "stages": {
+    "demo-dev": {
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "approvals": [
+        "engineering-owner"
+      ],
+      "checks_passed": true
+    },
+    "demo-test": {
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "approvals": [
+        "test-owner"
+      ],
+      "checks_passed": true
+    },
+    "demo-staging": {
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "approvals": [
+        "release-owner",
+        "test-owner"
+      ],
+      "checks_passed": true
+    },
+    "demo-prod": {
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "approvals": [
+        "release-owner",
+        "operations-owner"
+      ],
+      "checks_passed": true
+    }
+  }
+}</code></pre>
+<p><code>evidence/rejected.json</code>:</p>
+<pre class="json" tabindex="0"><code>{
+  "release_id": "demo-025-bad",
+  "source_commit": "not-a-commit",
+  "image": "registry.example.com/training/demo-app:latest",
+  "image_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "trusted_builder": false,
+  "tests_passed": false,
+  "scan_completed": false,
+  "scan_age_hours": 999,
+  "critical_findings": 1,
+  "high_findings": 4,
+  "sbom_verified": false,
+  "signature_verified": false,
+  "provenance_verified": false,
+  "source_verified": false,
+  "provenance_commit": "0123456789abcdef0123456789abcdef01234567",
+  "approved_exceptions": [],
+  "stages": {}
+}</code></pre>
+<p><strong>Critical trust limitation:</strong> These JSON records are untrusted fixtures. A production release gate must fetch evidence from trusted registry, scanner, signing, GitLab approval and build APIs, verify its cryptographic/identity binding and calculate freshness from authoritative timestamps. No self-reported boolean is proof of a signature or trusted build.</p>
+<h2 id="9-offline-policy-evaluator">9. Offline policy evaluator</h2>
+<p><code>policy/evaluate.py</code>:</p>
+<pre class="python" tabindex="0"><code>import json
+import re
+import sys
+from pathlib import Path
+
+DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+REPOSITORY = "registry.example.com/training/demo-app"
+ORDER = ("demo-dev", "demo-test", "demo-staging", "demo-prod")
+ROLES = {"engineering-owner", "test-owner", "release-owner", "operations-owner"}
+
+REQUIRED_FLAGS = (
+    "trusted_builder",
+    "tests_passed",
+    "scan_completed",
+    "sbom_verified",
+    "signature_verified",
+    "provenance_verified",
+    "source_verified",
+)
+
+
+def evaluate(record, environment, policy):
+    if environment not in ORDER:
+        return ["unknown environment"]
+    failures = []
+    for stage in ORDER[:ORDER.index(environment) + 1]:
+        failures.extend(f"{stage}: {reason}" for reason in check_stage(record, stage, policy))
+    return failures
+
+
+def check_stage(record, environment, policy):
+    errors = []
+    if environment not in ORDER or not isinstance(policy, dict):
+        return ["unknown environment or invalid policy"]
+    config = policy.get(environment)
+    if not isinstance(config, dict):
+        return ["missing environment configuration"]
+    limit = config.get("max_scan_age_hours")
+    roles = config.get("required_roles")
+    if (type(limit) is not int or limit &lt;= 0 or
+            not isinstance(roles, list) or not roles or
+            any(not isinstance(role, str) or role not in ROLES for role in roles) or
+            len(set(roles)) != len(roles)):
+        return ["invalid policy configuration"]
+    if not isinstance(record, dict):
+        return ["release evidence must be an object"]
+    release = record.get("release_id")
+    if not isinstance(release, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", release):
+        errors.append("invalid release ID")
+    commit = record.get("source_commit")
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        errors.append("expected a 40-character Git SHA-1 ID")
+    if record.get("provenance_commit") != commit:
+        errors.append("provenance commit mismatch")
+    digest = record.get("image_digest")
+    if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        errors.append("invalid promoted digest")
+    elif record.get("image") != f"{REPOSITORY}@{digest}":
+        errors.append("unexpected repository or digest")
+    for flag in REQUIRED_FLAGS:
+        if record.get(flag) is not True:
+            errors.append(f"required gate failed: {flag}")
+
+    age = record.get("scan_age_hours")
+    if type(age) not in (int, float) or not (0 &lt;= age &lt;= limit):
+        errors.append("scan missing, invalid or too old")
+
+    for severity in ("critical_findings", "high_findings"):
+        count = record.get(severity)
+        if type(count) is not int or count != 0:
+            errors.append(f"disallowed or invalid {severity}")
+
+    exceptions = record.get("approved_exceptions")
+    if exceptions != []:
+        errors.append("training policy does not support exceptions")
+
+    stages = record.get("stages")
+    if not isinstance(stages, dict) or set(stages) - set(ORDER):
+        return errors + ["invalid stage map"]
+    stage = stages.get(environment)
+    if not isinstance(stage, dict):
+        return errors + ["missing stage"]
+    if stage.get("digest") != digest or stage.get("checks_passed") is not True:
+        errors.append("stage digest mismatch or failed checks")
+    approvals = stage.get("approvals")
+    if (not isinstance(approvals, list) or
+            any(not isinstance(role, str) for role in approvals) or
+            len(approvals) != len(roles) or set(approvals) != set(roles)):
+        errors.append("expected each required role exactly once")
+
+    return errors
+
+
+def unique_fields(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate JSON field")
+        obj[key] = value
+    return obj
+
+
+def reject_constant(value):
+    raise ValueError("invalid JSON number")
+
+
+def load(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"),
+                      object_pairs_hook=unique_fields, parse_constant=reject_constant)
+
+
+def load_policy():
+    return load(Path(__file__).with_name("environments.json"))
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: evaluate.py &lt;evidence.json&gt; &lt;environment&gt;")
+
+    try:
+        evidence = load(sys.argv[1])
+        policy = load_policy()
+    except (ValueError, OSError, RecursionError) as exc:
+        print("DENY: cannot read policy or evidence:", exc, file=sys.stderr)
+        raise SystemExit(2)
+    errors = evaluate(evidence, sys.argv[2], policy)
+    if errors:
+        for error in errors:
+            print("DENY:", error)
+        raise SystemExit(1)
+    print("ALLOW: synthetic release record satisfies training policy")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<h2 id="10-policy-unit-and-failure-injection-tests">10. Policy unit and failure-injection tests</h2>
+<p><code>tests/test_release.py</code>:</p>
+<pre class="python" tabindex="0"><code>import copy
+import json
+import unittest
+from pathlib import Path
+from policy.evaluate import evaluate, load_policy
+
+ROOT = Path(__file__).resolve().parents[1]
+GOOD = json.loads((ROOT / "evidence/approved.json").read_text(encoding="utf-8"))
+BAD = json.loads((ROOT / "evidence/rejected.json").read_text(encoding="utf-8"))
+
+
+class ReleasePolicyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.policy = load_policy()
+
+    def deny(self, **updates):
+        record = copy.deepcopy(GOOD)
+        record.update(updates)
+        self.assertTrue(evaluate(record, "demo-prod", self.policy))
+
+    def test_valid_release(self):
+        self.assertEqual(evaluate(GOOD, "demo-prod", self.policy), [])
+
+    def test_rejected_fixture(self):
+        self.assertTrue(evaluate(BAD, "demo-prod", self.policy))
+
+    def test_mutable_tag(self):
+        self.deny(image="registry.example.com/training/demo-app:latest")
+
+    def test_digest_mismatch(self):
+        self.deny(image_digest="sha256:" + "b" * 64)
+
+    def test_untrusted_builder(self):
+        self.deny(trusted_builder=False)
+
+    def test_missing_tests(self):
+        self.deny(tests_passed=False)
+
+    def test_scanner_error(self):
+        self.deny(scan_completed=False)
+
+    def test_stale_scan(self):
+        self.deny(scan_age_hours=13)
+
+    def test_critical_finding(self):
+        self.deny(critical_findings=1)
+
+    def test_missing_sbom(self):
+        self.deny(sbom_verified=False)
+
+    def test_invalid_signature(self):
+        self.deny(signature_verified=False)
+
+    def test_invalid_provenance(self):
+        self.deny(provenance_verified=False)
+
+    def test_unverified_source(self):
+        self.deny(source_verified=False)
+
+    def test_missing_approver(self):
+        stages = copy.deepcopy(GOOD["stages"])
+        stages["demo-prod"]["approvals"] = ["release-owner"]
+        self.deny(stages=stages)
+
+    def test_wrong_repository(self):
+        self.deny(image="other.invalid/demo@" + GOOD["image_digest"])
+
+    def test_wrong_commit(self):
+        self.deny(source_commit="b" * 40)
+
+    def test_missing_release(self):
+        self.deny(release_id="")
+
+    def test_wrong_roles(self):
+        for roles in [["x", "y"], ["release-owner", "release-owner "],
+                      ["release-owner", "release-owner"]]:
+            stages = copy.deepcopy(GOOD["stages"])
+            stages["demo-prod"]["approvals"] = roles
+            self.deny(stages=stages)
+
+    def test_each_stage(self):
+        for env in self.policy:
+            with self.subTest(env=env):
+                stages = copy.deepcopy(GOOD["stages"])
+                stages[env]["digest"] = "sha256:" + "b" * 64
+                self.deny(stages=stages)
+                stages[env].update(digest=GOOD["image_digest"], checks_passed=False)
+                self.deny(stages=stages)
+                del stages[env]
+                self.deny(stages=stages)
+
+    def test_age_boundaries(self):
+        for env, rules in self.policy.items():
+            limit = rules["max_scan_age_hours"]
+            self.assertEqual(evaluate(dict(GOOD, scan_age_hours=limit), env, self.policy), [])
+            self.assertTrue(evaluate(dict(GOOD, scan_age_hours=limit+1), env, self.policy))
+
+    def test_invalid_types(self):
+        self.deny(scan_age_hours=True)
+        self.deny(high_findings=False)
+        self.deny(source_commit=int("1" * 40))
+        self.deny(stages=None)
+
+    def test_risk_policy(self):
+        self.deny(high_findings=1)
+        self.deny(approved_exceptions=["unreviewed"])
+
+    def test_unknown_environment(self):
+        self.assertTrue(evaluate(GOOD, "demo-unknown", self.policy))
+
+    def test_malformed_scan_age(self):
+        self.deny(scan_age_hours="today")
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p>Execute:</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  python -m unittest discover -s tests -v
+  python policy/evaluate.py evidence/approved.json demo-prod
+  status=0
+  python policy/evaluate.py evidence/rejected.json demo-prod || status=$?
+  test "$status" -eq 1
+)</code></pre>
+<p>Expected: <strong>26 tests</strong> pass (2 application and 24 policy tests). Approval returns 0, denial returns 1 and unreadable or malformed JSON returns 2.</p>
+<p>For a clean CI pipeline, assert rejection within tests; do not run the rejected fixture as an unguarded success-path job.</p>
+<h2 id="11-generate-a-digest-only-promotion-plan">11. Generate a digest-only promotion plan</h2>
+<p><code>scripts/promotion_plan.py</code>:</p>
+<pre class="python" tabindex="0"><code>import json
+import sys
+from policy.evaluate import ORDER, evaluate, load, load_policy
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: python -m scripts.promotion_plan &lt;evidence.json&gt;")
+
+    try:
+        evidence = load(sys.argv[1])
+        policy = load_policy()
+    except (ValueError, OSError, RecursionError) as exc:
+        print("DENY:", exc, file=sys.stderr)
+        raise SystemExit(2)
+    for env in ORDER:
+        failures = evaluate(evidence, env, policy)
+        if failures:
+            raise SystemExit(f"DENY {env}: {', '.join(failures)}")
+
+    plan = {
+        "synthetic": True,
+        "release_id": evidence["release_id"],
+        "image": evidence["image"],
+        "source_commit": evidence["source_commit"],
+        "environments": [
+            {
+                "namespace": env,
+                "image": evidence["image"],
+                "action": "open-reviewed-gitops-merge-request",
+            }
+            for env in ORDER
+        ],
+    }
+    print(json.dumps(plan, indent=2))
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p>Run from the repository root:</p>
+<pre class="bash" tabindex="0"><code>python -m scripts.promotion_plan evidence/approved.json</code></pre>
+<p>Expected: a JSON plan for four namespaces, each referencing <strong>exactly the same digest</strong>. This is a planning artifact only; it does not create GitLab MRs, change Helm values, trigger Argo CD or approve production.</p>
+<h2 id="12-gitlab-ci--offline-acceptance-pipeline">12. GitLab CI — offline acceptance pipeline</h2>
+<p><code>.gitlab-ci.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules: &amp;lab_rules
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages: [syntax, test, policy, evidence]
+
+default:
+  image: python:3.12-slim
+  tags: [mr-validation]
+
+syntax:
+  rules: *lab_rules
+  stage: syntax
+  script:
+    - python -m compileall -q src tests policy scripts
+
+unit_and_policy_tests:
+  rules: *lab_rules
+  stage: test
+  needs:
+    - job: syntax
+      artifacts: false
+  script:
+    - python -m unittest discover -s tests -v
+
+synthetic_policy_gate:
+  rules: *lab_rules
+  stage: policy
+  needs:
+    - job: unit_and_policy_tests
+      artifacts: false
+  script:
+    - python policy/evaluate.py evidence/approved.json demo-prod
+    - |
+      status=0
+      python policy/evaluate.py evidence/rejected.json demo-prod || status=$?
+      test "$status" -eq 1
+
+promotion_plan:
+  rules: *lab_rules
+  stage: evidence
+  needs:
+    - job: synthetic_policy_gate
+      artifacts: false
+  script:
+    - python -m scripts.promotion_plan evidence/approved.json &gt; promotion-plan.json
+  artifacts:
+    paths:
+      - promotion-plan.json
+    expire_in: 7 days</code></pre>
+<p>Use a nonprivileged <code>mr-validation</code> runner eligible for both sources. A job can receive write credentials for its own GitLab registry. Keep the release repository separate and verify the effective permissions. This pipeline validates synthetic evidence only. It does not build, scan, sign, publish or promote a real artifact. Its green result proves only that synthetic acceptance tests pass. A production pipeline requires independently governed trusted build/sign/scan integrations and enforcement outside contributor-controlled CI YAML.</p>
+<h2 id="13-authorized-integration-track-build-scan-sbom-and-sign">13. Authorized integration track: build, scan, SBOM and sign</h2>
+<p>Complete this section only with an approved disposable registry and verified tool versions.</p>
+<h3 id="step-a--build-run-and-publish-once">Step A — Build, run and publish once</h3>
+<p>Use a clean committed capstone checkout. Run the single Bash script assembled from <a href="./021-secure-container-image-builds-registries-immutable-tags.html">Chapter 021</a>, section 5, steps 5–10, against this checkout. Its local tag is temporary. Record the source commit, non-root UID/GID, read-only settings, health response and verified registry reference. Stop on any mismatch between the push receipt and registry digest. Preserve the reference in the release record outside the checkout. Never rebuild for a later environment.</p>
+<h3 id="step-b--scan-and-generate-sboms">Step B — Scan and generate SBOMs</h3>
+<p>Follow <a href="./022-container-image-vulnerability-scanning-sbom-dependency-security.html">Chapter 022</a>, section 6, step 5, with the exact reference from step A. Use a fresh private reports directory and a read-only identity. Generate both SBOM formats and a vulnerability report per required platform. Check inventory, scan freshness, report hashes, coverage and policy outcome. A scanner failure or missing evidence blocks signing. The Chapter 022 evaluator tests report structure and thresholds only. Production needs an authoritative decision tied to the digest.</p>
+<h3 id="step-c--sign-and-verify-the-exact-digest">Step C — Sign and verify the exact digest</h3>
+<p>Use <a href="./023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.html">Chapter 023</a>, sections 5–9, with the reference from step A. Confirm transparency-log disclosure is authorized. Keep disposable signing keys outside the checkout and verify using separate read-only access. Record signer identity, predicate type, verified subject and negative test results. The manual training predicate cannot satisfy the production builder requirement in step D.</p>
+<h3 id="step-d--real-promotion-authorization">Step D — Real promotion authorization</h3>
+<p>Before a release decision, authoritative automation must:</p>
+<ol type="1">
+<li>Read the image digest from the registry.</li>
+<li>Confirm scan target and SBOM subject match that digest.</li>
+<li>Confirm scanner success, coverage and freshness.</li>
+<li>Verify image signature with an approved signer.</li>
+<li>Verify trusted-builder provenance and source commit.</li>
+<li>Query actual GitLab MR approvals and protected-branch state.</li>
+<li>Apply centrally enforced environment policy. Verify distinct approvers, stage history, scan age, retention and approval scope again before each promotion.</li>
+<li>Open a reviewed GitOps MR changing only the intended digest.</li>
+</ol>
+<p>Do <strong>not</strong> reuse <code>evidence/approved.json</code> as authoritative production evidence.</p>
+<h2 id="14-gitops-deployment-model">14. GitOps deployment model</h2>
+<p>Suggested GitOps tree:</p>
+<pre class="text" tabindex="0"><code>gitops-repo/
+├── charts/demo-app/
+├── environments/
+│   ├── dev/values.yaml
+│   ├── test/values.yaml
+│   ├── staging/values.yaml
+│   └── prod/values.yaml
+└── argocd/
+    ├── demo-dev.yaml
+    ├── demo-test.yaml
+    ├── demo-staging.yaml
+    └── demo-prod.yaml</code></pre>
+<p>Example environment values:</p>
+<pre class="yaml" tabindex="0"><code>image:
+  repository: registry.example.com/training/demo-app
+  digest: sha256:&lt;ACTUAL_VERIFIED_DIGEST&gt;</code></pre>
+<p>Helm template:</p>
+<pre class="yaml" tabindex="0"><code>image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"</code></pre>
+<p>Replace the entire <code>sha256:&lt;ACTUAL_VERIFIED_DIGEST&gt;</code> value with the verified digest, including one <code>sha256:</code> prefix. Compare the rendered repository and digest with the approved reference. Argo CD uses Helm for rendering and manages the application lifecycle. Each Argo CD Application targets its own namespace in the shared cluster. Production synchronization should follow explicit approvals and change governance.</p>
+<h2 id="15-enterprise-failure-injection-matrix">15. Enterprise failure-injection matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Fault</th>
+<th>Expected enforcement</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Mutable image tag</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Mismatched digest</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Untrusted builder</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Unit test failure</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Scanner execution failure</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Stale vulnerability scan</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Critical finding</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Missing SBOM</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Invalid signature</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Invalid provenance</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Wrong source commit</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Missing production approver</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Unknown environment</td>
+<td>DENY</td>
+<td>Policy test</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Wrong Cosign public key</td>
+<td>Verification failure</td>
+<td>Optional registry lab</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Unsigned digest</td>
+<td>Verification failure</td>
+<td>Optional registry lab</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Registry digest deleted</td>
+<td>Promotion/rollback blocked</td>
+<td>Optional isolated registry test</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Admission rejects image</td>
+<td>Workload blocked</td>
+<td>Optional disposable namespace</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Argo CD desired/live drift</td>
+<td>Detect and reconcile per policy</td>
+<td>Optional GitOps lab</td>
+</tr>
+</tbody>
+</table>
+</div><p>Tests 1–13 are covered by the supplied offline policy unit tests. Tests 14–18 require authorized integration environments and must not be marked complete based on synthetic fixtures.</p>
+<h2 id="16-sre-incident-simulation">16. SRE incident simulation</h2>
+<p><strong>Scenario:</strong> A previously approved image has a newly disclosed critical vulnerability. Simultaneously, the registry has garbage-collected an older rollback digest, and a signer identity is suspected compromised.</p>
+<h3 id="incident-commander-workflow">Incident commander workflow</h3>
+<ol type="1">
+<li>Record the active digest, environments and affected workloads.</li>
+<li>Stop new promotions; preserve approved audit evidence.</li>
+<li>Determine whether exploitation is active and whether containment is required.</li>
+<li>Identify affected components using trusted SBOM and scanner evidence.</li>
+<li>Distrust compromised signing identity in verification policy.</li>
+<li>Check which known-good digests are still retained and signed by trusted identities.</li>
+<li>Rebuild from reviewed source using patched dependencies and a trusted builder.</li>
+<li>Scan, sign, attest and verify the new digest.</li>
+<li>Promote through an approved emergency GitOps change.</li>
+<li>Verify Argo CD health, readiness, error rates and latency.</li>
+<li>Document restoration time, gaps in retention and corrective actions.</li>
+</ol>
+<p><strong>Never</strong> roll back to an unavailable or untrusted digest, or disable signature policy as a shortcut.</p>
+<h2 id="17-operations-runbook">17. Operations runbook</h2>
+<p>Create <code>docs/OPERATIONS-RUNBOOK.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Container Supply-Chain Operations Runbook
+
+## Triage
+1. Identify commit, builder, image repository and immutable digest.
+2. Verify trusted scan/SBOM/signature/provenance records for that digest.
+3. Check registry reachability, permissions, retention and platform support.
+4. Determine whether failure is a security rejection or CI infrastructure outage.
+5. Inspect GitOps MR approval, Argo CD sync and application health.
+
+## Containment
+- Freeze promotion of suspicious artifacts.
+- Quarantine compromised runners/signers and revoke affected credentials.
+- Preserve nonsecret audit evidence.
+- Do not bypass mandatory admission or signature policies.
+
+## Recovery
+1. Select a retained, approved and trusted digest or rebuild securely.
+2. Reverify all release evidence.
+3. Propose a reviewed GitOps digest change.
+4. Confirm Argo CD reconciliation and workload SLOs.
+5. Compare actual recovery time with the recovery time objective (RTO). Record the timeline, root cause and follow-up actions.
+
+## Escalation
+Security: signer compromise, suspected malicious image, secret exposure.
+Platform: registry outage, build runner compromise, admission policy failure.
+Release owner: failed promotion, approval dispute, rollback decision.</code></pre>
+<h2 id="18-operational-reliability-metrics">18. Operational reliability metrics</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>What to measure</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Build-to-publish duration</td>
+<td>p50/p95 by runner pool</td>
+</tr>
+<tr class="even">
+<td>Registry digest availability</td>
+<td>Successful pull/inspect for approved artifacts</td>
+</tr>
+<tr class="odd">
+<td>Scan and SBOM coverage</td>
+<td>Verified artifacts / published artifacts</td>
+</tr>
+<tr class="even">
+<td>Scan freshness</td>
+<td>Time since trusted advisory database update</td>
+</tr>
+<tr class="odd">
+<td>Signed artifact coverage</td>
+<td>Valid signatures / release candidates</td>
+</tr>
+<tr class="even">
+<td>Trusted provenance coverage</td>
+<td>Verified builder attestations / candidates</td>
+</tr>
+<tr class="odd">
+<td>Promotion lead time</td>
+<td>Approval to healthy deployment</td>
+</tr>
+<tr class="even">
+<td>Failed promotion rate</td>
+<td>Security vs infrastructure vs application failures</td>
+</tr>
+<tr class="odd">
+<td>Rollback readiness</td>
+<td>Retained known-good digests with valid evidence</td>
+</tr>
+<tr class="even">
+<td>Recovery time</td>
+<td>Detection to restored SLOs</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use measured baselines before setting numeric SLOs. Shared-cluster namespace isolation does not remove cluster-wide reliability risks.</p>
+<h2 id="19-acceptance-scoring">19. Acceptance scoring</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Secure image build and runtime</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>SBOM and vulnerability scanning</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Signature and provenance verification</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Release policy and negative tests</td>
+<td style="text-align: right;">20</td>
+</tr>
+<tr class="odd">
+<td>Digest-consistent GitOps promotion design</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Registry retention and rollback</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Operational runbook and incident response</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Evidence and reviewer sign-off</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Offline lab completion:</strong> All 26 local unit tests pass, the approved synthetic fixture is accepted, the rejected fixture is denied, and a four-environment same-digest promotion plan is generated. This qualifies as <strong>Offline Policy Lab Complete</strong>, not production release readiness.</p>
+<p><strong>Full capstone completion:</strong> At least 85/100 <strong>and</strong> all critical controls are demonstrated against real authorized artifacts: non-root runtime, verified image digest, real SBOM/scan coverage, trusted signature/provenance verification, protected publishing identities, enforceable release authorization and rollback availability. Failure of any critical control means <strong>Not Ready</strong>, regardless of score.</p>
+<h2 id="20-evidence-worksheet">20. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 025 — ENTERPRISE SUPPLY-CHAIN CAPSTONE
+Date:
+GitLab project and MR:
+Protected source commit:
+Trusted build runner and identity:
+Base image reference:
+Published image repository:
+Actual OCI manifest/index digest:
+Supported platforms:
+Runtime UID and health check:
+Trivy version / DB timestamp / report:
+Syft version / CycloneDX / SPDX:
+Signature signer / verification result:
+Provenance subject / trusted builder:
+Production policy version:
+Offline unit tests:
+Negative integration tests:
+Dev GitOps MR and digest:
+Test GitOps MR and digest:
+Staging GitOps MR and digest:
+Production GitOps MR and digest:
+Argo CD application health:
+Registry retention and rollback digest:
+Incident drill / recovery time:
+Reviewer:
+Decision: Offline Lab Complete / Full Capstone Ready / Not Ready
+Risks / owners / due dates:</code></pre>
+<h2 id="21-knowledge-checks">21. Knowledge checks</h2>
+<ol type="1">
+<li>Why must promotion use a single immutable image digest?</li>
+<li>Why is a self-reported <code>signature_verified</code> boolean not sufficient for production?</li>
+<li>What is the difference between a signature, an SBOM and provenance?</li>
+<li>How should a pipeline behave when the scanner database cannot be updated?</li>
+<li>Why must production approvers be verified against GitLab's authoritative approval state?</li>
+<li>What happens if a rollback digest is garbage-collected?</li>
+<li>Why can a valid signature become untrusted after signer compromise?</li>
+<li>What additional isolation may be needed beyond namespaces for critical production workloads?</li>
+</ol>
+<h2 id="22-part-05-completion">22. Part 05 completion</h2>
+<p>Track the offline and integration decisions separately. Do not award live control points for synthetic evidence. Chapters 021–025 establish the enterprise container supply-chain foundation: secure builds, registries and digests, scanning and SBOMs, signatures and provenance, release policies, and an end-to-end operational acceptance exercise.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/">GitLab registry authentication</a></li>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/reduce_container_registry_storage/">Registry retention</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://slsa.dev/spec/v1.2/verifying-artifacts">SLSA artifact verification</a></li>
+<li><a href="https://trivy.dev/latest/docs/references/configuration/cli/trivy_image/">Trivy image options</a></li>
+<li><a href="https://oss.anchore.com/docs/guides/sbom/getting-started/">Syft SBOM generation</a></li>
+<li><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Sigstore verification</a></li>
+<li><a href="https://docs.docker.com/build/building/multi-stage/">Docker multi-stage builds</a></li>
+<li><a href="https://docs.docker.com/build/building/context/">Docker build context</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD and Helm</a></li>
+</ul>
+<hr>
+<p><a href="024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">← Previous · 024</a> · <a href="../index.html">GitOps index</a> · <a href="../06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.html">Next · 026 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.md">Markdown source</a></footer></main></div></body></html>

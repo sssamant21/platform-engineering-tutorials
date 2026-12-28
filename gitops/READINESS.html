@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitOps publication readiness</title><link rel="stylesheet" href="style.css"></head>
+<body><header><nav><a href="../index.html">Platform Engineering</a>
+<a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
+<a href="../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#scope-and-corrections">Scope and corrections</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#remaining-publication-gates">Remaining publication gates</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="READINESS.html">Review coverage</a></p>
+<div><h1 id="gitops-publication-readiness">GitOps publication readiness</h1>
+<p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
+<p><strong>Decision — ready for editorial and staging-site review.</strong> The source checks passed. Keep the tutorials on the review branch until publication is approved. The repository landing page lists Kubernetes and OpenShift. GitOps still needs site integration and a preview build that preserves both existing tracks. No production system, live lab or individual graduation is certified by this audit.</p>
+<p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
+<h2 id="scope-and-corrections">Scope and corrections</h2>
+<p>The audit covers the GitOps track at baseline <code>9e78dfc72daa1c6f8e156f6fbb08cf6ed9568132</code> plus the corrections in this change. It does not regrade the other tracks.</p>
+<ul>
+<li>Linked all 20 modules from the index and matched the Chapter 005 title to its full heading. Every chapter now links to the index and its available neighbors. Added contextual chapter links and formatted example endpoints and service identities as code to prevent unintended links.</li>
+<li>Clarified the boundaries between branch-tracking demonstrations, pinned capstone releases, shared demo environments and dedicated recovery fixtures. The shared release contract uses the same chart inputs, named Service port, probes and workload identity across Chapters 096–098.</li>
+<li>Updated the Argo CD resource health references in Chapters 036 and 039, the OpenFeature introduction in Chapter 059 and the Gateway API introduction in Chapters 073 and 078.</li>
+<li>Checked selected technical claims against upstream documentation, including GitLab direct push permissions, Terraform provider locks, Argo CD Helm release names, Kubernetes eviction limits, PostgreSQL writer isolation and multi-window SLO alerts. This was a targeted consistency review. The URL inventory does not establish claim-by-claim support.</li>
+</ul>
+<h2 id="reproducible-offline-checks">Reproducible offline checks</h2>
+<p>Run <code>python gitops/check_gitops.py</code> from the repository root with Python 3.11 or later, Pandoc 3, Bash, lxml and PyYAML. The checker renders Markdown locally and parses examples without running tutorial workloads. It verifies the external URL inventory against rendered links without sending network requests.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Check</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Index and tracker</td>
+<td>100 unique files, matching first headings and reviewed rows</td>
+</tr>
+<tr class="even">
+<td>Chapter navigation</td>
+<td>298 footer destinations, including 100 index returns and 198 adjacent chapter links</td>
+</tr>
+<tr class="odd">
+<td>Local targets</td>
+<td>All Markdown paths and internal fragments resolved in the Pandoc GFM render</td>
+</tr>
+<tr class="even">
+<td>Bash</td>
+<td>595 blocks passed syntax checks</td>
+</tr>
+<tr class="odd">
+<td>Python</td>
+<td>118 parsed, including two Chapter 008 method fragments in class context</td>
+</tr>
+<tr class="even">
+<td>JSON</td>
+<td>30 parsed, including the Chapter 033 object member in a wrapper</td>
+</tr>
+<tr class="odd">
+<td>YAML</td>
+<td>391 parsed, including composition of the Chapter 018 GitLab-specific tag</td>
+</tr>
+<tr class="even">
+<td>Helm</td>
+<td>Chapter 097’s Go template excluded from raw YAML parsing. Native rendering remains pending</td>
+</tr>
+</tbody>
+</table>
+</div><p>These checks do not perform cluster admission, provider validation, GitLab CI Lint, browser testing or semantic validation of every code language. Pandoc output can differ from the deployed site.</p>
+<h2 id="additional-regression-evidence">Additional regression evidence</h2>
+<p>Separately ran the reviewed Python examples from Chapters 093–100 in an isolated local process. Verified the Chapter 096 project rules against the Chapter 097 Application with a synthetic commit. Substituted fixture values into the Deployment and Service, ran the Chapter 097 verifier and compared the Deployment with Chapter 098. The staging report advanced to review while fresh and stopped after expiry.</p>
+<ul>
+<li>Rechecked 3,600 capacity combinations and all 512 category combinations in each of Chapters 095 and 100.</li>
+<li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
+</ul>
+<h2 id="reference-coverage">Reference coverage</h2>
+<p>The final chapters contain 1,403 external link occurrences across 576 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Method</th>
+<th style="text-align: right;">Distinct URLs</th>
+<th>Limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Web reader</td>
+<td style="text-align: right;">560</td>
+<td>Retrieved source content, including replacement destinations</td>
+</tr>
+<tr class="even">
+<td>GitHub file</td>
+<td style="text-align: right;">10</td>
+<td>Retrieved the referenced file at its specified ref through GitHub</td>
+</tr>
+<tr class="odd">
+<td>GitHub directory sample</td>
+<td style="text-align: right;">2</td>
+<td>Confirmed one representative child file per directory</td>
+</tr>
+<tr class="even">
+<td>Provider source</td>
+<td style="text-align: right;">4</td>
+<td>Registry pages returned a JavaScript shell. Checked corresponding upstream provider documentation instead</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="remaining-publication-gates">Remaining publication gates</h2>
+<ol type="1">
+<li>Build a private preview with GitOps in the landing page and site navigation. Check all chapter routes, module anchors, code blocks, diagrams and links in the actual site renderer. Check existing Kubernetes and OpenShift routes for regressions.</li>
+<li>Review the per-chapter limitations in the tracker. Verify native tools, provider and controller versions, delegated identity, admission, secret rotation, paging, canary rollback, data restore, writer fencing and regional recovery in approved environments. Keep unexecuted items explicitly pending.</li>
+<li>Obtain editorial and publication approval for the exact revision and any accepted limitations. Deploy only after approval, then verify the published routes. Keep operational acceptance separate from publication.</li>
+</ol>
+</div><footer><a href="index.html">All 100 chapters</a> ·
+<a href="VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

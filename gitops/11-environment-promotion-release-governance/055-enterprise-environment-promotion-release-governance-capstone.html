@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 055 — Enterprise Environment Promotion and Release Governance Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-capstone-mission">1. Capstone mission</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-lab-topology-and-prerequisites">3. Lab topology and prerequisites</a><a href="#4-suggested-repository-layout">4. Suggested repository layout</a><a href="#5-phase-1--establish-artifact-identity">5. Phase 1 — Establish artifact identity</a><a href="#6-phase-2--build-environment-overlays">6. Phase 2 — Build environment overlays</a><a href="#7-phase-3--configure-release-governance">7. Phase 3 — Configure release governance</a><a href="#8-phase-4--change-record-and-window-policy">8. Phase 4 — Change record and window policy</a><a href="#9-phase-5--cicd-promotion-pipeline">9. Phase 5 — CI/CD promotion pipeline</a><a href="#10-phase-6--promote-dev-to-staging">10. Phase 6 — Promote dev to staging</a><a href="#11-phase-7--promote-staging-to-production-simulation">11. Phase 7 — Promote staging to production simulation</a><a href="#12-lab-a--unauthorized-release-denial">12. Lab A — Unauthorized release denial</a><a href="#13-lab-b--promotion-race-and-stale-release-protection">13. Lab B — Promotion race and stale release protection</a><a href="#14-lab-c--failed-release-and-gitops-rollback">14. Lab C — Failed release and GitOps rollback</a><a href="#15-lab-d--database-migration-compatibility-tabletop">15. Lab D — Database migration compatibility tabletop</a><a href="#16-lab-e--release-evidence-integrity-and-recovery">16. Lab E — Release evidence integrity and recovery</a><a href="#17-lab-f--gitops-dependency-outage-tabletop">17. Lab F — GitOps dependency outage tabletop</a><a href="#18-lab-g--emergency-change-during-release-freeze">18. Lab G — Emergency change during release freeze</a><a href="#19-release-monitoring-and-slo-gates">19. Release monitoring and SLO gates</a><a href="#20-ten-failure-and-troubleshooting-scenarios">20. Ten failure and troubleshooting scenarios</a><a href="#21-production-runbook--governed-release">21. Production runbook — governed release</a><a href="#22-production-runbook--failed-or-unauthorized-release">22. Production runbook — failed or unauthorized release</a><a href="#23-production-runbook--gitops-disaster-recovery">23. Production runbook — GitOps disaster recovery</a><a href="#24-evidence-template">24. Evidence template</a><a href="#25-scoring-and-sign-off">25. Scoring and sign-off</a><a href="#26-final-acceptance-checklist">26. Final acceptance checklist</a><a href="#27-knowledge-check">27. Knowledge check</a><a href="#28-references">28. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-055--enterprise-environment-promotion-and-release-governance-capstone">Chapter 055 — Enterprise Environment Promotion and Release Governance Capstone</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 11:</strong> Environment Promotion and Release Governance<br>
+<strong>Chapter:</strong> 055 / 100 — Part 11 Capstone<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevSecOps, Release Managers, Security and Compliance Teams</p>
+<blockquote>
+<p><strong>Lab safety:</strong> Use dedicated development, staging and production-<em>simulation</em> clusters or namespaces. No exercise authorizes modifying live production workloads, deleting customer data, bypassing approval policy or storing tokens in Git. The sample change windows and registry names are illustrative.</p>
+</blockquote>
+<h2 id="1-capstone-mission">1. Capstone mission</h2>
+<p>Design and validate an auditable, recoverable enterprise release process from source commit to production-simulation deployment.</p>
+<p>This capstone combines:</p>
+<ul>
+<li><a href="051-environment-promotion-architecture-release-governance.html">Chapter 051</a> — Environment promotion architecture, immutable digests and GitOps separation.</li>
+<li><a href="052-gitlab-promotion-pipelines-approval-gates-release-automation.html">Chapter 052</a> — GitLab pipelines, merge-request approval gates and release automation.</li>
+<li><a href="053-production-change-windows-release-evidence-compliance-automation.html">Chapter 053</a> — Production change windows, release evidence and compliance controls.</li>
+<li><a href="054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">Chapter 054</a> — Safe rollback, stateful compatibility and disaster recovery.</li>
+</ul>
+<p><strong>Completion criterion:</strong> Demonstrate that the same approved artifact is promoted through each environment, unauthorized deployments are denied, evidence proves what actually ran, and a failed release can be recovered within a measured objective.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<p>Build and verify one image. Open a separate protected GitOps merge request (MR) for each gate in order. Retain evidence for each actual deployment before proposing the next.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Overlay</th>
+<th>Application, Project and namespace</th>
+<th style="text-align: right;">Replicas</th>
+<th>Evidence needed to advance</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dev</td>
+<td>dev</td>
+<td>demo-dev</td>
+<td style="text-align: right;">1</td>
+<td>Provenance and smoke tests</td>
+</tr>
+<tr class="even">
+<td>Test</td>
+<td>test</td>
+<td>demo-test</td>
+<td style="text-align: right;">1</td>
+<td>Integration and functional tests</td>
+</tr>
+<tr class="odd">
+<td>Staging</td>
+<td>staging</td>
+<td>demo-staging</td>
+<td style="text-align: right;">2</td>
+<td>Performance, recovery and security checks</td>
+</tr>
+<tr class="even">
+<td>GitLab environment <code>prod-sim</code></td>
+<td>prod</td>
+<td>demo-prod</td>
+<td style="text-align: right;">3</td>
+<td>Independent approvals, window, freeze and service checks</td>
+</tr>
+</tbody>
+</table>
+</div><p>All four Applications use manual sync in this lab. The name <code>prod</code> refers exclusively to the disposable simulation.</p>
+<p><strong>Trust boundaries:</strong> GitLab permissions govern proposed desired state, Argo CD governs reconciliation, Kubernetes RBAC/admission independently govern live writes, and the secret manager controls sensitive credentials. A GitLab deployment approval does not automatically block Argo CD auto-sync after a Git merge; enforce approvals at the <strong>effective deployment boundary</strong>.</p>
+<h2 id="3-lab-topology-and-prerequisites">3. Lab topology and prerequisites</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Lab requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GitLab</td>
+<td>Disposable source and GitOps projects</td>
+</tr>
+<tr class="even">
+<td>Registry</td>
+<td>Approved test registry with immutable digest retrieval</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes</td>
+<td>Four isolated namespaces on one disposable in-cluster Argo CD target</td>
+</tr>
+<tr class="even">
+<td>Argo CD</td>
+<td>Test installation with separate AppProjects</td>
+</tr>
+<tr class="odd">
+<td>Identity</td>
+<td>Developer, release approver, security reviewer and release bot test identities</td>
+</tr>
+<tr class="even">
+<td>CI runners</td>
+<td>Isolated, pinned runner images and scoped credentials</td>
+</tr>
+<tr class="odd">
+<td>Monitoring</td>
+<td>Deployment health, logs, smoke tests and basic latency/error metrics</td>
+</tr>
+<tr class="even">
+<td>Audit</td>
+<td>GitLab events, Argo CD operations, Kubernetes audit and redacted evidence store</td>
+</tr>
+<tr class="odd">
+<td>Data</td>
+<td>Stateless demo service plus stateful migration tabletop</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use the verified Bash helpers from <a href="../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a> and confirm the server, cluster identity and Application destinations independently before proceeding. Use Bash, jq, Python with PyYAML, kubectl and the CLI versions from Chapter 051.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+lab_argo version --client
+lab_kube -n argocd get appprojects,applications</code></pre>
+<p>Record environment ownership, Argo CD version, branch protection, image registry and recovery contacts. Never export Kubernetes Secrets or full credential-bearing kubeconfigs as evidence.</p>
+<h2 id="4-suggested-repository-layout">4. Suggested repository layout</h2>
+<pre class="text" tabindex="0"><code>source/                         # source project root
+├── .gitlab-ci.yml
+├── Dockerfile
+├── requirements.txt
+├── app/
+├── tests/
+└── ci/                         # Chapter 052 scripts
+
+gitops/                         # separate GitOps project root
+├── CODEOWNERS
+├── .gitlab-ci.yml
+├── apps/demo-web/
+│   ├── base/
+│   └── overlays/               # dev, test, staging, prod
+├── argocd/
+├── changes/
+├── policies/check-render.py
+└── runbooks/demo-web-rollback.md</code></pre>
+<p>Run each command from its own project root. Store redacted evidence outside both worktrees.</p>
+<p>Separate application build privileges from production GitOps write privileges. All credentials must come from approved secret delivery; release metadata and CI artifacts must be non-sensitive.</p>
+<h2 id="5-phase-1--establish-artifact-identity">5. Phase 1 — Establish artifact identity</h2>
+<p>Build once, test, scan, generate an SBOM and record the immutable registry digest.</p>
+<pre class="text" tabindex="0"><code>Release ID:
+Source commit SHA:
+CI pipeline URL:
+Container registry:
+Image digest: sha256:&lt;64 lowercase hex characters&gt;
+SBOM reference:
+Signature/provenance verification:
+Security policy result:
+Release owner:</code></pre>
+<p>A mutable tag is insufficient evidence. Use an immutable digest in each environment overlay. If image signing is enforced, verify the signature and identity against the approved trust policy before promotion.</p>
+<h3 id="artifact-acceptance">Artifact acceptance</h3>
+<ul>
+<li>The digest resolves to the expected image.</li>
+<li>The source commit and pipeline are traceable.</li>
+<li>Security checks meet the organization's release policy.</li>
+<li>No production secret was included in the image, pipeline output or release record.</li>
+</ul>
+<h2 id="6-phase-2--build-environment-overlays">6. Phase 2 — Build environment overlays</h2>
+<p>Copy the Chapter 051 base Deployment, Service, base kustomization and <code>policies/check-render.py</code>. Save these examples in <code>apps/demo-web/overlays/&lt;gate&gt;/kustomization.yaml</code> for staging and prod respectively. Derive dev and test from staging by changing the namespace and setting count to 1.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+namespace: demo-staging
+replicas:
+  - name: demo-web
+    count: 2
+images:
+  - name: registry.example.internal/demo/web
+    digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+namespace: demo-prod
+replicas:
+  - name: demo-web
+    count: 3
+images:
+  - name: registry.example.internal/demo/web
+    digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></pre>
+<p>Use this synthetic digest only in an isolated offline fixture representing the final state after all four promotions. Never merge all four changes together. During a real lab check only the gate being promoted against its independently verified digest.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+fixture=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+for env in dev test staging prod; do
+  python policies/check-render.py "$env" "$fixture"
+done</code></pre>
+<p>Expect four successful renders. Change one digest or replica count and require a nonzero exit for that gate. Restore the fixture afterward.</p>
+<h2 id="7-phase-3--configure-release-governance">7. Phase 3 — Configure release governance</h2>
+<p>Apply these controls to the disposable GitLab project:</p>
+<ol type="1">
+<li>Protect the GitOps default branch.</li>
+<li>Configure CODEOWNERS for staging and prod-sim overlays.</li>
+<li>Require independent approval for prod-sim changes.</li>
+<li>Prevent the release bot from directly pushing or approving its own MR.</li>
+<li>Require passing manifest render, policy, artifact and release-record checks.</li>
+<li>Define an authorized production-simulation change window.</li>
+<li>Establish an explicit emergency exception path.</li>
+<li>Protect Argo CD Projects, Applications and cluster credentials.</li>
+</ol>
+<p>Place CODEOWNERS at the GitOps project root. GitLab evaluates sections independently. Listing two groups on one rule allows either group to satisfy it.</p>
+<pre class="text" tabindex="0"><code>[Environment owners]
+/apps/demo-web/overlays/dev/       @platform/dev-owners
+/apps/demo-web/overlays/test/      @platform/test-owners
+/apps/demo-web/overlays/staging/   @platform/release-owners
+/apps/demo-web/overlays/prod/      @platform/prod-approvers
+/apps/demo-web/base/               @platform/prod-approvers
+
+[Platform]
+/argocd/                           @platform/argocd-admins
+/CODEOWNERS                         @platform/argocd-admins
+/.gitlab-ci.yml                     @platform/argocd-admins
+
+[Security]
+/apps/demo-web/overlays/prod/      @security/reviewers
+/apps/demo-web/base/               @security/reviewers
+/argocd/                           @security/reviewers
+/CODEOWNERS                         @security/reviewers
+/.gitlab-ci.yml                     @security/reviewers
+/changes/                           @security/reviewers
+/runbooks/                          @security/reviewers
+/policies/                          @security/reviewers</code></pre>
+<p>Enable required Code Owner approvals on protected main, deny direct pushes and force pushes, and invalidate approvals after changes. Require distinct eligible humans across release and security reviews, exclude authors, committers and bots, and test overlapping membership. Protect source CI and its scripts separately. If the installed tier cannot enforce the rules, record the gate as blocked until an equivalent independent control is demonstrated.</p>
+<h2 id="8-phase-4--change-record-and-window-policy">8. Phase 4 — Change record and window policy</h2>
+<p>Save this historical offline fixture as <code>approval.json</code> outside Git. It follows Chapter 053. Run that chapter’s evaluator against a separately derived release candidate. Test the opening instant, expiry, freeze and mismatched Git revision. Current-time validation must reject this expired example.</p>
+<pre class="json" tabindex="0"><code>{
+  "release": {
+    "changeId": "CHG-055",
+    "classification": "normal",
+    "environment": "prod-sim",
+    "application": "demo-prod",
+    "namespace": "demo-prod",
+    "workload": "demo-web",
+    "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "gitopsCommit": "cccccccccccccccccccccccccccccccccccccccc",
+    "image": "registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "previousDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "runbook": "runbooks/demo-web-rollback.md"
+  },
+  "startsAt": "2026-10-20T22:00:00Z",
+  "endsAt": "2026-10-20T23:00:00Z",
+  "approvedAt": "2026-10-20T21:00:00Z",
+  "expiresAt": "2026-10-20T22:50:00Z",
+  "approved": true,
+  "independentReview": true,
+  "operatorAuthorized": true,
+  "artifactVerified": true,
+  "stagingPassed": true,
+  "recoveryReady": true,
+  "freeze": false,
+  "incident": false
+}</code></pre>
+<p>Keep the reviewed MR head with the proposal. Bind the final merged GitOps revision externally after merge and reapprove scope changes. A trusted release service must retrieve authentic approval and freeze state, check UTC time and authorize the exact action immediately before sync. A file supplied by the requester cannot grant permission. For auto-sync designs, protect the merge and enforce restrictions at reconciliation too if execution must stay inside the window.</p>
+<h2 id="9-phase-5--cicd-promotion-pipeline">9. Phase 5 — CI/CD promotion pipeline</h2>
+<p>Use the source project skeleton from <a href="052-gitlab-promotion-pipelines-approval-gates-release-automation.html">Chapter 052</a>. Supply the reviewed scripts, pin every job image by verified digest and lint the expanded pipeline on the target GitLab instance before enabling credentials.</p>
+<pre class="yaml" tabindex="0"><code>stages: [test, build, verify, propose]
+
+.release_only:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+unit_test:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  interruptible: true
+  image: python:3.12-slim
+  script:
+    - python -m pip install -r requirements.txt
+    - python -m pytest -q
+
+build_image:
+  extends: .release_only
+  stage: build
+  image: registry.example.internal/ci/secure-builder:PINNED_VERSION
+  script:
+    - ./ci/build.sh release.json
+    - python ci/validate-release.py release.json "$CI_COMMIT_SHA" "$CI_PIPELINE_ID"
+  artifacts:
+    paths: [release.json]
+    expire_in: 7 days
+
+verify_image:
+  extends: .release_only
+  stage: verify
+  image: registry.example.internal/ci/security-tools:PINNED_VERSION
+  needs:
+    - job: build_image
+      artifacts: true
+  script:
+    - python ci/validate-release.py release.json "$CI_COMMIT_SHA" "$CI_PIPELINE_ID"
+    - ./ci/verify.sh release.json
+  artifacts:
+    paths: [verification.json]
+    expire_in: 7 days
+
+propose_dev:
+  extends: .release_only
+  stage: propose
+  interruptible: false
+  image: registry.example.internal/ci/gitlab-client:PINNED_VERSION
+  needs:
+    - job: build_image
+      artifacts: true
+    - job: verify_image
+      artifacts: true
+  resource_group: demo-web-dev
+  script:
+    - python ci/validate-release.py release.json "$CI_COMMIT_SHA" "$CI_PIPELINE_ID"
+    - ./ci/propose-dev.sh release.json verification.json</code></pre>
+<p>Only protected default-branch push pipelines may build, verify and propose Dev. Keep MR tests credential-free and isolate runners. Bind verification evidence to the build pipeline, source SHA and digest before opening a proposal. Reject expired, missing or conflicting records. Keep tokens out of artifacts. Each subsequent MR needs fresh evidence from the previous gate and a fresh target head check at merge. Never give the proposal bot sync or merge privileges.</p>
+<h2 id="10-phase-6--promote-dev-to-staging">10. Phase 6 — Promote dev to staging</h2>
+<ol type="1">
+<li>Merge the reviewed source change.</li>
+<li>Run CI and verify the immutable digest.</li>
+<li>Create a GitOps MR updating the dev overlay.</li>
+<li>Validate dev deployment and smoke tests.</li>
+<li>Promote the same digest through Test and retain passing integration results.</li>
+<li>Propose Staging only after Test passes. Obtain required staging approval.</li>
+<li>Use <a href="051-environment-promotion-architecture-release-governance.html">Chapter 051</a> section 10 for each gate in a fresh session. Verify the merged revision, target identity and exact diff before the authorized revision-specific sync. Exit code 42 means differences only with the example’s configured diff flag. Stop on errors. A clean diff requires verification of the existing deployment.</li>
+<li>Record compared and successfully applied revisions separately. Require a successful operation for a claimed new deployment.</li>
+</ol>
+<p><strong>Pass</strong> when Staging is Synced and Healthy, the intended artifact is serving traffic and all earlier evidence matches the build.</p>
+<h2 id="11-phase-7--promote-staging-to-production-simulation">11. Phase 7 — Promote staging to production simulation</h2>
+<ol type="1">
+<li>Verify staging integration, performance and security evidence.</li>
+<li>Create a production-simulation promotion MR using the identical digest.</li>
+<li>Require independent approvers and valid change window.</li>
+<li>Confirm no active release freeze.</li>
+<li>Merge through the protected branch only when the effective gate passes.</li>
+<li>Reconcile through the approved Argo CD sync mechanism.</li>
+<li>Validate rollout, application smoke tests and SLOs.</li>
+<li>Archive redacted release evidence.</li>
+</ol>
+<p>Use <a href="053-production-change-windows-release-evidence-compliance-automation.html">Chapter 053</a> sections 10–13 for the protected deployment and evidence checks. Only the authorized deployment service may initiate the reviewed sync. Stop on stale approvals, concurrent changes, uncertain operation results or unavailable policy data.</p>
+<p>After a successful operation, check the Deployment snapshot using the independently verified release digest. Run in the verified lab session.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+: "${digest:?Set the approved release digest}"
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+lab_kube -n demo-prod get deployment demo-web -o json |
+  jq -e --arg image "registry.example.internal/demo/web@$digest" '
+    .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
+    .metadata.deletionTimestamp == null and .metadata.generation != null and
+    .status.observedGeneration == .metadata.generation and
+    .spec.replicas == 3 and .status.replicas == 3 and
+    .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
+    .status.availableReplicas == 3 and
+    [.spec.template.spec.containers[] | select(.name=="web") | .image] == [$image]'</code></pre>
+<p>This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.</p>
+<h2 id="12-lab-a--unauthorized-release-denial">12. Lab A — Unauthorized release denial</h2>
+<p>Use a normal developer identity, not an administrator.</p>
+<ul>
+<li>Attempt direct push to the protected GitOps main branch in the disposable project.</li>
+<li>Attempt to merge a prod-sim MR without required approvals.</li>
+<li>Attempt to deploy outside the approved window.</li>
+<li>Attempt to sync a prod-sim Application outside the actor's Argo CD Project.</li>
+<li>Attempt to use an unapproved artifact digest.</li>
+</ul>
+<p><strong>Pass:</strong> each unauthorized action is denied at its enforcement boundary and logged. A failed CI job alone is not proof if the actor can still merge or sync through another route.</p>
+<h2 id="13-lab-b--promotion-race-and-stale-release-protection">13. Lab B — Promotion race and stale release protection</h2>
+<ol type="1">
+<li>Create release A and release B from the same GitOps branch revision.</li>
+<li>Open separate staging promotion MRs.</li>
+<li>Merge B first.</li>
+<li>Attempt to merge A without revalidation.</li>
+<li>Confirm the stale release cannot silently overwrite the newer approved digest.</li>
+<li>Require a deliberate release-order decision before proceeding.</li>
+</ol>
+<p><strong>Pass:</strong> the system detects stale base revisions, conflicting updates or disallowed release ordering. A GitLab resource group serializes jobs in its scope but does not prevent cross-project races by itself.</p>
+<h2 id="14-lab-c--failed-release-and-gitops-rollback">14. Lab C — Failed release and GitOps rollback</h2>
+<p>Use a separately authorized fault drill in disposable <code>demo-prod</code>. Prefer a controlled readiness fault after promotion of a verified lab image. Record the injection and its cleanup. Never pass a known failed gate to reach the simulation.</p>
+<ol type="1">
+<li>Record the last known-good digest and GitOps commit.</li>
+<li>Promote the new digest through the test governance path and inject the agreed fault.</li>
+<li>Record readiness loss and actual service impact. Argo CD health may take time to change.</li>
+<li>Freeze subsequent promotions.</li>
+<li>Revert the GitOps change through a reviewed MR.</li>
+<li>Reconcile and verify actual running digest, readiness and smoke tests.</li>
+</ol>
+<p>Adapt Chapter 054’s single-digest revert guard to <code>apps/demo-web/overlays/prod/kustomization.yaml</code> and three replicas. Stop if a newer release intervened or the commit contains other changes. Remove the injected fault at the agreed point and record its timing separately. Use a fresh authorized recovery action through Chapter 053, scoped to the approved revert revision. Measure from first observed impact to sustained restoration against the predeclared objective. If service never failed, report rollout recovery separately.</p>
+<p><strong>Pass:</strong> the approved previous digest is restored and service recovery time is measured. A Git revert does not undo data changes, so use a stateless workload for this exercise.</p>
+<h2 id="15-lab-d--database-migration-compatibility-tabletop">15. Lab D — Database migration compatibility tabletop</h2>
+<p><strong>Scenario:</strong> release B writes data in a format incompatible with release A.</p>
+<ol type="1">
+<li>Identify when the first incompatible write occurred.</li>
+<li>Determine whether rolling back the application would fail or corrupt data.</li>
+<li>Review backup/PITR availability and RPO/RTO.</li>
+<li>Design an expand-and-contract migration or compatible roll-forward.</li>
+<li>Evaluate CDC, replication and downstream data consistency.</li>
+<li>Produce an incident decision record signed by the application owner and DBRE.</li>
+</ol>
+<p><strong>Pass:</strong> the team does not perform an unsafe application-only rollback. The recovery plan specifies validation, data ownership and write handling.</p>
+<h2 id="16-lab-e--release-evidence-integrity-and-recovery">16. Lab E — Release evidence integrity and recovery</h2>
+<p>Create a redacted JSON evidence record with release ID, approvals, digest, revisions, observed image and health.</p>
+<p>Work in a fresh temporary directory. This exercise uses synthetic bytes and a local backup. In the real lab retrieve the expected hash from a separately authenticated, read-only record and the original bytes from the controlled archive.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+mkdir evidence archive
+printf '%s\n' '{"release":"055","result":"fixture"}' &gt; evidence/release.json
+cp evidence/release.json archive/release.json
+sha256sum evidence/release.json &gt; archive/release.sha256
+sha256sum -c archive/release.sha256
+printf '%s\n' '{"release":"055","result":"altered"}' &gt; evidence/release.json
+if sha256sum -c archive/release.sha256; then
+  echo "Unexpected integrity success" &gt;&amp;2
+  exit 1
+fi
+cp archive/release.json evidence/release.json
+sha256sum -c archive/release.sha256</code></pre>
+<p>Expect OK, FAILED and OK for the same path. Investigate any read errors separately. Check unauthorized archive writes are denied and logged in the live exercise.</p>
+<p><strong>Pass:</strong> evidence tampering is detectable and the original can be recovered. A local checksum alone is not proof of authenticity.</p>
+<h2 id="17-lab-f--gitops-dependency-outage-tabletop">17. Lab F — GitOps dependency outage tabletop</h2>
+<p>Simulate loss of one dependency at a time: GitLab, registry, Argo CD, Kubernetes API or secret manager.</p>
+<p>For each:</p>
+<ol type="1">
+<li>Identify affected deployment/reconciliation actions.</li>
+<li>Determine whether existing healthy workloads remain serving.</li>
+<li>Check the approved recovery source and ownership.</li>
+<li>Define the minimum safe recovery sequence.</li>
+<li>Validate a canary before resuming fleet-wide releases.</li>
+</ol>
+<p><strong>Pass:</strong> the team can distinguish control-plane outages from workload/data outages and avoid unsafe bulk sync or pruning.</p>
+<h2 id="18-lab-g--emergency-change-during-release-freeze">18. Lab G — Emergency change during release freeze</h2>
+<ol type="1">
+<li>Declare a simulated security incident.</li>
+<li>Record emergency change ID and authorized approver.</li>
+<li>Limit exception scope to the affected application and environment.</li>
+<li>Verify the emergency artifact digest and rollback/forward-fix plan.</li>
+<li>Promote through the protected GitOps path.</li>
+<li>Verify health and capture audit evidence.</li>
+<li>Expire the override and perform retrospective review.</li>
+</ol>
+<p><strong>Pass:</strong> emergency access is narrow, time-bound and audited; no permanent bypass remains.</p>
+<h2 id="19-release-monitoring-and-slo-gates">19. Release monitoring and SLO gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Baseline / decision</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Argo CD sync/health</td>
+<td>Expected revision is Synced and Healthy</td>
+</tr>
+<tr class="even">
+<td>Kubernetes rollout</td>
+<td>Desired replicas Ready and progress within deadline</td>
+</tr>
+<tr class="odd">
+<td>Running image</td>
+<td>Verified runtime mapping to approved digest</td>
+</tr>
+<tr class="even">
+<td>Application smoke tests</td>
+<td>Critical endpoints and business paths pass</td>
+</tr>
+<tr class="odd">
+<td>HTTP errors</td>
+<td>No sustained regression against agreed baseline</td>
+</tr>
+<tr class="even">
+<td>Latency</td>
+<td>P95/P99 within release-specific limits</td>
+</tr>
+<tr class="odd">
+<td>Database health</td>
+<td>Connection errors, replication lag and schema compatibility</td>
+</tr>
+<tr class="even">
+<td>Audit trail</td>
+<td>Actor, MR, revision and deployment operation recorded</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not claim release success solely because pods are Running or Argo CD reports Healthy. Confirm customer-facing behavior and the actual revision.</p>
+<h2 id="20-ten-failure-and-troubleshooting-scenarios">20. Ten failure and troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Production sync before approval</td>
+<td>Auto-sync and Git merge boundary</td>
+<td>Protect effective deployment gate</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Wrong digest deployed</td>
+<td>Mutable tag or overlay mismatch</td>
+<td>Reconcile approved immutable digest</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Staging healthy, prod-sim fails</td>
+<td>Environment drift and dependencies</td>
+<td>Compare config, policy and resource limits</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>MR approvals bypassed</td>
+<td>GitLab tier/settings/token scope</td>
+<td>Restore protection and audit</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Release blocked during valid window</td>
+<td>UTC, freeze or change lookup</td>
+<td>Verify trusted policy and timestamps</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Stale release overwrites newer</td>
+<td>Promotion race</td>
+<td>Enforce revision/order checks</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Git revert does not recover app</td>
+<td>Stateful migration or external side effect</td>
+<td>DBRE-led roll-forward/recovery</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Argo CD Synced but errors rise</td>
+<td>Probes insufficient, dependency failure</td>
+<td>Use SLO-based rollback decision</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Evidence missing or altered</td>
+<td>Artifact expiry or archive control</td>
+<td>Recover trusted audit record</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Emergency override persists</td>
+<td>Missing expiry/revocation</td>
+<td>Revoke, audit and remediate</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="21-production-runbook--governed-release">21. Production runbook — governed release</h2>
+<p><strong>Preflight:</strong> verify approved change ID, time window, artifact digest, test evidence, staging SLOs, approvers, on-call ownership, rollback plan and no active freeze.</p>
+<p><strong>Execution:</strong> merge the reviewed GitOps MR or perform the explicitly authorized manual sync at the effective deployment boundary.</p>
+<p><strong>Validation:</strong> confirm Argo CD revision, observed Kubernetes image digest, rollout readiness, smoke tests, error rate, latency and database compatibility.</p>
+<p><strong>Closure:</strong> archive redacted evidence with integrity/retention controls, record actual timing and impact, and obtain release-owner sign-off.</p>
+<h2 id="22-production-runbook--failed-or-unauthorized-release">22. Production runbook — failed or unauthorized release</h2>
+<ol type="1">
+<li>Declare incident and identify target cluster, Application, Git revision and digest.</li>
+<li>Pause subsequent promotions; preserve evidence.</li>
+<li>Determine customer impact and whether stateful changes occurred.</li>
+<li>Choose GitOps revert, roll-forward or data recovery based on compatibility.</li>
+<li>Apply the approved recovery change.</li>
+<li>Verify actual running digest, service behavior and SLO recovery.</li>
+<li>Revoke unauthorized access or expired emergency exceptions.</li>
+<li>Document root cause, missing gate, owner and follow-up deadline.</li>
+</ol>
+<p>Never blindly restore a database to an earlier point without considering valid writes and downstream effects.</p>
+<h2 id="23-production-runbook--gitops-disaster-recovery">23. Production runbook — GitOps disaster recovery</h2>
+<ol type="1">
+<li>Inventory the failed dependency and blast radius.</li>
+<li>Preserve logs, change IDs and known-good Git revisions.</li>
+<li>Restore Git, registry, cloud identity and secret manager dependencies as needed.</li>
+<li>Recover Kubernetes cluster and persistent data using approved DR plans.</li>
+<li>Bootstrap Argo CD from versioned configuration independent of the failed instance.</li>
+<li>Restore scoped cluster registrations, AppProjects and application definitions.</li>
+<li>Reconcile canary applications before broader fleet sync.</li>
+<li>Validate revision, digest, health, audit forwarding and data consistency.</li>
+</ol>
+<p>Do not enable blanket prune or fleet-wide automated sync during uncertain recovery.</p>
+<h2 id="24-evidence-template">24. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Capstone ID:
+Change ID and classification:
+Environment:
+Source commit:
+CI pipeline:
+Registry and image digest:
+SBOM/signature evidence:
+GitOps promotion MR:
+Approvers:
+Approved change window:
+Effective deployment action/time:
+Argo CD Application and revision:
+Observed workload image:
+Smoke/SLO result:
+Failure-injection ID:
+Rollback/forward-fix decision:
+Recovery time and objective:
+Data compatibility decision:
+Audit archive and integrity reference:
+Pass/Fail/Waiver:
+Reviewer:
+Follow-up owner and due date:</code></pre>
+<h2 id="25-scoring-and-sign-off">25. Scoring and sign-off</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Minimum evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Immutable build and promotion</td>
+<td style="text-align: right;">20</td>
+<td>Identical verified digest across environments</td>
+</tr>
+<tr class="even">
+<td>Approval, window and freeze enforcement</td>
+<td style="text-align: right;">25</td>
+<td>Negative authorization and time-window tests</td>
+</tr>
+<tr class="odd">
+<td>Release automation and concurrency</td>
+<td style="text-align: right;">15</td>
+<td>Protected MR and stale-release tests</td>
+</tr>
+<tr class="even">
+<td>Rollback and stateful safety</td>
+<td style="text-align: right;">20</td>
+<td>Recovery drill and DB migration decision</td>
+</tr>
+<tr class="odd">
+<td>Observability and evidence</td>
+<td style="text-align: right;">15</td>
+<td>Actual digest, health/SLO and trusted audit archive</td>
+</tr>
+<tr class="even">
+<td>Operational runbooks</td>
+<td style="text-align: right;">5</td>
+<td>Reviewed release, incident and DR procedures</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least <strong>85/100</strong> and <strong>all critical controls</strong> pass. Critical failures include unauthorized production-simulation deployment, missing artifact integrity, unsafe stateful rollback, or inability to recover an approved known-good release. A high numerical score cannot override these failures. Record missing critical evidence as blocked. Offline results alone cannot earn live acceptance.</p>
+<h2 id="26-final-acceptance-checklist">26. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Build-once, promote-by-digest workflow verified.</label></li>
+<li><label><input type="checkbox">Environment overlays render correctly.</label></li>
+<li><label><input type="checkbox">GitLab branch protection and required approvals enforced.</label></li>
+<li><label><input type="checkbox">Production change window and freeze enforced at effective deployment action.</label></li>
+<li><label><input type="checkbox">Release bot cannot bypass approval or use production cluster-admin.</label></li>
+<li><label><input type="checkbox">Stale promotions and duplicate retries handled safely.</label></li>
+<li><label><input type="checkbox">Applied Git revision matches the approved merge and runtime images match the approved artifact.</label></li>
+<li><label><input type="checkbox">Smoke tests and application SLOs pass.</label></li>
+<li><label><input type="checkbox">GitOps rollback exercise recovers a known-good release.</label></li>
+<li><label><input type="checkbox">Stateful migration risks, backups and RPO/RTO documented.</label></li>
+<li><label><input type="checkbox">Emergency change exception is narrow and expires.</label></li>
+<li><label><input type="checkbox">Audit evidence is redacted, traceable and integrity-protected.</label></li>
+<li><label><input type="checkbox">Dependency outage/DR tabletop completed.</label></li>
+<li><label><input type="checkbox">Platform, security and release owners sign off.</label></li>
+</ul>
+<h2 id="27-knowledge-check">27. Knowledge check</h2>
+<ol type="1">
+<li>What is the true deployment approval boundary for an auto-sync Argo CD Application?</li>
+<li>Why must a promotion pipeline verify the same digest across environments?</li>
+<li>How can a stale GitOps MR undo a newer release?</li>
+<li>Which controls prevent a release bot from bypassing production governance?</li>
+<li>Why does a Git revert not guarantee recovery after an incompatible database migration?</li>
+<li>What evidence proves that an approved artifact actually ran in Kubernetes?</li>
+<li>How should emergency release authorization differ from a normal release?</li>
+<li>Why is an independently stored audit checksum stronger than a local checksum alone?</li>
+<li>What does Argo CD Healthy fail to prove about customer experience?</li>
+<li>What must be validated before broad reconciliation after disaster recovery?</li>
+</ol>
+<h3 id="review-key">Review key</h3>
+<ol type="1">
+<li>Control merge and any reconciliation paths that can initiate deployment.</li>
+<li>Rebuilding changes the artifact under test and breaks the evidence chain.</li>
+<li>A stale proposal can replace a newer digest unless merge-time checks reject it.</li>
+<li>Restrict bot credentials to proposals and enforce independent reviews and protected targets.</li>
+<li>Earlier code may misread newer writes. Check compatibility with the DBRE first.</li>
+<li>Link approved digest, applied revision, serving Pod ownership and verified runtime identity.</li>
+<li>Limit emergency authority by actor, target, time and change, then verify revocation.</li>
+<li>Independent protection prevents a local editor from replacing both evidence and reference.</li>
+<li>Health alone does not establish business correctness, latency or error rates.</li>
+<li>Verify restored dependencies, data integrity, permissions, desired revisions and a serving canary.</li>
+</ol>
+<h2 id="28-references">28. References</h2>
+<ul>
+<li><p><a href="https://docs.gitlab.com/user/project/codeowners/reference/">GitLab Code Owners syntax</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/yaml/needs/">GitLab job dependencies</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/">Argo CD diff flags</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images and multi-architecture indexes</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">GitLab Merge Request Approvals</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/codeowners/">GitLab Code Owners</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab Deployment Approvals</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/resource_groups/">GitLab Resource Groups</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD Projects</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployments</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Kubernetes Auditing</a></p></li>
+</ul>
+<hr>
+<p><strong>Chapter 055 complete — Part 11 complete (Chapters 051–055).</strong></p>
+<hr>
+<p><a href="054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">← Previous · 054</a> · <a href="../index.html">GitOps index</a> · <a href="../12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">Next · 056 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md">Markdown source</a></footer></main></div></body></html>

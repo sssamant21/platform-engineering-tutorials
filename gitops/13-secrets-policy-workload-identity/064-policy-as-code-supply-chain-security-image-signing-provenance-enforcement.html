@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-supply-chain-architecture">2. Supply-chain architecture</a><a href="#3-threat-model">3. Threat model</a><a href="#4-core-terminology">4. Core terminology</a><a href="#5-immutable-digest-policy">5. Immutable digest policy</a><a href="#6-security-responsibility-matrix">6. Security responsibility matrix</a><a href="#7-prerequisites">7. Prerequisites</a><a href="#8-generate-an-sbom">8. Generate an SBOM</a><a href="#9-scan-dependencies-and-images">9. Scan dependencies and images</a><a href="#10-cosign-signing-models">10. Cosign signing models</a><a href="#11-cosign-sign-and-verify-by-digest">11. Cosign sign and verify by digest</a><a href="#12-kms-backed-signing">12. KMS-backed signing</a><a href="#13-attest-build-provenance">13. Attest build provenance</a><a href="#14-verify-provenance-policy">14. Verify provenance policy</a><a href="#15-sbom-association-and-storage">15. SBOM association and storage</a><a href="#16-gitlab-cicd-example">16. GitLab CI/CD example</a><a href="#17-gitops-promotion-security">17. GitOps promotion security</a><a href="#18-kyverno-verifyimages-policy-concept">18. Kyverno verifyImages policy concept</a><a href="#19-gatekeeper-and-native-vap-roles">19. Gatekeeper and native VAP roles</a><a href="#20-runtime-and-continuous-reassessment">20. Runtime and continuous reassessment</a><a href="#21-lab-a--immutable-digest-build-and-inventory">21. Lab A — Immutable digest build and inventory</a><a href="#22-lab-b--sbom-generation-and-vulnerability-policy">22. Lab B — SBOM generation and vulnerability policy</a><a href="#23-lab-c--sign-and-verify-trusted-image">23. Lab C — Sign and verify trusted image</a><a href="#24-lab-d--provenance-attestation-verification">24. Lab D — Provenance attestation verification</a><a href="#25-lab-e--gitlab-pipeline-security-gates">25. Lab E — GitLab pipeline security gates</a><a href="#26-lab-f--admission-rejects-unsigned-image">26. Lab F — Admission rejects unsigned image</a><a href="#27-lab-g--registrytag-substitution-attack">27. Lab G — Registry/tag substitution attack</a><a href="#28-lab-h--signing-identity-compromise-tabletop">28. Lab H — Signing identity compromise tabletop</a><a href="#29-lab-i--registry-and-attestation-outage">29. Lab I — Registry and attestation outage</a><a href="#30-lab-j--full-gitops-release-and-rollback">30. Lab J — Full GitOps release and rollback</a><a href="#31-troubleshooting--fourteen-scenarios">31. Troubleshooting — fourteen scenarios</a><a href="#32-production-runbook--secure-release">32. Production runbook — secure release</a><a href="#33-production-runbook--admission-signature-failure">33. Production runbook — admission signature failure</a><a href="#34-production-runbook--compromised-signer">34. Production runbook — compromised signer</a><a href="#35-production-runbook--vulnerable-production-artifact">35. Production runbook — vulnerable production artifact</a><a href="#36-evidence-template">36. Evidence template</a><a href="#37-acceptance-checklist">37. Acceptance checklist</a><a href="#38-knowledge-check">38. Knowledge check</a><a href="#39-references">39. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-064--policy-as-code-supply-chain-security-image-signing-and-provenance-enforcement">Chapter 064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 13:</strong> Secrets, Policy and Workload Identity<br>
+<strong>Chapter:</strong> 064 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevSecOps, Security Engineers, Kubernetes Administrators and Release Managers</p>
+<blockquote>
+<p><strong>Safety:</strong> All exercises use disposable staging namespaces and synthetic workloads. Image signatures, provenance, SBOMs and admission policy must be verified together. A valid signature links content to a signing key. Independently check signer authorization, build claims, vulnerabilities and current release approval.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Model software supply-chain threats from source through production runtime.</li>
+<li>Build and promote immutable OCI images by digest.</li>
+<li>Generate and validate Software Bills of Materials (SBOMs).</li>
+<li>Sign OCI artifacts with Cosign using approved identities.</li>
+<li>Verify signatures, trusted issuer/subject and build provenance.</li>
+<li>Enforce trusted artifacts through GitLab CI/CD and Kubernetes admission.</li>
+<li>Integrate verification with Argo CD, Argo Rollouts and GitOps promotion.</li>
+<li>Handle compromised signing identities, vulnerable dependencies and emergency releases.</li>
+<li>Test negative security cases and complete operational recovery drills.</li>
+</ol>
+<h2 id="2-supply-chain-architecture">2. Supply-chain architecture</h2>
+<p>Continue from <a href="063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">Chapter 063</a>.</p>
+<pre class="text" tabindex="0"><code>Developer source commit
+        |
+GitLab protected MR and pipeline
+        |
+Build, push to staging and record registry digest
+        |
+Generate SBOM + vulnerability scan
+        |
+Create provenance attestation
+        |
+Sign immutable OCI digest
+        |
+Publish signed SBOM and provenance for that digest
+        |
+GitOps MR pins approved digest
+        |
+Argo CD reconciles workload
+        |
+Admission verifies signer + digest + policy
+        |
+Kubernetes starts approved Pods
+        |
+Runtime observability and incident response</code></pre>
+<p><strong>Trust must span the chain.</strong> A valid signature from an untrusted identity, a valid SBOM for the wrong digest or a successful vulnerability scan on a different image does not satisfy the release policy.</p>
+<h2 id="3-threat-model">3. Threat model</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Attack</th>
+<th>Typical control</th>
+<th>Residual risk</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Compromised source branch</td>
+<td>Protected MR and CODEOWNERS</td>
+<td>Insider collusion</td>
+</tr>
+<tr class="even">
+<td>Malicious dependency</td>
+<td>Lockfiles, SBOM and scanning</td>
+<td>Zero-day/unreported issues</td>
+</tr>
+<tr class="odd">
+<td>Compromised CI runner</td>
+<td>Ephemeral hardened runner</td>
+<td>Runner image/supply-chain compromise</td>
+</tr>
+<tr class="even">
+<td>Tag substitution</td>
+<td>Digest pinning</td>
+<td>Signed malicious digest</td>
+</tr>
+<tr class="odd">
+<td>Stolen signing key</td>
+<td>Keyless identity or protected KMS</td>
+<td>Identity compromise</td>
+</tr>
+<tr class="even">
+<td>Forged provenance</td>
+<td>Verified trusted builder identity</td>
+<td>Compromised builder</td>
+</tr>
+<tr class="odd">
+<td>Registry tampering</td>
+<td>Signature/digest verification</td>
+<td>Availability and rollback issues</td>
+</tr>
+<tr class="even">
+<td>Unapproved deployment</td>
+<td>Admission verification and GitOps RBAC</td>
+<td>Policy bypass or break-glass abuse</td>
+</tr>
+<tr class="odd">
+<td>Stale vulnerable image</td>
+<td>Continuous rescanning</td>
+<td>Newly disclosed CVEs</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-core-terminology">4. Core terminology</h2>
+<ul>
+<li><strong>OCI digest:</strong> content-addressed identifier such as sha256:...; unlike mutable tags it identifies exact artifact content.</li>
+<li><strong>SBOM:</strong> inventory of software components and dependencies, often SPDX or CycloneDX.</li>
+<li><strong>Signature:</strong> cryptographic binding of a digest to a signing identity/key.</li>
+<li><strong>Attestation:</strong> signed statement about an artifact, such as build provenance or SBOM.</li>
+<li><strong>Provenance:</strong> information about source, builder, materials and build process.</li>
+<li><strong>SLSA:</strong> framework for assessing supply-chain security properties and provenance.</li>
+<li><strong>Sigstore:</strong> ecosystem for signing and verifying artifacts, including Cosign and identity transparency mechanisms.</li>
+<li><strong>Admission policy:</strong> runtime enforcement at Kubernetes API request time.</li>
+</ul>
+<h2 id="5-immutable-digest-policy">5. Immutable digest policy</h2>
+<p>A workload image should use:</p>
+<pre class="yaml" tabindex="0"><code>containers:
+  - name: web
+    image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></pre>
+<p>This Pod spec fragment uses a synthetic digest for offline checks only. In real releases, capture the registry-reported digest after push, verify the digest refers to the intended platform/manifest, and commit that exact digest to GitOps. Multi-architecture indexes and platform-specific manifests have distinct digests; understand which object your verification policy covers.</p>
+<h2 id="6-security-responsibility-matrix">6. Security responsibility matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Boundary</th>
+<th>Owner</th>
+<th>Mandatory evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Source review</td>
+<td>Engineering</td>
+<td>Approved commit/MR</td>
+</tr>
+<tr class="even">
+<td>Runner trust</td>
+<td>Platform security</td>
+<td>Runner identity and isolation</td>
+</tr>
+<tr class="odd">
+<td>Build</td>
+<td>CI</td>
+<td>Reproducible metadata and digest</td>
+</tr>
+<tr class="even">
+<td>SBOM</td>
+<td>Security/CI</td>
+<td>SBOM linked to digest</td>
+</tr>
+<tr class="odd">
+<td>Signature</td>
+<td>Release security</td>
+<td>Trusted signer identity</td>
+</tr>
+<tr class="even">
+<td>Provenance</td>
+<td>CI platform</td>
+<td>Trusted builder and source</td>
+</tr>
+<tr class="odd">
+<td>GitOps promotion</td>
+<td>Release owner</td>
+<td>Protected MR and digest</td>
+</tr>
+<tr class="even">
+<td>Admission</td>
+<td>Platform security</td>
+<td>Allow/deny decision</td>
+</tr>
+<tr class="odd">
+<td>Runtime</td>
+<td>SRE</td>
+<td>Observed running digest and alerts</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="7-prerequisites">7. Prerequisites</h2>
+<p>Use an approved pinned Cosign binary, OCI registry, Syft or equivalent SBOM tool, Grype/Trivy or approved vulnerability scanner, GitLab runner, Argo CD staging Application, Kubernetes admission engine and disposable namespace.</p>
+<p>Use a dedicated registry path and a fresh private working directory. The syntax reference is Cosign 2.6.1. Verify support, registry permissions and trust roots before using a live toolchain. Run sections 7–12 in one isolated Bash session. Keep the keyless and KMS paths separate.</p>
+<pre class="bash" tabindex="0"><code>set +x
+set -eu -o pipefail
+umask 077
+cosign version
+syft version
+grype version
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" &amp;&amp; "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k64() { kubectl --context "$ctx" -n supply64 "$@"; }
+k64 get deploy,pods
+read -r -p "Approved registry digest from the build record: " digest
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+image="registry.example.internal/demo/web@$digest"</code></pre>
+<p>Replace the example repository consistently in the trusted policy and manifests. Independently match the pushed manifest to the reviewed build record. A format check only catches malformed input.</p>
+<h2 id="8-generate-an-sbom">8. Generate an SBOM</h2>
+<p>Use a single-platform image for the first exercise. Force the registry source. The fixture expects the tutorial-demo Python library at version 1.0.0. Substitute a required package and version from the independently reviewed dependency lock for your image.</p>
+<pre class="bash" tabindex="0"><code>syft "registry:$image" -o cyclonedx-json=sbom.cdx.json
+jq -e '.bomFormat == "CycloneDX" and (.components | type == "array" and any(.[]; .type == "library" and .name == "tutorial-demo" and .version == "1.0.0"))' \
+  sbom.cdx.json &gt;/dev/null
+sha256sum sbom.cdx.json &gt; sbom.sha256</code></pre>
+<p>Confirm expected direct and transitive packages, versions, package ecosystems and blind spots. A checksum alongside the file is a local consistency check. Bind the actual inventory to the verified subject using a signed attestation. For an OCI index, inventory every approved platform manifest, map each child to its parent and enforce coverage for all schedulable platforms.</p>
+<h2 id="9-scan-dependencies-and-images">9. Scan dependencies and images</h2>
+<pre class="bash" tabindex="0"><code>sha256sum -c sbom.sha256
+grype sbom:sbom.cdx.json --fail-on high -o json &gt; scan.json</code></pre>
+<p>Require a successful scan using an approved, sufficiently current vulnerability database. Block on tool errors, missing reports or threshold violations. Distinguish a failed scan from a completed scan with findings. Record the scanner version, database timestamp, SBOM checksum, image digest, severity policy, exception owner, expiry and re-scan deadline. Restrict report access.</p>
+<h2 id="10-cosign-signing-models">10. Cosign signing models</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Identity source</th>
+<th>Key custody</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Local key pair</td>
+<td>Private signing key</td>
+<td>Operator-managed; protect carefully</td>
+</tr>
+<tr class="even">
+<td>Cloud KMS</td>
+<td>Cloud IAM identity</td>
+<td>KMS-managed key</td>
+</tr>
+<tr class="odd">
+<td>Keyless/OIDC</td>
+<td>Short-lived identity certificate</td>
+<td>Identity provider and Sigstore trust</td>
+</tr>
+<tr class="even">
+<td>Hardware-backed</td>
+<td>HSM/PKCS11 or supported integration</td>
+<td>Hardware/key-service managed</td>
+</tr>
+</tbody>
+</table>
+</div><p>Prefer short-lived workload identity and trusted CI issuer where practical. Do not store private signing keys as repository files or unprotected CI variables.</p>
+<h2 id="11-cosign-sign-and-verify-by-digest">11. Cosign sign and verify by digest</h2>
+<p><strong>Illustrative keyless workflow</strong> for an approved disposable registry. Configure the trusted OIDC identity and certificate service first. Confirm that publication of certificate identity and transparency-log metadata is permitted before signing. Use an approved private trust deployment for confidential identities. The noninteractive flag accepts prompts.</p>
+<pre class="bash" tabindex="0"><code>cosign sign --yes "$image"</code></pre>
+<p>Verification must constrain the expected signer and OIDC issuer rather than merely checking that <em>someone</em> signed the image:</p>
+<pre class="bash" tabindex="0"><code>cosign verify   --certificate-identity "https://gitlab.example.internal/group/project//.gitlab-ci.yml@refs/heads/main"   --certificate-oidc-issuer "https://gitlab.example.internal"   "$image"</code></pre>
+<p>The identity and issuer above are <strong>illustrative</strong>, not a guarantee of the certificate identity format issued by your GitLab/Sigstore integration. Discover the actual trusted certificate subject/issuer, validate the integration and pin the exact approved identity pattern. Public Sigstore keyless signing depends on supported OIDC providers and current trust configuration; private GitLab installations may require a private Fulcio/Rekor or alternative KMS signing design.</p>
+<h2 id="12-kms-backed-signing">12. KMS-backed signing</h2>
+<p>When using cloud KMS, ensure the signing principal can invoke only the required KMS signing operations on the approved key. Verifiers need the trusted public key or supported key reference.</p>
+<pre class="bash" tabindex="0"><code>key_uri="awskms:///arn:aws:kms:us-east-1:111122223333:key/REPLACE_KEY_ID"
+cosign sign --key "$key_uri" "$image"
+cosign verify --key "$key_uri" "$image"</code></pre>
+<p>This command is a provider URI example; validate the installed Cosign version and KMS URI syntax. Do not grant wildcard kms:Sign across an account. Use separation of duties between signers and production policy administrators.</p>
+<h2 id="13-attest-build-provenance">13. Attest build provenance</h2>
+<p>A provenance statement should bind:</p>
+<ul>
+<li>Subject: exact OCI image digest.</li>
+<li>Source repository and commit.</li>
+<li>Trusted builder identity and build invocation.</li>
+<li>Build parameters and material dependencies.</li>
+<li>Timestamp and invocation metadata.</li>
+<li>Relevant isolation and integrity properties.</li>
+</ul>
+<p>The format and generation method must align with your chosen SLSA/in-toto statement and tool versions. Do not manufacture a provenance document with an arbitrary source SHA and call it verified evidence.</p>
+<h2 id="14-verify-provenance-policy">14. Verify provenance policy</h2>
+<p>A production verifier should require:</p>
+<ol type="1">
+<li>Valid attestation signature.</li>
+<li>Trusted builder identity and issuer.</li>
+<li>Subject digest equals the workload image digest.</li>
+<li>Source repository matches an approved path.</li>
+<li>Source commit is an approved protected revision.</li>
+<li>Builder provenance meets the organization's required trust level.</li>
+<li>Attestation predicate type and schema are expected.</li>
+<li>Timestamp and freshness satisfy release policy.</li>
+</ol>
+<p>Verify the builder’s attestation separately from the release signature. Configure the exact builder SAN and issuer from an independently protected policy. This example expects one SLSA v1 attestation. Keep verification output private.</p>
+<pre class="bash" tabindex="0"><code>cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity 'https://gitlab.example.internal/platform/builder//.gitlab-ci.yml@refs/heads/main' \
+  --certificate-oidc-issuer 'https://gitlab.example.internal' \
+  "$image" &gt; verified-envelopes.json</code></pre>
+<p>Stop on any verification error. Pass only authenticated payloads from that invocation to the policy evaluator. Reject zero or ambiguous matches under this single-statement contract. Validate the in-toto statement and SLSA predicate schemas and bind the verified signer to an allowed builder. A builder ID supplied by the payload alone cannot establish that trust.</p>
+<h3 id="offline-policy-exercise">Offline policy exercise</h3>
+<p>Save as <code>check_claims.py</code>. This is a narrow semantic check on an already verified and decoded statement. It assumes one subject, one Git dependency and a build type whose only external parameter is the source ref. Adapt the contract to the trusted builder. The fixed policy values and repeated hex digits are synthetic. In a release read the expected digest and commit from independent approved records.</p>
+<pre class="python" tabindex="0"><code>def check_claims(statement):
+    expected = "registry.example.internal/demo/web"
+    source = "git+https://gitlab.example.internal/group/project.git"
+    builder = "https://gitlab.example.internal/platform/builder"
+    build_type = "https://build.example.internal/types/web/v1"
+    try:
+        predicate = statement["predicate"]
+        definition = predicate["buildDefinition"]
+        checks = (
+            statement["_type"] == "https://in-toto.io/Statement/v1",
+            statement["predicateType"] == "https://slsa.dev/provenance/v1",
+            statement["subject"] == [{"name": expected, "digest": {"sha256": "b" * 64}}],
+            predicate["runDetails"]["builder"]["id"] == builder,
+            definition["buildType"] == build_type,
+            definition["externalParameters"] == {"ref": "refs/heads/main"},
+            definition["resolvedDependencies"] == [
+                {"uri": source, "digest": {"gitCommit": "a" * 40}}
+            ],
+        )
+    except (KeyError, TypeError):
+        return False
+    return all(checks)</code></pre>
+<p>The helper cannot validate a signature, trust root, build isolation, timestamp or release approval. Enforce those checks separately and reject malformed or duplicate JSON keys during parsing. A passing helper alone never authorizes promotion.</p>
+<h2 id="15-sbom-association-and-storage">15. SBOM association and storage</h2>
+<p>Attach SBOMs to the exact OCI digest using an approved OCI referrer/attestation workflow. Registry support and garbage collection behavior vary.</p>
+<p>Maintain retention for the image, signature, SBOM and provenance as one release evidence set. If the registry deletes signatures or attestations, admission verification can fail even while the image digest remains available.</p>
+<h2 id="16-gitlab-cicd-example">16. GitLab CI/CD example</h2>
+<p>This is a production-pattern skeleton, not a turnkey pipeline. Internal builder/signing scripts, approved pinned images and secure identities must be supplied.</p>
+<pre class="yaml" tabindex="0"><code>stages: [test, build, scan, attest, promote]
+
+.protected_release:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+unit_tests:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  stage: test
+  image: registry.example.internal/ci/python@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - python -m pip install -r requirements.txt
+    - python -m pytest -q
+
+build_image:
+  extends: .protected_release
+  stage: build
+  image: registry.example.internal/ci/secure-builder@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/build-and-push.sh
+  artifacts:
+    paths: [release.json]
+    expire_in: 1 day
+
+scan_image:
+  extends: .protected_release
+  stage: scan
+  image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  needs:
+    - job: build_image
+      artifacts: true
+  script:
+    - ./ci/generate-and-scan-sbom.sh release.json
+  artifacts:
+    paths: [sbom.cdx.json, scan.json]
+    expire_in: 1 day
+
+sign_and_attest:
+  extends: .protected_release
+  stage: attest
+  image: registry.example.internal/ci/cosign-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  needs:
+    - job: build_image
+      artifacts: true
+    - job: scan_image
+      artifacts: true
+  script:
+    - ./ci/sign-and-attest.sh
+    - ./ci/verify-release-evidence.sh
+  artifacts:
+    paths: [verified-release.json]
+    expire_in: 1 day
+
+propose_gitops:
+  extends: .protected_release
+  stage: promote
+  image: registry.example.internal/ci/gitlab-client@sha256:REPLACE_WITH_APPROVED_DIGEST
+  needs:
+    - job: build_image
+      artifacts: true
+    - job: sign_and_attest
+      artifacts: true
+  resource_group: staging-gitops-promotion
+  script:
+    - ./ci/propose-gitops-mr.sh release.json verified-release.json</code></pre>
+<p>Replace every image placeholder with an approved tool digest. The builder must push the image, generate provenance in an isolated trusted build service and record the digest, commit, pipeline and provenance reference in release.json. The signing job retrieves that authenticated provenance. Never let a project script self-certify arbitrary source inputs. Bind the SBOM and scan to the same release. If using GitLab OIDC, provision a job-scoped ID token with the audience required by the approved issuer integration. Keep credentials out of artifacts, logs and MR jobs.</p>
+<p>The verification script must produce a protected evidence record only after all checks pass. The proposal job compares the two records with trusted pipeline metadata and rechecks current evidence before opening the MR. Restrict artifact visibility and signing access independently of rules. Protect CI configuration, runners and credentials. Require CI Lint and denial tests on the actual GitLab instance.</p>
+<h2 id="17-gitops-promotion-security">17. GitOps promotion security</h2>
+<p>Recommended sequence:</p>
+<pre class="text" tabindex="0"><code>1. Build from reviewed source commit.
+2. Push and record immutable image digest.
+3. Generate SBOM and vulnerability findings.
+4. Sign image and trusted provenance attestation.
+5. Verify all evidence against policy.
+6. Open protected GitOps MR updating digest.
+7. Approve and merge through controlled release boundary.
+8. Argo CD reconciles desired image.
+9. Admission verifies image and attestation policy.
+10. Runtime checks confirm actual digest and health.</code></pre>
+<p>An approved GitOps MR is not proof that the image signature is valid. Admission verification provides an independent runtime control.</p>
+<h2 id="18-kyverno-verifyimages-policy-concept">18. Kyverno verifyImages policy concept</h2>
+<p>Kyverno supports image verification, but verifyImages syntax and supported attestors/attestations vary by version. Configure a policy requiring an approved image registry, trusted signer identity, expected attestation predicate and immutable digest.</p>
+<p><strong>Do not deploy an unverified generic example as production enforcement.</strong> Use the pinned Kyverno version's verified examples and test against signed and unsigned synthetic images. For keyless verification, constrain certificate identity and issuer; for key-based verification, use an approved public key or KMS verifier.</p>
+<p>For a ClusterPolicy implementation that supports these settings, start with Audit in the dedicated scope. To require digests supplied by Git, explicitly disable <code>mutateDigest</code> and require <code>verifyDigest</code> and <code>required</code> on the image verification rule. Otherwise tag resolution during mutation can mask an unpinned input. Independently reject unapproved registries, including references outside the verification rule’s image pattern. Test both Pod admission and workload templates, including injected, init and ephemeral containers. Record cache freshness and retest after trust changes.</p>
+<h2 id="19-gatekeeper-and-native-vap-roles">19. Gatekeeper and native VAP roles</h2>
+<p>Gatekeeper or native ValidatingAdmissionPolicy can reject mutable tags, unapproved registries and insecure workload settings. Cryptographic signature verification requires a trustworthy verifier or integrated admission component; a CEL string match or Rego check on image name alone cannot prove a signature.</p>
+<p>Design separate layers:</p>
+<ul>
+<li>Native VAP/Gatekeeper: schema, digest presence, registry allowlist.</li>
+<li>Signature-aware admission engine: cryptographic verification and provenance.</li>
+<li>GitLab CI: early evidence validation.</li>
+<li>Argo CD: desired-state reconciliation.</li>
+<li>SRE monitoring: running digest and security alerts.</li>
+</ul>
+<h2 id="20-runtime-and-continuous-reassessment">20. Runtime and continuous reassessment</h2>
+<p>Admission checks occur when objects are admitted; newly disclosed CVEs or revoked signers may affect already-running workloads without a new admission request.</p>
+<p>Schedule approved inventory scans and monitor:</p>
+<ul>
+<li>Running digest inventory.</li>
+<li>New vulnerability advisories affecting SBOM components.</li>
+<li>Signature/attestation availability.</li>
+<li>Revoked or compromised signer identities.</li>
+<li>Policy changes and admission bypasses.</li>
+<li>Drift between GitOps digest and observed Pods.</li>
+<li>Artifact retention and registry outages.</li>
+</ul>
+<p>Use controlled rollout replacement to remediate running workloads; do not assume admission automatically evicts them.</p>
+<h2 id="21-lab-a--immutable-digest-build-and-inventory">21. Lab A — Immutable digest build and inventory</h2>
+<ol type="1">
+<li>Build and push the synthetic image, then record the registry digest, source SHA, pipeline, builder and platform.</li>
+<li>Complete Labs B–D before authorizing deployment. Reuse the exact digest in a reviewed GitOps change.</li>
+<li>After admission, inspect the intended workload in the verified session.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>k64 get pods -l app=demo-web -o json | jq -e '
+  [.items[] | select(.metadata.deletionTimestamp == null) |
+    {pod: .metadata.name, uid: .metadata.uid,
+     declared: [.spec.containers[] | {name,image}],
+     running: [.status.containerStatuses[]? | {name,ready,imageID}]}]
+  | select(length &gt; 0)'</code></pre>
+<p>Match by container name and verify Pod ownership through the ReplicaSet and Deployment or Rollout. Compare every expected ready replica to the approved manifest, using trusted runtime and registry metadata to resolve platform and imageID differences. Review init, injected and ephemeral containers separately. A successful inventory command proves only that matching Pods were returned.</p>
+<p><strong>Pass</strong> when all serving instances are accounted for and the verified content matches the release.</p>
+<h2 id="22-lab-b--sbom-generation-and-vulnerability-policy">22. Lab B — SBOM generation and vulnerability policy</h2>
+<ol type="1">
+<li>Generate CycloneDX or SPDX SBOM for the exact digest.</li>
+<li>Run the approved vulnerability scanner.</li>
+<li>Identify direct and transitive dependencies.</li>
+<li>Use a separate, non-deployable scanner fixture with an expected finding from the pinned database.</li>
+<li>Verify the policy gate rejects the release or requires an approved exception.</li>
+<li>Archive the redacted SBOM and findings.</li>
+</ol>
+<p><strong>Pass:</strong> SBOM and scan evidence refer to the same image digest.</p>
+<h2 id="23-lab-c--sign-and-verify-trusted-image">23. Lab C — Sign and verify trusted image</h2>
+<ol type="1">
+<li>Sign a synthetic image with approved staging identity.</li>
+<li>Verify cryptographic signature.</li>
+<li>Constrain expected issuer and identity.</li>
+<li>Attempt verification with an incorrect signer identity.</li>
+<li>Confirm rejection.</li>
+<li>Record digest, signer and verification outcome.</li>
+</ol>
+<p><strong>Pass:</strong> trusted signature succeeds; untrusted identity fails.</p>
+<h2 id="24-lab-d--provenance-attestation-verification">24. Lab D — Provenance attestation verification</h2>
+<ol type="1">
+<li>Generate a trusted build attestation for the synthetic image.</li>
+<li>Verify its signature and subject digest.</li>
+<li>Validate source repository, commit and builder identity.</li>
+<li>Attempt to verify an attestation for a different digest.</li>
+<li>Confirm rejection.</li>
+<li>Record provenance predicate and verification policy version.</li>
+</ol>
+<h3 id="local-check-of-signed-claims">Local check of signed claims</h3>
+<p>Save as <code>test_claims.py</code> beside the helper. Use Python with an approved cryptography package. Run <code>python3 test_claims.py</code>. These disposable in-memory signatures demonstrate a policy decision on JSON bytes. They are separate from Cosign, DSSE, OIDC and registry verification.</p>
+<pre class="python" tabindex="0"><code>import json
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from check_claims import check_claims
+
+signer = Ed25519PrivateKey.generate()
+source = "git+https://gitlab.example.internal/group/project.git"
+for field in ("valid", "digest", "builder", "commit", "source", "parameters"):
+    definition = {
+        "buildType": "https://build.example.internal/types/web/v1",
+        "externalParameters": {"ref": "refs/heads/main"},
+        "resolvedDependencies": [{
+            "uri": source if field != "source" else "git+https://other.invalid/repo",
+            "digest": {"gitCommit": ("c" if field == "commit" else "a") * 40}
+        }]
+    }
+    if field == "parameters":
+        definition["externalParameters"]["debug"] = True
+    obj = {
+        "_type": "https://in-toto.io/Statement/v1",
+        "predicateType": "https://slsa.dev/provenance/v1",
+        "subject": [{"name": "registry.example.internal/demo/web",
+                     "digest": {"sha256": ("d" if field == "digest" else "b") * 64}}],
+        "predicate": {
+            "buildDefinition": definition,
+            "runDetails": {"builder": {"id": "https://gitlab.example.internal/platform/" +
+                                       ("other" if field == "builder" else "builder")}}
+        }
+    }
+    raw = json.dumps(obj, sort_keys=True).encode()
+    signature = signer.sign(raw)
+    signer.public_key().verify(signature, raw)
+    if check_claims(json.loads(raw)) != (field == "valid"):
+        raise SystemExit("unexpected decision for " + field)
+    print(field, "matched expectation")</code></pre>
+<p>All six signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.</p>
+<h2 id="25-lab-e--gitlab-pipeline-security-gates">25. Lab E — GitLab pipeline security gates</h2>
+<ol type="1">
+<li>Trigger a clean staging pipeline.</li>
+<li>Confirm tests, SBOM, scanning, signing and attestation complete.</li>
+<li>Confirm only the verified digest is proposed to GitOps.</li>
+<li>Simulate a failed vulnerability threshold.</li>
+<li>Verify promotion is blocked.</li>
+<li>Check logs and artifacts for secret leakage.</li>
+</ol>
+<p><strong>Pass:</strong> no unverified digest reaches the GitOps promotion MR.</p>
+<h2 id="26-lab-f--admission-rejects-unsigned-image">26. Lab F — Admission rejects unsigned image</h2>
+<ol type="1">
+<li>Deploy a signature-verifying policy in Audit mode.</li>
+<li>Test a signed staging image.</li>
+<li>Test an unsigned synthetic image.</li>
+<li>Verify audit results and false-positive behavior.</li>
+<li>Switch a disposable namespace to Enforce after approval.</li>
+<li>Confirm unsigned image is denied.</li>
+</ol>
+<p><strong>Pass:</strong> cryptographic verification is enforced at the actual admission boundary.</p>
+<h2 id="27-lab-g--registrytag-substitution-attack">27. Lab G — Registry/tag substitution attack</h2>
+<ol type="1">
+<li>Build two different synthetic images.</li>
+<li>Assign the same mutable tag sequentially.</li>
+<li>Observe tag resolution changing over time.</li>
+<li>Pin the approved digest in GitOps.</li>
+<li>Verify signature and runtime digest remain tied to the approved content.</li>
+<li>Document why mutable tags are insufficient for release identity.</li>
+</ol>
+<p><strong>Pass:</strong> tag changes do not alter the pinned deployed artifact.</p>
+<h2 id="28-lab-h--signing-identity-compromise-tabletop">28. Lab H — Signing identity compromise tabletop</h2>
+<ol type="1">
+<li>Simulate unauthorized access to a staging signing identity.</li>
+<li>Freeze promotions from the affected signer.</li>
+<li>Revoke/rotate signing credentials or identity trust.</li>
+<li>Identify affected images and attestations.</li>
+<li>Update admission trusted-identity policy.</li>
+<li>Rebuild/resign clean artifacts and redeploy if needed.</li>
+<li>Verify historical audit and incident evidence.</li>
+</ol>
+<p><strong>Pass:</strong> trust revocation is enforced and potentially compromised releases are reviewed.</p>
+<h2 id="29-lab-i--registry-and-attestation-outage">29. Lab I — Registry and attestation outage</h2>
+<ol type="1">
+<li>Verify a healthy signed staging release.</li>
+<li>Simulate signature/attestation retrieval failure in a disposable environment.</li>
+<li>Observe admission failure or configured fallback.</li>
+<li>Confirm production policy would not silently accept unsigned content.</li>
+<li>Restore registry/referrer availability.</li>
+<li>Revalidate the same digest and signature.</li>
+</ol>
+<p><strong>Pass:</strong> outage behavior is documented, measurable and security-approved.</p>
+<h2 id="30-lab-j--full-gitops-release-and-rollback">30. Lab J — Full GitOps release and rollback</h2>
+<ol type="1">
+<li>Promote a signed, attested digest through protected GitOps MR.</li>
+<li>Reconcile Argo CD and confirm admission acceptance.</li>
+<li>Verify observed Pod digest and application SLO.</li>
+<li>Simulate a post-release application regression.</li>
+<li>Reverify the proposed rollback digest, signer, provenance, current risk policy and data compatibility. If unsafe, plan a forward fix.</li>
+<li>Revert through approved GitOps only when safe and verify actual serving digests and application health.</li>
+<li>Measure recovery time and preserve evidence.</li>
+</ol>
+<p><strong>Pass:</strong> rollback restores a trusted, approved artifact, not merely an older mutable tag.</p>
+<h2 id="31-troubleshooting--fourteen-scenarios">31. Troubleshooting — fourteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Cosign verification fails</td>
+<td>Wrong signer/issuer</td>
+<td>Inspect trusted identity policy</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Signature missing</td>
+<td>Registry referrer/retention issue</td>
+<td>Restore verified evidence</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Image digest mismatch</td>
+<td>Wrong manifest/index or tag</td>
+<td>Reconcile exact digest</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>SBOM scan finds nothing</td>
+<td>Unsupported ecosystem/empty SBOM</td>
+<td>Validate coverage</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Vulnerability gate fails</td>
+<td>High-risk dependency</td>
+<td>Patch or approve scoped exception</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Keyless signing fails</td>
+<td>OIDC trust/integration issue</td>
+<td>Verify supported issuer and token</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>KMS signing denied</td>
+<td>IAM/key policy</td>
+<td>Restore least-privilege access</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Attestation rejected</td>
+<td>Wrong predicate/subject</td>
+<td>Rebuild trusted provenance</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>CI passes, admission denies</td>
+<td>Different verifier policy</td>
+<td>Align policy revisions</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Argo CD repeatedly fails sync</td>
+<td>Unsigned digest in GitOps</td>
+<td>Revert MR or sign approved artifact</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Rollback image denied</td>
+<td>Old signer revoked</td>
+<td>Rebuild approved recovery artifact</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Runtime image vulnerable</td>
+<td>New CVE after deployment</td>
+<td>Rescan and remediate</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Signing identity compromised</td>
+<td>Trust boundary breached</td>
+<td>Revoke and review affected releases</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Policy bypass during outage</td>
+<td>Fail-open webhook</td>
+<td>Restore enforcement and audit</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="32-production-runbook--secure-release">32. Production runbook — secure release</h2>
+<p><strong>Preflight:</strong> verify reviewed source, runner trust, dependency locks, artifact digest, SBOM, vulnerability findings, signature identity, provenance predicate and GitOps approval.</p>
+<p><strong>Build:</strong> produce and push the immutable image; generate SBOM, scan and attest in a trusted pipeline.</p>
+<p><strong>Verify:</strong> validate digest, signature, trusted issuer/subject, provenance builder/source and policy version.</p>
+<p><strong>Promote:</strong> merge approved GitOps digest update and reconcile Argo CD.</p>
+<p><strong>Enforce:</strong> confirm admission accepted the artifact and actual Pods run the approved digest.</p>
+<p><strong>Close:</strong> record SLOs, evidence retention, signer identity and rollback target.</p>
+<h2 id="33-production-runbook--admission-signature-failure">33. Production runbook — admission signature failure</h2>
+<ol type="1">
+<li>Freeze affected promotions.</li>
+<li>Capture admission denial, digest, signer and policy revision.</li>
+<li>Check registry, signature/referrer availability and verifier trust.</li>
+<li>Determine whether the image is unsigned, untrusted or evidence is unavailable.</li>
+<li>Restore trusted evidence or revert to a previously approved signed digest.</li>
+<li>Avoid blanket bypass of signature enforcement.</li>
+<li>Confirm workload health and audit the recovery.</li>
+</ol>
+<h2 id="34-production-runbook--compromised-signer">34. Production runbook — compromised signer</h2>
+<ol type="1">
+<li>Declare security incident and stop promotions from affected identity.</li>
+<li>Revoke signing credentials or remove compromised issuer/subject from trusted policy.</li>
+<li>Inventory signed images, attestations and running workloads.</li>
+<li>Assess whether source, runner or builder was also compromised.</li>
+<li>Rebuild and re-sign clean artifacts under a new trusted identity.</li>
+<li>Update admission policy and GitOps revisions.</li>
+<li>Validate production running digests and preserve evidence.</li>
+<li>Conduct post-incident review and improve signer isolation.</li>
+</ol>
+<h2 id="35-production-runbook--vulnerable-production-artifact">35. Production runbook — vulnerable production artifact</h2>
+<ol type="1">
+<li>Correlate advisory/CVE to running image digests and SBOM components.</li>
+<li>Evaluate exploitability and business exposure.</li>
+<li>Prioritize emergency patch, mitigation or approved rollback.</li>
+<li>Build and verify a new signed artifact.</li>
+<li>Promote via emergency change controls.</li>
+<li>Verify runtime digest and application SLOs.</li>
+<li>Document exception expiry and remediation completion.</li>
+</ol>
+<h2 id="36-evidence-template">36. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Release / incident ID:
+Source repository, commit and MR:
+GitLab pipeline and runner identity:
+OCI image digest and architecture:
+SBOM format and reference:
+Vulnerability scan report and exception:
+Signature identity / KMS key reference:
+Signature verification result:
+Provenance predicate and trusted builder:
+GitOps MR, approvers and commit:
+Admission policy version and decision:
+Argo CD Application and sync revision:
+Observed running Pod imageID:
+Rollback target and compatibility:
+Recovery duration:
+Evidence archive and owner:</code></pre>
+<p>Never include private keys, OIDC tokens, cloud credentials or raw secrets in release evidence.</p>
+<h2 id="37-acceptance-checklist">37. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Release artifacts are immutable and referenced by digest.</label></li>
+<li><label><input type="checkbox">SBOMs are generated and associated with the correct digest.</label></li>
+<li><label><input type="checkbox">Vulnerability policies and exceptions are documented.</label></li>
+<li><label><input type="checkbox">Trusted signing identity and issuer are verified.</label></li>
+<li><label><input type="checkbox">Provenance attestation subject and builder are validated.</label></li>
+<li><label><input type="checkbox">GitLab blocks unverified release promotion.</label></li>
+<li><label><input type="checkbox">Argo CD deploys only approved GitOps digests.</label></li>
+<li><label><input type="checkbox">Admission rejects unsigned/untrusted images in enforced scope.</label></li>
+<li><label><input type="checkbox">Runtime observed digest matches the approved artifact.</label></li>
+<li><label><input type="checkbox">Compromised signer and registry outage procedures are tested.</label></li>
+<li><label><input type="checkbox">Rollback targets remain trusted and compatible.</label></li>
+<li><label><input type="checkbox">Ten hands-on labs have evidence and owners.</label></li>
+<li><label><input type="checkbox">Production runbooks and security approvals are complete.</label></li>
+</ul>
+<h2 id="38-knowledge-check">38. Knowledge check</h2>
+<ol type="1">
+<li>Why is an image digest stronger than a mutable tag?</li>
+<li>Why is a signed image not necessarily safe?</li>
+<li>What is the difference between SBOM, signature and provenance?</li>
+<li>Why must verification constrain the trusted signer identity?</li>
+<li>Why should attestations bind to the exact image digest?</li>
+<li>How does a protected GitOps MR differ from admission verification?</li>
+<li>Why can newly disclosed CVEs affect already-admitted Pods?</li>
+<li>What happens when registry signatures are garbage-collected?</li>
+<li>Why might an old rollback image be rejected after signer revocation?</li>
+<li>What steps are required after signing identity compromise?</li>
+</ol>
+<h3 id="answer-key">Answer key</h3>
+<ol type="1">
+<li>A digest identifies content while a tag can be reassigned.</li>
+<li>The signer can authorize vulnerable software or be compromised.</li>
+<li>An SBOM inventories components, a signature authenticates signed bytes and provenance describes the build.</li>
+<li>Only approved identities should authorize artifacts for a given scope.</li>
+<li>Correct subject binding prevents evidence from another build being accepted.</li>
+<li>Git review authorizes intent. Admission checks actual API requests.</li>
+<li>Vulnerability knowledge changes after deployment.</li>
+<li>Fresh verification may fail even when an image still exists.</li>
+<li>Historical approval may violate current trust rules.</li>
+<li>Contain the signer, update trust, inventory exposure, rebuild from reviewed inputs and verify recovery.</li>
+</ol>
+<h2 id="39-references">39. References</h2>
+<ul>
+<li><p><a href="https://docs.gitlab.com/ci/yaml/signing_examples/">GitLab keyless signing examples</a></p></li>
+<li><p><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Cosign verification</a></p></li>
+<li><p><a href="https://slsa.dev/spec/v1.1/verifying-artifacts">SLSA artifact verification</a></p></li>
+<li><p><a href="https://slsa.dev/spec/v1.1/provenance">SLSA provenance</a></p></li>
+<li><p><a href="https://docs.sigstore.dev/cosign/">Sigstore Cosign</a></p></li>
+<li><p><a href="https://docs.sigstore.dev/">Sigstore Overview</a></p></li>
+<li><p><a href="https://slsa.dev/spec/">SLSA Specification</a></p></li>
+<li><p><a href="https://in-toto.io/">in-toto Attestations</a></p></li>
+<li><p><a href="https://github.com/anchore/syft">Syft</a></p></li>
+<li><p><a href="https://github.com/anchore/grype">Grype</a></p></li>
+<li><p><a href="https://kyverno.io/docs/policy-types/cluster-policy/verify-images/">Kyverno Image Verification</a></p></li>
+<li><p><a href="https://github.com/opencontainers/image-spec">OCI Image Specification</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
+</ul>
+<hr>
+<p><a href="063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">← Previous · 063</a> · <a href="../index.html">GitOps index</a> · <a href="065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">Next · 065 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md">Markdown source</a></footer></main></div></body></html>

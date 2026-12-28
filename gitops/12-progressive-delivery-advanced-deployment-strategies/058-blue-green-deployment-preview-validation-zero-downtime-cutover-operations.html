@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 058 — Blue-Green Deployment, Preview Validation and Zero-Downtime Cutover Operations</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#strategy-comparison">Strategy comparison</a><a href="#prerequisites-and-validation">Prerequisites and validation</a><a href="#repository-layout">Repository layout</a><a href="#active-and-preview-services">Active and preview Services</a><a href="#blue-green-rollout">Blue-green Rollout</a><a href="#preview-analysis-and-health-gates">Preview analysis and health gates</a><a href="#cutover-draining-and-capacity">Cutover, draining and capacity</a><a href="#gitlab-and-argo-cd-integration">GitLab and Argo CD integration</a><a href="#seven-hands-on-labs">Seven hands-on labs</a><a href="#twelve-troubleshooting-scenarios">Twelve troubleshooting scenarios</a><a href="#production-runbook--planned-cutover">Production runbook — planned cutover</a><a href="#production-runbook--failed-cutover">Production runbook — failed cutover</a><a href="#evidence-template">Evidence template</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#knowledge-check">Knowledge check</a><a href="#references">References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-058--blue-green-deployment-preview-validation-and-zero-downtime-cutover-operations">Chapter 058 — Blue-Green Deployment, Preview Validation and Zero-Downtime Cutover Operations</h1>
+<p><strong>Part 12 — Progressive Delivery and Advanced Deployment Strategies | Chapter 058 / 100</strong></p>
+<blockquote>
+<p>All commands are for disposable staging environments. Zero downtime is an objective, not a guarantee. Cutover can disrupt connections, sessions, database compatibility, and external side effects.</p>
+</blockquote>
+<h2 id="objectives">Objectives</h2>
+<p>Continue from <a href="057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">Chapter 057</a>. Implement Argo Rollouts blue-green delivery with active and preview Services, manual promotion, pre/post-promotion analysis, GitOps change control, connection draining, failure simulation, evidence collection, and recovery runbooks.</p>
+<h2 id="architecture">Architecture</h2>
+<pre class="text" tabindex="0"><code>GitLab build -&gt; immutable image digest -&gt; reviewed GitOps MR
+  -&gt; Argo CD -&gt; Argo Rollouts
+       |               |
+   stable ReplicaSet  candidate ReplicaSet
+       |               |
+   active Service     preview Service
+       |               |
+  customer traffic    pre-release validation
+                     /
+          approved promotion
+                |
+       active Service cutover
+                |
+       SLO checks + audit evidence</code></pre>
+<p>Argo CD reconciles Git; Argo Rollouts manages ReplicaSets and Service selectors. Avoid competing writers for controller-managed fields.</p>
+<h2 id="strategy-comparison">Strategy comparison</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Dimension</th>
+<th>Blue-green</th>
+<th>Canary</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Exposure</td>
+<td>Preview endpoint before cutover</td>
+<td>Gradual traffic share</td>
+</tr>
+<tr class="even">
+<td>Promotion</td>
+<td>Switch active Service</td>
+<td>Increase canary weight</td>
+</tr>
+<tr class="odd">
+<td>Capacity</td>
+<td>Often two overlapping stacks</td>
+<td>Depends on scale and router</td>
+</tr>
+<tr class="even">
+<td>Validation</td>
+<td>Preview tests and post-cutover SLO</td>
+<td>Candidate metrics at partial exposure</td>
+</tr>
+<tr class="odd">
+<td>Rollback</td>
+<td>Restore known-good active revision</td>
+<td>Abort candidate and restore stable</td>
+</tr>
+</tbody>
+</table>
+</div><p>Preview tests cannot fully reproduce real customer load, sessions or state mutations.</p>
+<h2 id="prerequisites-and-validation">Prerequisites and validation</h2>
+<p>Use an empty <code>pd58</code> namespace in an independently verified disposable cluster, a dedicated restricted Argo CD Application and AppProject, matching Rollouts CRDs, controller and plugin, Prometheus, and two approved immutable images. The offline reference is Rollouts v1.8.3. Confirm the installed version’s behavior before deploying. Compare cluster identity and API endpoint with the lab inventory. Run operator Bash blocks in one session.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" &amp;&amp; "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k58() { kubectl --context "$ctx" -n pd58 "$@"; }
+r58() { kubectl argo rollouts --context "$ctx" -n pd58 "$@"; }
+r58 version --short
+kubectl --context "$ctx" -n argo-rollouts get deploy,pods
+kubectl --context "$ctx" get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io
+k58 get rollout,deploy,svc,pods,analysisruns</code></pre>
+<p>Stop on conflicts or missing prerequisites. Have the administrator confirm restricted reads as needed. Use a stateless app with a numeric non-root user, read-only filesystem support, HTTP on 8080, and the three endpoints below. Isolate preview access to approved test clients and disable real external writes, queue consumption and scheduled work. A Service selector alone cannot prevent side effects. Only use automatic traffic reversal where both versions can safely process all writes and sessions.</p>
+<h2 id="repository-layout">Repository layout</h2>
+<pre class="text" tabindex="0"><code>gitops/apps/pd58/base/
+  rollout.yaml
+  services.yaml
+  analysis.yaml
+  kustomization.yaml
+gitops/apps/pd58/overlays/staging/
+gitops/apps/pd58/overlays/prod-sim/
+gitops/runbooks/blue-green-release.md
+gitops/runbooks/blue-green-rollback.md
+gitops/evidence/release-template.md</code></pre>
+<p>Protect Rollout strategies, AnalysisTemplates, Services and production overlays with independent review.</p>
+<h2 id="active-and-preview-services">Active and preview Services</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-active
+  namespace: pd58
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-preview
+  namespace: pd58
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080</code></pre>
+<p>The initial selectors are bootstrap values. Argo Rollouts updates them to select stable and preview ReplicaSets. Do not commit ReplicaSet hashes or continually overwrite controller-managed selectors.</p>
+<h2 id="blue-green-rollout">Blue-green Rollout</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-web
+  namespace: pd58
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: demo-web
+  template:
+    metadata:
+      labels:
+        app: demo-web
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+  strategy:
+    blueGreen:
+      activeService: demo-active
+      previewService: demo-preview
+      autoPromotionEnabled: false
+      prePromotionAnalysis:
+        templates:
+          - templateName: demo-phase-analysis
+        args:
+          - name: hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: traffic
+            value: preview
+      postPromotionAnalysis:
+        templates:
+          - templateName: demo-phase-analysis
+        args:
+          - name: hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: traffic
+            value: active</code></pre>
+<p>The digest is synthetic. Replace it in the rendered manifest with a verified image. Initial creation establishes the full stable baseline. Use a new digest for the upgrade trial. A normal update runs preview analysis before the manual pause. Promotion changes the active selector and starts post-promotion analysis. The new revision becomes stable after that analysis succeeds. A fast rollback to a retained revision can skip steps. Check the actual run history.</p>
+<p>Leave <code>scaleDownDelaySeconds</code> unset in this example. With post-promotion analysis configured, Rollouts holds the old stack through analysis with a minimum delay of 30 seconds. An explicit delay can cancel a running analysis at scale-down. The five measurements below take about five minutes including warm-up. Do not assume the old stack will remain available indefinitely.</p>
+<h2 id="preview-analysis-and-health-gates">Preview analysis and health gates</h2>
+<p>Use a trusted synthetic probe or gateway counter with one observation per completed request. Label the destination Service path as <code>preview</code> or <code>active</code> and map the responding Pod’s <code>rollouts-pod-template-hash</code> to <code>revision</code>. Verify both independently against EndpointSlices and Pod UIDs. Rollouts supplies the Latest hash argument but does not create these metric labels. Keep synthetic traffic flowing through both Services before the update and through final verification. Account separately for timeouts and failures with no responding Pod.</p>
+<p>Save as <code>analysis.yaml</code>. The example assumes a dedicated cluster data source, 15-second scrapes and the approved Prometheus address. Substitute your actual endpoint. Confirm labels, counter coverage and sample freshness before relying on the gate.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: demo-phase-analysis
+  namespace: pd58
+spec:
+  args:
+    - name: hash
+    - name: traffic
+  metrics:
+    - name: phase-success
+      initialDelay: 3m
+      interval: 30s
+      count: 5
+      failureLimit: 0
+      successCondition: "len(result) == 1 &amp;&amp; result[0] &gt;= 0.99 &amp;&amp; result[0] &lt;= 1.0"
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (
+              sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
+              /
+              (sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) &gt;= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) &lt;= 45)
+            ) or vector(-1)</code></pre>
+<p>Each overlapping window requires at least 100 estimated requests and 99% 2xx. The first failed measurement fails the metric. Missing matches, insufficient volume or visible samples older than 45 seconds yield −1. Scrape timestamps alone cannot expose all missing targets, cached metrics or requests lost before the app. Monitor target completeness and client-side failures independently. Block promotion on incomplete evidence, provider errors or inconclusive results. Post-promotion Failed or Error can automatically switch traffic back. Verify the actual routing outcome immediately.</p>
+<h3 id="version-and-readiness-checks">Version and readiness checks</h3>
+<p>Run this Bash block in a separate approved in-cluster test client with curl, jq and cluster DNS. Each image must expose a unique build identifier as JSON, for example <code>{"version":"build-42"}</code>. Use the signed release record to map versions to digests. Use separate connections for fresh routing observations.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+check58() {
+  local service=$1 expected=$2 path base file code
+  case "$service" in demo-active|demo-preview) ;; *) return 1 ;; esac
+  [[ -n "$expected" ]] || return 1
+  base="http://$service.pd58.svc"
+  file=$(mktemp) || return 1
+  for path in healthz readyz api/version; do
+    code=$(curl --silent --show-error --max-time 5 --output "$file" \
+      --write-out '%{http_code}' "$base/$path") || { rm -f "$file"; return 1; }
+    [[ "$code" == 200 ]] || { rm -f "$file"; return 1; }
+  done
+  jq -se --arg v "$expected" 'length == 1 and .[0].version == $v' "$file" &gt;/dev/null ||
+    { rm -f "$file"; return 1; }
+  rm -f "$file"
+}
+read -r -p "Expected active build: " active
+read -r -p "Expected preview build: " preview
+check58 demo-active "$active"
+check58 demo-preview "$preview"</code></pre>
+<p>Before cutover expect stable on active and candidate on preview. After successful cutover expect candidate on both. Repeat across ready endpoints and correlate with serving Pod owner references and runtime image IDs. The version string alone cannot prove artifact identity. Inspect both runs with the operator session.</p>
+<pre class="bash" tabindex="0"><code>k58 get analysisruns
+read -r -p "Verified AnalysisRun name: " run
+[[ "$run" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || exit 1
+k58 describe analysisrun "$run"</code></pre>
+<p>Match each run to the Rollout UID, phase, hash and traffic argument. Capture measurement timestamps, status and error details. Review latency, dependency health, sessions and business behavior in addition to the automated success rate.</p>
+<h2 id="cutover-draining-and-capacity">Cutover, draining and capacity</h2>
+<p>Changing the active Service selector does not instantly close existing TCP connections. Kubernetes EndpointSlice propagation, ingress caches, keep-alive/HTTP2, WebSockets, terminationGracePeriodSeconds and application SIGTERM handling all matter.</p>
+<p>Recommended safeguards:</p>
+<ul>
+<li>Accurate readiness/startup probes.</li>
+<li>Graceful shutdown that stops accepting new work before exit.</li>
+<li>A scale-down delay and termination grace period matched to measured drain time.</li>
+<li>Ingress and load-balancer drain settings aligned with application behavior.</li>
+<li>Explicit handling of sticky sessions, WebSockets and background consumers.</li>
+<li>Sufficient node headroom for both revisions.</li>
+</ul>
+<p>For this manifest, three old and three new Pods request 600m CPU and 768Mi memory in total. Their combined limits are 3 CPU and 3Gi. Add sidecars, terminating Pods, additional retained revisions and failure-domain reserve. The 60-second grace period begins during Pod termination and includes preStop execution if configured. It is separate from the old ReplicaSet retention interval.</p>
+<p>Larger example: 6 stable + 6 preview Pods at 500m CPU and 1Gi memory each require <strong>6 vCPU and 12Gi memory</strong> of application requests, before sidecars, system reservations and headroom.</p>
+<h2 id="gitlab-and-argo-cd-integration">GitLab and Argo CD integration</h2>
+<ol type="1">
+<li>Build, test, scan and sign one immutable image.</li>
+<li>Open a protected GitOps promotion MR changing the Rollout digest.</li>
+<li>Validate rendered manifests, policy, approvals and change window.</li>
+<li>Merge only at the effective deployment boundary.</li>
+<li>Argo CD reconciles the approved candidate revision.</li>
+<li>Argo Rollouts exposes the preview Service and runs analysis.</li>
+<li>Authorized operator promotes the Rollout after validation.</li>
+<li>Verify the active Service and post-cutover SLOs.</li>
+<li>Archive release evidence and retain rollback digest.</li>
+</ol>
+<p>A GitLab manual job cannot stop Argo CD auto-sync after merge. Enforce authorization at sync and again at promotion. Scope drift exceptions to the controller-managed hash key on these two Services. Validate both diff and sync behavior without masking the application selector. Keep unrelated writers frozen throughout.</p>
+<h2 id="seven-hands-on-labs">Seven hands-on labs</h2>
+<h3 id="lab-a--establish-a-stable-active-revision">Lab A — Establish a stable active revision</h3>
+<p>From the reviewed rendered directory validate the exact three files. The first contains both Services. Use server dry-run with a lab identity authorized for that operation. No direct apply is needed in this GitOps lab.</p>
+<pre class="bash" tabindex="0"><code>r58 lint -f rollout.yaml
+k58 apply --dry-run=server -f services.yaml -f analysis.yaml -f rollout.yaml</code></pre>
+<p>Reconcile the Services and template through approved GitOps changes before the Rollout. Confirm the applied commit and wait for three ready stable Pods with matching endpoints. Record stable digest, hash and version.</p>
+<pre class="bash" tabindex="0"><code>r58 get rollout demo-web
+k58 get svc,endpointslices,rs,pods</code></pre>
+<p><strong>Pass:</strong> the active Service routes to the known-good revision.</p>
+<h3 id="lab-b--preview-candidate-without-customer-cutover">Lab B — Preview candidate without customer cutover</h3>
+<p>Start bounded synthetic traffic and reconcile a reviewed change to the image digest alone. Follow the preview checks above. Verify that active remains stable while preview changes. Wait for successful pre-promotion analysis and the blue-green pause.</p>
+<pre class="bash" tabindex="0"><code>k58 get svc demo-active demo-preview -o yaml
+k58 get endpointslices,rs,pods,analysisruns
+r58 get rollout demo-web</code></pre>
+<p><strong>Pass:</strong> candidate validated in preview; stable still active.</p>
+<h3 id="lab-c--authorized-manual-promotion">Lab C — Authorized manual promotion</h3>
+<p>Recheck the exact Rollout UID, generation, candidate digest, successful preview run, fresh service metrics, approval, current window and freeze state. Stop on drift. Use the authorized operator once at the verified pause. Avoid full promotion because it skips gates.</p>
+<pre class="bash" tabindex="0"><code>r58 promote demo-web
+r58 get rollout demo-web
+k58 get svc demo-active -o yaml
+k58 get endpointslices,analysisruns</code></pre>
+<p>Repeat the reads until post-promotion analysis succeeds and the new hash is stable. On timeout investigate before retrying. If analysis fails follow Lab E.</p>
+<p><strong>Pass:</strong> active Service selects approved candidate; observed digest and application smoke tests pass.</p>
+<h3 id="lab-d--failed-preview">Lab D — Failed preview</h3>
+<p>Use a new stateless fault trial. Simulate readiness failure or preview-only 500 responses. Readiness failure may prevent analysis from starting. Failed preview analysis can already have aborted the update.</p>
+<pre class="bash" tabindex="0"><code>k58 get rollout,analysisruns,pods
+r58 get rollout demo-web</code></pre>
+<p>Only if still progressing and the authorized operator confirms the same fault trial needs intervention, abort once.</p>
+<pre class="bash" tabindex="0"><code>r58 abort demo-web</code></pre>
+<p>Confirm stable selector, endpoints and application responses. Revert the desired digest through a reviewed GitOps change, reconcile and verify Healthy.</p>
+<p><strong>Pass:</strong> unhealthy candidate never becomes active.</p>
+<h3 id="lab-e--post-cutover-regression">Lab E — Post-cutover regression</h3>
+<p>Use a stateless candidate that passes preview and returns controlled HTTP 500 responses only on the active synthetic path. Keep both versions compatible. Confirm post-promotion failure and automatic traffic reversal by inspecting the run, active selector, ready endpoints and fresh responses. Stop the fault and reconcile a reviewed GitOps recovery. A regression after the new revision becomes stable needs a separate recovery release. Measure from observed impact to sustained service restoration against the agreed recovery time objective (RTO).</p>
+<p><strong>Pass:</strong> actual running digest and business tests prove recovery; RTO measured.</p>
+<h3 id="lab-f--long-lived-connections">Lab F — Long-lived connections</h3>
+<p>Generate sustained requests and long-lived connections across cutover. Measure resets, latency and drain duration. Adjust app shutdown and delay settings and retest.</p>
+<p><strong>Pass:</strong> interruption rate is measured; zero downtime is not claimed without evidence.</p>
+<h3 id="lab-g--capacityfailure-domain-drill">Lab G — Capacity/failure-domain drill</h3>
+<p>Measure allocatable resources, deploy overlapping stacks, verify topology spread, and test one disposable worker failure if safe.</p>
+<p><strong>Pass:</strong> active availability and capacity headroom meet the agreed objective.</p>
+<h2 id="twelve-troubleshooting-scenarios">Twelve troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Diagnosis</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Preview has no endpoints</td>
+<td>Candidate readiness/selectors</td>
+<td>Inspect Pods, ReplicaSets and Services</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Active changes early</td>
+<td>Auto-promotion/selector ownership</td>
+<td>Review strategy and controller</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Promotion blocked</td>
+<td>Manual pause or failed analysis</td>
+<td>Inspect AnalysisRuns and policy</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Preview healthy, active unhealthy</td>
+<td>Load/ingress/session differences</td>
+<td>Compare actual traffic</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Cutover 5xx spike</td>
+<td>Drain/readiness mismatch</td>
+<td>Tune shutdown and proxy</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Old Pods exit too soon</td>
+<td>Delay or grace period too short</td>
+<td>Extend tested drain interval</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Preview Pods Pending</td>
+<td>Capacity, quota, scheduling</td>
+<td>Reserve headroom</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Argo CD selector drift</td>
+<td>Competing writers</td>
+<td>Correct field ownership</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Inconclusive analysis</td>
+<td>Ambiguous outcome or unresolved gate</td>
+<td>Inspect conditions and provider results</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Revert breaks database</td>
+<td>Incompatible migration</td>
+<td>DBRE-led recovery or roll-forward</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Unauthorized promotion</td>
+<td>Broad RBAC</td>
+<td>Restrict and audit actor</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Missing release evidence</td>
+<td>Incomplete collector</td>
+<td>Repair archive and correlation</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-runbook--planned-cutover">Production runbook — planned cutover</h2>
+<p><strong>Preflight:</strong> verify window, approvers, stable/candidate digests, backup and data compatibility, preview tests, analysis metrics, capacity and rollback owner.</p>
+<p><strong>Preview:</strong> merge approved GitOps MR, reconcile, validate candidate endpoints and pre-promotion analysis.</p>
+<p><strong>Cutover:</strong> authorized Rollouts promotion, capture selector change and timestamp.</p>
+<p><strong>Observe:</strong> active 5xx, P95/P99, connection resets, business transactions, readiness and database writes.</p>
+<p><strong>Close:</strong> verify running digest, GitOps revision and SLOs; archive redacted evidence.</p>
+<h2 id="production-runbook--failed-cutover">Production runbook — failed cutover</h2>
+<ol type="1">
+<li>Declare incident and freeze subsequent promotions.</li>
+<li>Record active/preview Service selectors, ReplicaSet hashes and digests.</li>
+<li>Classify routing, capacity, application, session or database failure.</li>
+<li>Assess whether reverting active traffic is safe.</li>
+<li>Use supported Rollouts controls and reviewed GitOps revert/forward fix.</li>
+<li>Verify actual running digest, sessions, transactions and SLO recovery.</li>
+<li>Preserve analysis, controller, GitLab and Argo CD evidence.</li>
+</ol>
+<p>Do not blindly revert irreversible database migrations or external side effects.</p>
+<h2 id="evidence-template">Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change ID and approved window:
+Source commit / CI pipeline:
+Immutable image digest:
+GitOps MR, approvers and revision:
+Rollout and stable/candidate ReplicaSet IDs:
+Preview Service endpoints and smoke tests:
+Pre-promotion AnalysisRun:
+Promotion actor and timestamp:
+Active Service selector after promotion:
+Observed running digest:
+Post-promotion AnalysisRun and final stable hash:
+Post-promotion 5xx and P95/P99:
+Connection-drain test:
+Database compatibility:
+Rollback/forward-fix decision:
+Recovery duration:
+Audit archive reference:</code></pre>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Active/preview Services correctly managed by Argo Rollouts.</label></li>
+<li><label><input type="checkbox">Healthy stable revision established before candidate update.</label></li>
+<li><label><input type="checkbox">Preview validates candidate without unintended active exposure.</label></li>
+<li><label><input type="checkbox">AnalysisTemplate uses real preview-specific metrics.</label></li>
+<li><label><input type="checkbox">Missing telemetry cannot silently authorize promotion.</label></li>
+<li><label><input type="checkbox">Manual promotion requires authorized identity and approval.</label></li>
+<li><label><input type="checkbox">Active cutover points to the approved immutable digest.</label></li>
+<li><label><input type="checkbox">Post-promotion smoke tests, errors and latency are validated.</label></li>
+<li><label><input type="checkbox">Long-lived connection draining is measured.</label></li>
+<li><label><input type="checkbox">Stable/preview overlapping capacity is validated.</label></li>
+<li><label><input type="checkbox">Failed preview cannot become active.</label></li>
+<li><label><input type="checkbox">Regression recovery includes database compatibility checks.</label></li>
+<li><label><input type="checkbox">Release evidence and production runbooks reviewed.</label></li>
+</ul>
+<h2 id="knowledge-check">Knowledge check</h2>
+<ol type="1">
+<li>How do active and preview Services differ?</li>
+<li>Why is a second revision necessary to exercise blue-green?</li>
+<li>Why might preview tests pass but active traffic fail?</li>
+<li>What does scaleDownDelaySeconds not guarantee?</li>
+<li>Why are graceful termination and readiness both necessary?</li>
+<li>How do overlapping ReplicaSets affect cluster capacity?</li>
+<li>Why must an abort be followed by a GitOps source-of-truth review?</li>
+<li>How can database writes make a traffic rollback unsafe?</li>
+</ol>
+<h3 id="answer-key">Answer key</h3>
+<ol type="1">
+<li>Active serves ordinary traffic while preview exposes the latest revision for testing.</li>
+<li>Initial installation has no prior stable revision to protect.</li>
+<li>Sessions, load, dependencies and write patterns can differ.</li>
+<li>A delay cannot guarantee propagation or completed connection draining.</li>
+<li>Readiness controls eligibility for new traffic. Shutdown must also handle existing work.</li>
+<li>Reserve resources for both stacks, extra revisions and failure headroom.</li>
+<li>Abort can restore traffic while Git still requests the failed revision.</li>
+<li>Old code can misinterpret new writes. Resolve compatibility before enabling automatic reversal.</li>
+</ol>
+<h2 id="references">References</h2>
+<ul>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Blue-green analysis and rollback</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus functions</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">Argo Rollouts Blue-Green</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/kubectl-plugin/">Argo Rollouts kubectl Plugin</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">Kubernetes EndpointSlices</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Kubernetes Pod Lifecycle</a></p></li>
+</ul>
+<hr>
+<p><a href="057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">← Previous · 057</a> · <a href="../index.html">GitOps index</a> · <a href="059-feature-flags-experimentation-progressive-release-observability.html">Next · 059 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md">Markdown source</a></footer></main></div></body></html>

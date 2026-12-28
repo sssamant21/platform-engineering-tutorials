@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 024 — Secure CI/CD Supply-Chain Policies, Artifact Promotion and Registry Governance</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-enterprise-promotion-architecture">2. Enterprise promotion architecture</a><a href="#3-supply-chain-policy-layers">3. Supply-chain policy layers</a><a href="#4-environment-promotion-policy">4. Environment promotion policy</a><a href="#5-registry-governance-controls">5. Registry governance controls</a><a href="#6-hands-on-lab--deterministic-promotion-gate">6. Hands-on lab — deterministic promotion gate</a><a href="#7-gitlab-ci-pipeline-for-the-policy-lab">7. GitLab CI pipeline for the policy lab</a><a href="#8-production-promotion-workflow">8. Production promotion workflow</a><a href="#9-gitops-manifest-and-helm-considerations">9. GitOps manifest and Helm considerations</a><a href="#10-negative-acceptance-exercises">10. Negative acceptance exercises</a><a href="#11-registry-incident-runbook">11. Registry incident runbook</a><a href="#12-observability-and-reliability-indicators">12. Observability and reliability indicators</a><a href="#13-troubleshooting-reference">13. Troubleshooting reference</a><a href="#14-governance-checklist">14. Governance checklist</a><a href="#15-acceptance-checklist">15. Acceptance checklist</a><a href="#16-evidence-worksheet">16. Evidence worksheet</a><a href="#17-knowledge-checks">17. Knowledge checks</a><a href="#18-completion">18. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-024--secure-cicd-supply-chain-policies-artifact-promotion-and-registry-governance">Chapter 024 — Secure CI/CD Supply-Chain Policies, Artifact Promotion and Registry Governance</h1>
+<p><strong>Part 05 — Container Builds and Software Supply-Chain Security</strong> | <strong>Chapter 024 / 100</strong><br>
+<strong>Audience:</strong> SRE, infrastructure, platform, security and release engineering teams<br>
+<strong>Lab:</strong> GitLab CI, OCI registry, digest-based promotion policy, Python standard library, optional Helm/Argo CD review<br>
+<strong>Production model:</strong> GitLab builds once on a trusted protected ref; the same verified image digest is promoted by reviewed GitOps changes across <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code> and <code>demo-prod</code>. These are namespaces in one shared cluster, not independent security boundaries.</p>
+<blockquote>
+<p><strong>Lab safety:</strong> All repository, workload and environment names are generic. Use a disposable project. The executable policy lab uses synthetic metadata and never deploys to a cluster, signs with production identities, or writes to a real registry. Production rollout must use independently verified evidence and approved policies.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter you will be able to:</p>
+<ol type="1">
+<li>Design supply-chain release gates that separate build, security validation, authorization and deployment.</li>
+<li>Explain digest-based promotion and why rebuilding per environment breaks artifact continuity.</li>
+<li>Govern registry repository access, tag immutability, retention and artifact deletion.</li>
+<li>Define required evidence for source, tests, vulnerability scanning, SBOM, signature and provenance.</li>
+<li>Implement a fail-closed, testable promotion policy using synthetic release evidence.</li>
+<li>Apply different approval requirements to Dev, Test, Staging and Production.</li>
+<li>Design protected GitLab pipelines and reviewed GitOps promotion without exposing privileged credentials.</li>
+<li>Troubleshoot missing artifacts, mismatched digests, stale scans, signer distrust and policy bypasses.</li>
+<li>Produce an SRE release readiness report and recovery runbook.</li>
+</ol>
+<h2 id="2-enterprise-promotion-architecture">2. Enterprise promotion architecture</h2>
+<figure><img src="../flow-024-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["Reviewed commit and passing checks"] --&gt; B["Trusted build publishes digest"]
+    B --&gt; C["Scan and SBOM"]
+    B --&gt; D["Signature and provenance"]
+    C --&gt; E["Validate evidence against digest"]
+    D --&gt; E
+    E --&gt; F["Reviewed Dev change and validation"]
+    F --&gt; G["Test acceptance"]
+    G --&gt; H["Staging readiness"]
+    H --&gt; I["Production approval"]
+    I --&gt; J["GitOps sync and SLO checks"]</code></pre>
+</details></figure><p><strong>Core invariant:</strong> The promoted digest is identical across environments. The configuration can vary by environment, but the application artifact must not be rebuilt or retagged as a substitute for digest pinning.</p>
+<p><strong>Security invariant:</strong> An MR pipeline must not have signing authority, production registry write access or production Kubernetes credentials.</p>
+<h2 id="3-supply-chain-policy-layers">3. Supply-chain policy layers</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Enforced control</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Source governance</td>
+<td>Protected branches, CODEOWNERS, approvals</td>
+<td>MR and commit</td>
+</tr>
+<tr class="even">
+<td>Build trust</td>
+<td>Isolated builder and protected pipeline</td>
+<td>Builder identity and build record</td>
+</tr>
+<tr class="odd">
+<td>Image integrity</td>
+<td>Immutable digest</td>
+<td>Registry manifest/index digest</td>
+</tr>
+<tr class="even">
+<td>Component visibility</td>
+<td>SBOM tied to digest</td>
+<td>CycloneDX/SPDX</td>
+</tr>
+<tr class="odd">
+<td>Vulnerability risk</td>
+<td>Scan coverage, freshness and approved exceptions</td>
+<td>Scanner result and risk record</td>
+</tr>
+<tr class="even">
+<td>Authenticity</td>
+<td>Approved signer signature</td>
+<td>Verified signature identity</td>
+</tr>
+<tr class="odd">
+<td>Provenance</td>
+<td>Trusted builder and source relationship</td>
+<td>Verified attestation</td>
+</tr>
+<tr class="even">
+<td>Promotion</td>
+<td>Environment-specific approvals</td>
+<td>GitOps MR and release record</td>
+</tr>
+<tr class="odd">
+<td>Admission</td>
+<td>Reject untrusted artifact</td>
+<td>Policy decision/event</td>
+</tr>
+<tr class="even">
+<td>Runtime</td>
+<td>Readiness, security and SLO verification</td>
+<td>Argo CD and observability</td>
+</tr>
+</tbody>
+</table>
+</div><p>No single check proves end-to-end safety. A signature alone does not imply a clean vulnerability scan, and a clean scan alone does not establish a trusted build.</p>
+<h2 id="4-environment-promotion-policy">4. Environment promotion policy</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Environment</th>
+<th>Approval model</th>
+<th>Required gates</th>
+<th>Rollback</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>demo-dev</code></td>
+<td>Authorized engineering review</td>
+<td>Build/test, digest, signature and baseline scan</td>
+<td>Prior approved digest</td>
+</tr>
+<tr class="even">
+<td><code>demo-test</code></td>
+<td>Test owner acceptance</td>
+<td>Dev validation, contract/integration tests</td>
+<td>Prior tested digest</td>
+</tr>
+<tr class="odd">
+<td><code>demo-staging</code></td>
+<td>Release owner approval</td>
+<td>Test acceptance, production-like smoke and capacity checks</td>
+<td>Prior staged digest</td>
+</tr>
+<tr class="even">
+<td><code>demo-prod</code></td>
+<td>Explicit production change approval</td>
+<td>All earlier gates, fresh evidence, risk sign-off, readiness/SLO checks</td>
+<td>Prior known-good retained digest</td>
+</tr>
+</tbody>
+</table>
+</div><p>This is a reference policy, not a claim that a shared cluster isolates production. Production-critical workloads may require a separate cluster, cloud account/subscription/project and stricter identities.</p>
+<h2 id="5-registry-governance-controls">5. Registry governance controls</h2>
+<h3 id="identity-and-authorization">Identity and authorization</h3>
+<ul>
+<li>Grant trusted build automation <strong>write</strong> access only to designated image repositories.</li>
+<li>Give scanner, verification and deployment identities <strong>read-only</strong> access where possible.</li>
+<li>Use short-lived, scoped CI tokens or cloud workload identity; avoid static personal tokens.</li>
+<li>Keep release artifacts in a separate controlled project or registry. GitLab jobs can receive read-write credentials for their own project registry. Check effective permissions and job-token access so MR jobs cannot write to the release repository.</li>
+<li>Audit repository creation, tag mutation, artifact deletion, token creation and permissions.</li>
+</ul>
+<h3 id="immutability-and-retention">Immutability and retention</h3>
+<ul>
+<li>Prefer immutable release tags where supported, but always deploy by digest.</li>
+<li>Keep retention tags for active and rollback digests, exclude them from cleanup and check that signatures, SBOMs and attestations remain retrievable. Untagged content can be garbage collected even if a GitOps manifest names its digest. Protected tags restrict writers. Immutable tag rules prevent matching tags from being replaced or deleted while enforced.</li>
+<li>Coordinate garbage collection with release retention and disaster recovery requirements.</li>
+<li>Preserve registry replication and backup evidence where cross-region recovery is required.</li>
+<li>Test whether a digest remains pullable after tag changes; do not assume retention.</li>
+</ul>
+<h3 id="risk-of-tag-mutation">Risk of tag mutation</h3>
+<pre class="text" tabindex="0"><code>demo-app:release-1  -&gt; sha256:AAA (first push)
+demo-app:release-1  -&gt; sha256:BBB (later overwrite)</code></pre>
+<p>The tag may move. A GitOps manifest referencing <code>demo-app@sha256:AAA</code> remains pinned to the original artifact <strong>if</strong> that artifact is retained and accessible.</p>
+<h2 id="6-hands-on-lab--deterministic-promotion-gate">6. Hands-on lab — deterministic promotion gate</h2>
+<p>This lab evaluates a <strong>synthetic release record</strong>, not real registry signatures or vulnerability reports. Its purpose is to test policy logic and failure behavior. Production release automation must fetch and verify evidence directly from trusted systems.</p>
+<h3 id="repository-layout">Repository layout</h3>
+<pre class="text" tabindex="0"><code>demo-release-policy/
+├── .gitlab-ci.yml
+├── policy/
+│   ├── __init__.py
+│   ├── evaluate.py
+│   └── environments.json
+├── evidence/
+│   ├── release-approved.json
+│   └── release-denied.json
+├── tests/
+│   └── test_policy.py
+└── docs/
+    └── promotion-runbook.md</code></pre>
+<p>Use Python 3.12 and Bash in a fresh training directory. Create the directories shown above and an empty <code>policy/__init__.py</code>. Save the files under the indicated paths. Use section 11 as the starting content for <code>docs/promotion-runbook.md</code>.</p>
+<h3 id="step-a--environment-policy">Step A — Environment policy</h3>
+<p>Create <code>policy/environments.json</code>:</p>
+<pre class="json" tabindex="0"><code>{
+  "demo-dev": {
+    "max_scan_age_hours": 72,
+    "required_roles": [
+      "engineering-owner"
+    ]
+  },
+  "demo-test": {
+    "max_scan_age_hours": 48,
+    "required_roles": [
+      "test-owner"
+    ]
+  },
+  "demo-staging": {
+    "max_scan_age_hours": 24,
+    "required_roles": [
+      "release-owner",
+      "test-owner"
+    ]
+  },
+  "demo-prod": {
+    "max_scan_age_hours": 12,
+    "required_roles": [
+      "release-owner",
+      "operations-owner"
+    ]
+  }
+}</code></pre>
+<p>These are <strong>training examples</strong>. The lab expects exactly the listed role labels for each target. Each earlier environment must have a validation record for the same digest. Only the target’s approvals are listed in the current record. Production thresholds must be approved by security, operations and change governance.</p>
+<h3 id="step-b--release-evidence">Step B — Release evidence</h3>
+<p>Create <code>evidence/release-approved.json</code>:</p>
+<pre class="json" tabindex="0"><code>{
+  "release_id": "demo-release-001",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "image": "registry.example.com/training/demo-app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "built_by_trusted_runner": true,
+  "tests_passed": true,
+  "scanner_succeeded": true,
+  "scan_age_hours": 2,
+  "critical_findings": 0,
+  "high_findings": 0,
+  "approved_exceptions": [],
+  "sbom_verified": true,
+  "signature_verified": true,
+  "provenance_verified": true,
+  "builder_identity_approved": true,
+  "approvals": [
+    "release-owner",
+    "operations-owner"
+  ],
+  "promoted_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "environment": "demo-prod",
+  "validated_digests": {
+    "demo-dev": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "demo-test": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "demo-staging": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}</code></pre>
+<p>The digest is a syntactically valid <strong>placeholder</strong>, not a real registry artifact. The booleans are synthetic; a production gate must never accept user-supplied <code>signature_verified: true</code> as proof of cryptographic verification.</p>
+<p>Create <code>evidence/release-denied.json</code>:</p>
+<pre class="json" tabindex="0"><code>{
+  "release_id": "demo-release-denied",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "image": "registry.example.com/training/demo-app:latest",
+  "built_by_trusted_runner": false,
+  "tests_passed": false,
+  "scanner_succeeded": false,
+  "scan_age_hours": 999,
+  "critical_findings": 1,
+  "high_findings": 3,
+  "approved_exceptions": [],
+  "sbom_verified": false,
+  "signature_verified": false,
+  "provenance_verified": false,
+  "builder_identity_approved": false,
+  "approvals": [],
+  "promoted_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "environment": "demo-prod",
+  "validated_digests": {}
+}</code></pre>
+<h3 id="step-c--policy-evaluator">Step C — Policy evaluator</h3>
+<p>Create <code>policy/evaluate.py</code>:</p>
+<pre class="python" tabindex="0"><code>import json
+import re
+import sys
+from pathlib import Path
+
+DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+REPOSITORY = "registry.example.com/training/demo-app"
+ORDER = ("demo-dev", "demo-test", "demo-staging", "demo-prod")
+ROLES = {"engineering-owner", "test-owner", "release-owner", "operations-owner"}
+
+REQUIRED_FLAGS = (
+    "built_by_trusted_runner",
+    "tests_passed",
+    "scanner_succeeded",
+    "sbom_verified",
+    "signature_verified",
+    "provenance_verified",
+    "builder_identity_approved",
+)
+
+
+def evaluate(record, environment, policy):
+    errors = []
+    if environment not in ORDER or not isinstance(policy, dict):
+        return ["unknown environment or invalid policy"]
+    config = policy.get(environment)
+    if not isinstance(config, dict):
+        return ["missing environment configuration"]
+    limit = config.get("max_scan_age_hours")
+    roles = config.get("required_roles")
+    if (type(limit) is not int or limit &lt;= 0 or
+            not isinstance(roles, list) or not roles or
+            any(not isinstance(role, str) or role not in ROLES for role in roles) or
+            len(set(roles)) != len(roles)):
+        return ["invalid policy configuration"]
+    if not isinstance(record, dict):
+        return ["release evidence must be an object"]
+    if record.get("environment") != environment:
+        errors.append("target environment mismatch")
+    release = record.get("release_id")
+    if not isinstance(release, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", release):
+        errors.append("invalid release ID")
+    commit = record.get("source_commit")
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        errors.append("expected a 40-character Git SHA-1 ID")
+    digest = record.get("promoted_digest")
+    if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        errors.append("invalid promoted digest")
+    elif record.get("image") != f"{REPOSITORY}@{digest}":
+        errors.append("unexpected repository or digest")
+    previous = ORDER[:ORDER.index(environment)]
+    if record.get("validated_digests") != {env: digest for env in previous}:
+        errors.append("missing, unexpected or mismatched prior validation")
+
+    for flag in REQUIRED_FLAGS:
+        if record.get(flag) is not True:
+            errors.append(f"required gate failed: {flag}")
+
+    age = record.get("scan_age_hours")
+    if type(age) not in (int, float) or not (0 &lt;= age &lt;= limit):
+        errors.append("scan missing, invalid or too old")
+
+    for severity in ("critical_findings", "high_findings"):
+        count = record.get(severity)
+        if type(count) is not int or count != 0:
+            errors.append(f"disallowed or invalid {severity}")
+
+    exceptions = record.get("approved_exceptions")
+    if exceptions != []:
+        errors.append("training policy does not support exceptions")
+
+    approvals = record.get("approvals")
+    if (not isinstance(approvals, list) or
+            any(not isinstance(role, str) for role in approvals) or
+            len(approvals) != len(roles) or set(approvals) != set(roles)):
+        errors.append("expected each required role exactly once")
+
+    return errors
+
+
+def unique_fields(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate JSON field")
+        obj[key] = value
+    return obj
+
+
+def reject_constant(value):
+    raise ValueError("invalid JSON number")
+
+
+def load(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"),
+                      object_pairs_hook=unique_fields, parse_constant=reject_constant)
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: evaluate.py &lt;evidence.json&gt; &lt;environment&gt;")
+
+    try:
+        evidence = load(sys.argv[1])
+        policy = load(Path(__file__).with_name("environments.json"))
+    except (ValueError, OSError, RecursionError) as exc:
+        print("DENY: cannot read policy or evidence:", exc, file=sys.stderr)
+        raise SystemExit(2)
+    errors = evaluate(evidence, sys.argv[2], policy)
+    if errors:
+        for error in errors:
+            print("DENY:", error)
+        raise SystemExit(1)
+    print("ALLOW: synthetic release record satisfies training policy")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p><strong>Important limitations:</strong> This script checks structural consistency only. It does not query GitLab approvals, a registry, a scanner, Sigstore or Argo CD. The example assumes SHA-1 Git object IDs. Role labels do not prove that two distinct authorized people approved. The prior validations and <code>scan_age_hours</code> are self-reported. Keep the policy and evaluator outside contributor control and bind each approval to the release ID, commit, repository, digest, target and policy version. Re-evaluate if any of them changes. A production policy must calculate freshness from signed or trusted timestamps and verify all evidence against authoritative APIs.</p>
+<h3 id="step-d--unit-tests">Step D — Unit tests</h3>
+<p>Create <code>tests/test_policy.py</code>:</p>
+<pre class="python" tabindex="0"><code>import copy
+import json
+import unittest
+from pathlib import Path
+from policy.evaluate import evaluate
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APPROVED = json.loads(
+    (ROOT / "evidence/release-approved.json").read_text(encoding="utf-8")
+)
+POLICY = json.loads(
+    (ROOT / "policy/environments.json").read_text(encoding="utf-8")
+)
+
+
+class PromotionPolicyTests(unittest.TestCase):
+    def check_denied(self, changes, env="demo-prod"):
+        record = copy.deepcopy(APPROVED)
+        record.update(changes)
+        self.assertTrue(evaluate(record, env, POLICY))
+
+    def test_approved_prod(self):
+        self.assertEqual(evaluate(APPROVED, "demo-prod", POLICY), [])
+
+    def test_mutable_tag_denied(self):
+        self.check_denied({"image": "registry.example.com/training/demo-app:latest"})
+
+    def test_digest_mismatch_denied(self):
+        self.check_denied({"promoted_digest": "sha256:" + "b" * 64})
+
+    def test_untrusted_builder_denied(self):
+        self.check_denied({"built_by_trusted_runner": False})
+
+    def test_scan_failure_denied(self):
+        self.check_denied({"scanner_succeeded": False})
+
+    def test_stale_scan_denied(self):
+        self.check_denied({"scan_age_hours": 13})
+
+    def test_critical_vulnerability_denied(self):
+        self.check_denied({"critical_findings": 1})
+
+    def test_missing_signature_denied(self):
+        self.check_denied({"signature_verified": False})
+
+    def test_missing_provenance_denied(self):
+        self.check_denied({"provenance_verified": False})
+
+    def test_insufficient_approvals_denied(self):
+        self.check_denied({"approvals": ["release-owner"]})
+
+    def test_unapproved_repository(self):
+        self.check_denied({"image": "other.invalid/demo@" + APPROVED["promoted_digest"]})
+
+    def test_target_binding(self):
+        self.check_denied({"environment": "demo-test"})
+
+    def test_approval_variants(self):
+        for roles in [["one", "two"], ["release-owner", "release-owner "],
+                      ["release-owner", "release-owner"], [None, "operations-owner"]]:
+            with self.subTest(roles=roles):
+                self.check_denied({"approvals": roles})
+
+    def test_prior_digest(self):
+        self.check_denied({"validated_digests": {}})
+        previous = dict(APPROVED["validated_digests"])
+        previous["demo-test"] = "sha256:" + "b" * 64
+        self.check_denied({"validated_digests": previous})
+
+    def test_metadata(self):
+        self.check_denied({"source_commit": int("1" * 40)})
+        self.check_denied({"release_id": ""})
+
+    def test_zero_tolerance(self):
+        self.check_denied({"high_findings": 1})
+        self.check_denied({"critical_findings": False})
+        self.check_denied({"approved_exceptions": ["waiver"]})
+        self.check_denied({"scan_age_hours": -1})
+        self.check_denied({"scan_age_hours": True})
+
+    def test_all_environment_boundaries(self):
+        previous = {}
+        for env in ("demo-dev", "demo-test", "demo-staging", "demo-prod"):
+            with self.subTest(env=env):
+                config = POLICY[env]
+                record = dict(APPROVED, environment=env, validated_digests=dict(previous),
+                              approvals=config["required_roles"],
+                              scan_age_hours=config["max_scan_age_hours"])
+                self.assertEqual(evaluate(record, env, POLICY), [])
+                record["scan_age_hours"] += 1
+                self.assertTrue(evaluate(record, env, POLICY))
+                previous[env] = APPROVED["promoted_digest"]
+
+    def test_invalid_policy(self):
+        for config in [{}, None, {"max_scan_age_hours": 12, "required_roles": []}]:
+            self.assertTrue(evaluate(APPROVED, "demo-prod", {"demo-prod": config}))
+
+    def test_unknown_environment_denied(self):
+        self.check_denied({}, env="demo-unknown")
+
+    def test_invalid_scan_age_denied(self):
+        self.check_denied({"scan_age_hours": "recent"})
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<h3 id="step-e--execute-the-lab">Step E — Execute the lab</h3>
+<p>From the repository root:</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  python -m unittest discover -s tests -v
+  python policy/evaluate.py evidence/release-approved.json demo-prod
+  status=0
+  python policy/evaluate.py evidence/release-denied.json demo-prod || status=$?
+  test "$status" -eq 1
+)</code></pre>
+<p>Expect 20 unit tests to pass. The approved record exits 0. Policy denial exits 1. Missing files, malformed JSON and duplicate keys exit 2. The wrapper accepts only exit 1 for the denied fixture.</p>
+<p><strong>Do not</strong> put the deliberately denied fixture as an unguarded step in a clean GitLab pipeline; test rejection through unit tests or a wrapper that asserts the nonzero result.</p>
+<h2 id="7-gitlab-ci-pipeline-for-the-policy-lab">7. GitLab CI pipeline for the policy lab</h2>
+<p>Create <code>.gitlab-ci.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules: &amp;lab_rules
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages: [validate, test, policy]
+
+default:
+  image: python:3.12-slim
+  tags: [mr-validation]
+
+syntax:
+  rules: *lab_rules
+  stage: validate
+  script:
+    - python -m compileall -q policy tests
+
+policy_tests:
+  rules: *lab_rules
+  stage: test
+  needs:
+    - job: syntax
+      artifacts: false
+  script:
+    - python -m unittest discover -s tests -v
+
+promotion_policy_lab:
+  rules: *lab_rules
+  stage: policy
+  needs:
+    - job: policy_tests
+      artifacts: false
+  script:
+    - python policy/evaluate.py evidence/release-approved.json demo-prod
+    - |
+      status=0
+      python policy/evaluate.py evidence/release-denied.json demo-prod || status=$?
+      test "$status" -eq 1</code></pre>
+<p>This CI file demonstrates a deterministic <strong>policy test</strong>, not production promotion. It must not be interpreted as permission to deploy based on a JSON file supplied by the same MR.</p>
+<h2 id="8-production-promotion-workflow">8. Production promotion workflow</h2>
+<h3 id="phase-a--build-and-record">Phase A — Build and record</h3>
+<ol type="1">
+<li>Verify the protected ref and reviewed source commit. Restrict direct pushes and require approvals where supported. Verify the effective rules and identities after any new commit.</li>
+<li>Build in an isolated, approved runner.</li>
+<li>Publish once to an authorized registry repository.</li>
+<li>Read the immutable digest back from the registry.</li>
+<li>Capture builder identity, source commit and build invocation.</li>
+<li>Attach a verified SBOM, vulnerability report, signature and provenance.</li>
+</ol>
+<h3 id="phase-b--validate-trusted-evidence">Phase B — Validate trusted evidence</h3>
+<ol type="1">
+<li>Retrieve scan results from the trusted scanner for that exact digest.</li>
+<li>Check scan completeness, freshness, coverage and exception policy.</li>
+<li>Verify signature using approved key or keyless identity constraints.</li>
+<li>Verify provenance subject, trusted builder and source commit.</li>
+<li>Validate registry retention and artifact availability.</li>
+<li>Record a signed/controlled release decision.</li>
+</ol>
+<h3 id="phase-c--promote-through-gitops">Phase C — Promote through GitOps</h3>
+<ol type="1">
+<li>Open a reviewed GitOps MR changing the digest for <code>demo-dev</code>.</li>
+<li>Confirm Argo CD reports the intended Git revision as Synced and Healthy. Verify the running platform image against the approved manifest or index and run smoke tests.</li>
+<li>Promote the <strong>same digest</strong> to <code>demo-test</code>.</li>
+<li>Confirm test acceptance and integration results.</li>
+<li>Promote the <strong>same digest</strong> to <code>demo-staging</code>.</li>
+<li>Confirm production-like health, capacity and readiness.</li>
+<li>Require explicit production approval before <code>demo-prod</code>.</li>
+<li>Verify post-deployment SLIs/SLOs and preserve audit evidence.</li>
+</ol>
+<p>Never promote by rebuilding or using a mutable <code>:latest</code> tag.</p>
+<h2 id="9-gitops-manifest-and-helm-considerations">9. GitOps manifest and Helm considerations</h2>
+<p>Example Kubernetes image reference:</p>
+<pre class="yaml" tabindex="0"><code>containers:
+  - name: demo-app
+    image: registry.example.com/training/demo-app@sha256:&lt;ACTUAL_VERIFIED_DIGEST&gt;</code></pre>
+<p>This is a <strong>template fragment</strong>. Replace the entire <code>sha256:&lt;ACTUAL_VERIFIED_DIGEST&gt;</code> portion with the full digest, including its single <code>sha256:</code> prefix.</p>
+<p>Example Helm values:</p>
+<pre class="yaml" tabindex="0"><code>image:
+  repository: registry.example.com/training/demo-app
+  digest: sha256:&lt;ACTUAL_VERIFIED_DIGEST&gt;</code></pre>
+<p>Example Helm template:</p>
+<pre class="yaml" tabindex="0"><code>image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"</code></pre>
+<p>Inspect the image in the rendered workload with <code>helm template</code> and compare the full reference against the approved repository and digest. Kubernetes accepts a tag and digest together and pulls by digest. This lab requires the canonical digest-only form. Local rendering does not check admission, registry access or API compatibility.</p>
+<h2 id="10-negative-acceptance-exercises">10. Negative acceptance exercises</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Scenario</th>
+<th>Injection</th>
+<th>Required behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mutable tag</td>
+<td>Replace <code>@sha256:...</code> with <code>:latest</code></td>
+<td>DENY</td>
+</tr>
+<tr class="even">
+<td>Digest drift</td>
+<td>Different <code>promoted_digest</code></td>
+<td>DENY</td>
+</tr>
+<tr class="odd">
+<td>Untrusted build</td>
+<td>Set trusted builder false</td>
+<td>DENY</td>
+</tr>
+<tr class="even">
+<td>Missing scan</td>
+<td>Set scanner success false</td>
+<td>DENY</td>
+</tr>
+<tr class="odd">
+<td>Stale scan</td>
+<td>Exceed environment max age</td>
+<td>DENY</td>
+</tr>
+<tr class="even">
+<td>Critical finding</td>
+<td>Set critical count to 1</td>
+<td>DENY</td>
+</tr>
+<tr class="odd">
+<td>Invalid signature</td>
+<td>Set signature verified false</td>
+<td>DENY</td>
+</tr>
+<tr class="even">
+<td>Invalid provenance</td>
+<td>Set provenance verified false</td>
+<td>DENY</td>
+</tr>
+<tr class="odd">
+<td>Missing approvals</td>
+<td>Remove production approver</td>
+<td>DENY</td>
+</tr>
+<tr class="even">
+<td>Unknown environment</td>
+<td>Use unconfigured namespace</td>
+<td>DENY</td>
+</tr>
+<tr class="odd">
+<td>Missing registry artifact</td>
+<td>Simulate unavailable digest in a real integration test</td>
+<td>Block release</td>
+</tr>
+<tr class="even">
+<td>Deleted rollback digest</td>
+<td>Test retention in disposable repository</td>
+<td>Block unsafe rollback</td>
+</tr>
+</tbody>
+</table>
+</div><p>The first ten are covered by unit tests. The last two require a separately authorized registry integration lab; do not claim they are validated by the synthetic policy script.</p>
+<h2 id="11-registry-incident-runbook">11. Registry incident runbook</h2>
+<h3 id="gitops-recovery-rule">GitOps recovery rule</h3>
+<p>With Argo CD automated sync enabled, propose a reviewed Git revert to a retained, currently trusted digest. Direct Argo CD rollback is unavailable while automated sync is enabled. Confirm the reverted revision, health and SLOs after reconciliation.</p>
+<h3 id="incident-artifact-unavailable-during-promotion">Incident: artifact unavailable during promotion</h3>
+<ol type="1">
+<li>Record exact digest, repository and failing environment.</li>
+<li>Inspect registry authentication, DNS, TLS and repository permissions.</li>
+<li>Verify manifest/index existence and platform compatibility.</li>
+<li>Check retention, garbage collection and replication events.</li>
+<li>Stop promotion; do not silently substitute a different tag.</li>
+<li>Restore the exact approved artifact from a trusted retained copy if available.</li>
+<li>Reverify signature, provenance and vulnerability evidence.</li>
+<li>Resume only through approved release workflow.</li>
+</ol>
+<h3 id="incident-compromised-signing-identity">Incident: compromised signing identity</h3>
+<ol type="1">
+<li>Freeze promotion of affected artifacts.</li>
+<li>Revoke/distrust the signer in policy.</li>
+<li>Identify affected digests and deployed environments.</li>
+<li>Investigate build runner, CI configuration and signer access logs.</li>
+<li>Rebuild/re-attest in a trusted environment.</li>
+<li>Restore a known-good digest under a currently trusted identity.</li>
+<li>Verify admission, Argo CD and application health.</li>
+</ol>
+<h3 id="incident-vulnerability-disclosed-after-release">Incident: vulnerability disclosed after release</h3>
+<ol type="1">
+<li>Identify affected SBOM components and deployed digests.</li>
+<li>Assess exploitability, exposure and severity.</li>
+<li>Patch dependency/base image and rebuild a new digest.</li>
+<li>Rescan, re-sign and verify provenance.</li>
+<li>Promote through expedited approved GitOps workflow.</li>
+<li>Preserve incident timeline and remediation evidence.</li>
+</ol>
+<h2 id="12-observability-and-reliability-indicators">12. Observability and reliability indicators</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Digest promotion consistency</td>
+<td>Confirm one artifact across environments</td>
+</tr>
+<tr class="even">
+<td>Signed image coverage</td>
+<td>Detect unsigned release artifacts</td>
+</tr>
+<tr class="odd">
+<td>Verified provenance coverage</td>
+<td>Detect missing/untrusted build evidence</td>
+</tr>
+<tr class="even">
+<td>Scan freshness</td>
+<td>Detect outdated vulnerability decisions</td>
+</tr>
+<tr class="odd">
+<td>Release policy rejection rate</td>
+<td>Identify unsafe changes and policy drift</td>
+</tr>
+<tr class="even">
+<td>Approval lead time</td>
+<td>Identify governance bottlenecks</td>
+</tr>
+<tr class="odd">
+<td>Registry artifact availability</td>
+<td>Protect deployment and rollback</td>
+</tr>
+<tr class="even">
+<td>Rollback digest retention</td>
+<td>Measure recovery readiness</td>
+</tr>
+<tr class="odd">
+<td>Post-promotion health failures</td>
+<td>Detect unsafe releases</td>
+</tr>
+<tr class="even">
+<td>Release recovery time</td>
+<td>Track operational effectiveness</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use real observation windows, not invented SLO values. Separate legitimate security rejections from CI infrastructure outages.</p>
+<h2 id="13-troubleshooting-reference">13. Troubleshooting reference</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Promotion policy rejects valid image</td>
+<td>Evidence mismatch or stale scan</td>
+<td>Verify authoritative digest and timestamps</td>
+</tr>
+<tr class="even">
+<td>Image scan clean but gate fails</td>
+<td>Missing signature/provenance/approval</td>
+<td>Repair missing evidence</td>
+</tr>
+<tr class="odd">
+<td>Signature valid but source wrong</td>
+<td>Weak provenance or wrong builder</td>
+<td>Rebuild from trusted source</td>
+</tr>
+<tr class="even">
+<td>Tag points to unexpected image</td>
+<td>Mutable tag overwrite</td>
+<td>Deploy exact digest</td>
+</tr>
+<tr class="odd">
+<td>ImagePullBackOff</td>
+<td>Registry access or missing manifest</td>
+<td>Check pod events and registry</td>
+</tr>
+<tr class="even">
+<td>Argo CD OutOfSync</td>
+<td>Desired/live state drift</td>
+<td>Inspect GitOps changes and sync policy</td>
+</tr>
+<tr class="odd">
+<td>Admission rejects image</td>
+<td>Untrusted signer or digest policy</td>
+<td>Fix artifact/policy, not bypass</td>
+</tr>
+<tr class="even">
+<td>Rollback fails</td>
+<td>Deleted artifact or invalid signer</td>
+<td>Restore trusted retained digest</td>
+</tr>
+<tr class="odd">
+<td>Policy tests pass but production bypass exists</td>
+<td>Synthetic tests do not enforce real systems</td>
+<td>Audit trusted integrations and permissions</td>
+</tr>
+<tr class="even">
+<td>Excessive exceptions</td>
+<td>Poor governance or unpatched dependencies</td>
+<td>Review owners, expiry and risk</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="14-governance-checklist">14. Governance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Protected GitLab branches and required approvals.</label></li>
+<li><label><input type="checkbox">CODEOWNERS for CI, Dockerfiles, Helm charts and GitOps manifests.</label></li>
+<li><label><input type="checkbox">Isolated trusted build/signing runner pools.</label></li>
+<li><label><input type="checkbox">Scoped, short-lived registry identities.</label></li>
+<li><label><input type="checkbox">Immutable digest references in deployments.</label></li>
+<li><label><input type="checkbox">Signature and provenance verification against approved identities.</label></li>
+<li><label><input type="checkbox">SBOM and vulnerability evidence tied to digest.</label></li>
+<li><label><input type="checkbox">Fail-closed policy on missing/stale/invalid evidence.</label></li>
+<li><label><input type="checkbox">Environment-specific promotion approvals.</label></li>
+<li><label><input type="checkbox">Admission controls verified in disposable namespace.</label></li>
+<li><label><input type="checkbox">Registry retention protects rollback artifacts.</label></li>
+<li><label><input type="checkbox">Audit evidence retained under approved policy.</label></li>
+<li><label><input type="checkbox">No production deployment rights in untrusted MR pipelines.</label></li>
+</ul>
+<h2 id="15-acceptance-checklist">15. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Training release policy parses approved and denied fixtures.</label></li>
+<li><label><input type="checkbox">All 20 unit tests pass.</label></li>
+<li><label><input type="checkbox">Mutable tag and digest mismatch are rejected.</label></li>
+<li><label><input type="checkbox">Untrusted builder and missing security gates are rejected.</label></li>
+<li><label><input type="checkbox">Scan freshness and severity gates are enforced.</label></li>
+<li><label><input type="checkbox">Production approval threshold is enforced.</label></li>
+<li><label><input type="checkbox">Synthetic evidence is explicitly distinguished from trusted production evidence.</label></li>
+<li><label><input type="checkbox">Registry governance model documented.</label></li>
+<li><label><input type="checkbox">Same-digest GitOps promotion design documented.</label></li>
+<li><label><input type="checkbox">Failure and recovery runbooks reviewed.</label></li>
+<li><label><input type="checkbox">No production credentials or cluster changes used.</label></li>
+</ul>
+<h2 id="16-evidence-worksheet">16. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 024 — SECURE ARTIFACT PROMOTION AND REGISTRY GOVERNANCE
+Date:
+GitLab project:
+Source commit:
+Trusted builder identity:
+Published image repository:
+Published OCI digest:
+SBOM reference:
+Vulnerability scan reference and timestamp:
+Signature verification:
+Provenance verification:
+Policy version:
+Dev approval:
+Test approval:
+Staging approval:
+Production approval:
+Synthetic policy unit tests:
+Negative tests:
+Registry retention review:
+Rollback digest:
+Argo CD verification plan:
+Reviewer:
+Open risks / owners / due dates:</code></pre>
+<h2 id="17-knowledge-checks">17. Knowledge checks</h2>
+<ol type="1">
+<li>Why is a verified signature not sufficient for release approval?</li>
+<li>Why must vulnerability reports and attestations be bound to the same digest?</li>
+<li>What is the operational difference between immutable tags and immutable digests?</li>
+<li>Why should promotion update GitOps desired state rather than rebuild an image?</li>
+<li>What makes self-reported release metadata insufficient for production enforcement?</li>
+<li>Why must a rollback digest be retained and signed by a trusted identity?</li>
+<li>How should approval and evidence freshness differ across environments?</li>
+<li>Why do shared namespaces not provide complete production isolation?</li>
+</ol>
+<h2 id="18-completion">18. Completion</h2>
+<p><strong>Pass:</strong> You implement and test a fail-closed synthetic promotion policy, demonstrate negative gate enforcement, and document authoritative production evidence, registry governance, same-digest GitOps promotion and SRE recovery.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/">GitLab registry authentication</a></li>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/">Immutable tags</a></li>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/reduce_container_registry_storage/">Registry cleanup and garbage collection</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
+<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">Protected branches</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">Merge request approvals</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes image references</a></li>
+<li><a href="https://helm.sh/docs/helm/helm_template/">Helm template</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/health/">Argo CD health</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automatic sync</a></li>
+<li><a href="https://slsa.dev/spec/v1.2/verifying-artifacts">SLSA artifact verification</a></li>
+<li><a href="https://docs.python.org/3.12/library/json.html">Python JSON decoding</a></li>
+</ul>
+<hr>
+<p><a href="023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.html">← Previous · 023</a> · <a href="../index.html">GitOps index</a> · <a href="025-enterprise-container-supply-chain-security-artifact-promotion-capstone.html">Next · 025 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.md">Markdown source</a></footer></main></div></body></html>

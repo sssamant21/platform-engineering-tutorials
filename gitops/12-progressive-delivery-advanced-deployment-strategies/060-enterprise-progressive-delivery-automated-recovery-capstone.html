@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 060 — Enterprise Progressive Delivery and Automated Recovery Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission-and-learning-objectives">1. Mission and learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-capstone-prerequisites">3. Capstone prerequisites</a><a href="#4-repository-design">4. Repository design</a><a href="#5-artifact-and-change-control-contract">5. Artifact and change-control contract</a><a href="#6-gitlab-cicd-skeleton">6. GitLab CI/CD skeleton</a><a href="#7-release-safety-controls">7. Release safety controls</a><a href="#8-canary-rollout-reference">8. Canary Rollout reference</a><a href="#9-candidate-specific-prometheus-analysis">9. Candidate-specific Prometheus analysis</a><a href="#10-blue-green-reference">10. Blue-green reference</a><a href="#11-feature-flag-contract">11. Feature-flag contract</a><a href="#12-observability-and-slo-gates">12. Observability and SLO gates</a><a href="#13-lab-a--platform-readiness-and-baseline">13. Lab A — Platform readiness and baseline</a><a href="#14-lab-b--traffic-weighted-canary">14. Lab B — Traffic-weighted canary</a><a href="#15-lab-c--faulty-canary-and-automated-abort">15. Lab C — Faulty canary and automated abort</a><a href="#16-lab-d--blue-green-preview-and-manual-cutover">16. Lab D — Blue-green preview and manual cutover</a><a href="#17-lab-e--connection-draining-regression">17. Lab E — Connection-draining regression</a><a href="#18-lab-f--progressive-feature-activation">18. Lab F — Progressive feature activation</a><a href="#19-lab-g--kill-switch-versus-deployment-rollback">19. Lab G — Kill switch versus deployment rollback</a><a href="#20-lab-h--missing-telemetry-and-inconclusive-analysis">20. Lab H — Missing telemetry and inconclusive analysis</a><a href="#21-lab-i--stateful-rollback-tabletop">21. Lab I — Stateful rollback tabletop</a><a href="#22-lab-j--governance-recovery-and-evidence-drill">22. Lab J — Governance, recovery and evidence drill</a><a href="#23-ten-troubleshooting-scenarios">23. Ten troubleshooting scenarios</a><a href="#24-production-runbook--governed-progressive-release">24. Production runbook — governed progressive release</a><a href="#25-production-runbook--automated-failure-and-recovery">25. Production runbook — automated failure and recovery</a><a href="#26-production-runbook--progressive-delivery-controller-outage">26. Production runbook — progressive-delivery controller outage</a><a href="#27-evidence-template">27. Evidence template</a><a href="#28-scored-acceptance-assessment">28. Scored acceptance assessment</a><a href="#29-final-acceptance-checklist">29. Final acceptance checklist</a><a href="#30-knowledge-check">30. Knowledge check</a><a href="#31-references">31. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-060--enterprise-progressive-delivery-and-automated-recovery-capstone">Chapter 060 — Enterprise Progressive Delivery and Automated Recovery Capstone</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 12:</strong> Progressive Delivery and Advanced Deployment Strategies<br>
+<strong>Chapter:</strong> 060 / 100 — Part 12 Capstone<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevSecOps, Release Managers and Application Engineers</p>
+<blockquote>
+<p><strong>Safety:</strong> All executable labs use isolated staging or production-simulation systems, synthetic traffic and disposable data. Do not run failure injection or uncontrolled traffic cutovers against customer workloads. A deployment rollback cannot undo database writes or external side effects.</p>
+</blockquote>
+<h2 id="1-mission-and-learning-objectives">1. Mission and learning objectives</h2>
+<p>Build and validate a governed progressive-delivery platform that can:</p>
+<ol type="1">
+<li>Build, scan, sign and promote a single immutable application artifact.</li>
+<li>Deploy through Argo CD while Argo Rollouts controls release exposure.</li>
+<li>Run traffic-weighted canaries with candidate-specific Prometheus analysis.</li>
+<li>Execute blue-green preview validation and authorized cutover.</li>
+<li>Control runtime feature exposure with deterministic cohorts and kill switches.</li>
+<li>Detect unhealthy releases and abort without blindly reverting stateful changes.</li>
+<li>Restore GitOps desired state and verify actual running digests.</li>
+<li>Produce auditable evidence, SLO measurements and recovery acceptance results.</li>
+</ol>
+<p><strong>Chapters integrated:</strong> <a href="056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">056</a> fundamentals, <a href="057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">057</a> traffic routing and analysis, <a href="058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">058</a> blue-green cutover, <a href="059-feature-flags-experimentation-progressive-release-observability.html">059</a> feature flags and experimentation.</p>
+<h2 id="2-architecture">2. Architecture</h2>
+<pre class="text" tabindex="0"><code>Source MR -&gt; GitLab CI test/scan/sign -&gt; OCI immutable digest
+                         |
+                 GitOps promotion MR
+                         |
+               Protected branch + approvals
+                         |
+                       Argo CD
+                         |
+                  Argo Rollouts
+                  /           \
+             stable RS      candidate RS
+                  \           /
+                Istio traffic routing
+                         |
+              Synthetic / test requests
+                         |
+              Prometheus + AnalysisRun
+                         |
+             +-----------+------------+
+             |                        |
+         pass/approve             fail/inconclusive
+             |                        |
+         promote                 hold / abort
+             |                        |
+        feature flag ramp       GitOps revert or
+             |                  approved roll-forward
+         SLO validation                |
+             +-----------+------------+
+                         |
+                   evidence archive</code></pre>
+<p>Argo CD reconciles Git; Argo Rollouts manages progressive exposure and controller-owned routing; the flag provider governs runtime behavior; monitoring verifies actual user-facing outcomes. Do not give multiple controllers write ownership over the same Service selector or traffic weights.</p>
+<h2 id="3-capstone-prerequisites">3. Capstone prerequisites</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Minimum staging requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Kubernetes</td>
+<td>Disposable cluster/namespaces, adequate headroom</td>
+</tr>
+<tr class="even">
+<td>Argo Rollouts</td>
+<td>Healthy controller, CRDs and matching kubectl plugin</td>
+</tr>
+<tr class="odd">
+<td>Argo CD</td>
+<td>Test Application and scoped AppProject</td>
+</tr>
+<tr class="even">
+<td>GitLab</td>
+<td>Protected GitOps branch, reviewers, CI runners</td>
+</tr>
+<tr class="odd">
+<td>Registry</td>
+<td>Two or more verifiable immutable image digests</td>
+</tr>
+<tr class="even">
+<td>Istio</td>
+<td>Supported traffic-routing installation for canary exercise</td>
+</tr>
+<tr class="odd">
+<td>Prometheus</td>
+<td>Candidate/stable error, latency and volume metrics</td>
+</tr>
+<tr class="even">
+<td>Feature flags</td>
+<td>Staging provider or test adapter with audit and kill switch</td>
+</tr>
+<tr class="odd">
+<td>Observability</td>
+<td>Logs, events, dashboards, synthetic smoke tests</td>
+</tr>
+<tr class="even">
+<td>Data safety</td>
+<td>Stateless demo plus database migration tabletop</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use two empty, pre-created namespaces in one independently verified lab cluster. Give each its own Argo CD Application and restricted AppProject. Match each Application name to its destination namespace. Check the API endpoint, cluster identity, source repository and destination against the lab inventory. In one Bash session run these read-only checks.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+read -r -p "Verified disposable context: " ctx
+[[ -n "$ctx" &amp;&amp; "$ctx" == "$(kubectl config current-context)" ]] || exit 1
+k60() { kubectl --context "$ctx" "$@"; }
+r60() { kubectl argo rollouts --context "$ctx" "$@"; }
+r60 version --short
+k60 -n argo-rollouts get deploy,pods
+k60 get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io virtualservices.networking.istio.io
+for ns in pd60-canary pd60-bluegreen; do
+  k60 -n "$ns" get rollouts,svc,analysisruns,pods
+done
+k60 -n pd60-canary get gateways.networking.istio.io demo-gateway</code></pre>
+<p>Stop on unknown ownership or conflicting workloads. Ask the platform administrator to verify restricted reads if necessary. The offline examples target Rollouts v1.8.3 and Istio 1.26.2 schemas. Verify support for your installed versions. Use a dedicated test Gateway allowing only synthetic clients and the host <code>pd60.example.test</code>.</p>
+<h2 id="4-repository-design">4. Repository design</h2>
+<pre class="text" tabindex="0"><code>capstone/
+  source/
+    ci/               # build, verification and proposal scripts
+    app/
+    tests/
+    Dockerfile
+    .gitlab-ci.yml
+  gitops/
+    apps/demo-web/
+      canary/
+        rollout.yaml
+        stable-canary-services.yaml
+        virtualservice.yaml
+        analysis-template.yaml
+      bluegreen/
+        rollout.yaml
+        active-preview-services.yaml
+        analysis.yaml
+      overlays/staging/
+      overlays/prod-sim/
+    argocd/
+    policies/
+    changes/
+  flags/
+    staging.json
+    experiment-plan.md
+  runbooks/
+    canary-abort.md
+    bluegreen-recovery.md
+    feature-kill-switch.md
+  evidence/
+    capstone-template.md</code></pre>
+<p>Treat source and GitOps as separate projects. Each Application renders only its strategy directory. Both Rollouts are named <code>demo-web</code> and isolated by namespace. The flag example is provider data stored outside the Kubernetes manifests. Use reviewed GitOps changes throughout. Preserve controller ownership of the Service hash selectors and Istio weights during sync.</p>
+<h2 id="5-artifact-and-change-control-contract">5. Artifact and change-control contract</h2>
+<p>Record:</p>
+<pre class="text" tabindex="0"><code>Release ID:
+Source SHA and GitLab pipeline:
+Immutable OCI image digest:
+Signature/provenance/SBOM reference:
+GitOps MR and approvers:
+Approved environment and change window:
+Argo CD Application and target revision:
+Stable and candidate digest:
+Release strategy:
+Rollback owner:
+Database compatibility:
+SLO thresholds and sample-size policy:
+Evidence retention location:</code></pre>
+<p>A mutable image tag is not acceptable proof of artifact identity. The GitOps MR must change the approved digest, not rebuild a different artifact for each environment.</p>
+<p>Protected Git merge and Argo CD sync authorization are distinct boundaries. A GitLab manual job does not automatically prevent Argo CD auto-sync after merge.</p>
+<h2 id="6-gitlab-cicd-skeleton">6. GitLab CI/CD skeleton</h2>
+<p>This example is an integration skeleton. Internal build/sign/verification scripts and approved pinned CI images must be supplied.</p>
+<pre class="yaml" tabindex="0"><code>stages: [test, build, verify, propose]
+
+.protected_release:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+
+unit_tests:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python -m pip install -r requirements.txt
+    - python -m pytest -q
+
+build_image:
+  extends: .protected_release
+  stage: build
+  image: registry.example.internal/ci/secure-builder:PINNED_VERSION
+  script:
+    - ./ci/build-image.sh
+  artifacts:
+    paths: [release.env]
+    reports:
+      dotenv: release.env
+    expire_in: 7 days
+
+verify_release:
+  extends: .protected_release
+  stage: verify
+  image: registry.example.internal/ci/security-tools:PINNED_VERSION
+  needs:
+    - job: build_image
+      artifacts: true
+  script:
+    - ./ci/verify-digest.sh
+    - ./ci/validate-manifests.sh
+  artifacts:
+    paths: [verification.json]
+    expire_in: 7 days
+
+propose_staging:
+  extends: .protected_release
+  stage: propose
+  image: registry.example.internal/ci/gitlab-client:PINNED_VERSION
+  resource_group: staging-promotion
+  needs:
+    - job: build_image
+      artifacts: true
+    - job: verify_release
+      artifacts: true
+  script:
+    - ./ci/propose-promotion.sh staging release.env verification.json</code></pre>
+<p>Pin all images by approved digest before enabling jobs. The verification scripts must fetch the exact reviewed GitOps base, render the proposed change and bind verification.json to the pipeline, source SHA, target, base SHA and verified digest. Revalidate that binding before opening an MR and again at merge. Parse the metadata file as data. Never source it as shell code. Keep MR tests credential-free and restrict the proposal bot to proposals. The dotenv artifact must contain only non-secret metadata. Never export registry passwords, GitLab tokens, signing keys or kubeconfigs as artifacts. Resource groups serialize jobs within their scope, but do not replace cross-project promotion ordering and stale-revision checks.</p>
+<h2 id="7-release-safety-controls">7. Release safety controls</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>Enforcement point</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Artifact signature/digest</td>
+<td>CI verification and admission</td>
+<td>Reject unknown digest</td>
+</tr>
+<tr class="even">
+<td>Protected production overlay</td>
+<td>GitLab branch/MR rules</td>
+<td>Unauthorized merge denied</td>
+</tr>
+<tr class="odd">
+<td>AppProject destination</td>
+<td>Argo CD</td>
+<td>Unauthorized cluster/namespace denied</td>
+</tr>
+<tr class="even">
+<td>Traffic route ownership</td>
+<td>Rollouts controller and RBAC</td>
+<td>Manual mutation denied</td>
+</tr>
+<tr class="odd">
+<td>Metrics gate</td>
+<td>AnalysisRun and release policy</td>
+<td>Bad candidate aborts</td>
+</tr>
+<tr class="even">
+<td>Flag activation</td>
+<td>Feature provider RBAC</td>
+<td>Unauthorized targeting denied</td>
+</tr>
+<tr class="odd">
+<td>Emergency change</td>
+<td>Approved release exception</td>
+<td>Time-bound, audited</td>
+</tr>
+<tr class="even">
+<td>Data compatibility</td>
+<td>DBRE/application review</td>
+<td>Unsafe rollback prohibited</td>
+</tr>
+</tbody>
+</table>
+</div><p>A successful CI job or Argo CD Healthy status alone does not prove an application is safe for customers.</p>
+<h2 id="8-canary-rollout-reference">8. Canary Rollout reference</h2>
+<p>Save the following as <code>stable-canary-services.yaml</code>, <code>virtualservice.yaml</code> and <code>rollout.yaml</code> in the canary directory. Use Chapter 057’s Gateway and instrumentation prerequisites with the new namespace and hostname. The image digest is synthetic in both strategies. Use the same verified non-root app supporting /healthz, /readyz and /api/version with read-only storage. Install dependencies through reviewed changes before the Rollout. Establish stable before changing only the digest.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-stable
+  namespace: pd60-canary
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-canary
+  namespace: pd60-canary
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: demo-web
+  namespace: pd60-canary
+spec:
+  hosts:
+    - pd60.example.test
+  gateways:
+    - demo-gateway
+  http:
+    - name: primary
+      route:
+        - destination:
+            host: demo-stable
+          weight: 100
+        - destination:
+            host: demo-canary
+          weight: 0</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-web
+  namespace: pd60-canary
+spec:
+  replicas: 4
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: demo-web
+  template:
+    metadata:
+      labels:
+        app: demo-web
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+  strategy:
+    canary:
+      stableService: demo-stable
+      canaryService: demo-canary
+      trafficRouting:
+        istio:
+          virtualService:
+            name: demo-web
+            routes:
+              - primary
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 5
+        - analysis:
+            templates:
+              - templateName: demo-canary-success
+            args:
+              - name: hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 20
+        - analysis:
+            templates:
+              - templateName: demo-canary-success
+            args:
+              - name: hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 50
+        - analysis:
+            templates:
+              - templateName: demo-canary-success
+            args:
+              - name: hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - pause: {}
+        - setWeight: 100</code></pre>
+<p>The first installation skips upgrade steps. On an update, every weight increase through 50% is followed by inline analysis. At 50% a successful result leads to a manual pause. Verify actual exposure through the Gateway and repeat service checks after full promotion.</p>
+<h2 id="9-candidate-specific-prometheus-analysis">9. Candidate-specific Prometheus analysis</h2>
+<p>Save as <code>analysis-template.yaml</code>. Configure one scrape per target every 15 seconds. Map the Rollouts Pod hash to revision. Collect HTTP counters and a classic duration histogram in seconds. Use the approved internal Prometheus address.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: demo-canary-success
+  namespace: pd60-canary
+spec:
+  args:
+    - name: hash
+  metrics:
+    - name: candidate-success-rate
+      initialDelay: 3m
+      interval: 30s
+      count: 5
+      failureLimit: 0
+      successCondition: "len(result) == 1 &amp;&amp; result[0] &gt;= 0.99 &amp;&amp; result[0] &lt;= 1.0"
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (
+              sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              /
+              (sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"}[2m])) &gt;= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"})) &lt;= 45)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."})) &lt;= 45)
+            ) or vector(-1)
+    - name: candidate-latency-slo
+      initialDelay: 3m
+      interval: 30s
+      count: 5
+      failureLimit: 0
+      successCondition: "len(result) == 1 &amp;&amp; result[0] &gt;= 0.95 &amp;&amp; result[0] &lt;= 1.0"
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (
+              sum(increase(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="0.5"}[2m]))
+              /
+              (sum(increase(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) &gt;= 100)
+              and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"})) &lt;= 45)
+              and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="0.5"})) &lt;= 45)
+            ) or vector(-1)</code></pre>
+<p>The example requires at least 100 estimated observations per two-minute window, 99% HTTP 2xx and 95% of requests within 500 ms. Missing matches or insufficient volume produce −1. Visible samples older than 45 seconds fail the age check. Each gate takes roughly five minutes when healthy. At 5% exposure, 20 requests per second gives about 120 candidate requests per window. Confirm capacity before generating traffic.</p>
+<p>Check scrape coverage, client failures, comparable stable metrics and business SLOs independently. Timestamp checks cannot detect all missing targets. The first failed measurement fails its metric. Provider errors follow separate handling. Stop on any ambiguous evidence and verify actual routing after an abort.</p>
+<h2 id="10-blue-green-reference">10. Blue-green reference</h2>
+<p>Save as <code>active-preview-services.yaml</code>, <code>rollout.yaml</code> and <code>analysis.yaml</code> in the bluegreen directory. Use the synthetic client and instrumentation contract from Chapter 058 with namespace pd60-bluegreen. Map the two Service paths to preview and active, and verify actual serving Pod hashes.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-active
+  namespace: pd60-bluegreen
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-preview
+  namespace: pd60-bluegreen
+spec:
+  selector:
+    app: demo-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-web
+  namespace: pd60-bluegreen
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: demo-web
+  template:
+    metadata:
+      labels:
+        app: demo-web
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: web
+          image: registry.example.internal/demo/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+  strategy:
+    blueGreen:
+      activeService: demo-active
+      previewService: demo-preview
+      autoPromotionEnabled: false
+      prePromotionAnalysis:
+        templates:
+          - templateName: demo-phase-analysis
+        args:
+          - name: hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: traffic
+            value: preview
+      postPromotionAnalysis:
+        templates:
+          - templateName: demo-phase-analysis
+        args:
+          - name: hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: traffic
+            value: active</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: demo-phase-analysis
+  namespace: pd60-bluegreen
+spec:
+  args:
+    - name: hash
+    - name: traffic
+  metrics:
+    - name: phase-success
+      initialDelay: 3m
+      interval: 30s
+      count: 5
+      failureLimit: 0
+      successCondition: "len(result) == 1 &amp;&amp; result[0] &gt;= 0.99 &amp;&amp; result[0] &lt;= 1.0"
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (
+              sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
+              /
+              (sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) &gt;= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) &lt;= 45)
+            ) or vector(-1)</code></pre>
+<p>Run synthetic traffic through both Services before the upgrade and through post-promotion analysis. Pre-promotion success leads to a manual pause. After cutover the active path must pass before declaring the new revision stable. Leave the explicit scale-down delay unset to avoid cancelling the analysis prematurely. A failed or errored post-promotion run can switch traffic back. Require compatible writes before permitting this behavior. Measure connection continuity independently.</p>
+<h2 id="11-feature-flag-contract">11. Feature-flag contract</h2>
+<p>Validate the following historical fixture with <a href="059-feature-flags-experimentation-progressive-release-observability.html">Chapter 059</a>’s staging validator. Expect rejection because the expiry has passed. For a positive trial obtain a reviewed future UTC expiry and begin with zero eligibility. This file targets a provider adapter and must stay out of Kubernetes sync.</p>
+<pre class="json" tabindex="0"><code>{
+  "name": "new-search",
+  "environment": "staging",
+  "owner": "search-platform",
+  "assignmentId": "new-search-v1",
+  "keyReference": "secret-manager://staging/assignment-v1",
+  "defaultEnabled": false,
+  "enabledBps": 500,
+  "prerequisite": "search-v2-api-healthy",
+  "expiresAt": "2026-11-30T00:00:00Z",
+  "killSwitchEnabled": false
+}</code></pre>
+<p>Use the <a href="059-feature-flags-experimentation-progressive-release-observability.html">Chapter 059</a> assignment function with a fixed key version and stable pseudonymous identifier. The fixture illustrates 500 basis points (5%). Check authorization first. Enforce the kill switch, expiry, prerequisites and provider fallback before applying eligibility. A kill switch should disable new exposures after propagation. It cannot reverse writes or queued actions. Keep identity data out of Prometheus labels.</p>
+<h2 id="12-observability-and-slo-gates">12. Observability and SLO gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Canary</th>
+<th>Blue-green</th>
+<th>Feature flag</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Observed digest</td>
+<td>Stable/candidate</td>
+<td>Active/preview</td>
+<td>Application revision</td>
+</tr>
+<tr class="even">
+<td>5xx rate</td>
+<td>Candidate-specific</td>
+<td>Preview then active</td>
+<td>Control/treatment</td>
+</tr>
+<tr class="odd">
+<td>P95/P99</td>
+<td>Candidate versus stable</td>
+<td>Preview then active</td>
+<td>Variant-specific</td>
+</tr>
+<tr class="even">
+<td>Request volume</td>
+<td>Minimum sample</td>
+<td>Preview test and active load</td>
+<td>Exposure count</td>
+</tr>
+<tr class="odd">
+<td>Readiness</td>
+<td>Candidate ReplicaSet</td>
+<td>Active/preview Pods</td>
+<td>Dependency health</td>
+</tr>
+<tr class="even">
+<td>Business metric</td>
+<td>Canary transactions</td>
+<td>Post-cutover success</td>
+<td>Experiment outcome</td>
+</tr>
+<tr class="odd">
+<td>Missing data</td>
+<td>Hold/abort</td>
+<td>Deny promotion</td>
+<td>Pause ramp</td>
+</tr>
+<tr class="even">
+<td>Rollback action</td>
+<td>Abort + Git revert</td>
+<td>Cutover recovery + Git revert</td>
+<td>Kill switch; possibly code rollback</td>
+</tr>
+</tbody>
+</table>
+</div><p>Record metric labels, units, time windows, expected baseline and owners. Low-traffic experiments need explicit inconclusive handling.</p>
+<h2 id="13-lab-a--platform-readiness-and-baseline">13. Lab A — Platform readiness and baseline</h2>
+<ol type="1">
+<li>Verify Argo CD, Rollouts, Istio, Prometheus and registry connectivity.</li>
+<li>Verify controller and CRD versions are compatible.</li>
+<li>Deploy a healthy stable digest to both staging namespaces.</li>
+<li>Run synthetic requests and capture errors, P95/P99 and capacity.</li>
+<li>Confirm unauthorized users cannot mutate routing resources.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>for ns in pd60-canary pd60-bluegreen; do
+  k60 -n "$ns" get rollouts,svc,pods,rs,endpointslices,analysisruns
+  r60 -n "$ns" get rollout demo-web
+done</code></pre>
+<p>Match the approved merge to the applied Argo CD revision, Rollout UID, ReplicaSet and ready Pod owner chain. Resolve runtime image IDs to the verified digest, including the platform-specific manifest for a multi-platform index. Check synthetic responses and ready endpoints. An image string in a template alone is insufficient.</p>
+<p><strong>Pass:</strong> baseline is healthy and the exact stable digest is recorded.</p>
+<h2 id="14-lab-b--traffic-weighted-canary">14. Lab B — Traffic-weighted canary</h2>
+<ol type="1">
+<li>Validate stable/canary Services and Istio VirtualService.</li>
+<li>Prepare a staging GitOps MR with the reviewed candidate digest.</li>
+<li>Begin bounded synthetic traffic before reconciliation and maintain it throughout the trial.</li>
+<li>Merge and sync with approval. Observe 5%, 20% and 50% steps and compare actual distribution.</li>
+<li>Verify candidate-specific metrics and AnalysisRun outcome.</li>
+<li>Promote after authorized approval.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>r60 -n pd60-canary get rollout demo-web
+k60 -n pd60-canary get virtualservices.networking.istio.io demo-web -o yaml
+k60 -n pd60-canary get analysisruns,svc,endpointslices</code></pre>
+<p>At the verified 50% pause recheck all three successful runs, candidate identity, window and authorization. Freeze concurrent changes. Only then may the authorized operator run <code>r60 -n pd60-canary promote demo-web</code> once. Verify final stable identity and actual service health.</p>
+<p><strong>Pass:</strong> routing follows reviewed steps, analysis is grounded in actual candidate metrics and final digest is verified.</p>
+<h2 id="15-lab-c--faulty-canary-and-automated-abort">15. Lab C — Faulty canary and automated abort</h2>
+<ol type="1">
+<li>Establish known-good stable revision.</li>
+<li>Start a separate stateless trial with a fresh digest and a controlled HTTP 500 fault for candidate synthetic traffic. Keep readiness healthy.</li>
+<li>Generate synthetic traffic until analysis has sufficient samples.</li>
+<li>Verify the candidate error threshold is exceeded.</li>
+<li>Observe failed AnalysisRun and aborted Rollout.</li>
+<li>Revert GitOps to the approved stable digest.</li>
+<li>Confirm stable routing and service recovery.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>k60 -n pd60-canary get analysisruns
+r60 -n pd60-canary get rollout demo-web
+k60 -n pd60-canary get virtualservices.networking.istio.io demo-web -o yaml</code></pre>
+<p>Preserve the controller decision before manual intervention. If automation fails, protect the lab using the approved incident procedure and mark automated recovery failed. Measure detection and sustained restoration separately from the Git repair time.</p>
+<p><strong>Pass:</strong> faulty candidate exposure stops, desired GitOps state is repaired and recovery time is measured.</p>
+<h2 id="16-lab-d--blue-green-preview-and-manual-cutover">16. Lab D — Blue-green preview and manual cutover</h2>
+<ol type="1">
+<li>Confirm the blue-green baseline from Lab A and start both synthetic traffic streams.</li>
+<li>Update to a second immutable candidate digest.</li>
+<li>Confirm preview Service routes to candidate while active stays stable.</li>
+<li>Run preview smoke tests and pre-promotion analysis.</li>
+<li>Require independent staging approval.</li>
+<li>Promote and observe active Service selector.</li>
+<li>Verify running digest, latency and business tests.</li>
+</ol>
+<pre class="bash" tabindex="0"><code>k60 -n pd60-bluegreen get svc demo-active demo-preview -o yaml
+r60 -n pd60-bluegreen get rollout demo-web
+k60 -n pd60-bluegreen get analysisruns,endpointslices</code></pre>
+<p>Use the inspection commands before and after the change. Once the preview analysis succeeds, recheck the paused revision, owner approval, freeze state and time window. Only then run <code>r60 -n pd60-bluegreen promote demo-web</code> once. Confirm active analysis succeeds and new connections reach the approved revision. Repeat with a separate active-only synthetic fault and verify automatic reversal, followed by GitOps repair.</p>
+<p><strong>Pass:</strong> active traffic changes only after authorization and preview validation.</p>
+<h2 id="17-lab-e--connection-draining-regression">17. Lab E — Connection-draining regression</h2>
+<ol type="1">
+<li>Generate long-lived synthetic connections and steady request load.</li>
+<li>Record connection resets and response latency.</li>
+<li>Perform an authorized blue-green cutover.</li>
+<li>Observe EndpointSlice updates and old ReplicaSet lifetime.</li>
+<li>Compare drain settings with termination grace period.</li>
+<li>Tune and retest.</li>
+</ol>
+<p><strong>Pass:</strong> cutover interruption rate is measured and documented; zero downtime is not asserted without evidence.</p>
+<h2 id="18-lab-f--progressive-feature-activation">18. Lab F — Progressive feature activation</h2>
+<ol type="1">
+<li>Deploy application code with feature disabled.</li>
+<li>Enable for synthetic allowlist only.</li>
+<li>Increase eligible cohorts to 100, 500 and 1,000 basis points in separate approved changes.</li>
+<li>Verify stable deterministic assignment.</li>
+<li>Compare control/treatment errors, latency and business success.</li>
+<li>Record approval and actual exposure at every step.</li>
+</ol>
+<p><strong>Pass:</strong> each ramp is evidence-based, and missing telemetry pauses the rollout.</p>
+<h2 id="19-lab-g--kill-switch-versus-deployment-rollback">19. Lab G — Kill switch versus deployment rollback</h2>
+<ol type="1">
+<li>Inject a staging-only feature defect.</li>
+<li>Detect treatment error regression.</li>
+<li>Activate authorized kill switch and measure propagation.</li>
+<li>Confirm new evaluations are disabled.</li>
+<li>Separately simulate a code defect not controlled by the flag.</li>
+<li>Check compatibility and persistent effects before directing work back to older code.</li>
+<li>Abort only an in-progress compatible rollout when needed. After completion use an approved recovery release. Verify serving identity and data integrity.</li>
+</ol>
+<p><strong>Pass:</strong> operators select the appropriate mitigation for each defect class.</p>
+<h2 id="20-lab-h--missing-telemetry-and-inconclusive-analysis">20. Lab H — Missing telemetry and inconclusive analysis</h2>
+<ol type="1">
+<li>Intentionally use a nonexistent candidate metric label in a disposable AnalysisTemplate.</li>
+<li>Start a candidate rollout and observe the AnalysisRun.</li>
+<li>Expect a failed measurement on −1. For a separate inconclusive exercise use <a href="057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">Chapter 057</a> Lab D with a deliberately undecided condition. Verify neither trial promotes.</li>
+<li>Repair instrumentation and re-run the test.</li>
+<li>Record timeout and escalation policy.</li>
+</ol>
+<p><strong>Pass:</strong> the system fails safely and surfaces missing telemetry.</p>
+<h2 id="21-lab-i--stateful-rollback-tabletop">21. Lab I — Stateful rollback tabletop</h2>
+<p><strong>Scenario:</strong> candidate application writes a schema incompatible with the stable version.</p>
+<ol type="1">
+<li>Identify the first incompatible write.</li>
+<li>Determine whether traffic rollback would cause data corruption.</li>
+<li>Check database backups/PITR, RPO and RTO.</li>
+<li>Design expand-and-contract or compatible roll-forward.</li>
+<li>Account for CDC, consumers, queues and external effects.</li>
+<li>Produce a DBRE-approved recovery decision.</li>
+</ol>
+<p><strong>Pass:</strong> the team does not blindly revert an incompatible data change.</p>
+<h2 id="22-lab-j--governance-recovery-and-evidence-drill">22. Lab J — Governance, recovery and evidence drill</h2>
+<ol type="1">
+<li>Use a normal test identity and inert disposable targets. Attempt an unauthorized production-simulation GitOps merge.</li>
+<li>Attempt unauthorized Rollouts promotion.</li>
+<li>Attempt direct modification of controller-owned routing fields.</li>
+<li>Verify each action is denied at its effective boundary.</li>
+<li>Simulate a failed release and perform approved recovery.</li>
+<li>Archive redacted metrics, revision/digest, approvals and recovery timing.</li>
+</ol>
+<p><strong>Pass:</strong> enforcement and evidence are independently verifiable, not merely documented.</p>
+<h2 id="23-ten-troubleshooting-scenarios">23. Ten troubleshooting scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Safe recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Canary weight never changes</td>
+<td>Istio route/RBAC/controller</td>
+<td>Fix routing integration</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Analysis says success but canary fails</td>
+<td>Aggregated metrics</td>
+<td>Use candidate-specific series</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Analysis is Inconclusive</td>
+<td>Undecided analysis conditions</td>
+<td>Hold and investigate</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Candidate overload at 5%</td>
+<td>Too few candidate replicas</td>
+<td>Scale and retest</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Blue-green preview unreachable</td>
+<td>Service selectors/readiness</td>
+<td>Inspect endpoints and ReplicaSets</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>5xx spike during cutover</td>
+<td>Connection draining</td>
+<td>Tune shutdown and proxy behavior</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Flag disable not propagated</td>
+<td>SDK cache/provider outage</td>
+<td>Verify revision and fallback</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Rollout reintroduces bad image</td>
+<td>Git desired state unchanged</td>
+<td>Revert GitOps and reconcile</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Rollback breaks database reads</td>
+<td>Incompatible migration</td>
+<td>DBRE-led roll-forward/recovery</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Unauthorized release succeeds</td>
+<td>Wrong approval boundary</td>
+<td>Protect Git merge and runtime RBAC</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="24-production-runbook--governed-progressive-release">24. Production runbook — governed progressive release</h2>
+<p><strong>Preflight:</strong> verify artifact digest/signature, protected GitOps MR, approvers, change window, metrics, sample-size policy, capacity, database compatibility and rollback owner.</p>
+<p><strong>Start:</strong> merge approved GitOps revision and reconcile Argo CD. Observe Argo Rollouts candidate, route and analysis.</p>
+<p><strong>Progress:</strong> advance canary weight or blue-green promotion only after valid analysis and authorization. Ramp feature exposure independently after deployment health is established.</p>
+<p><strong>Observe:</strong> monitor candidate/active errors, P95/P99, saturation, business transactions, sample ratios and flag provider health.</p>
+<p><strong>Close:</strong> confirm final running digest, healthy service, expected feature state, evidence archive and release-owner sign-off.</p>
+<h2 id="25-production-runbook--automated-failure-and-recovery">25. Production runbook — automated failure and recovery</h2>
+<ol type="1">
+<li>Declare incident and freeze further promotions.</li>
+<li>Record Git revision, stable/candidate digests, traffic weights and AnalysisRun.</li>
+<li>Identify whether failure is code, configuration, traffic routing, telemetry, feature or stateful.</li>
+<li>Confirm old code and flag-off behavior remain compatible with current writes. If unsafe, contain writes and coordinate recovery with the DBRE.</li>
+<li>Inspect automatic actions and actual traffic. Use authorized mitigation only if compatible and still needed.</li>
+<li>Revert GitOps to approved digest or roll forward with reviewed fix.</li>
+<li>Verify observed workload digest, traffic route, smoke tests and SLO recovery.</li>
+<li>Preserve evidence and document root cause and prevention work.</li>
+</ol>
+<p>Do not equate an Argo Rollouts abort or a flag disable with permanent GitOps or data rollback.</p>
+<h2 id="26-production-runbook--progressive-delivery-controller-outage">26. Production runbook — progressive-delivery controller outage</h2>
+<ol type="1">
+<li>Determine whether existing application traffic is healthy.</li>
+<li>Inspect Argo Rollouts controller health, leader election, CRDs and permissions.</li>
+<li>Preserve Rollout/AnalysisRun state and logs.</li>
+<li>Avoid direct edits to managed Service selectors unless following an approved emergency runbook.</li>
+<li>Assume reconciliation may resume immediately. Isolate a canary scope or establish safe controls across all managed applications before restart.</li>
+<li>Restore the controller from a tested pinned version and configuration.</li>
+<li>Confirm traffic weights, ReplicaSet health and audit events.</li>
+</ol>
+<h2 id="27-evidence-template">27. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Capstone ID and change ticket:
+Source commit / CI pipeline:
+Signed image digest and SBOM:
+GitOps MR, reviewers and commit:
+Argo CD Application and revision:
+Rollout strategy and stable/candidate ReplicaSets:
+Traffic router and actual weights:
+AnalysisTemplate/AnalysisRun IDs and outcomes:
+Candidate/active request count, errors and P95/P99:
+Blue-green preview test and cutover timestamp:
+Feature flag config revision and cohort exposure:
+Kill switch state and actor:
+Database compatibility decision:
+Failure injection and mitigation:
+Observed final running digest:
+Recovery duration versus RTO:
+Evidence archive location:
+Reviewer and follow-up owner:</code></pre>
+<h2 id="28-scored-acceptance-assessment">28. Scored acceptance assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Immutable artifact, CI and GitOps governance</td>
+<td style="text-align: right;">15</td>
+<td>Signed digest, protected promotion MR</td>
+</tr>
+<tr class="even">
+<td>Canary routing and analysis</td>
+<td style="text-align: right;">20</td>
+<td>Actual weights and candidate-specific metrics</td>
+</tr>
+<tr class="odd">
+<td>Blue-green preview and cutover</td>
+<td style="text-align: right;">15</td>
+<td>Active/preview proof, drain measurements</td>
+</tr>
+<tr class="even">
+<td>Feature flags and experiment safety</td>
+<td style="text-align: right;">15</td>
+<td>Deterministic cohorts and kill switch</td>
+</tr>
+<tr class="odd">
+<td>Automated failure detection and recovery</td>
+<td style="text-align: right;">20</td>
+<td>Abort, GitOps revert and measured recovery</td>
+</tr>
+<tr class="even">
+<td>Observability and audit evidence</td>
+<td style="text-align: right;">10</td>
+<td>SLO dashboard, revision/digest correlation</td>
+</tr>
+<tr class="odd">
+<td>Runbooks and operational ownership</td>
+<td style="text-align: right;">5</td>
+<td>Reviewed procedures and contacts</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least <strong>85/100</strong> plus every critical control: no unauthorized promotion, no unverified artifact, no fail-open missing telemetry, no unsafe stateful rollback, and a demonstrated known-good recovery. Numeric score cannot override a critical failure.</p>
+<h3 id="offline-scoring-exercise">Offline scoring exercise</h3>
+<p>Use this helper on independently reviewed evidence. Points follow the table order. A missing critical decision blocks acceptance. The function cannot verify evidence authenticity or authorize deployment.</p>
+<pre class="python" tabindex="0"><code>def assess(points, controls):
+    limits = (15, 20, 15, 15, 20, 10, 5)
+    required = {"authorized", "verified_artifact", "missing_data_blocked",
+                "safe_reversal", "recovery_demonstrated"}
+    if type(points) not in (list, tuple) or len(points) != len(limits):
+        raise ValueError("seven domain scores required")
+    if any(type(p) is not int or not 0 &lt;= p &lt;= limit
+           for p, limit in zip(points, limits)):
+        raise ValueError("invalid domain score")
+    if type(controls) is not dict or set(controls) != required:
+        return "BLOCKED"
+    if any(controls[key] is not True for key in required):
+        return "BLOCKED"
+    return "PASS" if sum(points) &gt;= 85 else "FAIL"</code></pre>
+<p>Test 85 and 84 points with all controls confirmed. Then remove recovery evidence from a 100-point submission and require BLOCKED. Keep all live checklist items open until demonstrated.</p>
+<h2 id="29-final-acceptance-checklist">29. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">One immutable artifact is promoted through protected GitOps.</label></li>
+<li><label><input type="checkbox">Argo CD and Argo Rollouts responsibilities are separated.</label></li>
+<li><label><input type="checkbox">Canary routing weights and actual exposure are measured.</label></li>
+<li><label><input type="checkbox">Candidate-specific Prometheus analysis is validated.</label></li>
+<li><label><input type="checkbox">Failed and inconclusive analyses do not silently promote.</label></li>
+<li><label><input type="checkbox">Blue-green preview and authorized cutover are exercised.</label></li>
+<li><label><input type="checkbox">Connection-draining impact and capacity are measured.</label></li>
+<li><label><input type="checkbox">Feature cohorts are deterministic and privacy-conscious.</label></li>
+<li><label><input type="checkbox">Kill switch is tested and propagation measured.</label></li>
+<li><label><input type="checkbox">Failed candidate is aborted and GitOps desired state restored.</label></li>
+<li><label><input type="checkbox">Stateful rollback safety and RPO/RTO are reviewed.</label></li>
+<li><label><input type="checkbox">Unauthorized changes are denied and audited.</label></li>
+<li><label><input type="checkbox">Ten labs have pass/fail results and owners.</label></li>
+<li><label><input type="checkbox">Release evidence and recovery runbooks are complete.</label></li>
+<li><label><input type="checkbox">Platform, security and release owners sign off.</label></li>
+</ul>
+<h2 id="30-knowledge-check">30. Knowledge check</h2>
+<ol type="1">
+<li>Why do Argo CD and Argo Rollouts have separate responsibilities?</li>
+<li>What is the difference between replica and traffic weighting?</li>
+<li>Why must analysis isolate the candidate revision?</li>
+<li>Why can a blue-green preview pass while cutover fails?</li>
+<li>What is the effect of sticky sessions and connection draining?</li>
+<li>Why is feature assignment different from actual exposure?</li>
+<li>Why does a kill switch not reverse committed data writes?</li>
+<li>What is the correct recovery after an Argo Rollouts abort under GitOps?</li>
+<li>Why must missing telemetry fail safely?</li>
+<li>Which evidence proves that the approved digest actually ran?</li>
+</ol>
+<h3 id="answer-key">Answer key</h3>
+<ol type="1">
+<li>Argo CD reconciles Git. Rollouts manages progression and traffic changes.</li>
+<li>Pod proportions approximate exposure while a router selects destinations.</li>
+<li>Stable traffic can conceal a failing candidate.</li>
+<li>Preview may miss load, sessions and write patterns.</li>
+<li>Existing connections can outlive selector changes and skew traffic observations.</li>
+<li>Assignment selects an arm. Exposure records delivered behavior.</li>
+<li>A runtime switch has no transaction history to undo prior effects.</li>
+<li>Verify actual traffic, repair Git through review and check the resulting service and data.</li>
+<li>Missing observations can conceal failures. Stop progression and restore evidence.</li>
+<li>Correlate signed digest, applied commit, serving Pod ownership, runtime image IDs and verified registry metadata.</li>
+</ol>
+<h2 id="31-references">31. References</h2>
+<ul>
+<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary</a></li>
+<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">Argo Rollouts Blue-Green</a></li>
+<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Argo Rollouts Analysis</a></li>
+<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/">Argo Rollouts Istio Integration</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></li>
+<li><a href="https://openfeature.dev/specification/">OpenFeature Specification</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus Querying</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></li>
+<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></li>
+</ul>
+<hr>
+<p><strong>Chapter 060 complete — Part 12 complete (Chapters 056–060).</strong></p>
+<hr>
+<p><a href="059-feature-flags-experimentation-progressive-release-observability.html">← Previous · 059</a> · <a href="../index.html">GitOps index</a> · <a href="../13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.html">Next · 061 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

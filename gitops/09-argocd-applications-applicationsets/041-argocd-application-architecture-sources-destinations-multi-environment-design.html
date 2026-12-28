@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 041 — Argo CD Application Architecture, Sources, Destinations and Multi-Environment Design</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-argo-cd-object-model">3. Argo CD object model</a><a href="#4-application-specification-anatomy">4. Application specification anatomy</a><a href="#5-source-types-and-selection">5. Source types and selection</a><a href="#6-recommended-gitops-repository-layout">6. Recommended GitOps repository layout</a><a href="#7-values-overlays-and-immutable-images">7. Values overlays and immutable images</a><a href="#8-appproject-governance">8. AppProject governance</a><a href="#9-four-application-manifests">9. Four Application manifests</a><a href="#10-lab-a--offline-render-and-compare">10. Lab A — Offline render and compare</a><a href="#11-lab-b--application-validation">11. Lab B — Application validation</a><a href="#12-lab-c--deploy-dev-through-manual-sync">12. Lab C — Deploy Dev through manual sync</a><a href="#13-multi-source-applications">13. Multi-source Applications</a><a href="#14-ownership-and-collision-prevention">14. Ownership and collision prevention</a><a href="#15-resource-tracking-and-deletion-behavior">15. Resource tracking and deletion behavior</a><a href="#16-sync-and-health-are-independent">16. Sync and health are independent</a><a href="#17-troubleshooting-matrix">17. Troubleshooting matrix</a><a href="#18-failure-injection-lab-disposable-only">18. Failure-injection lab (disposable only)</a><a href="#19-incident-runbook--wrong-environment-values-deployed">19. Incident runbook — Wrong environment values deployed</a><a href="#20-eks-aks-and-gke-alignment">20. EKS, AKS and GKE alignment</a><a href="#21-sre-readiness-checklist">21. SRE readiness checklist</a><a href="#22-evidence-worksheet">22. Evidence worksheet</a><a href="#23-knowledge-checks">23. Knowledge checks</a><a href="#24-completion">24. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-041--argo-cd-application-architecture-sources-destinations-and-multi-environment-design">Chapter 041 — Argo CD Application Architecture, Sources, Destinations and Multi-Environment Design</h1>
+<p><strong>Part 09 — Argo CD Applications and ApplicationSets</strong> | <strong>Chapter 041 of 100</strong><br>
+<strong>Audience:</strong> SREs, platform engineers, Kubernetes administrators<br>
+<strong>Prerequisites:</strong> Chapters 036–040, Helm Part 07, GitLab CI/CD foundations<br>
+<strong>Lab environment:</strong> One Kubernetes cluster with namespaces <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>; Argo CD control plane in <code>argocd</code>.</p>
+<blockquote>
+<p><strong>Safety:</strong> Run write exercises only in an approved disposable cluster or namespace. Keep production Applications manual-sync, with pruning and self-heal disabled until formally approved. Example GitLab URLs and image digests are placeholders. Never commit credentials or use customer-specific application names.</p>
+</blockquote>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>By the end, you can:</p>
+<ol type="1">
+<li>Model Argo CD Applications as source-to-destination declarations.</li>
+<li>Explain the differences among Application, AppProject and ApplicationSet.</li>
+<li>Select Git, Helm repository, OCI and Kustomize sources appropriately.</li>
+<li>Design four environments with explicit promotion gates in a single Kubernetes cluster.</li>
+<li>Use chart-relative Helm values overlays and immutable image digests.</li>
+<li>Explain single-source and multiple-source Application constraints.</li>
+<li>Define AppProject source/destination/resource restrictions.</li>
+<li>Avoid application ownership collisions, uncontrolled pruning and dangerous deletion.</li>
+<li>Validate Applications offline and in an authorized cluster.</li>
+<li>Diagnose source, destination, render and reconciliation failures.</li>
+</ol>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<figure><img src="../flow-041-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+  CI[GitLab CI] --&gt;|Publish signed image| R[OCI registry]
+  CI --&gt;|Propose digest| G[Reviewed GitOps repository]
+  G --&gt;|Chart and overlays| RS[Argo CD repo-server]
+  RS --&gt;|Desired resources| C[Application controller]
+  C --&gt;|Authorized sync| K[Kubernetes API]
+  K --&gt; D[demo-dev]
+  K --&gt; T[demo-test]
+  K --&gt; S[demo-staging]
+  K --&gt; P[demo-prod]</code></pre>
+</details></figure><p>The four environments use separate namespaces in one cluster. Kubelets pull the referenced application image when starting Pods. Their Application objects live in the Argo CD control-plane namespace and point to distinct destination namespaces. Production may need independent cluster isolation when required by risk and compliance.</p>
+<h2 id="3-argo-cd-object-model">3. Argo CD object model</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Object</th>
+<th>Purpose</th>
+<th>Typical owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Application</code></td>
+<td>Defines desired source, destination, project and sync policy</td>
+<td>Application/platform team</td>
+</tr>
+<tr class="even">
+<td><code>AppProject</code></td>
+<td>Restricts allowed repositories, destinations, resource kinds and roles</td>
+<td>Platform security team</td>
+</tr>
+<tr class="odd">
+<td><code>ApplicationSet</code></td>
+<td>Generates Applications from generators/templates</td>
+<td>Platform automation team</td>
+</tr>
+<tr class="even">
+<td><code>Secret</code> (repository)</td>
+<td>Provides Git/registry access</td>
+<td>Approved secret controller</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes workloads</td>
+<td>Live resources reconciled by Application controller</td>
+<td>Argo CD under authorized RBAC</td>
+</tr>
+</tbody>
+</table>
+</div><p>The ApplicationSet controller uses generators and templates to maintain Application objects. The application controller reconciles their workloads. Keep a single owner for each Application when adopting ApplicationSets.</p>
+<h2 id="4-application-specification-anatomy">4. Application specification anatomy</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-app-dev
+  namespace: argocd
+spec:
+  project: demo-platform
+  source:
+    repoURL: https://gitlab.example.com/platform/demo-gitops.git
+    targetRevision: main
+    path: charts/demo-app
+    helm:
+      valueFiles:
+        - ../../environments/dev/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev</code></pre>
+<p>Important fields:</p>
+<ul>
+<li><code>metadata.name</code>: unique Application name in the Argo CD namespace.</li>
+<li><code>spec.project</code> names the AppProject. Explicitly select the restricted training Project.</li>
+<li><code>spec.source.repoURL</code>: repository containing desired configuration.</li>
+<li><code>spec.source.targetRevision</code>: branch, tag or commit (or chart version for a chart source).</li>
+<li><code>spec.source.path</code>: path for a Git directory/chart.</li>
+<li><code>spec.source.helm.valueFiles</code>: chart-relative values files for a single-source Git chart.</li>
+<li><code>spec.destination.server</code> identifies the registered cluster. Use either <code>server</code> or the registered cluster <code>name</code>.</li>
+<li><code>spec.destination.namespace</code> supplies a default for namespaced manifests that omit their namespace. An explicit <code>metadata.namespace</code> remains in effect. Check every rendered object.</li>
+<li><code>spec.syncPolicy</code> controls synchronization. Omitting it here leaves sync manual. Pre-create each namespace through the approved process.</li>
+</ul>
+<p>Argo CD can track a branch like <code>main</code> to follow reviewed Git changes, while promotion evidence must capture the exact resolved commit. A shared chart change on <code>main</code> affects all four desired states. Manual sync controls when changes are applied. For independent chart promotion, reference an immutable revision per environment and update the corresponding validation policy.</p>
+<h2 id="5-source-types-and-selection">5. Source types and selection</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Source type</th>
+<th>Typical configuration</th>
+<th>Operational consideration</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Git directory of YAML</td>
+<td><code>repoURL</code>, <code>targetRevision</code>, <code>path</code></td>
+<td>No templating unless configured</td>
+</tr>
+<tr class="even">
+<td>Git-hosted Helm chart</td>
+<td>Git URL + chart directory <code>path</code></td>
+<td>Values files resolve against chart path</td>
+</tr>
+<tr class="odd">
+<td>Helm chart repository</td>
+<td>Repository URL + <code>chart</code> + chart version</td>
+<td>Verify chart provenance and pin version</td>
+</tr>
+<tr class="even">
+<td>OCI Helm chart</td>
+<td>OCI-capable chart source</td>
+<td>Registry credentials and version/digest policy</td>
+</tr>
+<tr class="odd">
+<td>Kustomize</td>
+<td>Git path with <code>kustomization.yaml</code></td>
+<td>Overlay drift and patch order</td>
+</tr>
+<tr class="even">
+<td>Multiple sources</td>
+<td><code>spec.sources</code> array</td>
+<td>Cross-repo values and collision risks</td>
+</tr>
+</tbody>
+</table>
+</div><p>For Helm repositories use <code>chart</code> and pin a chart version in <code>targetRevision</code>. For a chart in Git use <code>path</code> and a Git revision. The chart's <code>appVersion</code> is informational. Verify the actual workload image separately.</p>
+<p>Argo CD v3.6.7 supports two OCI patterns. Choose the syntax matching the repository registration.</p>
+<ul>
+<li><strong>Helm OCI repository.</strong> Register the repository as Helm with OCI enabled. Use <code>repoURL: registry.example.com/platform/charts</code>, <code>chart: demo-app</code> and <code>targetRevision: 0.1.0</code>.</li>
+<li><strong>Native OCI source.</strong> Use <code>repoURL: oci://registry.example.com/platform/charts/demo-app</code>, <code>path: .</code> and the approved tag or manifest digest in <code>targetRevision</code>. Check layer count and accepted media types. An extra provenance layer can make a signed Helm artifact unsuitable for a native single-layer source.</li>
+</ul>
+<p>Both alternatives need separate Project approval and repository access.</p>
+<h2 id="6-recommended-gitops-repository-layout">6. Recommended GitOps repository layout</h2>
+<pre class="text" tabindex="0"><code>demo-gitops/
+├── charts/
+│   ├── demo-app/          # Chart.yaml, Chart.lock, values, schema and templates
+│   └── platform-common/   # local library dependency
+├── environments/
+│   ├── dev/values.yaml
+│   ├── test/values.yaml
+│   ├── staging/values.yaml
+│   └── prod/values.yaml
+├── projects/demo-platform.yaml
+├── apps/                  # four demo-app-ENV.yaml definitions
+├── tests/                 # Chapter 040 preflight and ownership check below
+└── docs/
+    ├── promotion-policy.md
+    └── recovery-runbook.md</code></pre>
+<p>Use the completed <a href="../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">Chapter 040</a> working copy. The single-source paths resolve from <code>charts/demo-app</code> to files inside the same Git checkout. Local shell commands run from the repository root.</p>
+<h2 id="7-values-overlays-and-immutable-images">7. Values overlays and immutable images</h2>
+<p>Keep the complete Part 07 defaults and schema. The existing synthetic image is for offline work. For promotion merge both <code>image.repository</code> and <code>image.digest</code> into each approved environment file. A change in shared defaults affects every environment inheriting it. Helm checks digest syntax. Verify the registry, signer and provenance independently before synchronization.</p>
+<p><code>environments/dev/values.yaml</code></p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 2
+config:
+  appEnv: dev
+  featureEnabled: true
+  logLevel: debug
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false
+networkPolicy:
+  enabled: false</code></pre>
+<p><code>environments/prod/values.yaml</code></p>
+<pre class="yaml" tabindex="0"><code>replicaCount: 3
+config:
+  appEnv: prod
+  featureEnabled: false
+  logLevel: warn
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2</code></pre>
+<p>Test and Staging retain their Chapter 032 overlays. Dev and Test use two fixed replicas. Staging and Production omit Deployment <code>spec.replicas</code> because the HPA manages scaling. Their minimum is three and their maxima are six and eight respectively. When HPA is enabled, <code>replicaCount</code> is a fallback for fixed scaling. One promotion wave uses the same verified image. Record temporary differences during staged rollout.</p>
+<h2 id="8-appproject-governance">8. AppProject governance</h2>
+<p><code>projects/demo-platform.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-platform
+  namespace: argocd
+spec:
+  description: Approved demo applications in a single training cluster
+  sourceRepos:
+    - https://gitlab.example.com/platform/demo-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: demo-dev
+    - server: https://kubernetes.default.svc
+      namespace: demo-test
+    - server: https://kubernetes.default.svc
+      namespace: demo-staging
+    - server: https://kubernetes.default.svc
+      namespace: demo-prod
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}</code></pre>
+<p>This Project allows every listed destination for the authorized source. Enforce each environment pairing in CI. This baseline excludes NetworkPolicy and hook Jobs. Require review before extending it. A Project's allowed destinations do not grant permission to the underlying Argo CD controller ServiceAccount. Kubernetes RBAC and admission policies must independently enforce least privilege.</p>
+<h2 id="9-four-application-manifests">9. Four Application manifests</h2>
+<p>Save section 4 as <code>apps/demo-app-dev.yaml</code>. Copy its structure into the other three files. Save each as <code>apps/NAME.yaml</code> where NAME is the Application name shown. Change all three fields together.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Application name</th>
+<th>Helm valueFiles entry</th>
+<th>Destination namespace</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>demo-app-dev</code></td>
+<td><code>../../environments/dev/values.yaml</code></td>
+<td><code>demo-dev</code></td>
+</tr>
+<tr class="even">
+<td><code>demo-app-test</code></td>
+<td><code>../../environments/test/values.yaml</code></td>
+<td><code>demo-test</code></td>
+</tr>
+<tr class="odd">
+<td><code>demo-app-staging</code></td>
+<td><code>../../environments/staging/values.yaml</code></td>
+<td><code>demo-staging</code></td>
+</tr>
+<tr class="even">
+<td><code>demo-app-prod</code></td>
+<td><code>../../environments/prod/values.yaml</code></td>
+<td><code>demo-prod</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>Keep the default Helm release name equal to the Application name. The training chart renders the Dev Deployment as <code>demo-app-dev-demo-app</code>. Only Dev is in scope for live exercises.</p>
+<h2 id="10-lab-a--offline-render-and-compare">10. Lab A — Offline render and compare</h2>
+<p>Use Python 3.10+, PyYAML and Helm 3.22 or 4. Run Chapter 040 preflight first. It checks all four saved Application files, the Project, the locked dependency and selectors. Save the following as <code>tests/ownership.py</code> to check resource identities across the four renders.</p>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+import subprocess
+import yaml
+
+def require(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
+
+owners = {}
+for env in ("dev", "test", "staging", "prod"):
+    release, ns = "demo-app-" + env, "demo-" + env
+    path = Path("apps") / (release + ".yaml")
+    app = yaml.safe_load(path.read_text())
+    spec = app["spec"]
+    src = spec["source"]
+    require(app["metadata"]["name"] == release and
+            spec["destination"] == dict(server="https://kubernetes.default.svc", namespace=ns),
+            "unexpected target")
+    require(src["path"] == "charts/demo-app" and
+            src["helm"] == {"valueFiles": [f"../../environments/{env}/values.yaml"]},
+            "unexpected chart or values")
+    chart = Path(src["path"]).resolve(strict=True)
+    overlay = (chart / src["helm"]["valueFiles"][0]).resolve(strict=True)
+    require(chart.is_relative_to(Path.cwd()) and overlay.is_relative_to(Path.cwd()),
+            "path outside repository")
+    result = subprocess.run(["helm", "template", release, str(chart), "--namespace", ns,
+                             "--include-crds", "-f", str(overlay)],
+                            capture_output=True, text=True)
+    require(result.returncode == 0, f"{release}: render failed")
+    count = 0
+    for obj in yaml.safe_load_all(result.stdout):
+        if obj is None:
+            continue
+        meta = obj["metadata"]
+        key = (spec["destination"]["server"], obj["apiVersion"].rpartition("/")[0],
+               obj["kind"], meta.get("namespace"), meta["name"])
+        if key in owners:
+            raise SystemExit(f"duplicate {key} in {owners[key]} and {release}")
+        require(meta.get("namespace") == ns, f"{release}: unexpected or missing namespace")
+        owners[key] = release
+        count += 1
+    require(count == (4 if env in ("dev", "test") else 6), "unexpected resource count")
+    print(release, ns, count)</code></pre>
+<pre class="bash" tabindex="0"><code>bash tests/preflight.sh &amp;&amp; python tests/ownership.py</code></pre>
+<p>Expect 20 identities. For this chart every resource must declare the expected namespace. The preflight restricts resource kinds. General-purpose tooling also needs API discovery to identify cluster-scoped kinds and resolve effective namespaces. Neither check sees unmanaged live objects. Inspect the actual image, probes, security context, resource limits, scaling policy and checksum before deployment.</p>
+<h2 id="11-lab-b--application-validation">11. Lab B — Application validation</h2>
+<p>Use the verified <code>lab_kube</code> helper from <a href="../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a> with authorized inventory access. Inspect existing objects before considering creation.</p>
+<pre class="bash" tabindex="0"><code>lab_kube get namespace argocd demo-dev demo-test demo-staging demo-prod
+lab_kube get appprojects.argoproj.io demo-platform -n argocd
+lab_kube get applications.argoproj.io demo-app-dev -n argocd --ignore-not-found -o name</code></pre>
+<p>If the Project is absent, follow the bootstrap process in <a href="../08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a>. If the Dev Application already exists, review its owner and configuration and skip creation. Only an authorized bootstrap operator may preview creation of a missing Dev Application after replacing the sample URL consistently.</p>
+<pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f apps/demo-app-dev.yaml</code></pre>
+<p>Server dry run exercises API validation and admission. It does not run the Argo CD reconciliation loop or check Git credentials and chart paths.</p>
+<h2 id="12-lab-c--deploy-dev-through-manual-sync">12. Lab C — Deploy Dev through manual sync</h2>
+<p>Use <a href="../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">Chapter 039</a> sections 7–10 for the single-source Dev Application. Check the approved SHA and real image digest. Inspect ownership, hook side effects, deletion candidates and the exact diff. Stop if another controller owns the Application, the branch advances during review or the operator lacks permission. Keep prune off.</p>
+<p>After the approved sync, record the operation phase and applied revision, comparison revision, sync and health status, ready Pods, Service EndpointSlices and HTTP error rate and latency. Repeat the reviewed Git revert procedure from <a href="../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">Chapter 040</a> if recovery is necessary. No live deployment is required for the offline checks.</p>
+<h2 id="13-multi-source-applications">13. Multi-source Applications</h2>
+<p>This alternative is for design review only. The baseline Project permits neither of the sources below. Both require independent approval, registration as needed and access from repo-server. Use a separate reviewed Project for this variant. Replace the single <code>spec.source</code> with <code>spec.sources</code>. Preserve the approved Project and destination fields. The plural field takes precedence when configured.</p>
+<pre class="yaml" tabindex="0"><code>spec:
+  sources:
+    - repoURL: https://charts.example.com
+      chart: demo-app
+      targetRevision: 1.2.3
+      helm:
+        valueFiles:
+          - $values/environments/dev/values.yaml
+    - repoURL: https://gitlab.example.com/platform/demo-values.git
+      targetRevision: main
+      ref: values</code></pre>
+<p>The <code>$values</code> prefix must start the entry and correspond to <code>ref: values</code>. The remainder is relative to that Git repository's root. The reference source must not specify <code>chart</code>. Omitting its <code>path</code> keeps it values-only. Adding <code>path</code> requests manifest generation there too, while the prefix still resolves from the repository root.</p>
+<p>Pin and verify the chart package and capture the resolved values commit independently. A single Git SHA does not identify this pair. The <a href="../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">Chapter 039</a> single-source guard intentionally rejects this design. Review every source revision and the combined output before any separately authorized deployment.</p>
+<p>Use multiple sources sparingly; they are not a substitute for ApplicationSet generators when managing many Applications.</p>
+<h2 id="14-ownership-and-collision-prevention">14. Ownership and collision prevention</h2>
+<p>Two Applications should not manage the same Kubernetes resource. Collision risks include:</p>
+<ul>
+<li>Same namespace, kind and name from two Helm charts.</li>
+<li>Shared ConfigMaps or Secrets rendered by multiple Applications.</li>
+<li>One Application prunes an object another depends on.</li>
+<li>Two controllers (Helm CLI and Argo CD) managing the same Deployment.</li>
+<li>Unintended namespace or cluster-scoped resources in a chart.</li>
+</ul>
+<p>Within <strong>one multi-source Application</strong>, the last source producing the same group, kind, namespace and name wins. Argo CD emits <code>RepeatedResourceWarning</code> and can still sync. Reject unintended overrides during review.</p>
+<p><strong>Between Applications</strong>, <code>FailOnSharedResource=true</code> can stop a sync when a resource is already managed by another Argo CD Application. It cannot detect every external writer or prevent duplicate output within a single Application. For an approved variant, add the following under <code>spec</code> and update the strict Chapter 039–040 checks through review. Keep the exercise baseline unchanged.</p>
+<pre class="yaml" tabindex="0"><code>syncPolicy:
+  syncOptions:
+    - FailOnSharedResource=true</code></pre>
+<h2 id="15-resource-tracking-and-deletion-behavior">15. Resource tracking and deletion behavior</h2>
+<p>Argo CD 3.x defaults to annotation tracking using <code>argocd.argoproj.io/tracking-id</code>. Check the configured tracking method on upgraded installations. A workload label alone does not establish ownership. Choose a tracking strategy consistent with the installed version and avoid modifying tracking identifiers manually.</p>
+<p>Be especially cautious with:</p>
+<ul>
+<li>Application deletion finalizers and cascading deletion.</li>
+<li><code>prune</code> and <code>allowEmpty</code> settings.</li>
+<li>Namespace deletion.</li>
+<li>PersistentVolumeClaim retention.</li>
+<li>Shared CRDs and cluster-scoped resources.</li>
+<li>Orphaned resources and false ownership matches.</li>
+</ul>
+<p><strong>Rule:</strong> Do not use an Application deletion as an informal rollback. Revert the GitOps desired state and reconcile safely.</p>
+<h2 id="16-sync-and-health-are-independent">16. Sync and health are independent</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Sync</th>
+<th>Health</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Synced</td>
+<td>Healthy</td>
+<td>Desired/live agreement and healthy resource assessments</td>
+</tr>
+<tr class="even">
+<td>Synced</td>
+<td>Degraded</td>
+<td>Desired configuration applied, workload unhealthy</td>
+</tr>
+<tr class="odd">
+<td>OutOfSync</td>
+<td>Healthy</td>
+<td>Live drift or pending desired change, workload still healthy</td>
+</tr>
+<tr class="even">
+<td>OutOfSync</td>
+<td>Missing</td>
+<td>Resource absent or pending creation</td>
+</tr>
+<tr class="odd">
+<td>Unknown</td>
+<td>Unknown</td>
+<td>Comparison/health unavailable or indeterminate</td>
+</tr>
+</tbody>
+</table>
+</div><p>Argo CD health is not an application SLO. Verify HTTP error rate, latency, availability and dependency behavior after any promotion.</p>
+<h2 id="17-troubleshooting-matrix">17. Troubleshooting matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First checks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>App cannot load source</td>
+<td>Bad Git URL/ref/credentials</td>
+<td>repo-server, auth, DNS, TLS</td>
+</tr>
+<tr class="even">
+<td>Helm render fails</td>
+<td>Missing values/dependency/schema</td>
+<td><code>helm lint</code>, <code>helm template</code></td>
+</tr>
+<tr class="odd">
+<td>Destination denied</td>
+<td>AppProject restrictions</td>
+<td>allowed destinations</td>
+</tr>
+<tr class="even">
+<td>Kubernetes forbidden</td>
+<td>Controller RBAC</td>
+<td>ServiceAccount bindings</td>
+</tr>
+<tr class="odd">
+<td>OutOfSync forever</td>
+<td>Pending manual sync or drift</td>
+<td>diff, revision, policy</td>
+</tr>
+<tr class="even">
+<td>Synced but Degraded</td>
+<td>Runtime failure</td>
+<td>Pods, probes, image pull, Service</td>
+</tr>
+<tr class="odd">
+<td>Wrong environment config</td>
+<td>Incorrect values file</td>
+<td>Application source and render</td>
+</tr>
+<tr class="even">
+<td>Shared resource warning</td>
+<td>Ownership collision</td>
+<td>tracking and resource names</td>
+</tr>
+<tr class="odd">
+<td>Unexpected deletion candidate</td>
+<td>Prune/desired state</td>
+<td>diff, finalizers, PVC policy</td>
+</tr>
+<tr class="even">
+<td>Multi-source values missing</td>
+<td>Wrong <code>$values</code> path or ref</td>
+<td>source refs and repo layout</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not grant cluster-admin or disable TLS as a shortcut.</p>
+<h2 id="18-failure-injection-lab-disposable-only">18. Failure-injection lab (disposable only)</h2>
+<p>In a disposable copy, change one input at a time and repeat section 10. Confirm the expected rejection, restore the file and rerun both commands. Test at least three cases.</p>
+<ol type="1">
+<li>Set Dev's chart path to a nonexistent directory. Expect the saved Application check to reject it.</li>
+<li>Remove the Dev values file. Expect Helm lint or rendering to fail.</li>
+<li>Target <code>demo-prod</code> from Dev. The Project allows that namespace, but the environment mapping must reject it.</li>
+<li>In the isolated checkout, duplicate the exact same rendered resource in a test fixture and run the ownership checker separately. Expect a duplicate identity. Never apply the duplicate.</li>
+<li>Substitute a well-formed but unavailable image digest. Offline syntax checks may pass. Only an approved registry or runtime test establishes availability. Record the limitation if untested.</li>
+</ol>
+<p>Capture the failure, root cause, recovery and absence of production impact. Never test pruning by deleting shared resources.</p>
+<h2 id="19-incident-runbook--wrong-environment-values-deployed">19. Incident runbook — Wrong environment values deployed</h2>
+<p><strong>Scenario:</strong> A Dev Application unexpectedly renders production-sized replicas and a production-only setting.</p>
+<ol type="1">
+<li>Stop further promotions and confirm cluster context.</li>
+<li>Inspect Application <code>source.path</code>, <code>helm.valueFiles</code>, Git commit and chart version.</li>
+<li>Render the chart offline with the expected Dev values.</li>
+<li>Compare Argo CD desired manifests and live resources.</li>
+<li>Check whether the wrong values were merged or Application configuration was changed.</li>
+<li>Revert the incorrect GitOps commit through an approved MR.</li>
+<li>Reconcile Dev and verify expected replicas, endpoints and SLIs.</li>
+<li>Add CI validation for environment-to-values mapping.</li>
+<li>Document blast radius, detection, recovery time and preventive controls.</li>
+</ol>
+<h2 id="20-eks-aks-and-gke-alignment">20. EKS, AKS and GKE alignment</h2>
+<p>The Application model is the same across EKS, AKS and GKE. Provider differences affect identity, registry credentials, networking, ingress, storage and admission. This chapter uses a <strong>single cluster at a time</strong>; later chapters cover provider-specific GitOps and multi-cluster fleets.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Capability</th>
+<th>EKS</th>
+<th>AKS</th>
+<th>GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Workload identity</td>
+<td>Pod Identity/IRSA</td>
+<td>Entra Workload ID</td>
+<td>Workload Identity Federation</td>
+</tr>
+<tr class="even">
+<td>Image registry</td>
+<td>ECR</td>
+<td>ACR</td>
+<td>Artifact Registry</td>
+</tr>
+<tr class="odd">
+<td>Secrets</td>
+<td>AWS Secrets Manager</td>
+<td>Azure Key Vault</td>
+<td>Google Secret Manager</td>
+</tr>
+<tr class="even">
+<td>Networking</td>
+<td>VPC/CNI</td>
+<td>VNet/CNI</td>
+<td>VPC/CNI</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="21-sre-readiness-checklist">21. SRE readiness checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Source and destination model documented.</label></li>
+<li><label><input type="checkbox">AppProject reviewed for least privilege.</label></li>
+<li><label><input type="checkbox">Four Applications target separate namespaces in one cluster.</label></li>
+<li><label><input type="checkbox">Chart-relative values paths validated.</label></li>
+<li><label><input type="checkbox">Image digest pinning enforced.</label></li>
+<li><label><input type="checkbox">All environment overlays render offline.</label></li>
+<li><label><input type="checkbox">Dev Application manually synced in approved lab.</label></li>
+<li><label><input type="checkbox">Sync, health and application SLIs recorded separately.</label></li>
+<li><label><input type="checkbox">Multi-source reference behavior understood.</label></li>
+<li><label><input type="checkbox">Resource ownership collisions prevented.</label></li>
+<li><label><input type="checkbox">Prune, deletion and PVC retention risks reviewed.</label></li>
+<li><label><input type="checkbox">Three failure scenarios tested or documented as not tested.</label></li>
+<li><label><input type="checkbox">GitOps rollback runbook validated.</label></li>
+</ul>
+<h2 id="22-evidence-worksheet">22. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 041 — ARGO CD APPLICATION ARCHITECTURE
+Date:
+Operator/reviewer:
+Cluster/context:
+GitLab GitOps repository:
+Resolved Git commit:
+Chart version and package digest if applicable:
+Source-by-source revisions and combined manifest review:
+Verified image digest:
+AppProject:
+Allowed source repositories:
+Allowed destinations:
+Application names:
+Namespace mapping:
+Values files:
+Offline render results:
+Dev sync/health:
+Deployment readiness:
+HTTP error/latency baseline:
+Ownership review:
+Multi-source compatibility:
+Failure tests:
+Git revert recovery:
+Open risks:
+Decision: PASS / NOT READY / NOT TESTED</code></pre>
+<h2 id="23-knowledge-checks">23. Knowledge checks</h2>
+<ol type="1">
+<li>How does an Application differ from an AppProject?</li>
+<li>Why do four namespaces not mean four clusters?</li>
+<li>How does <code>targetRevision</code> differ between Git and a Helm chart repository?</li>
+<li>Why must chart-relative Helm values paths be validated?</li>
+<li>When are multiple sources appropriate?</li>
+<li>What does <code>ref: values</code> mean in a multi-source Application?</li>
+<li>What happens when two Applications own the same Kubernetes object?</li>
+<li>Why can an Application be Synced but Degraded?</li>
+<li>Why is Git revert preferred to independent Helm rollback?</li>
+<li>Which evidence proves a promotion is safe?</li>
+</ol>
+<h2 id="24-completion">24. Completion</h2>
+<p><strong>Pass:</strong> You can design four namespace-specific Applications, validate their Git/Helm sources and destinations, enforce AppProject restrictions, detect ownership collisions and recover safely through GitOps.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/">Multiple sources</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/">Application fields</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Shared resource checks</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/resource_tracking/">Resource tracking</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Projects</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Helm values and release names</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/oci/">Native OCI sources</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">Application deletion</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/">Private repositories</a></li>
+</ul>
+<hr>
+<p><a href="../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">← Previous · 040</a> · <a href="../index.html">GitOps index</a> · <a href="042-argocd-applicationsets-generators-templates-automated-application-provisioning.html">Next · 042 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.md">Markdown source</a></footer></main></div></body></html>

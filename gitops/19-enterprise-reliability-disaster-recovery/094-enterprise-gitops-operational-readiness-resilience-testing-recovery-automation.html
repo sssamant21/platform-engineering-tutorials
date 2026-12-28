@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-reliability-automation-principles">2. Reliability automation principles</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-recovery-readiness-gates">4. Recovery readiness gates</a><a href="#5-example-read-only-preflight-script">5. Example read-only preflight script</a><a href="#6-example-gitlab-ci-recovery-gate">6. Example GitLab CI recovery gate</a><a href="#7-hands-on-labs--18-operational-exercises">7. Hands-on labs — 18 operational exercises</a><a href="#8-troubleshooting--20-recovery-automation-failures">8. Troubleshooting — 20 recovery automation failures</a><a href="#9-eight-production-recovery-runbooks">9. Eight production recovery runbooks</a><a href="#10-automated-test-matrix">10. Automated test matrix</a><a href="#11-rtorpo-measurement">11. RTO/RPO measurement</a><a href="#12-acceptance-scorecard-100-points">12. Acceptance scorecard (100 points)</a><a href="#13-readiness-report-template">13. Readiness report template</a><a href="#14-cleanup-and-definition-of-done">14. Cleanup and definition of done</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-094--enterprise-gitops-operational-readiness-resilience-testing-and-recovery-automation">Chapter 094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 19:</strong> Enterprise Reliability, Disaster Recovery and Resilience<br>
+<strong>Chapter:</strong> 094 / 100<br>
+<strong>Audience:</strong> SRE, Platform Engineering, DBRE, Security, Incident Command and Release Engineering</p>
+<blockquote>
+<p><strong>Safety:</strong> Use an explicitly approved disposable staging environment. The automation examples default to inspection, planning and dry-run; they do not authorize production mutation, data promotion, DNS changes or secret disclosure. Require change approval, context allowlists, operator confirmation and independently tested rollback.</p>
+</blockquote>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>Build repeatable operational-readiness checks and resilience test gates; build a restricted planning pipeline and model recovery decisions; validate backup freshness and integrity, immutable artifacts, identity, control-plane bootstrap and database consistency; separate plan from execute; prove RTO/RPO; and produce an auditable production readiness decision.</p>
+<h2 id="2-reliability-automation-principles">2. Reliability automation principles</h2>
+<ol type="1">
+<li><strong>Safe by default:</strong> plan-only, read-only checks, least privilege, and no implicit production fallback.</li>
+<li><strong>Deterministic:</strong> pinned Git revisions, image digests, Helm chart versions, IaC and tool versions.</li>
+<li><strong>Dependency aware:</strong> identity/network/storage/CRDs before Argo CD Applications; data recovery before traffic cutover.</li>
+<li><strong>Idempotent:</strong> retries must not duplicate database promotion, credentials, DNS updates or destructive operations.</li>
+<li><strong>Observable:</strong> every gate writes structured status, UTC timestamps, actor and evidence.</li>
+<li><strong>Reversible:</strong> a documented abort path exists before each mutation.</li>
+<li><strong>Human controlled:</strong> high-impact changes require protected approvals; automation never silently promotes a second writer.</li>
+</ol>
+<h2 id="3-reference-architecture">3. Reference architecture</h2>
+<pre class="text" tabindex="0"><code>GitLab protected recovery pipeline
+       |
+       +-- validate context / approvals / policy
+       +-- verify Git commit + OCI signatures
+       +-- verify backup, KMS, secrets, restore point
+       +-- PLAN (read-only; produce review artifact)
+       +-- MANUAL APPROVAL
+       +-- isolated staging restore + synthetic tests
+       +-- DB fencing gate / data owner signoff
+       +-- controlled regional recovery (separate approved workflow)
+       +-- evidence + rollback + acceptance report
+                 |
+        Independent SLO monitoring</code></pre>
+<p>A passing Argo CD health check does not prove a business transaction, data consistency or recoverability. A backup marked Completed is insufficient without a clean-room restore.</p>
+<h2 id="4-recovery-readiness-gates">4. Recovery readiness gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Evidence</th>
+<th>Fail-closed rule</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Environment</td>
+<td>Exact context, namespace and account allowlist</td>
+<td>Reject unknown target</td>
+</tr>
+<tr class="even">
+<td>Authorization</td>
+<td>Change ID, operator, dual approval</td>
+<td>No mutation without approval</td>
+</tr>
+<tr class="odd">
+<td>Source integrity</td>
+<td>Git revision, signed image digest</td>
+<td>Reject mutable/unverified artifacts</td>
+</tr>
+<tr class="even">
+<td>Backup</td>
+<td>Fresh, completed, encrypted, restorable</td>
+<td>Reject stale/partial backup</td>
+</tr>
+<tr class="odd">
+<td>Secrets</td>
+<td>DR identity and key access</td>
+<td>Never expose secret values</td>
+</tr>
+<tr class="even">
+<td>Bootstrap</td>
+<td>Compatible CRDs, CSI, CNI, Argo CD</td>
+<td>Restore dependencies in order</td>
+</tr>
+<tr class="odd">
+<td>Data</td>
+<td>DB-consistent recovery point and checksums</td>
+<td>No promotion without validation</td>
+</tr>
+<tr class="even">
+<td>Fencing</td>
+<td>Old writer demonstrably disabled</td>
+<td>Stop on ambiguous authority</td>
+</tr>
+<tr class="odd">
+<td>Service</td>
+<td>TLS, DNS, synthetic read/write and SLO</td>
+<td>No traffic shift on failed checks</td>
+</tr>
+<tr class="even">
+<td>Rollback</td>
+<td>Owner, reverse plan, snapshot of current state</td>
+<td>Stop if no safe abort path</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="5-example-read-only-preflight-script">5. Example read-only preflight script</h2>
+<p>Save as <code>scripts/dr-preflight.sh</code>. This example assumes Argo CD and the workload share a disposable cluster. For separate clusters use independent inventories and clients as in Chapter 093. Mount a trusted, immutable kubeconfig at /run/dr/config and a file at /run/dr/inventory with exactly one line containing the approved API URL and the UIDs of kube-system, gitops-dr-lab and argocd, in that order, separated by spaces. Obtain these independently from the platform owner. Verify cloud account, CA trust, credential source and expiry before mounting. Disable insecure TLS and prevent job users from replacing the mounts or overriding trusted tools.</p>
+<p>Grant get on those named namespaces and list on only the resources below in their respective namespaces. The script checks list authorization and performs the actual lists. Even a successful empty list proves access only. The change ID is a correlation field. Verify ticket authority independently.</p>
+<pre class="bash" tabindex="0"><code>#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ ${CHANGE_ID:-} =~ ^CHG-[0-9]{1,12}$ ]] || exit 20
+[[ ${RECOVERY_MODE:-} == plan ]] || exit 21
+read -r server system_uid lab_uid argo_uid extra &lt; /run/dr/inventory
+[[ $server == https://?* &amp;&amp; -n $system_uid &amp;&amp; -n $lab_uid &amp;&amp; -n $argo_uid &amp;&amp; -z $extra ]] || exit 22
+k=(kubectl --kubeconfig=/run/dr/config --context=dr-staging --request-timeout=15s)
+actual=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+[[ $actual == "$server" ]] || exit 23
+verify_ns() {
+  local uid
+  uid=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
+  [[ $uid == "$2" ]]
+}
+verify_ns kube-system "$system_uid"
+verify_ns gitops-dr-lab "$lab_uid"
+verify_ns argocd "$argo_uid"
+inspect() {
+  "${k[@]}" auth can-i list "$2" -n "$1" --quiet
+  "${k[@]}" -n "$1" get "$2" -o name &gt;/dev/null
+}
+for kind in deployments.apps pods services; do
+  inspect gitops-dr-lab "$kind"
+done
+inspect argocd applications.argoproj.io
+stamp=$(date -u +%FT%TZ)
+mkdir recovery-evidence
+printf 'access=verified change=%s context=dr-staging namespace=gitops-dr-lab utc=%s execution=blocked\n' \
+  "$CHANGE_ID" "$stamp" &gt; recovery-evidence/access.txt</code></pre>
+<p>Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.</p>
+<h2 id="6-example-gitlab-ci-recovery-gate">6. Example GitLab CI recovery gate</h2>
+<p>Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+stages: [validate, plan]
+default:
+  image: registry.example.invalid/platform/kubectl@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  tags: [protected-dr]
+variables:
+  GIT_STRATEGY: clone
+  RECOVERY_MODE: "plan"
+dr_validate:
+  timeout: 5m
+  stage: validate
+  script:
+    - bash scripts/dr-preflight.sh
+  artifacts:
+    expire_in: 1 day
+    paths: [recovery-evidence/access.txt]
+dr_plan:
+  timeout: 5m
+  stage: plan
+  environment:
+    name: recovery-plan
+  when: manual
+  allow_failure: false
+  needs:
+    - job: dr_validate
+      artifacts: true
+  script:
+    - test "$RECOVERY_MODE" = plan
+    - test -s recovery-evidence/access.txt
+    - |
+      set -eu
+      mkdir plan-output
+      {
+        cat recovery-evidence/access.txt
+        printf 'commit=%s pipeline=%s\n' "${CI_COMMIT_SHA:?}" "${CI_PIPELINE_ID:?}"
+        echo 'Pending review: backup and key access, isolated restore, integrity, fencing, synthetic tests, rollback owner'
+        echo 'No execution authorized'
+      } &gt; plan-output/plan.txt
+  artifacts:
+    expire_in: 1 day
+    paths: [plan-output/plan.txt]</code></pre>
+<p>The manual job packages the upstream result. It cannot establish current readiness. Retain the GitLab audit record for the operator and approvals. Restrict artifact access and check actual retention settings. Re-run validation if evidence expires or scope changes. Keep execution in a separate reviewed workflow. Bind approvals to the exact target, release, backup, plan digest and expiry. Immediately recheck gates under an exclusive recovery lock and record durable operation IDs. After a timeout reconcile actual state before any retry.</p>
+<h2 id="7-hands-on-labs--18-operational-exercises">7. Hands-on labs — 18 operational exercises</h2>
+<p>All exercises require a recorded hypothesis, expected result, exact context, UTC timestamp, rollback owner, evidence artifact and stop condition. Substitute only disposable resources.</p>
+<p>Stop on any unexpected scope, credential exposure, loss of telemetry, uncertain writer authority or failed transaction. Preserve redacted evidence. Run any change under separate staging approval.</p>
+<h3 id="lab-01--operational-inventory">Lab 01 — Operational inventory</h3>
+<p>Map account, API endpoint, namespace UIDs, Argo CD destinations and owners against independent inventory.</p>
+<p><strong>Acceptance.</strong> Reject any unmapped dependency or shared production target.</p>
+<h3 id="lab-02--readiness-baseline">Lab 02 — Readiness baseline</h3>
+<p>Collect ten minutes of independent transaction results, p95 latency, error rate, ready replicas and revision age. Agree thresholds before testing.</p>
+<p><strong>Acceptance.</strong> Record sample counts and UTC range. Missing traffic or telemetry leaves the baseline unknown.</p>
+<h3 id="lab-03--read-only-preflight-script">Lab 03 — Read-only preflight script</h3>
+<p>In a fresh workspace set CHANGE_ID to a synthetic value such as CHG-42 and RECOVERY_MODE to plan. Export both and run Section 5 with Bash. Repeat with a mismatched inventory fixture.</p>
+<p><strong>Acceptance.</strong> Only the matching authorized fixture produces access.txt.</p>
+<h3 id="lab-04--artifact-verification">Lab 04 — Artifact verification</h3>
+<p>Compare the checked-out commit with an independently approved release manifest. Verify the signer identity and trust root for each digest, including init containers, and check chart content against its lock or digest.</p>
+<p><strong>Acceptance.</strong> Reject a substituted digest or untrusted signer even when the tag matches.</p>
+<h3 id="lab-05--backup-freshness-gate">Lab 05 — Backup freshness gate</h3>
+<p>Inspect the selected Velero backup UID, phase, errors, warnings, item coverage, volume results and retention. Validate the database checkpoint and available log chain separately.</p>
+<p><strong>Acceptance.</strong> Reject incomplete coverage, missing keys or an excessive recovery gap. Backup completion time alone cannot establish the checkpoint.</p>
+<h3 id="lab-06--secrets-readiness-gate">Lab 06 — Secrets readiness gate</h3>
+<p>Use synthetic ciphertext and the intended recovery identity. Verify decryption and process adoption via a nonsecret version marker. Repeat with an unauthorized identity.</p>
+<p><strong>Acceptance.</strong> Only the intended identity succeeds. Keep plaintext and credentials out of logs.</p>
+<h3 id="lab-07--argo-cd-dependency-ordering">Lab 07 — Argo CD dependency ordering</h3>
+<p>Draw the dependency graph from network and storage to CRDs, ready controllers, projects, repositories and Applications. Simulate a missing CRD.</p>
+<p><strong>Acceptance.</strong> Block dependent sync until APIs are served and controllers are ready. Keep auto-sync and pruning contained during bootstrap.</p>
+<h3 id="lab-08--ci-recovery-pipeline-lint">Lab 08 — CI recovery pipeline lint</h3>
+<p>Use GitLab CI Lint with the complete configuration and simulate the default branch push. Test an unprotected ref, tag, unauthorized operator and expired artifact in an isolated project.</p>
+<p><strong>Acceptance.</strong> Only the eligible push creates the workflow. Verify manual job restrictions separately from syntax checks.</p>
+<h3 id="lab-09--dry-run-kubernetes-apply">Lab 09 — Dry-run Kubernetes apply</h3>
+<p>Use a separate approved sandbox identity with get and patch permissions for one disposable ConfigMap. Check the explicit target as in Section 5. Submit the fixture below with server dry run.</p>
+<p><strong>Acceptance.</strong> Verify no persisted change. Repeat with the read-only identity and expect denial. Stop if admission cannot support dry run.</p>
+<p>In a dedicated Bash session with the verified sandbox kubeconfig at /run/dr/dry-config, confirm the existing dr-marker object is disposable. Dry run requires the same authorization as a real request. Never grant this permission to the CI inspection identity.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s \
+  -n gitops-dr-lab apply --server-side --dry-run=server --validate=strict -f - &lt;&lt;'YAML'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dr-marker
+  namespace: gitops-dr-lab
+data:
+  marker: rehearsal
+YAML</code></pre>
+<h3 id="lab-10--recovery-plan-mode">Lab 10 — Recovery plan mode</h3>
+<p>Run the manual job with a valid upstream artifact. Match its commit and change ID to the ticket. Have a second operator supply named owners, scope, impact estimate, rollback and expiry in the review record.</p>
+<p><strong>Acceptance.</strong> Missing evidence blocks review. Neither job can authorize restoration.</p>
+<h3 id="lab-11--clean-room-restore">Lab 11 — Clean-room restore</h3>
+<p>Use the isolated ConfigMap exercise from <a href="092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">Chapter 092</a>. Select the exact backup and explicitly limit source namespace and resource types. Exclude cluster resources. Verify the empty destination, distinct storage and blocked production connectivity before a separately approved restore.</p>
+<p><strong>Acceptance.</strong> Namespace mapping renames targets but does not filter the backup. Check skipped items, errors, warnings and marker contents. Record database recovery separately.</p>
+<h3 id="lab-12--data-consistency-verification">Lab 12 — Data consistency verification</h3>
+<p>At a common checkpoint compare ordered committed IDs against the independent ledger from <a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">Chapter 093</a>. Compare canonical row hashes, totals and referential invariants. Inject a changed amount while keeping counts equal.</p>
+<p><strong>Acceptance.</strong> Detect the alteration and quarantine the result. Obtain data-owner signoff only after reconciliation.</p>
+<h3 id="lab-13--writer-fencing-gate">Lab 13 — Writer fencing gate</h3>
+<p>Model an unreachable former primary and an expired lease with an active stale client. Require storage or database enforcement and verify former-writer denial on reconnect in a separate isolated drill.</p>
+<p><strong>Acceptance.</strong> Unknown authority blocks writes. A simulated decision or endpoint list cannot certify fencing.</p>
+<h3 id="lab-14--synthetic-transaction-gate">Lab 14 — Synthetic transaction gate</h3>
+<p>After verified isolation and writer authorization, use the private staging client to create a unique synthetic order, read it back and repeat with the same idempotency key.</p>
+<p><strong>Acceptance.</strong> Verify one durable record with the expected amount and one downstream effect. Resolve ambiguous timeouts before retry.</p>
+<h3 id="lab-15--recovery-observability">Lab 15 — Recovery observability</h3>
+<p>Record independent alert delivery, reconciliation latency and client success through recovery. Simulate a missing heartbeat.</p>
+<p><strong>Acceptance.</strong> Missing telemetry stops the exercise. Compare the verified timeline with Section 11.</p>
+<h3 id="lab-16--rollback-automation-rehearsal">Lab 16 — Rollback automation rehearsal</h3>
+<p>Test abort before writes and after a synthetic write. In the second case stop intake, preserve new transactions and reconcile the return site before switching authority.</p>
+<p><strong>Acceptance.</strong> Require a new fence and parity proof before reverse promotion. A Git revert cannot undo committed data.</p>
+<h3 id="lab-17--audit-and-evidence-packaging">Lab 17 — Audit and evidence packaging</h3>
+<p>Package the redacted report, job IDs, timestamps, backup identifiers and reviewer decisions. Sign the manifest using the approved evidence service.</p>
+<p><strong>Acceptance.</strong> Verify the signature independently and ensure a modified copy fails verification.</p>
+<h3 id="lab-18--unattended-negative-tests">Lab 18 — Unattended negative tests</h3>
+<p>Run the offline model below, then test each Section 10 failure independently in staging. Include a timeout following a submitted operation.</p>
+<p><strong>Acceptance.</strong> Require a blocked decision for every unsafe input and no duplicate submission after an ambiguous result.</p>
+<p>This Python model checks final evidence for a staging traffic decision. It trusts its inputs and performs no actions. In a real workflow independently authenticate each result, bind it to this operation and reject expired evidence.</p>
+<pre class="python" tabindex="0"><code>required = set("scope approvals source keys bootstrap restored integrity fenced transaction telemetry rollback".split())
+
+def eligible(evidence, gap_seconds, rpo_seconds):
+    return (
+        type(evidence) is dict
+        and evidence.keys() == required
+        and all(value is True for value in evidence.values())
+        and type(gap_seconds) is int
+        and type(rpo_seconds) is int
+        and 0 &lt;= gap_seconds &lt;= rpo_seconds
+    )
+
+good = dict.fromkeys(required, True)
+assert eligible(good, 300, 300)
+assert not eligible(good, 301, 300)
+for gate in required:
+    for bad in (False, None, 1, "true"):
+        assert not eligible({**good, gate: bad}, 0, 300)
+    assert not eligible({k: True for k in required - {gate}}, 0, 300)</code></pre>
+<h2 id="8-troubleshooting--20-recovery-automation-failures">8. Troubleshooting — 20 recovery automation failures</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Failure</th>
+<th>Signal</th>
+<th>Operator response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Wrong kube context</td>
+<td>Preflight context mismatch</td>
+<td>Stop immediately; require allowlisted context and human approval</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Missing namespace</td>
+<td>kubectl NotFound</td>
+<td>Create only approved disposable destination after review</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>RBAC denied</td>
+<td>Forbidden</td>
+<td>Verify least-privilege DR role; never use cluster-admin shortcut</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Backup stale</td>
+<td>Verified recovery gap exceeds RPO</td>
+<td>Block restore; select validated recovery point</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Backup partial</td>
+<td>Velero PartiallyFailed</td>
+<td>Reject partial backup and validate a complete replacement</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Object storage denied</td>
+<td>AccessDenied</td>
+<td>Verify bucket policy, role and KMS grants</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Restore collision</td>
+<td>AlreadyExists</td>
+<td>Use isolated target or approved resource mapping</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>CRD absent</td>
+<td>No matches for kind</td>
+<td>Bootstrap matching CRD/controller first</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Argo CD unhealthy</td>
+<td>Unknown or Degraded</td>
+<td>Inspect controller, repo-server, repository credentials and events</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Git mirror behind</td>
+<td>Missing revision</td>
+<td>Block promotion; verify refs and provenance</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>OCI digest unavailable</td>
+<td>Pull failure and confirmed missing digest</td>
+<td>Distinguish auth and network failures before restoring the signed artifact</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Image policy rejected</td>
+<td>Admission denied</td>
+<td>Validate signature and trust root</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>ExternalSecret not ready</td>
+<td>SecretSyncError</td>
+<td>Check workload identity and provider connectivity</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>StorageClass missing</td>
+<td>PVC references absent class</td>
+<td>Use compatible driver or native DB backup</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Restore checksum mismatch</td>
+<td>Synthetic data differs</td>
+<td>Quarantine restore and retry from consistent point</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Dual writer possible</td>
+<td>Old primary not fenced</td>
+<td>Abort promotion; enforce authoritative lease/fence</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Synthetic check fails</td>
+<td>5xx or incorrect response</td>
+<td>Hold traffic; diagnose service/data dependencies</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Telemetry unavailable</td>
+<td>No data</td>
+<td>Use independent probe; do not claim success</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Approval missing</td>
+<td>Protected job blocked</td>
+<td>Keep automation in plan mode</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Rollback ambiguous</td>
+<td>Unknown data authority</td>
+<td>Stop and escalate to DB owner and incident commander</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-eight-production-recovery-runbooks">9. Eight production recovery runbooks</h2>
+<p>Rehearse these decisions in staging. For every runbook record owner, time, evidence, decision and rollback status. Escalate changes of scope immediately.</p>
+<h3 id="rb-01-preflight-and-authorization">RB-01 Preflight and authorization</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Confirm change ticket, incident authority, approved context, owners, blast radius, safe window and stop conditions. Without execution approval stay in authorized planning scope.</p>
+<h3 id="rb-02-backup-and-recovery-point-selection">RB-02 Backup and recovery point selection</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Inspect backup success, timestamp, object-store access, encryption key and database-consistent recovery boundary. Reject stale or incomplete backups.</p>
+<h3 id="rb-03-control-plane-bootstrap">RB-03 Control-plane bootstrap</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Rebuild cluster prerequisites, identity, CNI/CSI, policy, secret controller and Argo CD in pinned order. Verify CRDs and AppProjects before Applications.</p>
+<h3 id="rb-04-safe-gitops-reconciliation">RB-04 Safe GitOps reconciliation</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Check immutable source revision, target cluster and pruning settings. Enable synchronization only for approved isolated targets.</p>
+<h3 id="rb-05-data-restore-and-fencing">RB-05 Data restore and fencing</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Restore data into isolated target, validate checksums and transactions, prove old-writer isolation and require dual authorization before promotion.</p>
+<h3 id="rb-06-synthetic-traffic-recovery">RB-06 Synthetic traffic recovery</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Validate TLS, DNS, routing and user transactions. Shift traffic only after signed service and data checks.</p>
+<h3 id="rb-07-rollback-and-abort">RB-07 Rollback and abort</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> On unknown context, unexpected resource deletion, split-brain risk, missing telemetry or breached thresholds: stop, isolate, preserve evidence and escalate. After writes, follow Lab 16 before any return to the old site.</p>
+<h3 id="rb-08-evidence-and-closure">RB-08 Evidence and closure</h3>
+<p><strong>Trigger, procedure and decision gate:</strong> Record measured duration and data gap against RTO/RPO, commits, digests, backup IDs, operator actions, failed gates, RCA, follow-up owners and retest date.</p>
+<h2 id="10-automated-test-matrix">10. Automated test matrix</h2>
+<p>These are integration requirements. Sections 5–6 cover access and planning only. Lab 18 tests decision logic with synthetic inputs.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Expected outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Approved context + healthy dependencies</td>
+<td>Access evidence available for plan review</td>
+</tr>
+<tr class="even">
+<td>Wrong context or missing change ID</td>
+<td>Hard fail before API mutation</td>
+</tr>
+<tr class="odd">
+<td>Missing/partial/stale backup</td>
+<td>Restore execution blocked</td>
+</tr>
+<tr class="even">
+<td>Unverified Git or image digest</td>
+<td>Deployment blocked</td>
+</tr>
+<tr class="odd">
+<td>Secrets/KMS inaccessible</td>
+<td>Recovery blocked without leaking values</td>
+</tr>
+<tr class="even">
+<td>Missing CRDs/CSI</td>
+<td>Bootstrap gate fails with actionable error</td>
+</tr>
+<tr class="odd">
+<td>Failed data checksum</td>
+<td>No writer promotion</td>
+</tr>
+<tr class="even">
+<td>Old writer not fenced</td>
+<td>No secondary promotion</td>
+</tr>
+<tr class="odd">
+<td>Synthetic user transaction fails</td>
+<td>No DNS/traffic cutover</td>
+</tr>
+<tr class="even">
+<td>Rollback owner absent</td>
+<td>Execution blocked</td>
+</tr>
+<tr class="odd">
+<td>Telemetry unavailable</td>
+<td>No readiness acceptance</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-rtorpo-measurement">11. RTO/RPO measurement</h2>
+<p>Measure from first business impact until the agreed transaction and SLO remain healthy through the required stability period. Record declaration and first success separately. Compare elapsed duration with the RTO. Compare the time from the latest verified consistent checkpoint after replay to the failure boundary with the RPO. Use synchronized UTC clocks and an independent ledger. If evidence is missing, report unknown.</p>
+<p>For example, impact at 12:00, declaration at 12:05, first success at 12:12 and stable recovery at 12:17 give 17 minutes of interruption. A verified 11:58 checkpoint against a 12:00 failure gives a two-minute gap. A 15-minute RTO fails and a five-minute RPO passes.</p>
+<h2 id="12-acceptance-scorecard-100-points">12. Acceptance scorecard (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Area</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Recovery ownership and dependency mapping</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Environment and authorization gates</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Source integrity and policy controls</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Backup and restore verification</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Bootstrap and GitOps reconciliation</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Data consistency and fencing</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Synthetic tests and SLO observability</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Rollback, audit evidence and retest</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> 90/100 or higher <strong>and</strong> every mandatory gate: isolated approved scope, fail-closed authorization, restorable backup, single writer, consistent data, user-facing transaction, both recovery objectives met, safe rollback and independent telemetry. Award points only for demonstrated rows. Missing mandatory proof leaves acceptance pending. Any failed mandatory gate blocks acceptance regardless of score.</p>
+<h2 id="13-readiness-report-template">13. Readiness report template</h2>
+<pre class="text" tabindex="0"><code>Change/incident ID:
+Environment and approved Kubernetes context:
+Operator / reviewer / DB owner / incident commander:
+Git commit / signed image digest / Helm version:
+Backup ID / backup age / restore checksum:
+KMS and secret recovery validation:
+Bootstrap dependency checks:
+Data consistency / writer fencing evidence:
+Synthetic transaction / SLO baseline:
+Start UTC / recovered UTC / measured RTO:
+Failure boundary / restore point / measured RPO:
+Rollback plan and test evidence:
+Failed gates / exceptions / corrective actions:
+Approval and next drill date:</code></pre>
+<h2 id="14-cleanup-and-definition-of-done">14. Cleanup and definition of done</h2>
+<p>Remove only explicitly labeled disposable resources after verifying original traffic and authoritative data writer. Preserve backups and redacted evidence under the approved retention policy. Chapter completion requires a reproducible plan-only workflow, negative tests that stop before mutation, a successful clean-room restore, verified service and data integrity, and an owner-approved recovery assessment.</p>
+<h3 id="primary-references">Primary references</h3>
+<ul>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_control/">GitLab manual jobs and protected environments</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">GitLab CI Lint</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes dry-run semantics</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl authorization checks</a></li>
+<li><a href="https://velero.io/docs/main/restore-reference/">Velero restore behavior (check installed version)</a></li>
+<li><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Google Cloud recovery planning</a></li>
+</ul>
+<hr>
+<p><a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">← Previous · 093</a> · <a href="../index.html">GitOps index</a> · <a href="095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">Next · 095 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md">Markdown source</a></footer></main></div></body></html>

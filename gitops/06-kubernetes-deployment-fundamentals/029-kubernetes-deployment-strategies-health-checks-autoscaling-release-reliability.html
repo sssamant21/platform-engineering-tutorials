@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 029 — Kubernetes Deployment Strategies, Health Checks, Autoscaling and Release Reliability</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-release-reliability-architecture">2. Release reliability architecture</a><a href="#3-deployment-strategies">3. Deployment strategies</a><a href="#4-rollingupdate-mathematics">4. RollingUpdate mathematics</a><a href="#5-health-probes">5. Health probes</a><a href="#6-lab-prerequisites">6. Lab prerequisites</a><a href="#7-lab-a--production-style-deployment-manifest">7. Lab A — Production-style Deployment manifest</a><a href="#8-lab-b--observe-a-rolling-update">8. Lab B — Observe a rolling update</a><a href="#9-lab-c--graceful-shutdown-and-readiness">9. Lab C — Graceful shutdown and readiness</a><a href="#10-lab-d--horizontal-pod-autoscaler">10. Lab D — Horizontal Pod Autoscaler</a><a href="#11-lab-e--poddisruptionbudget">11. Lab E — PodDisruptionBudget</a><a href="#12-scaling-and-reliability-interactions">12. Scaling and reliability interactions</a><a href="#13-optional-topology-spread">13. Optional topology spread</a><a href="#14-failure-injection-exercises">14. Failure-injection exercises</a><a href="#15-troubleshooting-commands">15. Troubleshooting commands</a><a href="#16-gitlab-ci-helm-and-argo-cd-release-controls">16. GitLab CI, Helm and Argo CD release controls</a><a href="#17-sre-incident-runbook">17. SRE incident runbook</a><a href="#18-sre-observability-and-release-acceptance">18. SRE observability and release acceptance</a><a href="#19-cleanup">19. Cleanup</a><a href="#20-acceptance-checklist">20. Acceptance checklist</a><a href="#21-evidence-worksheet">21. Evidence worksheet</a><a href="#22-knowledge-checks">22. Knowledge checks</a><a href="#23-completion">23. Completion</a><a href="#references">References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-029--kubernetes-deployment-strategies-health-checks-autoscaling-and-release-reliability">Chapter 029 — Kubernetes Deployment Strategies, Health Checks, Autoscaling and Release Reliability</h1>
+<p><strong>Part 06 — Kubernetes Deployment Fundamentals</strong> | <strong>Chapter 029 / 100</strong><br>
+<strong>Audience:</strong> SRE, Kubernetes administrators, infrastructure and platform engineers<br>
+<strong>Toolchain:</strong> Kubernetes, kubectl, GitLab CI, Helm and Argo CD<br>
+<strong>Environment model:</strong> One shared Kubernetes cluster with separate <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code> and <code>demo-prod</code> namespaces.</p>
+<blockquote>
+<p><strong>Safety:</strong> Execute failure injection only in an approved disposable namespace. All examples use generic names and require an actual authorized image digest. Manual <code>kubectl</code> changes are for isolated labs; GitOps-managed environments must be updated through approved desired-state changes.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<ol type="1">
+<li>Compare RollingUpdate, Recreate, blue/green and canary deployment patterns.</li>
+<li>Explain readiness, liveness and startup probes, including failure interactions.</li>
+<li>Configure <code>maxSurge</code>, <code>maxUnavailable</code>, <code>minReadySeconds</code> and <code>progressDeadlineSeconds</code>.</li>
+<li>Describe Horizontal Pod Autoscaler (HPA) and its metrics prerequisites.</li>
+<li>Understand PodDisruptionBudgets (PDBs), graceful shutdown and node drain behavior.</li>
+<li>Diagnose stuck rollouts, readiness failures, resource pressure and scaling oscillations.</li>
+<li>Separate GitLab CI artifact creation from Argo CD release reconciliation.</li>
+<li>Demonstrate safe release rollback and post-deployment SLO validation.</li>
+<li>Build an SRE release-readiness checklist for EKS, AKS and GKE.</li>
+</ol>
+<h2 id="2-release-reliability-architecture">2. Release reliability architecture</h2>
+<figure><img src="../flow-029-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["Reviewed GitOps digest"] --&gt; D["Deployment"]
+    H["HPA scale target"] --&gt; D
+    D --&gt; O["Old ReplicaSet"]
+    D --&gt; N["New ReplicaSet"]
+    O --&gt; P["Pods"]
+    N --&gt; P
+    P --&gt; R["Readiness and EndpointSlices"]
+    R --&gt; S["Service traffic"]
+    P --&gt; M["CPU metrics"]
+    M --&gt; H
+    B["Disruption budget"] --&gt; E["Eviction API decisions"]</code></pre>
+</details></figure><p>GitOps promotion should preserve the same immutable digest across Dev, Test, Staging and Production. Configuration can differ by namespace. Namespaces do not provide independent control planes or eliminate cluster-wide failure domains.</p>
+<h2 id="3-deployment-strategies">3. Deployment strategies</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Strategy</th>
+<th>How it works</th>
+<th>Strength</th>
+<th>Operational risk</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RollingUpdate</td>
+<td>Gradually replace Pods</td>
+<td>Built-in, incremental</td>
+<td>Requires surge capacity and healthy readiness</td>
+</tr>
+<tr class="even">
+<td>Recreate</td>
+<td>Stop old Pods before new</td>
+<td>Simple, avoids version overlap</td>
+<td>Usually causes downtime</td>
+</tr>
+<tr class="odd">
+<td>Blue/green</td>
+<td>Keep two release environments, switch traffic</td>
+<td>Fast cutover/rollback</td>
+<td>Extra capacity and careful data compatibility</td>
+</tr>
+<tr class="even">
+<td>Canary</td>
+<td>Shift limited traffic to new version</td>
+<td>Reduced blast radius</td>
+<td>Needs traffic control and observability</td>
+</tr>
+<tr class="odd">
+<td>Progressive delivery</td>
+<td>Automated traffic and metric gates</td>
+<td>Controlled risk</td>
+<td>Additional controllers and policy complexity</td>
+</tr>
+</tbody>
+</table>
+</div><p>Kubernetes Deployment natively supports <strong>RollingUpdate</strong> and <strong>Recreate</strong>. For blue/green, two Deployments and a reviewed Service selector change can switch new connections. Existing connections may persist. Weighted canaries need traffic management or a controller. Recreate orders replacement during upgrades but cannot prevent overlap after manual Pod deletion. Two ReplicaSets coexisting during a rolling update do not automatically constitute a weighted canary.</p>
+<h2 id="4-rollingupdate-mathematics">4. RollingUpdate mathematics</h2>
+<p>For a Deployment with <code>replicas: 4</code>:</p>
+<pre class="yaml" tabindex="0"><code>strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0</code></pre>
+<p>The rolling update targets at most <strong>5 non-terminating replicas</strong> and aims for <strong>4 available</strong>. Terminating Pods can still consume resources, so five is not a hard ceiling on live Pods or resource use. Scheduling capacity, quotas, image pulls, probes and Pod termination can prevent the desired progression.</p>
+<p>Percentage values are rounded according to Kubernetes Deployment semantics: <code>maxSurge</code> rounds up; <code>maxUnavailable</code> rounds down. At three replicas, 25% surge rounds to one and 25% unavailable rounds to zero. The two settings cannot both be explicitly zero.</p>
+<p><code>minReadySeconds</code> specifies how long a newly ready Pod must remain ready without container crashes before counting as available. Normal Service traffic can reach a ready Pod during this interval. <code>progressDeadlineSeconds</code> sets the window after which Kubernetes reports rollout progress failure; it does <strong>not</strong> automatically roll back a Deployment.</p>
+<h2 id="5-health-probes">5. Health probes</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Probe</th>
+<th>Purpose</th>
+<th>Failure result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Startup</td>
+<td>Allow initialization time</td>
+<td>Repeated failure eventually restarts container</td>
+</tr>
+<tr class="even">
+<td>Readiness</td>
+<td>Decide whether Pod should receive normal Service traffic</td>
+<td>Pod removed from ready endpoints</td>
+</tr>
+<tr class="odd">
+<td>Liveness</td>
+<td>Detect stuck/unrecoverable process</td>
+<td>Container restarted after threshold</td>
+</tr>
+</tbody>
+</table>
+</div><p>Design principles:</p>
+<ul>
+<li>Readiness should indicate ability to serve traffic, including truly required dependencies.</li>
+<li>Liveness should avoid fragile downstream checks that cause restart storms during shared dependency incidents.</li>
+<li>Startup probes protect slow-starting applications from premature liveness/readiness failures.</li>
+<li>Timeouts and thresholds should reflect measured startup and recovery behavior.</li>
+<li>Probe success is not proof that user-facing latency/error SLOs are satisfied.</li>
+</ul>
+<p>For the manifest below, startup has a nominal 12 × 5 = 60 second failure window. Readiness and liveness start only after startup succeeds. Two failed readiness probes remove the Pod from normal traffic without restarting it. Three failed liveness probes trigger a container restart. Probe scheduling and timeouts affect observed timing. The shared health endpoint is a lab simplification.</p>
+<h2 id="6-lab-prerequisites">6. Lab prerequisites</h2>
+<ul>
+<li>Use a fresh disposable <code>demo-dev</code> namespace, Bash, kubectl and a local <code>k8s/</code> directory. Keep manual experiments separate from Argo CD-managed objects. Stop if the names or matching Pod labels are already in use.</li>
+<li>Prepare two distinct approved image digests from the same training repository. Both images must support the security settings below, serve <code>/healthz</code> on port 8080 and return 404 for <code>/missing</code>. Use only the first digest if the second is unavailable and record the rolling update as pending.</li>
+<li>Check node architecture, pull access, quota and spare capacity. Verify get, list, watch, patch and cleanup permissions. For optional HPA and PDB exercises, check creation permissions separately.</li>
+<li>Use one shell for changes. Check the displayed Kubernetes API endpoint against the approved cluster inventory before confirming.</li>
+</ul>
+<pre class="bash" tabindex="0"><code>kubectl config get-contexts
+read -r -p "Approved lab context: " LAB_CONTEXT
+kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype the verified context: " confirmed
+lab() {
+  [[ -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
+}
+lab auth can-i create deployments.apps
+lab auth can-i create services
+lab auth can-i patch deployments.apps
+lab auth can-i create horizontalpodautoscalers.autoscaling
+lab auth can-i create poddisruptionbudgets.policy
+lab describe quota</code></pre>
+<p>Stop on missing required access. A failed <code>kubectl top nodes</code> can mean insufficient node-level permission. Check workload metrics and the HPA conditions before diagnosing metrics failure.</p>
+<h2 id="7-lab-a--production-style-deployment-manifest">7. Lab A — Production-style Deployment manifest</h2>
+<p>Create <code>k8s/deployment.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: demo-dev
+  labels:
+    app.kubernetes.io/name: demo-app
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  minReadySeconds: 10
+  progressDeadlineSeconds: 180
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-app
+    spec:
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: registry.example.com/training/demo-app@sha256:REPLACE_WITH_REAL_DIGEST
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]</code></pre>
+<p>Replace the entire image reference with the approved repository and digest, including one <code>sha256:</code> prefix. The lab image must be compatible with non-root/read-only execution.</p>
+<p>Create <code>k8s/service.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: demo-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http</code></pre>
+<p>Validate and apply:</p>
+<pre class="bash" tabindex="0"><code>valid_ref() {
+  [[ "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+}
+create_lab() {
+  lab create --save-config -f "$1" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
+}
+read -r -p "Approved original repository@digest: " original
+(
+  set -e
+  valid_ref "$original"
+  actual=$(lab create --dry-run=client -f k8s/deployment.yaml \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  [[ "$actual" == "$original" ]]
+  for file in k8s/deployment.yaml k8s/service.yaml; do
+    lab create --dry-run=server --validate=strict -f "$file"
+  done
+  create_lab k8s/deployment.yaml
+  create_lab k8s/service.yaml
+  lab rollout status deployment/demo-app --timeout=240s
+  lab get deployment,replicaset,pods,service -o wide
+  lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml
+)</code></pre>
+<p>Record every created UID, including partial runs. Stop on error. Confirm three available replicas, three distinct ready Pod targets on TCP 8080 and a successful Service test. Server dry runs cannot establish Pod admission or scheduling. The client timeout is separate from the controller's 180-second lack-of-progress deadline.</p>
+<h3 id="measure-traffic-during-the-change">Measure traffic during the change</h3>
+<p>Use the restricted Python client from <a href="./028-kubernetes-services-ingress-dns-application-connectivity-gitops.html">Chapter 028, section 8</a> with its approved digest. Create and check only the client Pod in this sandbox. It expires after 15 minutes. If the client or authorized exec is unavailable, record the traffic check as pending. Save this as <code>observe.py</code>.</p>
+<pre class="python" tabindex="0"><code>import http.client
+import json
+import math
+import sys
+import time
+
+count = int(sys.argv[1])
+if not 1 &lt;= count &lt;= 300:
+    raise SystemExit("Choose 1 to 300 samples")
+
+success_ms = []
+errors = server_errors = 0
+for i in range(count):
+    if i:
+        time.sleep(1)
+    conn = http.client.HTTPConnection("demo-app", 80, timeout=2)
+    start = time.monotonic()
+    try:
+        conn.request("GET", "/healthz")
+        result = conn.getresponse()
+        if 500 &lt;= result.status &lt; 600:
+            server_errors += 1
+        if result.status != 200 or json.loads(result.read(4096)) != {"status": "ok"}:
+            raise ValueError("unexpected health response")
+        success_ms.append(1000 * (time.monotonic() - start))
+    except (OSError, ValueError, http.client.HTTPException):
+        errors += 1
+    finally:
+        conn.close()
+
+success_ms.sort()
+p95 = success_ms[math.ceil(0.95 * len(success_ms)) - 1] if success_ms else None
+print(json.dumps({"requests": count, "errors": errors, "http_5xx": server_errors,
+                  "success_p95_ms": p95}))
+sys.exit(int(errors &gt; 0))</code></pre>
+<pre class="bash" tabindex="0"><code>lab exec -i dns-check -- python - 10 &lt; observe.py</code></pre>
+<p>Require a healthy baseline before proceeding. In a second verified shell, define the section 6 helper and run <code>lab exec -i dns-check -- python - 240 &lt; observe.py</code> before starting the update. Confirm the observation window spans the rollout. The script uses a fresh connection for each request. It measures successful requests separately from errors. This small sample cannot establish a production SLO or prove long-request draining.</p>
+<h2 id="8-lab-b--observe-a-rolling-update">8. Lab B — Observe a rolling update</h2>
+<p>Keep the original manifest unchanged. Use a reviewed second digest, inspect the current image, and change only the named container. Keep other writers out of the sandbox. Do this before enabling autoscaling.</p>
+<pre class="bash" tabindex="0"><code>change_image() (
+  set -e
+  valid_ref "$1"
+  valid_ref "$2"
+  [[ "$1" != "$2" &amp;&amp; "${1%@*}" == "${2%@*}" ]]
+  current=$(lab get deployment demo-app \
+    -o jsonpath='{.spec.template.spec.containers[?(@.name=="demo-app")].image}')
+  [[ "$current" == "$1" ]]
+  lab set image deployment/demo-app "demo-app=$2" --dry-run=server
+  lab set image deployment/demo-app "demo-app=$2"
+  lab rollout status deployment/demo-app --timeout=240s
+  lab rollout history deployment/demo-app
+  lab get replicasets,pods -l app.kubernetes.io/name=demo-app -o wide
+)
+read -r -p "Approved second repository@digest: " candidate
+change_image "$original" "$candidate"</code></pre>
+<p>Observe old and new replicas in another verified shell using <code>lab get pods -l app.kubernetes.io/name=demo-app --watch</code>. Stop the watch with Ctrl+C. By default rollout status follows the latest revision, so verify the resulting image and revision against your intended change. Record timing, availability, traffic errors and latency.</p>
+<p>For the isolated rollback drill, first confirm the original artifact is still trusted and available. Run <code>change_image "$candidate" "$original"</code>, recheck Service health and ensure the live template matches the original lab file before continuing. A successful scale change alone does not create a new Deployment revision.</p>
+<h2 id="9-lab-c--graceful-shutdown-and-readiness">9. Lab C — Graceful shutdown and readiness</h2>
+<p>Kubernetes sends termination signals and allows a grace period; the application must actually handle termination and drain traffic correctly. A <code>terminationGracePeriodSeconds</code> value alone does not guarantee zero dropped requests.</p>
+<p>For HTTP servers, design shutdown to:</p>
+<ol type="1">
+<li>Stop accepting new work or mark readiness false.</li>
+<li>Allow routing endpoints and upstream load balancers time to converge.</li>
+<li>Complete in-flight requests within a bounded period.</li>
+<li>Exit before the termination grace period expires.</li>
+</ol>
+<p>A <code>preStop</code> sleep is not a universal solution and consumes the termination grace period. Test real request draining under load.</p>
+<p>Inspect:</p>
+<pre class="bash" tabindex="0"><code>lab describe pods -l app.kubernetes.io/name=demo-app
+lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml</code></pre>
+<p>Observe terminating endpoints during section 8. They normally report <code>ready: false</code> and may retain <code>serving: true</code> while draining. Check application shutdown logs and in-flight requests. The earlier Python training server has no explicit drain handler. Record draining as unverified unless you test a shutdown-aware build with active requests.</p>
+<h2 id="10-lab-d--horizontal-pod-autoscaler">10. Lab D — Horizontal Pod Autoscaler</h2>
+<p>Create <code>k8s/hpa.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: demo-app
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300</code></pre>
+<p>CPU utilization is calculated relative to container <strong>CPU requests</strong>, not CPU limits. Metrics availability, sufficient load, quota and schedulable capacity are required for scaling.</p>
+<p>For this single-container Pod the 70% target corresponds to 70m CPU against a 100m request. With complete metrics, three ready Pods and mean utilization of 105%, the simplified recommendation is <code>ceil(3 × 105 / 70) = 5</code>. Tolerance, missing samples, unready Pods, scaling policies and stabilization can alter the outcome. Include CPU requests for relevant sidecars. The 300-second downscale window considers recent recommendations. It is not a guarantee of a scale-down exactly five minutes later.</p>
+<p>At six replicas plus one surge Pod the sample requests <strong>700m CPU and 448Mi memory</strong> with aggregate limits of <strong>3500m CPU and 1792Mi memory</strong>. The <a href="026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.html">Chapter 026</a> example quota of four CPU cores in limits leaves only 500m before other workloads, terminating Pods and injected containers. Check both quota and placement.</p>
+<pre class="bash" tabindex="0"><code>lab top pods -l app.kubernetes.io/name=demo-app</code></pre>
+<p>When Pod metrics are available and the optional HPA is authorized:</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  lab create --dry-run=server --validate=strict -f k8s/hpa.yaml
+  create_lab k8s/hpa.yaml
+  lab describe hpa demo-app
+  lab get hpa demo-app
+)</code></pre>
+<p>Inspect current/target CPU and <code>AbleToScale</code>, <code>ScalingActive</code> and <code>ScalingLimited</code>. If an approved bounded workload is available, capture the baseline, maintain the agreed rate and duration, then stop and monitor recovery. Stop early on quota pressure or SLO violations. Record peak replicas and time back to baseline. The health sampler is not a CPU load generator. Without observed scaling, report metrics visibility only.</p>
+<p><strong>Ownership:</strong> After enabling HPA, avoid applying this lab’s fixed replica count. For GitOps, plan the transfer of ownership before removing <code>spec.replicas</code> from existing managed objects. A naive removal can briefly reset replicas to one. Argo CD diff exclusions alone do not guarantee sync-time preservation. If needed, scope <code>ignoreDifferences</code> to the Deployment’s <code>/spec/replicas</code> and review <code>RespectIgnoreDifferences=true</code> for existing resources.</p>
+<h2 id="11-lab-e--poddisruptionbudget">11. Lab E — PodDisruptionBudget</h2>
+<p>Create <code>k8s/pdb.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-app</code></pre>
+<p>Apply:</p>
+<pre class="bash" tabindex="0"><code>(
+  set -e
+  lab create --dry-run=server --validate=strict -f k8s/pdb.yaml
+  create_lab k8s/pdb.yaml
+  lab get pdb demo-app
+  lab describe pdb demo-app
+)</code></pre>
+<p>A PDB governs certain <strong>voluntary evictions</strong> (for example, node drain using the Eviction API); it does not prevent involuntary node failures or guarantee a Deployment rollout has no disruption. PDB configuration must be compatible with replica count, readiness and maintenance procedures.</p>
+<p>At steady state with three healthy Pods and no pending disruptions, expect one allowed disruption. At six healthy Pods, the fixed minimum of two can allow four. Check <code>status.currentHealthy</code>, <code>desiredHealthy</code>, <code>disruptionsAllowed</code> and <code>observedGeneration</code>. This budget tracks readiness independently of Deployment <code>minReadySeconds</code>. Direct Pod deletion, Deployment updates and HPA scale-down do not use the Eviction API. Existing unavailability can still reduce the budget. Never drain a shared node for this lab.</p>
+<h2 id="12-scaling-and-reliability-interactions">12. Scaling and reliability interactions</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Condition</th>
+<th>Consequence</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>HPA requests more replicas than quota permits</td>
+<td>ReplicaSet FailedCreate when Pod quota blocks admission</td>
+<td>Capacity and quota planning</td>
+</tr>
+<tr class="even">
+<td>Surge Pods cannot schedule</td>
+<td>Rollout stalls</td>
+<td>Reserve headroom</td>
+</tr>
+<tr class="odd">
+<td>Aggressive liveness probe</td>
+<td>Restart loops</td>
+<td>Probe tuning</td>
+</tr>
+<tr class="even">
+<td>Readiness depends on flaky external service</td>
+<td>Broad endpoint loss</td>
+<td>Separate critical vs optional dependencies</td>
+</tr>
+<tr class="odd">
+<td>PDB too strict</td>
+<td>Node maintenance blocked</td>
+<td>Match PDB to replica capacity</td>
+</tr>
+<tr class="even">
+<td>HPA and GitOps both own replicas</td>
+<td>Continuous drift</td>
+<td>Clarify field ownership</td>
+</tr>
+<tr class="odd">
+<td>No zone spread</td>
+<td>Replicas may share failure domain</td>
+<td>Topology spread/affinity</td>
+</tr>
+<tr class="even">
+<td>Missing metrics</td>
+<td>HPA cannot calculate desired scale</td>
+<td>Repair metrics pipeline</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="13-optional-topology-spread">13. Optional topology spread</h2>
+<p>For production-like reliability, distribute replicas across available zones/nodes when the cluster topology supports it.</p>
+<p>Place this optional fragment under <code>spec.template.spec</code> before creation. It is not a standalone object.</p>
+<pre class="yaml" tabindex="0"><code>topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: demo-app</code></pre>
+<p><code>ScheduleAnyway</code> is a preference, not a hard guarantee of multi-zone placement. A cluster with one zone cannot deliver multi-zone fault tolerance.</p>
+<h2 id="14-failure-injection-exercises">14. Failure-injection exercises</h2>
+<p>Run A–D on the manual three-replica baseline before enabling HPA, or in a separate fresh lab. Keep a known-good copy of <code>k8s/deployment.yaml</code>. Change one field per exercise, run <code>lab apply -f k8s/deployment.yaml</code>, inspect the new revision and repeat the Service test. Restore the file, reapply, run <code>lab rollout status deployment/demo-app --timeout=240s</code> and verify healthy traffic before the next exercise.</p>
+<h3 id="test-a--broken-readiness">Test A — Broken readiness</h3>
+<p>Change readiness path from <code>/healthz</code> to <code>/missing</code>.</p>
+<p>Expected: new Pods remain unready; rollout stalls; existing ready Pods may continue serving.</p>
+<p>Recover by restoring the probe path and reapplying the approved manifest.</p>
+<h3 id="test-b--broken-liveness">Test B — Broken liveness</h3>
+<p>Change liveness path to <code>/missing</code> in a disposable revision.</p>
+<p>Expected: containers repeatedly restart after startup and liveness thresholds. A Pod may pass readiness and the ten-second availability interval before the third liveness failure. Even a completed rollout can regress. Inspect restarts, events and traffic over several probe periods.</p>
+<p>Recover by restoring the correct path. Avoid using liveness checks that depend on optional downstream services.</p>
+<h3 id="test-c--unavailable-image">Test C — Unavailable image</h3>
+<p>Use a well-formed but confirmed absent digest in the approved training repository. Record an admission rejection separately if it prevents any pull attempt.</p>
+<p>Expected: <code>ImagePullBackOff</code> and rollout failure; prior ready replicas may remain serving with <code>maxUnavailable: 0</code>.</p>
+<p>Recover by restoring the previously verified digest.</p>
+<h3 id="test-d--insufficient-surge-capacity">Test D — Insufficient surge capacity</h3>
+<p>Avoid changing shared quotas. In an isolated sandbox with a verified 2 CPU request quota, set both CPU request and limit to <code>2100m</code> on the new template. For a separate scheduling failure use a temporary node selector with no matching node or autoscaler pool.</p>
+<p>Quota can deny Pod creation entirely. Check ReplicaSet events for <code>FailedCreate</code>. With the unmatched selector, admitted Pods can remain Pending with <code>FailedScheduling</code>. Restore the saved template after each trial.</p>
+<h3 id="test-e--missing-hpa-metrics">Test E — Missing HPA metrics</h3>
+<p>Temporarily test in a disposable environment without metrics availability, or inspect an existing HPA with unknown metrics.</p>
+<p>Expected: HPA cannot calculate the desired replica count reliably. Do not disable shared Metrics Server.</p>
+<h3 id="test-f--pdb-blocks-eviction">Test F — PDB blocks eviction</h3>
+<p>Review <code>kubectl describe pdb</code> and the <code>DisruptionsAllowed</code> value. Do <strong>not</strong> drain a shared node. If using a dedicated disposable node pool, conduct an authorized maintenance drill with rollback prepared.</p>
+<h2 id="15-troubleshooting-commands">15. Troubleshooting commands</h2>
+<pre class="bash" tabindex="0"><code>lab get deployment,replicaset,pods,hpa,pdb
+lab describe deployment demo-app
+lab rollout status deployment/demo-app --timeout=120s
+lab rollout history deployment/demo-app
+lab describe hpa demo-app
+lab describe pdb demo-app
+lab get events --sort-by=.metadata.creationTimestamp
+lab logs -l app.kubernetes.io/name=demo-app -c demo-app --prefix --tail=100
+lab top pods</code></pre>
+<p>The 120-second diagnostic timeout can expire before the 180-second progress deadline. Inspect the Deployment conditions before declaring a controller failure. Skip HPA and PDB commands if those objects are absent. If metrics are unavailable, investigate the metrics API rather than assuming the application is idle.</p>
+<h2 id="16-gitlab-ci-helm-and-argo-cd-release-controls">16. GitLab CI, Helm and Argo CD release controls</h2>
+<p>GitLab CI should validate:</p>
+<ul>
+<li>Manifest and Helm template syntax.</li>
+<li>Resource requests/limits and probe definitions.</li>
+<li>Image digest pinning and signature/provenance.</li>
+<li>Rollout strategy and environment-specific constraints.</li>
+<li>Policy compliance and approved promotion rules.</li>
+</ul>
+<p>Argo CD should reconcile the reviewed desired state. For production, use approval gates, sync windows and/or manual sync policy as appropriate. A CI job should not directly mutate production Deployments merely because its tests passed.</p>
+<p>Example Helm values:</p>
+<pre class="yaml" tabindex="0"><code>image:
+  repository: registry.example.com/training/demo-app
+  digest: sha256:REPLACE_WITH_REAL_DIGEST
+deployment:
+  maxSurge: 1
+  maxUnavailable: 0
+  minReadySeconds: 10
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 6
+  cpuUtilization: 70</code></pre>
+<p>A production chart should omit or appropriately manage <code>spec.replicas</code> when HPA is enabled. Do not paste this values fragment into an unrelated chart without checking its schema.</p>
+<h2 id="17-sre-incident-runbook">17. SRE incident runbook</h2>
+<p><strong>Scenario:</strong> A new release reports healthy Pods but increased HTTP 5xx and p99 latency.</p>
+<ol type="1">
+<li>Identify release commit, image digest, namespace and rollout start time.</li>
+<li>Compare user-facing SLIs before and after deployment.</li>
+<li>Inspect readiness/liveness/startup failures and restart counts.</li>
+<li>Check new vs old ReplicaSets, resource pressure and Pod placement.</li>
+<li>Inspect Service EndpointSlices, ingress/controller metrics and dependencies.</li>
+<li>Review HPA decisions, CPU/memory saturation and quota headroom.</li>
+<li>Stop further environment promotion.</li>
+<li>Revert the GitOps digest to the retained, verified known-good image if release regression is confirmed.</li>
+<li>Validate Argo CD sync, Deployment availability, error rate and latency recovery.</li>
+<li>Document timeline, root cause, corrective actions and rollback readiness.</li>
+</ol>
+<p><strong>Manual <code>kubectl rollout undo</code></strong> is a break-glass action only when authorized; Argo CD may restore Git desired state unless Git is updated.</p>
+<h2 id="18-sre-observability-and-release-acceptance">18. SRE observability and release acceptance</h2>
+<p>Track:</p>
+<ul>
+<li>Deployment available/desired replica ratio and rollout duration.</li>
+<li>Pod readiness, restarts, OOMKills and scheduling failures.</li>
+<li>HPA current/desired replicas and CPU utilization.</li>
+<li>PDB disruptions allowed and blocked evictions.</li>
+<li>HTTP success rate, p95/p99 latency and traffic volume.</li>
+<li>Service ready endpoints and ingress backend health.</li>
+<li>GitOps sync/health conditions and drift.</li>
+<li>Registry pull failures and admission policy denials.</li>
+</ul>
+<p>Use real baselines and error budgets. Do not claim release success from Kubernetes rollout status alone.</p>
+<h2 id="19-cleanup">19. Cleanup</h2>
+<p>Only remove resources created in your disposable lab:</p>
+<pre class="bash" tabindex="0"><code>lab get hpa,pdb,service,deployment -o custom-columns='KIND:.kind,NAME:.metadata.name,UID:.metadata.uid'</code></pre>
+<p>Compare each live UID to its creation record. For matching lab-owned objects only, run <code>lab delete hpa/demo-app</code> if created, then <code>lab delete pdb/demo-app</code> if created, followed by <code>lab delete service/demo-app</code> and <code>lab delete deployment/demo-app</code>. Skip missing or replaced objects. Remove the temporary Chapter 028 client only after confirming its UID.</p>
+<p>Do not delete shared namespaces or other teams' resources. For Argo CD-managed workloads, perform cleanup through a reviewed GitOps change.</p>
+<h2 id="20-acceptance-checklist">20. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Correct context and disposable namespace confirmed.</label></li>
+<li><label><input type="checkbox">Deployment uses an actual verified image digest.</label></li>
+<li><label><input type="checkbox">Three replicas become available behind a Service.</label></li>
+<li><label><input type="checkbox">RollingUpdate surge/unavailability behavior observed.</label></li>
+<li><label><input type="checkbox">Startup, readiness and liveness probes validated.</label></li>
+<li><label><input type="checkbox"><code>minReadySeconds</code> and progress deadline understood.</label></li>
+<li><label><input type="checkbox">HPA created and metrics status verified, or prerequisite documented.</label></li>
+<li><label><input type="checkbox">PDB created and disruptions-allowed state inspected.</label></li>
+<li><label><input type="checkbox">Readiness and image-pull failures diagnosed and recovered.</label></li>
+<li><label><input type="checkbox">Resource headroom and scheduling risks documented.</label></li>
+<li><label><input type="checkbox">GitOps rollback path and SLO acceptance criteria reviewed.</label></li>
+<li><label><input type="checkbox">No unauthorized production changes made.</label></li>
+</ul>
+<h2 id="21-evidence-worksheet">21. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 029 — DEPLOYMENT STRATEGIES AND RELEASE RELIABILITY
+Date:
+Cluster/context:
+Namespace:
+Source commit:
+Original image digest:
+New image digest:
+Desired/available replicas:
+maxSurge/maxUnavailable:
+minReadySeconds:
+Progress deadline:
+Rollout duration:
+Startup/readiness/liveness results:
+HPA min/max/current/desired:
+CPU metrics availability:
+PDB minAvailable/disruptionsAllowed:
+Zone/node placement:
+Failure injections and recovery:
+Service error rate and latency:
+GitOps MR / Argo CD status:
+Rollback digest and verification:
+Reviewer:
+Open risks and owners:</code></pre>
+<h2 id="22-knowledge-checks">22. Knowledge checks</h2>
+<ol type="1">
+<li>What distinguishes RollingUpdate from Recreate?</li>
+<li>Why is a Kubernetes rolling update not automatically a weighted canary?</li>
+<li>What does <code>progressDeadlineSeconds</code> do, and what does it not do?</li>
+<li>Why can a Pod be Running but not available?</li>
+<li>How does CPU-based HPA use requests rather than limits?</li>
+<li>What disruptions are and are not protected by a PDB?</li>
+<li>Why can HPA and GitOps disagree over <code>spec.replicas</code>?</li>
+<li>Why must application SLOs be checked after a successful rollout?</li>
+</ol>
+<h2 id="23-completion">23. Completion</h2>
+<p><strong>Pass:</strong> The operator demonstrates a safe rolling update, validates probes and Service readiness, inspects autoscaling and disruption policy, and recovers from a broken release through the approved desired-state workflow.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment strategies</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Probe behavior</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">Topology spread</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Resource quotas</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlice conditions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource requests and limits</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Disruption budget status</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/">Resource metrics pipeline</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync options</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/">Rollout status</a></li>
+<li><a href="https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict">Kubernetes 1.34 strict schemas</a></li>
+</ul>
+<hr>
+<p><a href="028-kubernetes-services-ingress-dns-application-connectivity-gitops.html">← Previous · 028</a> · <a href="../index.html">GitOps index</a> · <a href="030-kubernetes-deployment-connectivity-release-reliability-capstone.html">Next · 030 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.md">Markdown source</a></footer></main></div></body></html>

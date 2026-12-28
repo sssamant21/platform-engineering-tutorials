@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 078 — GKE Networking, Ingress, Gateway API and Persistent Storage Integration for GitOps</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-vpc-native-addressing">3. VPC-native addressing</a><a href="#4-inventory-and-preflight">4. Inventory and preflight</a><a href="#5-pod-ip-exhaustion">5. Pod IP exhaustion</a><a href="#6-private-nodes-and-control-plane-endpoints">6. Private nodes and control-plane endpoints</a><a href="#7-private-google-access-cloud-nat-and-egress">7. Private Google Access, Cloud NAT and egress</a><a href="#8-cloud-dns-and-cluster-dns">8. Cloud DNS and cluster DNS</a><a href="#9-networkpolicy-enforcement">9. NetworkPolicy enforcement</a><a href="#10-gke-dataplane-v2">10. GKE Dataplane V2</a><a href="#11-kubernetes-service-types">11. Kubernetes Service types</a><a href="#12-internal-loadbalancer-example">12. Internal LoadBalancer example</a><a href="#13-gke-ingress">13. GKE Ingress</a><a href="#14-ingress-example">14. Ingress example</a><a href="#15-gateway-api">15. Gateway API</a><a href="#16-gateway-api-sample">16. Gateway API sample</a><a href="#17-httproute-sample">17. HTTPRoute sample</a><a href="#18-tls-certificates-and-dns">18. TLS, certificates and DNS</a><a href="#19-persistent-disk-csi">19. Persistent Disk CSI</a><a href="#20-persistent-disk-storageclass">20. Persistent Disk StorageClass</a><a href="#21-pvc-and-single-writer-example">21. PVC and single-writer example</a><a href="#22-filestore-csi">22. Filestore CSI</a><a href="#23-filestore-storageclass-illustration">23. Filestore StorageClass illustration</a><a href="#24-backup-snapshots-and-restore">24. Backup, snapshots and restore</a><a href="#25-gitops-ownership-and-prune-safety">25. GitOps ownership and prune safety</a><a href="#26-observability-and-slos">26. Observability and SLOs</a><a href="#27-lab-a--network-baseline">27. Lab A — Network baseline</a><a href="#28-lab-b--pod-ip-capacity">28. Lab B — Pod IP capacity</a><a href="#29-lab-c--cluster-dns-and-service-discovery">29. Lab C — Cluster DNS and Service discovery</a><a href="#30-lab-d--private-egress">30. Lab D — Private egress</a><a href="#31-lab-e--networkpolicy-isolation">31. Lab E — NetworkPolicy isolation</a><a href="#32-lab-f--internal-loadbalancer">32. Lab F — Internal LoadBalancer</a><a href="#33-lab-g--gke-ingress">33. Lab G — GKE Ingress</a><a href="#34-lab-h--gateway-api">34. Lab H — Gateway API</a><a href="#35-lab-i--tls-rotation">35. Lab I — TLS rotation</a><a href="#36-lab-j--persistent-disk-csi">36. Lab J — Persistent Disk CSI</a><a href="#37-lab-k--zonal-disk-failure">37. Lab K — Zonal disk failure</a><a href="#38-lab-l--filestore-rwx">38. Lab L — Filestore RWX</a><a href="#39-lab-m--filestore-network-incident">39. Lab M — Filestore network incident</a><a href="#40-lab-n--backup-and-isolated-restore">40. Lab N — Backup and isolated restore</a><a href="#41-lab-o--integrated-incident-capstone">41. Lab O — Integrated incident capstone</a><a href="#42-troubleshooting--eighteen-scenarios">42. Troubleshooting — eighteen scenarios</a><a href="#43-runbook--gke-pod-networking-outage">43. Runbook — GKE Pod networking outage</a><a href="#44-runbook--private-api-and-dns-incident">44. Runbook — private API and DNS incident</a><a href="#45-runbook--ingress-or-gateway-failure">45. Runbook — ingress or Gateway failure</a><a href="#46-runbook--persistent-disk-csi-failure">46. Runbook — Persistent Disk CSI failure</a><a href="#47-runbook--filestore-csi-and-nfs-outage">47. Runbook — Filestore CSI and NFS outage</a><a href="#48-evidence-template">48. Evidence template</a><a href="#49-scored-readiness-assessment">49. Scored readiness assessment</a><a href="#50-final-acceptance-checklist">50. Final acceptance checklist</a><a href="#51-knowledge-check">51. Knowledge check</a><a href="#52-references">52. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-078--gke-networking-ingress-gateway-api-and-persistent-storage-integration-for-gitops">Chapter 078 — GKE Networking, Ingress, Gateway API and Persistent Storage Integration for GitOps</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 16:</strong> Google Kubernetes Engine (GKE)<br>
+<strong>Chapter:</strong> 078 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DBREs, Network Engineers and Cloud Architects</p>
+<blockquote>
+<p><strong>Safety:</strong> Use a dedicated GKE staging project, synthetic data and approved budgets. Networking, firewall, Gateway, StorageClass and PVC changes can interrupt workloads or delete data. Never delete production PVs or modify shared VPC routes during these exercises. Verify Google Cloud project, region, cluster and Kubernetes context before making changes.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<ol type="1">
+<li>Explain GKE VPC-native Pod, Service and node networking.</li>
+<li>Design nonoverlapping secondary IP ranges, private nodes and egress.</li>
+<li>Troubleshoot Cloud DNS, cluster DNS, firewall and NetworkPolicy behavior.</li>
+<li>Compare GKE Ingress, Service type LoadBalancer and Gateway API.</li>
+<li>Implement internal TLS ingress and policy-controlled routing.</li>
+<li>Provision Persistent Disk CSI block volumes and Filestore CSI shared volumes.</li>
+<li>Plan storage topology, access modes, snapshots, backup and restore.</li>
+<li>Establish Terraform and Argo CD resource ownership.</li>
+<li>Build observability, alerting and incident response for network/storage SLOs.</li>
+<li>Validate the platform with integrated failure injection.</li>
+</ol>
+<h2 id="2-architecture">2. Architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Path</th>
+<th>What to verify</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pod → cluster DNS → Service</td>
+<td>Name, ClusterIP, selector and ready EndpointSlices</td>
+</tr>
+<tr class="even">
+<td>VPC client → internal passthrough load balancer → node → Pod</td>
+<td>Source ranges, forwarding rules and node health</td>
+</tr>
+<tr class="odd">
+<td>HTTPS client → internal application load balancer → Pod network endpoint group (NEG)</td>
+<td>Certificate, host, path, proxy subnet and backend health</td>
+</tr>
+<tr class="even">
+<td>Pod → mounted filesystem</td>
+<td>CSI provisioning, topology, mount permissions and recovery point</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Responsibility boundary:</strong> Terraform owns VPC, subnets, secondary ranges, firewall, Cloud NAT, IAM and foundational cluster configuration. Argo CD owns delegated Services, Ingress/Gateway routes, NetworkPolicy and workload PVCs. The platform team governs permitted GatewayClasses, StorageClasses and CSI add-ons. Leave managed GatewayClasses under GKE control.</p>
+<h2 id="3-vpc-native-addressing">3. VPC-native addressing</h2>
+<p>GKE VPC-native clusters use alias IPs. Nodes consume primary subnet addresses, Pods consume the Pod secondary range, and ClusterIPs in the <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> example come from its custom Service range. Other clusters can use a GKE-managed Service range. A Service VIP does not allocate a VM interface.</p>
+<pre class="text" tabindex="0"><code>Primary node subnet:  10.50.0.0/20
+Pod secondary range:  10.60.0.0/16
+Service range:        10.70.0.0/20</code></pre>
+<p>These are illustrative; avoid overlap with peered VPCs, Cloud VPN, Interconnect, on-premises and disaster recovery regions. Node Pod CIDR allocation and maximum Pods per node affect real capacity.</p>
+<h2 id="4-inventory-and-preflight">4. Inventory and preflight</h2>
+<p>Use the <a href="./076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> staging script, Sections 5, 6 and 19. Append each Bash check at its lab stage before the temporary kubeconfig is removed. The gc and k arrays select the verified project, account, context and demo-staging namespace. Arrange read access to the listed objects. This lab assumes the standalone VPC and subnet from that chapter.</p>
+<pre class="bash" tabindex="0"><code>"${gc[@]}" container clusters describe "$cluster" --region="$region" \
+  --format="yaml(network,subnetwork,ipAllocationPolicy,privateClusterConfig,networkPolicy,networkConfig,dnsConfig,addonsConfig)"
+"${k[@]}" get nodes -o wide
+"${k[@]}" get pods -o wide
+"${k[@]}" get services,networkpolicies</code></pre>
+<p>Stop if the project or cluster does not match the approved change. Check whether the cluster is Standard or Autopilot before applying controller-specific guidance.</p>
+<h2 id="5-pod-ip-exhaustion">5. Pod IP exhaustion</h2>
+<p>Pod secondary range exhaustion can prevent node scale-up or Pod scheduling. Plan node count, maximum Pods per node, per-node alias IP allocation and spare growth. Do not treat the raw CIDR address count as directly equal to schedulable Pods.</p>
+<pre class="bash" tabindex="0"><code>"${k[@]}" get nodes -o 'custom-columns=NAME:.metadata.name,CIDR:.spec.podCIDR,PODS:.status.allocatable.pods'
+"${k[@]}" get events --sort-by=.metadata.creationTimestamp
+"${gc[@]}" compute networks subnets describe snet-gke-staging --region="$region" \
+  --format="yaml(network,ipCidrRange,secondaryIpRanges,privateIpGoogleAccess)"</code></pre>
+<p>With the <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a> assumptions, a /16 contains 256 distinct /24 allocations. Fifteen nodes plus one surge node consume 16 blocks, leaving 240 only if no other allocations exist. Verify reserved blocks and actual node CIDRs before forecasting. Independently check primary address space, quotas and zonal availability.</p>
+<p>GKE discontiguous multi-Pod CIDR and expansion options depend on supported cluster configurations. Validate the exact migration path before modifying live IP ranges.</p>
+<h2 id="6-private-nodes-and-control-plane-endpoints">6. Private nodes and control-plane endpoints</h2>
+<p>Private nodes do not have external IP addresses. Control-plane endpoint access is configured separately. Use supported private endpoint or DNS-based access, authorized networks, Cloud DNS and approved operator connectivity.</p>
+<p>Never expose a private control plane merely to bypass a VPN, firewall or DNS failure.</p>
+<h2 id="7-private-google-access-cloud-nat-and-egress">7. Private Google Access, Cloud NAT and egress</h2>
+<p>Private Google Access permits supported Google API access from eligible private VM interfaces; Cloud NAT may be required for other outbound destinations. Cloud NAT port exhaustion, firewall denies and DNS failures can all appear as image-pull or API timeouts.</p>
+<p>Inspect actual routes, NAT configuration and firewall rules. Avoid broad allow-all egress changes during incidents.</p>
+<h2 id="8-cloud-dns-and-cluster-dns">8. Cloud DNS and cluster DNS</h2>
+<p>Inspect dnsConfig and the configured resolver. Standard clusters can use kube-dns or Cloud DNS for GKE. NodeLocal DNSCache may sit in front of either. VPC private zones and forwarding are separate dependencies. A normal ClusterIP Service can resolve even if it has no ready backends.</p>
+<p>Use the <a href="./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077 Deployment</a> with label app=demo-api and HTTP 200 on /ready at port 8080. Add ports: [{containerPort: 8080}] to the api container in Git for the NEG health check example. Publish this internal discovery Service first.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  selector: {app: demo-api}
+  ports:
+    - {name: http, port: 80, targetPort: 8080}</code></pre>
+<pre class="bash" tabindex="0"><code>"${k[@]}" get service demo-api
+"${k[@]}" get endpointslices -l kubernetes.io/service-name=demo-api -o json |
+  jq -e '[.items[].endpoints[]? | select(.conditions.ready == true) | .addresses[]] | length &gt; 0'</code></pre>
+<p>From an approved test Pod, resolve demo-api.demo-staging.svc.cluster.local using the actual cluster domain and request /ready on port 80. Distinguish DNS failures from empty endpoints and application failures.</p>
+<h2 id="9-networkpolicy-enforcement">9. NetworkPolicy enforcement</h2>
+<p>NetworkPolicy only enforces traffic when the cluster's dataplane/policy provider supports it and enforcement is enabled. GKE Dataplane V2 behavior differs from legacy policy implementations; validate feature-specific support.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-ingress
+  namespace: demo-staging
+spec:
+  podSelector:
+    matchLabels: {app: policy-api}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: frontend}
+      ports:
+        - protocol: TCP
+          port: 8080</code></pre>
+<p>Use a separate disposable copy of the API with a unique name, selector and template label app=policy-api, plus a matching test Service. This policy permits same-namespace frontend Pods on TCP 8080. Other policies can add permissions. Check client egress independently and restrict who may assign trusted labels. Never apply this frontend-only rule to the load-balanced Pods. It omits proxy and health-check paths.</p>
+<h2 id="10-gke-dataplane-v2">10. GKE Dataplane V2</h2>
+<p>GKE Dataplane V2 uses an eBPF-based networking implementation with its own policy and observability behavior. Confirm the cluster's actual dataplane before selecting diagnostic tools or policy manifests.</p>
+<p>Review compatibility for network policy logging, IP masquerading, service routing and network troubleshooting features in the deployed GKE version.</p>
+<h2 id="11-kubernetes-service-types">11. Kubernetes Service types</h2>
+<p>ClusterIP provides internal virtual Service connectivity. NodePort exposes a port on eligible nodes. LoadBalancer integrates with Google Cloud load balancing using supported GKE controllers and annotations.</p>
+<p>Internal and external load balancers have different frontend, firewall, routing and health-check requirements. Service creation alone does not establish an authenticated application boundary.</p>
+<h2 id="12-internal-loadbalancer-example">12. Internal LoadBalancer example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: demo-api-internal
+  namespace: demo-staging
+  annotations:
+    networking.gke.io/load-balancer-type: "Internal"
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges: ["192.0.2.10/32"]
+  selector:
+    app: demo-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080</code></pre>
+<p>This optional L4 exercise serves plaintext HTTP only. Replace the documentation address with an approved narrow client CIDR as seen by the load balancer. Verify controller-created firewall rules and any broader existing allows. Remove the L4 entry point before testing HTTPS-only access. Internal access still depends on VPC routes, firewall rules, health checks and permitted clients.</p>
+<h2 id="13-gke-ingress">13. GKE Ingress</h2>
+<p>GKE Ingress can provision Google Cloud HTTP(S) load balancer resources. Ingress controllers, ingress classes, static IPs, TLS certificate options and BackendConfig features vary by cluster mode and supported release.</p>
+<p>Avoid mixing controller-specific annotations from NGINX, GKE Ingress and Gateway implementations. Choose one supported controller per route.</p>
+<h2 id="14-ingress-example">14. Ingress example</h2>
+<p>Use a VPC-native cluster with HTTP load balancing enabled. Confirm an active regional proxy-only subnet in the same VPC, firewall access from the proxies and health checkers to TCP 8080, compatible network policies and NEG permissions. Verify the GKE Ingress class annotation before sync. Omitting it can provision an external frontend. Pre-stage the TLS Secret in demo-staging using the approved secret delivery system.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: ingress-ready
+  namespace: demo-staging
+spec:
+  healthCheck:
+    type: HTTP
+    port: 8080
+    requestPath: /ready
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingress-api
+  namespace: demo-staging
+  annotations:
+    cloud.google.com/neg: '{"ingress":true}'
+    cloud.google.com/backend-config: '{"ports":{"80":"ingress-ready"}}'
+spec:
+  selector: {app: demo-api}
+  ports:
+    - {name: http, port: 80, targetPort: 8080}</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-api
+  namespace: demo-staging
+  annotations:
+    kubernetes.io/ingress.class: "gce-internal"
+    kubernetes.io/ingress.allow-http: "false"
+spec:
+  tls:
+    - hosts:
+        - api.staging.example.internal
+      secretName: demo-api-tls
+  rules:
+    - host: api.staging.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ingress-api
+                port:
+                  number: 80</code></pre>
+<p>Verify a private forwarding address, HTTPS only, healthy NEG endpoints and an HTTP 200 from the backend probe without redirects or authentication. Expose no sensitive data on /ready. Run Ingress and Gateway as separate exercises. GKE does not support using the same backend Service for both.</p>
+<h2 id="15-gateway-api">15. Gateway API</h2>
+<p>Gateway API provides GatewayClass, Gateway, HTTPRoute and policy attachment boundaries. It separates platform-managed listeners from application routes, supporting more explicit delegation than many legacy Ingress designs.</p>
+<p>Confirm that the chosen GKE GatewayClass supports the desired internal/external load balancer, TLS certificate mechanism, traffic policies and cross-namespace routing.</p>
+<h2 id="16-gateway-api-sample">16. Gateway API sample</h2>
+<p>Verify the GKE Gateway controller, standard-channel CRDs, accepted gke-l7-rilb class, regional proxy-only subnet and scoped firewall paths. Use a dedicated platform-ingress namespace and provision its gateway-api-tls Secret there. Both TLS Secrets must cover api.staging.example.internal. The listener admits HTTPRoutes only from the namespace selected by its immutable name label. Restrict route authors there.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: internal-apps
+  namespace: platform-ingress
+spec:
+  gatewayClassName: gke-l7-rilb
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: api.staging.example.internal
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: gateway-api-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: demo-staging</code></pre>
+<p>Gateway does not infer the <a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> readiness probe. Configure the following policy on its dedicated Service and let the Gateway controller manage the NEG.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-api
+  namespace: demo-staging
+spec:
+  selector: {app: demo-api}
+  ports:
+    - {name: http, port: 80, targetPort: 8080}
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: gateway-ready
+  namespace: demo-staging
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: gateway-api
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        portSpecification: USE_FIXED_PORT
+        port: 8080
+        requestPath: /ready</code></pre>
+<h2 id="17-httproute-sample">17. HTTPRoute sample</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  parentRefs:
+    - name: internal-apps
+      namespace: platform-ingress
+      sectionName: https
+  hostnames:
+    - api.staging.example.internal
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: gateway-api
+          port: 80</code></pre>
+<p>The listener authorizes cross-namespace attachment. The backend is local to the route, so this design needs no ReferenceGrant. A cross-namespace backend would need controller support and permission from its target namespace.</p>
+<pre class="bash" tabindex="0"><code>"${k[@]}" get gatewayclass gke-l7-rilb
+kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" -n platform-ingress \
+  get gateway internal-apps -o json | jq '.status | {addresses,conditions,listeners}'
+"${k[@]}" get httproute demo-api -o json | jq '.status.parents'
+"${k[@]}" get healthcheckpolicy gateway-ready -o yaml</code></pre>
+<p>Check current observed generations. Require Gateway Accepted and Programmed, listener readiness and the intended route parent with Accepted and ResolvedRefs true. Verify backend health separately.</p>
+<h2 id="18-tls-certificates-and-dns">18. TLS, certificates and DNS</h2>
+<p>Use approved certificate issuance and renewal, managed certificates where supported, or a compatible cert-manager workflow. Verify hostname, trust chain, expiration, frontend certificate attachment and backend encryption requirements.</p>
+<p>Both L7 examples terminate TLS at the proxy and use HTTP to the backend. If backend encryption is required, stop until the application and controller support the reviewed encrypted path. From an authorized same-region VPC client, set APPROVED_PRIVATE_VIP to the verified internal address and STAGING_CA to the trusted CA bundle.</p>
+<pre class="bash" tabindex="0"><code>host=api.staging.example.internal
+status=$(curl --silent --show-error --noproxy '*' --connect-timeout 5 --max-time 15 \
+  --cacert "${STAGING_CA:?}" --resolve "$host:443:${APPROVED_PRIVATE_VIP:?}" \
+  --output /dev/null --write-out '%{http_code}' "https://$host/ready")
+[[ $status == 200 ]]</code></pre>
+<p>Repeat without --resolve after the private DNS change and verify that the hostname points to the intended frontend. DNS propagation and health checks can delay a successful load balancer rollout. Monitor certificate expiry and load balancer target health independently.</p>
+<h2 id="19-persistent-disk-csi">19. Persistent Disk CSI</h2>
+<p>Compute Engine Persistent Disk CSI provisions block volumes for supported GKE workloads. Zonal and regional disk capabilities differ, and access mode semantics depend on disk type and driver support.</p>
+<pre class="bash" tabindex="0"><code>"${k[@]}" get csidrivers
+"${k[@]}" get storageclasses
+"${k[@]}" get pvc</code></pre>
+<p>These examples mount filesystems. Persistent Disk is block-backed, while a raw block consumer would use volumeMode Block and volumeDevices. Replace every tools image with a reviewed nonroot image containing sleep and checksum utilities. Verify driver availability, quota, permissions and budgets before each stage. The sleep command ends after an hour and the Deployment restarts the container. Complete each checksum test within the window and explicitly retire test Deployments afterward. Use unique names and stop if any existing resources would be adopted.</p>
+<p>For critical databases, prefer application replication and tested backups over assuming a single disk can move transparently across zones.</p>
+<h2 id="20-persistent-disk-storageclass">20. Persistent Disk StorageClass</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: pd-balanced-staging
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-balanced
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true</code></pre>
+<p>Validate encryption, topology, capacity, storage class parameter support and workload latency requirements. Retain does not replace backup.</p>
+<h2 id="21-pvc-and-single-writer-example">21. PVC and single-writer example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-data-78
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: pd-balanced-staging
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: disk-check-78
+  namespace: demo-staging
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: disk-check-78}
+  template:
+    metadata:
+      labels: {app: disk-check-78}
+    spec:
+      nodeSelector: {workload_tier: applications}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: tools
+          image: registry.example.internal/demo/tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: demo-data-78</code></pre>
+<p>ReadWriteOnce allows read-write mounting from one node and can allow multiple Pods there. Use one test writer and wait for it to terminate before replacement. Recreate is a rollout strategy, not a database fencing mechanism. With WaitForFirstConsumer, binding waits for a feasible consumer. Avoid setting nodeName directly. Inspect PVC events, Pod scheduling and PV node affinity. Coordinate GitOps health gates so a Pending PVC cannot block creation of its consumer.</p>
+<h2 id="22-filestore-csi">22. Filestore CSI</h2>
+<p>Filestore provides shared NFS storage under supported GKE/Filestore configurations. Use it for appropriate RWX workloads, not as a universal replacement for block storage or database-native replication.</p>
+<p>Plan Filestore instance tier, region/zone, VPC connectivity, NFS permissions, performance and cost. Verify support for dynamically provisioned Filestore CSI volumes and the required API/driver.</p>
+<h2 id="23-filestore-storageclass-illustration">23. Filestore StorageClass illustration</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: filestore-staging
+provisioner: filestore.csi.storage.gke.io
+parameters:
+  tier: BASIC_HDD
+  network: vpc-gke-staging
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+allowVolumeExpansion: false</code></pre>
+<p>This example uses <a href="076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 076</a>'s custom VPC. Verify the Filestore API, driver, nonoverlapping service address space and node-to-NFS firewall path. Shared VPC requires separate host-project configuration. Check eligibility for the GKE CSI Basic HDD 100 GiB option. A sub-TiB instance still consumes 1 TiB of quota. Stop if unsupported or outside budget. Immediate binding can create billable storage before any Pod starts.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-shared-78
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: filestore-staging
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: files-check-78
+  namespace: demo-staging
+spec:
+  replicas: 2
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: files-check-78}
+  template:
+    metadata:
+      labels: {app: files-check-78}
+    spec:
+      nodeSelector: {workload_tier: applications}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app: files-check-78}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: tools
+          image: registry.example.internal/demo/tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+          command: ["sleep", "3600"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: demo-shared-78</code></pre>
+<p>Require two eligible nodes. Verify distinct node names and approved NFS ownership for UID/GID 10001. Check effective export permissions instead of relying solely on fsGroup. Write a unique test file from one Pod and compare its checksum from the other, then reverse roles. Avoid concurrent writes to the same file.</p>
+<h2 id="24-backup-snapshots-and-restore">24. Backup, snapshots and restore</h2>
+<p>Use application-consistent backup for databases, CSI snapshots where supported, independently protected backup storage and a documented restore process. A crash-consistent snapshot does not necessarily satisfy application RPO/RTO.</p>
+<p>For this Persistent Disk exercise, check snapshot CRDs, controller, CSI support and restore permissions. Stage the following objects separately. Quiesce the writer, flush data and save a checksum outside the volume. Create the class and snapshot first. Wait for readyToUse, check for errors, record the bound content and verify restoreSize before creating the new claim.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: disk-retain-78
+driver: pd.csi.storage.gke.io
+deletionPolicy: Retain
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: disk-checkpoint-78
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  volumeSnapshotClassName: disk-retain-78
+  source:
+    persistentVolumeClaimName: demo-data-78
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-restored-78
+  namespace: demo-staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
+spec:
+  storageClassName: pd-balanced-staging
+  accessModes: [ReadWriteOnce]
+  dataSource:
+    name: disk-checkpoint-78
+    kind: VolumeSnapshot
+    apiGroup: snapshot.storage.k8s.io
+  resources:
+    requests: {storage: 20Gi}</code></pre>
+<p>A local snapshot dataSource refers to a snapshot in the PVC namespace. Create a distinct validation Deployment from Section 21 with a new name, unique selector and matching labels, claimName demo-restored-78 and a read-only volume mount. This triggers delayed binding. Verify restored data against the external checksum without serving traffic. For isolation in a different namespace or cluster, use a tested backup import workflow. Measure recovery point against the last verified committed write and recovery time through application validation. Record encryption key dependencies and keep an independent backup.</p>
+<h2 id="25-gitops-ownership-and-prune-safety">25. GitOps ownership and prune safety</h2>
+<pre class="text" tabindex="0"><code>Terraform:
+  VPC, subnet, DNS, firewall, Cloud NAT, IAM, GKE
+Platform Argo CD:
+  shared Gateway, platform policy, StorageClass, VolumeSnapshotClass
+Application Argo CD:
+  Services, HTTPRoutes, Ingress, NetworkPolicy, PVC
+GKE-managed controllers:
+  managed GatewayClasses, load balancer reconciliation, CSI provisioning</code></pre>
+<p>Prune=confirm and Delete=confirm require explicit Argo CD confirmation for pruning and Application deletion respectively. They cannot stop direct Kubernetes deletion or namespace removal. Verify the live PV reclaim policy and snapshot content deletion policy. Retained disks, Filestore instances and snapshots continue to incur charges. Record resource IDs and an owner for separately approved cleanup after restore verification.</p>
+<p>Do not allow app projects to alter shared cluster-wide networking/storage resources. Protect stateful resources against unsafe Argo CD pruning, and validate rollback behavior.</p>
+<h2 id="26-observability-and-slos">26. Observability and SLOs</h2>
+<p>Track DNS latency/error, Pod IP exhaustion, network drops, NAT port use, load balancer health, TLS expiry, Gateway route conditions, ingress 5xx, PVC provisioning time, CSI attach/mount failures, disk latency, Filestore NFS errors and backup success.</p>
+<p>Correlate Cloud Logging, Cloud Monitoring, GKE events, load balancer logs, CSI controller logs and application traces. Alert on sustained user impact rather than transient controller reconciliation.</p>
+<h2 id="27-lab-a--network-baseline">27. Lab A — Network baseline</h2>
+<ol type="1">
+<li>Confirm GCP project, region and cluster context.</li>
+<li>Inventory VPC, subnet and secondary ranges.</li>
+<li>Verify private nodes and control-plane access.</li>
+<li>Review firewall, Cloud NAT and Cloud DNS.</li>
+<li>Record network dataplane and policy mode.</li>
+<li>Archive redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> network topology is documented and nonoverlapping.</p>
+<h2 id="28-lab-b--pod-ip-capacity">28. Lab B — Pod IP capacity</h2>
+<ol type="1">
+<li>Inspect Pod secondary range and maximum Pods per node.</li>
+<li>Record current node and Pod counts.</li>
+<li>Forecast pool scale-up requirements.</li>
+<li>Simulate constrained pool capacity without exhausting production IPs.</li>
+<li>Review relevant scheduler/GKE diagnostics.</li>
+<li>Document expansion options.</li>
+</ol>
+<p><strong>Pass:</strong> address capacity is understood.</p>
+<h2 id="29-lab-c--cluster-dns-and-service-discovery">29. Lab C — Cluster DNS and Service discovery</h2>
+<ol type="1">
+<li>Deploy synthetic API and Service.</li>
+<li>Verify EndpointSlices and DNS records.</li>
+<li>Resolve Service FQDN from test Pod.</li>
+<li>Test namespace-specific resolution.</li>
+<li>Simulate incorrect Service name.</li>
+<li>Restore and record evidence.</li>
+</ol>
+<p><strong>Pass:</strong> DNS and Service errors can be distinguished.</p>
+<h2 id="30-lab-d--private-egress">30. Lab D — Private egress</h2>
+<ol type="1">
+<li>Deploy synthetic network test Pod.</li>
+<li>Test approved Google API access.</li>
+<li>Test approved external endpoint if required.</li>
+<li>Inspect Private Google Access, NAT and firewall.</li>
+<li>Simulate restricted egress in isolated environment.</li>
+<li>Restore authorized path.</li>
+</ol>
+<p><strong>Pass:</strong> private nodes can reach only required destinations.</p>
+<h2 id="31-lab-e--networkpolicy-isolation">31. Lab E — NetworkPolicy isolation</h2>
+<ol type="1">
+<li>Confirm policy enforcement is active.</li>
+<li>Deploy the isolated policy-api pair from Section 9 and two clients. Verify both can first reach /ready.</li>
+<li>Apply allow-only policy to API.</li>
+<li>Verify HTTP 200 from the labeled frontend and blocked TCP from the other client against the same resolved address.</li>
+<li>Check DNS remains functional.</li>
+<li>Revert test policy.</li>
+</ol>
+<p><strong>Pass:</strong> positive and negative enforcement tests pass.</p>
+<h2 id="32-lab-f--internal-loadbalancer">32. Lab F — Internal LoadBalancer</h2>
+<ol type="1">
+<li>Deploy synthetic HTTP workload.</li>
+<li>Create internal LoadBalancer Service.</li>
+<li>Inspect frontend IP and health checks.</li>
+<li>Test from approved VPC client.</li>
+<li>Confirm unapproved route is inaccessible.</li>
+<li>Delete disposable Service and verify cleanup.</li>
+</ol>
+<p><strong>Pass:</strong> private service routing is functional.</p>
+<h2 id="33-lab-g--gke-ingress">33. Lab G — GKE Ingress</h2>
+<ol type="1">
+<li>Review supported controller and internal ingress prerequisites.</li>
+<li>Deploy synthetic backend Service.</li>
+<li>Create reviewed Ingress.</li>
+<li>Verify load balancer provisioning.</li>
+<li>Check host, path, TLS, backend health and absence of an HTTP frontend.</li>
+<li>Remove test resources safely.</li>
+</ol>
+<p><strong>Pass:</strong> controller-specific routing is understood.</p>
+<h2 id="34-lab-h--gateway-api">34. Lab H — Gateway API</h2>
+<ol type="1">
+<li>Confirm Gateway API CRDs and supported GatewayClass.</li>
+<li>Create internal staging Gateway.</li>
+<li>Attach HTTPRoute in authorized namespace.</li>
+<li>Test hostname and path.</li>
+<li>From a second disposable namespace outside the selector, test a route with a valid local backend. Require rejection by the listener and no traffic to that backend.</li>
+<li>Restore policy and record conditions.</li>
+</ol>
+<p><strong>Pass:</strong> route delegation is enforced.</p>
+<h2 id="35-lab-i--tls-rotation">35. Lab I — TLS rotation</h2>
+<ol type="1">
+<li>Deploy approved test certificate.</li>
+<li>Verify chain, hostname and expiry.</li>
+<li>Rotate certificate in staging.</li>
+<li>Confirm load balancer/controller update.</li>
+<li>Validate backend readiness.</li>
+<li>Document monitoring and rollback.</li>
+</ol>
+<p><strong>Pass:</strong> TLS rotation does not expose plaintext secrets.</p>
+<h2 id="36-lab-j--persistent-disk-csi">36. Lab J — Persistent Disk CSI</h2>
+<ol type="1">
+<li>Verify driver and StorageClass.</li>
+<li>Create disposable PVC and consuming Pod.</li>
+<li>Record PV, disk type and zone.</li>
+<li>Write synthetic data/checksum.</li>
+<li>Restart Pod and verify persistence.</li>
+<li>Record reclaim and backup behavior.</li>
+</ol>
+<p><strong>Pass:</strong> block storage is persistent.</p>
+<h2 id="37-lab-k--zonal-disk-failure">37. Lab K — Zonal disk failure</h2>
+<ol type="1">
+<li>Record disk and Pod zone.</li>
+<li>Stop the test writer, verify detachment and use a replacement consumer restricted to a different zone.</li>
+<li>Observe Pending scheduling/attach event.</li>
+<li>Inspect CSI controller and scheduler.</li>
+<li>Restore compatible placement.</li>
+<li>Verify data integrity.</li>
+</ol>
+<p><strong>Pass:</strong> zonal storage failures are diagnosable.</p>
+<h2 id="38-lab-l--filestore-rwx">38. Lab L — Filestore RWX</h2>
+<ol type="1">
+<li>Confirm Filestore API and CSI driver support.</li>
+<li>Provision approved staging Filestore volume.</li>
+<li>Mount in two synthetic Pods.</li>
+<li>Test shared read/write and NFS permissions.</li>
+<li>Inspect network path and performance.</li>
+<li>Clean up within approved data retention policy.</li>
+</ol>
+<p><strong>Pass:</strong> RWX behavior matches workload requirements.</p>
+<h2 id="39-lab-m--filestore-network-incident">39. Lab M — Filestore network incident</h2>
+<ol type="1">
+<li>Record Filestore IP, tier and VPC path.</li>
+<li>Simulate isolated NFS connectivity failure.</li>
+<li>Observe mount errors.</li>
+<li>Inspect firewall, routing and DNS.</li>
+<li>Restore approved access.</li>
+<li>Verify shared data consistency.</li>
+</ol>
+<p><strong>Pass:</strong> NFS dependency failures can be isolated.</p>
+<h2 id="40-lab-n--backup-and-isolated-restore">40. Lab N — Backup and isolated restore</h2>
+<ol type="1">
+<li>Generate synthetic stateful dataset.</li>
+<li>Perform supported backup/snapshot.</li>
+<li>Record restore point and checksum.</li>
+<li>Restore into the distinct Section 24 PVC with an isolated verification consumer.</li>
+<li>Verify data/application consistency.</li>
+<li>Measure RPO/RTO.</li>
+</ol>
+<p><strong>Pass:</strong> storage is recoverable.</p>
+<h2 id="41-lab-o--integrated-incident-capstone">41. Lab O — Integrated incident capstone</h2>
+<ol type="1">
+<li>Deploy one HTTPS path and a separate single-writer disk test workload.</li>
+<li>Test an isolated policy failure, then restore and verify the network baseline.</li>
+<li>Inject separate disk scheduling mismatch.</li>
+<li>Correlate Cloud Monitoring, events and CSI logs.</li>
+<li>Restore reviewed GitOps manifests.</li>
+<li>Measure recovery and produce timeline.</li>
+</ol>
+<p><strong>Pass:</strong> network/storage recovery preserves data and security.</p>
+<h2 id="42-troubleshooting--eighteen-scenarios">42. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Pods cannot schedule</td>
+<td>Pod secondary IP shortage</td>
+<td>Review alias IP capacity</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Pod network unreachable</td>
+<td>Dataplane/firewall</td>
+<td>Inspect GKE network</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Service NXDOMAIN</td>
+<td>Wrong Service/namespace</td>
+<td>Correct DNS target</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Cluster DNS timeout</td>
+<td>Upstream/network</td>
+<td>Restore resolver path</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Private API inaccessible</td>
+<td>Endpoint/DNS/routing</td>
+<td>Restore approved access</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Private node egress fails</td>
+<td>NAT/Private Google Access</td>
+<td>Repair egress</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>NetworkPolicy ineffective</td>
+<td>Enforcement not enabled</td>
+<td>Verify dataplane</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>NetworkPolicy blocks traffic</td>
+<td>Missing allowed path</td>
+<td>Fix scoped policy</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Internal LB Pending</td>
+<td>Controller/IAM/quota</td>
+<td>Inspect events</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Internal LB unreachable</td>
+<td>Firewall/route/health</td>
+<td>Trace frontend</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Ingress 404</td>
+<td>Host/path/class mismatch</td>
+<td>Fix route</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Ingress 502/503</td>
+<td>Backend readiness</td>
+<td>Restore endpoints</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Gateway route unattached</td>
+<td>ParentRefs/allowedRoutes</td>
+<td>Correct policy</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>TLS handshake failure</td>
+<td>Cert/hostname</td>
+<td>Restore certificate</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>PD PVC Pending</td>
+<td>CSI/topology</td>
+<td>Inspect provisioner</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>PD attachment fails</td>
+<td>Zone/attachment limit</td>
+<td>Restore compatible node</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Filestore mount fails</td>
+<td>NFS/VPC/permissions</td>
+<td>Restore network/access</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Backup restore inconsistent</td>
+<td>App not quiesced</td>
+<td>Use verified backup</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="43-runbook--gke-pod-networking-outage">43. Runbook — GKE Pod networking outage</h2>
+<ol type="1">
+<li>Confirm affected namespaces, nodes and zones.</li>
+<li>Inspect GKE dataplane, Pod IP allocation and node health.</li>
+<li>Review VPC firewall, routes, Cloud NAT and policy.</li>
+<li>Test approved Pod-to-Pod and Pod-to-Service paths.</li>
+<li>Restore networking through reviewed configuration.</li>
+<li>Validate DNS, ingress and application SLO.</li>
+<li>Document RCA.</li>
+</ol>
+<h2 id="44-runbook--private-api-and-dns-incident">44. Runbook — private API and DNS incident</h2>
+<ol type="1">
+<li>Verify cluster status in Google Cloud.</li>
+<li>Confirm operator identity and auth plugin.</li>
+<li>Inspect endpoint mode, Cloud DNS and approved routes.</li>
+<li>Test from management network.</li>
+<li>Restore private connectivity without public exposure.</li>
+<li>Verify kubectl and Argo CD.</li>
+<li>Record preventive actions.</li>
+</ol>
+<h2 id="45-runbook--ingress-or-gateway-failure">45. Runbook — ingress or Gateway failure</h2>
+<ol type="1">
+<li>Identify host, Service, Gateway/Ingress and frontend.</li>
+<li>Inspect route conditions, controller and backend health.</li>
+<li>Check firewall, health checks, DNS and TLS.</li>
+<li>Restore approved GitOps revision.</li>
+<li>Validate authorized routes and HTTPS.</li>
+<li>Measure recovery time.</li>
+<li>Archive logs and evidence.</li>
+</ol>
+<h2 id="46-runbook--persistent-disk-csi-failure">46. Runbook — Persistent Disk CSI failure</h2>
+<ol type="1">
+<li>Identify PVC/PV, disk type and zone.</li>
+<li>Inspect CSI logs, scheduler and attachment events.</li>
+<li>Preserve data; do not delete PVC/PV blindly.</li>
+<li>Restore compatible node/zone or recover from backup.</li>
+<li>Verify checksum and application consistency.</li>
+<li>Record RPO/RTO and affected SLO.</li>
+<li>Update topology safeguards.</li>
+</ol>
+<h2 id="47-runbook--filestore-csi-and-nfs-outage">47. Runbook — Filestore CSI and NFS outage</h2>
+<ol type="1">
+<li>Identify Filestore instance, tier, IP and VPC.</li>
+<li>Check NFS path, firewall and mount options.</li>
+<li>Inspect CSI events and storage quota.</li>
+<li>Restore network and access.</li>
+<li>Validate shared read/write and permissions.</li>
+<li>Verify data integrity and application SLO.</li>
+<li>Record incident and cost impact.</li>
+</ol>
+<h2 id="48-evidence-template">48. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change/incident ID:
+GCP project, region and GKE cluster:
+VPC, node subnet, Pod/Service secondary ranges:
+GKE dataplane and NetworkPolicy mode:
+Private endpoint, DNS and Cloud NAT:
+Internal/external LB frontend and health:
+Ingress/GatewayClass/HTTPRoute:
+TLS certificate and owner:
+Persistent Disk CSI and PVC/PV topology:
+Filestore CSI tier, VPC and access:
+Backup restore point, checksum and RPO/RTO:
+Terraform and Argo CD revision:
+Cloud Monitoring and alert evidence:
+Measured recovery, owner and approval:</code></pre>
+<h2 id="49-scored-readiness-assessment">49. Scored readiness assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>VPC-native networking and private access</td>
+<td style="text-align: right;">20</td>
+<td>IP, DNS, egress tests</td>
+</tr>
+<tr class="even">
+<td>Network isolation</td>
+<td style="text-align: right;">15</td>
+<td>Positive/negative policy tests</td>
+</tr>
+<tr class="odd">
+<td>Ingress, Gateway and TLS</td>
+<td style="text-align: right;">20</td>
+<td>Internal routing and certificates</td>
+</tr>
+<tr class="even">
+<td>Persistent Disk CSI</td>
+<td style="text-align: right;">15</td>
+<td>Provisioning and zonal recovery</td>
+</tr>
+<tr class="odd">
+<td>Filestore CSI</td>
+<td style="text-align: right;">10</td>
+<td>RWX and NFS recovery</td>
+</tr>
+<tr class="even">
+<td>Backup and restore</td>
+<td style="text-align: right;">10</td>
+<td>Data integrity and RPO/RTO</td>
+</tr>
+<tr class="odd">
+<td>GitOps, monitoring and runbooks</td>
+<td style="text-align: right;">10</td>
+<td>Evidence and recovery</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failure: unintended public exposure, unenforced required isolation, lost data during testing, missing backup, or unsafe GitOps pruning of stateful resources.</p>
+<h2 id="50-final-acceptance-checklist">50. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">VPC-native Pod/Service secondary ranges validated.</label></li>
+<li><label><input type="checkbox">Private GKE control-plane access verified.</label></li>
+<li><label><input type="checkbox">Private node egress and Cloud DNS tested.</label></li>
+<li><label><input type="checkbox">Cluster DNS and Service discovery validated.</label></li>
+<li><label><input type="checkbox">NetworkPolicy enforcement tested positively and negatively.</label></li>
+<li><label><input type="checkbox">Internal LoadBalancer and Ingress verified.</label></li>
+<li><label><input type="checkbox">Gateway API routing and namespace delegation tested.</label></li>
+<li><label><input type="checkbox">TLS issuance, renewal and monitoring validated.</label></li>
+<li><label><input type="checkbox">Persistent Disk CSI topology and persistence verified.</label></li>
+<li><label><input type="checkbox">Filestore CSI RWX and NFS access tested.</label></li>
+<li><label><input type="checkbox">Application-consistent backup and isolated restore passed.</label></li>
+<li><label><input type="checkbox">Terraform and Argo CD ownership documented.</label></li>
+<li><label><input type="checkbox">Fifteen hands-on labs completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Five SRE runbooks validated.</label></li>
+<li><label><input type="checkbox">Operational readiness signed off.</label></li>
+</ul>
+<h2 id="51-knowledge-check">51. Knowledge check</h2>
+<ol type="1">
+<li>How do GKE node, Pod and Service IP ranges differ?</li>
+<li>Why does Pod secondary range size affect node autoscaling?</li>
+<li>Which resolver provides Service discovery and how does it differ from VPC zone management?</li>
+<li>Why does a NetworkPolicy need a supported enforcing dataplane?</li>
+<li>How does Gateway API delegation differ from traditional Ingress?</li>
+<li>Why must internal load balancers still be protected by firewall rules?</li>
+<li>What makes Persistent Disk topology important for stateful workloads?</li>
+<li>When is Filestore more appropriate than Persistent Disk?</li>
+<li>Why is a snapshot not always an application-consistent backup?</li>
+<li>How can GitOps pruning threaten persistent data?</li>
+</ol>
+<p><strong>Answer guide</strong></p>
+<ol type="1">
+<li>Nodes use primary addresses, Pods use alias blocks and Services use virtual addresses.</li>
+<li>Each new node needs an allocatable block even when existing nodes have unused Pod IPs.</li>
+<li>Inspect the cluster DNS provider. Cloud DNS can serve both cluster discovery and separate VPC zones.</li>
+<li>An API object alone cannot filter packets. Test the enforcing dataplane.</li>
+<li>Gateway listeners delegate attachment to eligible routes. Ingress combines routing and frontend configuration.</li>
+<li>Private reachability still needs source restrictions, health checks and application authorization.</li>
+<li>A zonal disk constrains eligible nodes even when another zone has spare capacity.</li>
+<li>Filestore suits clients needing shared NFS semantics across nodes.</li>
+<li>A snapshot can capture incomplete transactions or inconsistent state across volumes.</li>
+<li>Removing a managed claim can trigger backing storage deletion. Protect both the claim and underlying resource.</li>
+</ol>
+<h2 id="52-references">52. References</h2>
+<ul>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">GKE VPC-native clusters</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">GKE private clusters</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2">GKE Dataplane V2</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy">GKE NetworkPolicy</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/internal-load-balancing">GKE internal load balancers</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/ingress">GKE Ingress</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">GKE Gateway API</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/gce-pd-csi-driver">GKE Persistent Disk CSI</a></li>
+<li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/filestore-csi-driver">GKE Filestore CSI</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></li>
+<li><a href="https://gateway-api.sigs.k8s.io/docs/">Kubernetes Gateway API</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">Kubernetes Volume Snapshots</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync options</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/internal-load-balance-ingress">Internal Ingress</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/deploying-gateways">Deploy GKE Gateways</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources">Gateway health policies</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/secure-gateway">Gateway TLS</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-service-discovery">GKE Service discovery</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/ingress-configuration">Ingress BackendConfig</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/volume-snapshots">GKE snapshots</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Volume access and reclaim</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/gatewayclass-capabilities">GatewayClass capabilities</a></li>
+<li><a href="https://docs.cloud.google.com/filestore/docs/service-tiers">Filestore tier limits</a></li>
+</ul>
+<hr>
+<p><a href="./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> · <a href="./079-gke-security-workload-identity-federation-observability-upgrade-operations.html">Chapter 079</a></p>
+<hr>
+<p><a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">← Previous · 077</a> · <a href="../index.html">GitOps index</a> · <a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">Next · 079 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md">Markdown source</a></footer></main></div></body></html>

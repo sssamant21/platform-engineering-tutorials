@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 092 — Enterprise GitOps Disaster Recovery, Backup, Restore and Cross-Region Failover</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-core-distinctions">2. Core distinctions</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-recovery-dependency-order">4. Recovery dependency order</a><a href="#5-recovery-policy-and-planning-table">5. Recovery policy and planning table</a><a href="#6-backup-design-and-operational-controls">6. Backup design and operational controls</a><a href="#7-preflight-for-isolated-staging">7. Preflight for isolated staging</a><a href="#8-hands-on-labs--18-evidence-driven-exercises">8. Hands-on labs — 18 evidence-driven exercises</a><a href="#9-failover-decision-gates">9. Failover decision gates</a><a href="#10-troubleshooting--20-operational-scenarios">10. Troubleshooting — 20 operational scenarios</a><a href="#11-eight-production-runbooks">11. Eight production runbooks</a><a href="#12-evidence-and-scorecard-100-points">12. Evidence and scorecard (100 points)</a><a href="#13-sample-dr-drill-report-template">13. Sample DR drill report template</a><a href="#14-cleanup-and-rollback">14. Cleanup and rollback</a><a href="#15-definition-of-done">15. Definition of done</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-092--enterprise-gitops-disaster-recovery-backup-restore-and-cross-region-failover">Chapter 092 — Enterprise GitOps Disaster Recovery, Backup, Restore and Cross-Region Failover</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 19:</strong> Enterprise Reliability, Disaster Recovery and Resilience<br>
+<strong>Chapter:</strong> 092 / 100<br>
+<strong>Audience:</strong> SRE, Platform Engineering, DBRE, Security, Incident Command and Release Engineering</p>
+<blockquote>
+<p><strong>Safety boundary:</strong> All commands and failure exercises target disposable, explicitly approved lab infrastructure. Never restore over a production namespace, promote a writer, modify live DNS, delete volumes, or disable production reconciliation without a reviewed change and incident authority. Replace placeholders and verify version-specific commands.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By the end, you will be able to design a dependency-aware GitOps disaster recovery (DR) plan, define independently measurable RPO/RTO targets, recover Git and immutable artifacts, rebuild Argo CD and Kubernetes safely, restore application-consistent data, enforce single-writer fencing, execute region failover and failback, and produce an auditable DR acceptance report.</p>
+<h2 id="2-core-distinctions">2. Core distinctions</h2>
+<ul>
+<li><strong>High availability:</strong> handles component or availability-zone faults inside a designed failure domain.</li>
+<li><strong>Disaster recovery:</strong> restores service when a region, cluster, source-control plane or critical dependency is unavailable.</li>
+<li><strong>GitOps recovery:</strong> reconstructs desired-state controllers and configuration; it does <strong>not</strong> recreate lost database transactions or automatically restore secrets.</li>
+<li><strong>RPO</strong> is the maximum acceptable loss expressed in time. For a stopped-write drill compare the verified last contiguous commit with the disruption boundary.</li>
+<li><strong>RTO</strong> is the maximum acceptable service interruption. Measure elapsed time from disruption through validated client recovery. Record detection and declaration separately.</li>
+<li><strong>Control plane vs data plane:</strong> running workloads can remain healthy while Git or Argo CD is unavailable; reconciliation can be healthy while the application is down.</li>
+</ul>
+<h2 id="3-reference-architecture">3. Reference architecture</h2>
+<pre class="text" tabindex="0"><code>             Protected Git + verified DR mirror
+                    |         |
+            Signed OCI registry + DR replica
+                    |         |
+             Pinned IaC/bootstrap repository
+                    |         |
+       +------------+---------+------------+
+       | primary region                    | secondary region
+       | Kubernetes + Argo CD              | Kubernetes + Argo CD
+       | workload identity + KMS           | workload identity + KMS
+       | external secret manager           | replicated secrets/DR grants
+       | app + primary data writer         | app standby + data replica
+       +------------+----------------------+------------+
+                    |  fenced writer ownership          |
+                    +--- health-gated DNS/traffic ------+
+                  Independent monitoring and backup vault</code></pre>
+<p>Choose <strong>active/passive</strong> for a stateful application unless its database explicitly supports safe multi-writer semantics. Keep the standby's reconciliation scope isolated and prevent two controllers from independently promoting or mutating the same stateful authority. Backup vaults should be independently protected from primary credentials and destructive policies.</p>
+<h2 id="4-recovery-dependency-order">4. Recovery dependency order</h2>
+<ol type="1">
+<li>Incident declaration, release freeze, authorization and source-of-truth selection.</li>
+<li>Cloud account access, network, identity, KMS, object-store recovery and infrastructure provisioning.</li>
+<li>Kubernetes control plane, CNI, cluster DNS, CSI, ingress and admission policy prerequisites.</li>
+<li>Secret provider, workload identities, Argo CD CRDs, controllers, AppProjects and cluster credentials.</li>
+<li>Verify Git, image and Helm dependencies. Review Applications offline. Hold sync, pruning, jobs and migrations.</li>
+<li>Restore data to independent storage or catch up a read-only replica. Verify the candidate point and application invariants.</li>
+<li>Fence the old writer and prove it cannot commit after reconnection. Check final replay and reconcile all acknowledged writes. Obtain approval for the observed gap before promoting one writer.</li>
+<li>Validate a client transaction, shift traffic gradually, monitor service and plan controlled failback.</li>
+</ol>
+<p><strong>Important:</strong> A Git commit, Kubernetes object export, CSI snapshot and native database backup protect different state. Record separate owners, schedules, retention, immutability and restore evidence.</p>
+<h2 id="5-recovery-policy-and-planning-table">5. Recovery policy and planning table</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Recovery asset</th>
+<th>Example target (illustrative only)</th>
+<th>Recovery evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Git desired state</td>
+<td>RPO 15 min; RTO 60 min</td>
+<td>Mirror lag and verified commit refs</td>
+</tr>
+<tr class="even">
+<td>OCI/Helm artifacts</td>
+<td>Approved release available within 60 min</td>
+<td>Digest, signature and registry pull</td>
+</tr>
+<tr class="odd">
+<td>GitOps controllers</td>
+<td>RPO 1 hour; RTO 90 min</td>
+<td>Rebuilt Argo CD and healthy reconciliation</td>
+</tr>
+<tr class="even">
+<td>Database ready for application use</td>
+<td>RPO 5 min; RTO 120 min</td>
+<td>Transaction ID/WAL position and synthetic check</td>
+</tr>
+<tr class="odd">
+<td>User-facing routing</td>
+<td>RTO 150 min</td>
+<td>TLS, DNS and end-to-end client success</td>
+</tr>
+</tbody>
+</table>
+</div><p>Targets above are <strong>examples, not promises</strong>. Determine each target with business owners, then prove it during drills. Use one disruption clock. Here the database must be ready by minute 120 and client traffic validated by minute 150. Include approvals and validation in the critical path. A release count is a freshness condition, not a time-based RPO. These targets are specific to this example and supersede no approved policy.</p>
+<h2 id="6-backup-design-and-operational-controls">6. Backup design and operational controls</h2>
+<p>Maintain protected Git history and independently restorable mirrors; escrow immutable OCI images by digest; version-lock Helm charts and Terraform modules; preserve Argo CD Applications, AppProjects, ApplicationSets and bootstrap definitions; use Velero for supported Kubernetes resources and volume workflows; use CSI snapshots only when supported and pair them with database-native consistency procedures. For PostgreSQL, plan base backup plus WAL/PITR or verified logical restore according to RPO; for MongoDB, follow the operator or backup platform's consistent snapshot/oplog recovery procedure; for Redis, confirm RDB/AOF and durability semantics. Protect encryption keys and recovery identities separately.</p>
+<p><strong>Managed Kubernetes caveat:</strong> EKS, AKS and GKE control-plane/etcd backup access differs from self-managed clusters. Do not assume you can directly restore managed etcd. Recreate managed clusters using IaC and restore supported resources and data through provider-supported workflows.</p>
+<p>Backups must be encrypted, access controlled, retention tested, isolated from production deletion authority, monitored for failures, and periodically restored into a clean environment. An untested backup is not a validated recovery path.</p>
+<h2 id="7-preflight-for-isolated-staging">7. Preflight for isolated staging</h2>
+<p>Use clean Bash sessions with trusted configuration. Save the following as dr-context.sh in a trusted directory and load it only with source as shown. Use the same disposable cluster for the namespace exercise in Labs 07 and 11. Supply a separate approved context for the clean recovery cluster in Lab 12. Verify account, region, endpoint, TLS and privileges independently. The namespace UIDs come from a separately approved inventory.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+: "${LAB_CONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SYSTEM_UID:?}"
+k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$LAB_CONTEXT" --request-timeout=20s)
+check_ns() {
+  local actual
+  actual=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
+  [[ -n "$actual" &amp;&amp; "$actual" == "$2" ]] || { echo "Unexpected namespace" &gt;&amp;2; return 1; }
+}
+check_ns kube-system "$EXPECTED_SYSTEM_UID" || return 1
+LAB_NS=gitops-dr-lab
+RESTORE_NS=gitops-dr-restored</code></pre>
+<p>Run each shell example from the trusted directory. Stop on any failed check. Use individual read-only credentials for inventory. Restrict Backup and Restore creation to the approved lab administrator because the Velero controller can exercise broader permissions. Never use the same recovery credentials for production.</p>
+<h2 id="8-hands-on-labs--18-evidence-driven-exercises">8. Hands-on labs — 18 evidence-driven exercises</h2>
+<p>Record the approved target, owner, UTC start and end, abort condition, rollback owner, evidence location and result for each exercise. Mark simulated results explicitly. Abort on scope mismatch, unknown write authority, lost monitoring or unexpected data changes.</p>
+<h3 id="lab-01--dr-inventory-and-criticality">Lab 01 — DR inventory and criticality</h3>
+<p>Map Git, registry, identity, KMS, DNS, infrastructure state, GitOps objects and databases to failure domains. Identify which resources cannot be restored from Git. On the management cluster run:</p>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+"${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io -o name</code></pre>
+<p><strong>Pass:</strong> every dependency has an owner, a recovery method and a test independent of primary access.</p>
+<h3 id="lab-02--rporto-calculation">Lab 02 — RPO/RTO calculation</h3>
+<p>Use integer UTC epoch seconds from an independent transaction ledger and client probes. For this exercise writes stop at disruption. If acknowledgements continue, investigate every subsequent write and reconcile the full history before scoring. Do not substitute backup completion time for the database recovery point.</p>
+<pre class="python" tabindex="0"><code>def score_dr(point, disruption, declared, db_ready, validated, *,
+             fenced, integrity, client_ok):
+    times = (point, disruption, declared, db_ready, validated)
+    if any(type(t) is not int or t &lt; 0 for t in times):
+        raise ValueError("Missing or invalid timestamp")
+    if not (point &lt;= disruption &lt;= declared &lt;= validated
+            and disruption &lt;= db_ready &lt;= validated):
+        raise ValueError("Verify clocks and event order")
+    gap = disruption - point
+    database = db_ready - disruption
+    downtime = validated - disruption
+    evidence = all(v is True for v in (fenced, integrity, client_ok))
+    passed = evidence and gap &lt;= 300 and database &lt;= 7200 and downtime &lt;= 9000
+    return gap, database, downtime, passed</code></pre>
+<p><strong>Pass:</strong> for a 09:56 recovery point, 10:00 disruption, 10:10 declaration, 11:45 database readiness and 12:20 validated service on the same UTC day, expect 240, 6300 and 8400 seconds. All three checks pass only with verified evidence. This calculation cannot authorize promotion or certify the remaining assets.</p>
+<h3 id="lab-03--git-repository-recovery">Lab 03 — Git repository recovery</h3>
+<p>Use a reviewed synthetic repository without credentials in the URL. Freeze fixture updates during comparison. Set APPROVED_COMMIT from an independently verified signed release record. Run once against the source and once against the protected secondary using separate private output paths. The commands read remote refs and make a local mirror only.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+umask 077
+: "${LAB_REPO_URL:?}" "${APPROVED_COMMIT:?}" "${MIRROR_DIR:?}"
+[[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ &amp;&amp; ! -e "$MIRROR_DIR" ]]
+git clone --mirror --no-local -- "$LAB_REPO_URL" "$MIRROR_DIR"
+git -C "$MIRROR_DIR" fsck --full
+head_sha=$(git -C "$MIRROR_DIR" rev-parse --verify 'refs/heads/main^{commit}')
+[[ "$head_sha" == "$APPROVED_COMMIT" ]]
+git -C "$MIRROR_DIR" show-ref --heads --tags</code></pre>
+<p><strong>Pass:</strong> compare protected branches and tags, verify signatures against trusted signers and test recovery with DR credentials. This SHA-1 fixture assumes main is the approved tip. Check Git LFS content, submodules, protected branch settings, CI configuration outside Git and deploy access separately. A local clone does not provision an independent Git service.</p>
+<h3 id="lab-04--artifact-escrow">Lab 04 — Artifact escrow</h3>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+check_ns "$LAB_NS" "${EXPECTED_SOURCE_UID:?}"
+"${k[@]}" -n "$LAB_NS" get deployments -o custom-columns='NAME:.metadata.name,MAIN:.spec.template.spec.containers[*].image,INIT:.spec.template.spec.initContainers[*].image'</code></pre>
+<p><strong>Pass:</strong> supplement this Deployment sample with StatefulSets, jobs, injected containers and platform images. Verify signed digests, platform manifests, attestations and a cold pull using recovery credentials. Check chart and module availability separately.</p>
+<h3 id="lab-05--argo-cd-object-recovery">Lab 05 — Argo CD object recovery</h3>
+<p>Use the Lab 01 name inventory to reconcile protected Git definitions against live scope. Application specifications can contain sensitive parameters. Do not archive raw YAML in tickets. Use the matching Argo CD admin export/import procedure with protected storage and test decryption separately. Inspect restored cluster registrations and repository access before enabling controllers.</p>
+<p><strong>Pass:</strong> rebuild an isolated instance with production access blocked, compare projects, applications, generators and destinations, and verify negative access tests. Object names alone are insufficient.</p>
+<h3 id="lab-06--bootstrap-ordering">Lab 06 — Bootstrap ordering</h3>
+<p>Draw the dependency graph from Section 4. Restore the minimum trusted bootstrap bundle before relying on GitOps. Verify compatible APIs before creating custom resources.</p>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+"${k[@]}" get crd applications.argoproj.io applicationsets.argoproj.io appprojects.argoproj.io
+"${k[@]}" -n argocd get deployments,statefulsets,pods</code></pre>
+<p><strong>Pass:</strong> required CRDs are established and controllers Ready. Verify applicable secret and snapshot controllers separately. Keep external reconciliation held.</p>
+<h3 id="lab-07--velero-staging-backup">Lab 07 — Velero staging backup</h3>
+<p>Use Velero 1.17-compatible CRDs and plugins. Precreate a disposable ConfigMap named dr-marker with label drill=lab092 and nonsecret data field marker set to lab092-v1. Reserve the label for this one object. Verify the default backup location, encryption, retention and authorization. Use a fresh fixture for each run. Save as backup.yaml.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: lab092
+  namespace: velero
+spec:
+  storageLocation: default
+  includedNamespaces: [gitops-dr-lab]
+  includedResources: [configmaps]
+  includeClusterResources: false
+  labelSelector:
+    matchLabels: {drill: lab092}
+  snapshotVolumes: false</code></pre>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+check_ns "$LAB_NS" "${EXPECTED_SOURCE_UID:?}"
+check_ns velero "${EXPECTED_VELERO_UID:?}"
+items=$("${k[@]}" -n "$LAB_NS" get configmaps -l drill=lab092 -o name)
+[[ "$items" == configmap/dr-marker ]]
+"${k[@]}" -n velero create -f backup.yaml</code></pre>
+<p><strong>Pass:</strong> wait for terminal status using the reviewed controller timeout. Require Completed, no errors, reviewed warnings and an archive containing the expected marker. Check object-store accessibility from recovery. Creation only submits a request. This test excludes Secrets, volumes and workloads.</p>
+<h3 id="lab-08--csi-snapshot-readiness">Lab 08 — CSI snapshot readiness</h3>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+check_ns "$LAB_NS" "${EXPECTED_SOURCE_UID:?}"
+"${k[@]}" get volumesnapshotclasses.snapshot.storage.k8s.io,csidrivers.storage.k8s.io
+"${k[@]}" -n "$LAB_NS" get pvc,volumesnapshots.snapshot.storage.k8s.io</code></pre>
+<p><strong>Pass:</strong> match driver, storage and snapshot classes. Check deletion policy, readiness, retained content, encryption and regional portability. Restore a disposable copy to independent storage and verify application invariants. If snapshots are unsupported, record the limitation and test a native backup path.</p>
+<h3 id="lab-09--database-consistent-restore">Lab 09 — Database-consistent restore</h3>
+<p>For this PostgreSQL logical restore use trusted local libpq service profiles lab092_source and lab092_recovery on separate disposable instances. Independently verify server identities, TLS, source read permissions and a dedicated destination role with CREATE DATABASE only in the sandbox. Use protected credential files and an encrypted scratch directory. Require compatible clients and a trusted source. Restoring an untrusted dump can execute arbitrary database code.</p>
+<p>The quiesced source database lab092_source contains a synthetic public.dr_ledger table with unique positive integer id and integer amount, both non-null. Record a known nonempty ledger from the independent test client as EXPECTED_LEDGER, in the format below. The recovery profile connects to postgres for database creation. Use a clean environment without conflicting libpq overrides.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+umask 077
+: "${PGSERVICEFILE:?}" "${DR_SCRATCH:?}" "${EXPECTED_LEDGER:?}"
+src="service=lab092_source dbname=lab092_source"
+dst="service=lab092_recovery dbname=lab092_restored"
+ledger() {
+  psql -X -w -v ON_ERROR_STOP=1 -At -d "$1" -c \
+    "SELECT string_agg(id::text || ':' || amount::text, ',' ORDER BY id) FROM public.dr_ledger"
+}
+before=$(ledger "$src")
+[[ "$before" == "$EXPECTED_LEDGER" ]]
+work=$(mktemp -d "$DR_SCRATCH/lab092.XXXXXXXX")
+pg_dump -w --format=custom --file="$work/lab.dump" --dbname="$src"
+pg_restore --list "$work/lab.dump" &gt; "$work/contents.txt"
+psql -X -w -v ON_ERROR_STOP=1 -d "service=lab092_recovery dbname=postgres" \
+  -c 'CREATE DATABASE lab092_restored TEMPLATE template0'
+pg_restore -w --exit-on-error --single-transaction --no-owner --no-privileges \
+  --dbname="$dst" "$work/lab.dump"
+after=$(ledger "$dst")
+[[ "$after" == "$EXPECTED_LEDGER" ]]</code></pre>
+<p><strong>Pass:</strong> an existing destination must cause a stop. A two-row ledger might read <code>1:100,2:250</code>. Compare with independent evidence and run application-level consistency checks. Keep the database isolated on any failure. Review the protected archive and scratch retention. Rebuild grants separately because this lab omits ownership and ACL replay. A logical dump covers one database and cannot test physical PITR. For the five-minute objective separately restore a compatible base backup with continuous WAL through a chosen recovery point, check for gaps and record measured loss.</p>
+<h3 id="lab-10--secret-and-key-recovery">Lab 10 — Secret and key recovery</h3>
+<p>Using a DR workload identity, read a synthetic secret and decrypt a test object with source-region access unavailable. Confirm the expected caller and version through audit metadata. Repeat with an unrelated principal and require an authorization denial.</p>
+<p><strong>Pass:</strong> both checks produce the expected evidence without printing secrets. A ServiceAccount or ExternalSecret listing cannot prove key access.</p>
+<h3 id="lab-11--restore-into-an-alternate-namespace">Lab 11 — Restore into an alternate namespace</h3>
+<p>Use the completed Lab 07 backup and a separate precreated namespace with no prior restored marker. Confirm no competing writers or reconcilers. Verify the protected archive, backup UID and storage location against the Lab 07 record. Save as restore.yaml.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: velero.io/v1
+kind: Restore
+metadata:
+  name: lab092-restore
+  namespace: velero
+spec:
+  backupName: lab092
+  includedNamespaces: [gitops-dr-lab]
+  namespaceMapping:
+    gitops-dr-lab: gitops-dr-restored
+  includedResources: [configmaps]
+  includeClusterResources: false
+  restorePVs: false</code></pre>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+check_ns velero "${EXPECTED_VELERO_UID:?}"
+check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
+phase=$("${k[@]}" -n velero get backups.velero.io lab092 -o jsonpath='{.status.phase}')
+[[ "$phase" == Completed ]]
+prior=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker --ignore-not-found -o name)
+[[ -z "$prior" ]]
+"${k[@]}" -n velero create -f restore.yaml</code></pre>
+<p>After the controller finishes, run the following separately.</p>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+check_ns velero "${EXPECTED_VELERO_UID:?}"
+check_ns "$RESTORE_NS" "${EXPECTED_RESTORE_UID:?}"
+phase=$("${k[@]}" -n velero get restores.velero.io lab092-restore -o jsonpath='{.status.phase}')
+[[ "$phase" == Completed ]]
+value=$("${k[@]}" -n "$RESTORE_NS" get configmap dr-marker -o jsonpath='{.data.marker}')
+[[ "$value" == lab092-v1 ]]</code></pre>
+<p><strong>Pass:</strong> verify item-level results, no errors, reviewed warnings, correct marker and unchanged source. This demonstrates namespace mapping only. It cannot establish cross-region data recovery.</p>
+<h3 id="lab-12--cold-bootstrap">Lab 12 — Cold bootstrap</h3>
+<p>Recreate the destination cluster from reviewed IaC using separate state. Repeat Lab 06 with the new approved identity. Restore networking, policy and controllers without enabling application writes.</p>
+<p><strong>Pass:</strong> verify DNS resolution, admission controls, registry pulls and restricted projects. Record elapsed time and all manual dependencies.</p>
+<h3 id="lab-13--argo-cd-sync-safety">Lab 13 — Argo CD sync safety</h3>
+<pre class="bash" tabindex="0"><code>source ./dr-context.sh || exit 1
+"${k[@]}" -n argocd get applications.argoproj.io \
+  -o custom-columns='APP:.metadata.name,SERVER:.spec.destination.server,NAME:.spec.destination.name,NS:.spec.destination.namespace,REV:.status.sync.revision,REVS:.status.sync.revisions,SYNC:.status.sync.status'</code></pre>
+<p><strong>Pass:</strong> resolve named destinations to trusted servers. Compare approved and actual source revisions, ownership, sync windows, finalizers and pending deletes. Check generated and retained Applications. Release only a reviewed read-only canary with the former controller unable to mutate its resources.</p>
+<h3 id="lab-14--region-dependency-verification">Lab 14 — Region dependency verification</h3>
+<p>Test the secondary region with primary dependencies isolated. Verify fresh identity exchange, key access, registry pulls, DNS, quotas, admission, network controls, replication lag and independent monitoring.</p>
+<p><strong>Pass:</strong> record a fresh positive check and owner for each dependency. Flag any source-only dependency as a blocker.</p>
+<h3 id="lab-15--writer-fencing-rehearsal">Lab 15 — Writer fencing rehearsal</h3>
+<p>Stop synthetic clients and workers. Use the database platform's approved persistent fence. Demonstrate rejection of a write from both an existing session and a reconnected former writer. A timeout alone is inconclusive. Recheck final replay, ledger and approved loss limits before Gate D.</p>
+<p><strong>Pass:</strong> retain audit evidence of exclusive authority, a successful transaction through the new writer and continued former-writer denial. On an ambiguous promotion outcome inspect authoritative state before retrying.</p>
+<h3 id="lab-16--dns-and-traffic-cutover">Lab 16 — DNS and traffic cutover</h3>
+<p>Use a private staging hostname and a synthetic health endpoint that returns exactly the expected region identifier. Set the hostname and region from independently approved inventory. Adjust TTL in advance and allow the old TTL to expire. Check multiple resolvers and long-lived connections.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+: "${LAB_FQDN:?}" "${EXPECTED_REGION:?}"
+[[ "$LAB_FQDN" =~ ^[a-z0-9][a-z0-9.-]+$ ]]
+response=$(curl -q -fsS --connect-timeout 3 --max-time 5 \
+  --write-out '|%{http_code}' "https://$LAB_FQDN/health/region")
+[[ "$response" == "$EXPECTED_REGION|200" ]]</code></pre>
+<p><strong>Pass:</strong> the region probe is preliminary. Validate a unique synthetic write and read through the normal client path, including reconnects. Check stale sessions, TLS and the agreed SLO window. Stop shifting traffic on regression. After recovery writes start, require Lab 17 before reversal.</p>
+<h3 id="lab-17--failback-and-reconciliation">Lab 17 — Failback and reconciliation</h3>
+<p>Back up the authoritative recovery site. Keep the original isolated and replay recovery writes into it. Preserve both histories and stop if conflicts appear. Quiesce and fence the recovery writer, confirm final catch-up, then promote the original under approval. Shift staging traffic gradually.</p>
+<p><strong>Pass:</strong> verify ledger parity, client writes and reads, former-writer denial, downstream replay and exact GitOps ownership. Document any unplanned loss.</p>
+<h3 id="lab-18--full-dr-game-day-and-acceptance">Lab 18 — Full DR game day and acceptance</h3>
+<p>Run a tabletop followed by a controlled staging drill. Assign incident command, a data lead and independent safety observer. Test the stop path. Execute Gates A–G and collect client, database and audit evidence using a common UTC timeline.</p>
+<p><strong>Pass:</strong> score the exercise using Section 12. Distinguish tabletop, simulated and live observations. Unknowns remain pending.</p>
+<h2 id="9-failover-decision-gates">9. Failover decision gates</h2>
+<p><strong>Gate A — Declare:</strong> service owner and incident commander agree that recovery threshold is reached and primary health is insufficient.<br>
+<strong>Gate B — Recoverability:</strong> mirror revision, signed artifacts, secrets, KMS and data recovery point are independently verified.<br>
+<strong>Gate C — Single writer:</strong> old writer is demonstrably fenced; if fencing cannot be proven, do not promote.<br>
+<strong>Gate D — Promote:</strong> verify final replay and invariants first. Promote exactly one writer under the approved database procedure and validate a synthetic write/read. On timeout verify the actual role before retrying.<br>
+<strong>Gate E — Route:</strong> shift traffic only after app and data are healthy, TLS valid and rollback authority understood.<br>
+<strong>Gate F — Stabilize:</strong> maintain incident watch, freeze risky releases, collect lag, error-rate and latency evidence.<br>
+<strong>Gate G — Failback:</strong> resynchronize data in the correct direction; fence current writer before switching back.</p>
+<h2 id="10-troubleshooting--20-operational-scenarios">10. Troubleshooting — 20 operational scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Scenario</th>
+<th>Symptom</th>
+<th>Containment / verification</th>
+<th>Prevention</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Git host unreachable</td>
+<td>Repository fetch failures</td>
+<td>Validate DNS, auth, provider status; use verified DR mirror</td>
+<td>Restore primary only after integrity checks</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Mirror stale</td>
+<td>Unexpected missing commits</td>
+<td>Compare refs and signed commit IDs; stop cutover</td>
+<td>Set mirror lag alerts</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Registry unavailable</td>
+<td>ImagePullBackOff</td>
+<td>Validate digest exists in secondary registry</td>
+<td>Restore original image source after tests</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Missing image signature</td>
+<td>Admission denial</td>
+<td>Quarantine artifact; verify provenance and trust root</td>
+<td>Require signature gate</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Velero backup partial</td>
+<td>PartiallyFailed phase</td>
+<td>Inspect item-level errors and permissions</td>
+<td>Re-run and test restore</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Object store denied</td>
+<td>AccessDenied</td>
+<td>Check DR role, bucket policy, KMS grants</td>
+<td>Least-privilege credential test</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>CSI snapshot unsupported</td>
+<td>No VolumeSnapshotClass</td>
+<td>Confirm driver and supported storage path</td>
+<td>Use native database backup</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Snapshot inconsistent</td>
+<td>DB checksum/transaction errors</td>
+<td>Use application-aware backup and WAL/binlog</td>
+<td>Regular restore verification</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>KMS key inaccessible</td>
+<td>Decrypt failures</td>
+<td>Validate DR key grants and key-region policy</td>
+<td>Escrow/recovery drills</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>ExternalSecret stale</td>
+<td>Secret not synchronized</td>
+<td>Inspect controller conditions and provider connectivity</td>
+<td>Identity and replication alerting</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Argo CD CRDs missing</td>
+<td>No matches for kind</td>
+<td>Install compatible CRDs before custom resources</td>
+<td>Pin versions</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>AppProject denied</td>
+<td>Application invalid</td>
+<td>Restore AppProject and destination policy first</td>
+<td>Bootstrap dependency checks</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Dual controller ownership</td>
+<td>Competing syncs</td>
+<td>Suspend secondary/primary reconciliation by approved policy</td>
+<td>Single active writer/control owner</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>DB split brain</td>
+<td>Two writable primaries</td>
+<td>Stop writes on both sides, preserve histories and reconcile under DBRE control</td>
+<td>Fencing automation and drill</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Replica lag high</td>
+<td>RPO breach risk</td>
+<td>Hold promotion pending gap review. Record any approved breach as a missed objective</td>
+<td>Lag threshold alerts</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>DNS cache stale</td>
+<td>Mixed client routing</td>
+<td>Inspect TTL, resolver caching, connection pools</td>
+<td>Cutover observation window</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Health probe false green</td>
+<td>Endpoint healthy but transactions fail</td>
+<td>Run write/read synthetic checks</td>
+<td>End-to-end acceptance tests</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Quota exhausted</td>
+<td>Pending pods/volumes</td>
+<td>Check cloud quotas, node and storage capacity</td>
+<td>Reserved DR capacity</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Observability dark</td>
+<td>No telemetry in DR</td>
+<td>Use independent synthetic checks and logs</td>
+<td>Out-of-region monitoring</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Failback data drift</td>
+<td>Checksums or version mismatch</td>
+<td>Stop failback, resynchronize authoritative data</td>
+<td>Document reversible failback gates</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-eight-production-runbooks">11. Eight production runbooks</h2>
+<h3 id="rb-01-declare-dr">RB-01 Declare DR</h3>
+<p>Trigger: approved outage threshold. Incident commander records severity, incident ID, region health, affected SLIs and decision authority. Freeze releases; preserve evidence. Exit: declared recovery strategy or return to primary.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-02-recover-git-and-artifacts">RB-02 Recover Git and artifacts</h3>
+<p>Verify mirror integrity, protected refs, deployment commit and signed OCI digests. Rotate compromised credentials through approved vault. Exit: reproducible immutable desired state. Rollback: stop sync and return to trusted mirror.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-03-restore-control-plane">RB-03 Restore control plane</h3>
+<p>Provision clean DR cluster using pinned IaC, network, DNS, CSI, policies, identities, secret controller and Argo CD in dependency order. Exit: API and reconciliation checks pass. Rollback: disable sync and preserve cluster forensics.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-04-restore-persistent-data">RB-04 Restore persistent data</h3>
+<p>Confirm backup timestamp, encryption key, native DB recovery and WAL/binlog boundary. Restore to isolated target; run integrity and business invariants. Exit: signed RPO evidence. Rollback: keep target isolated, never overwrite sole good copy.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-05-fence-and-promote-writer">RB-05 Fence and promote writer</h3>
+<p>Verify old-primary write isolation at network, identity and database layers. Require dual authorization, explicit epoch/lease or equivalent fencing evidence. Promote once, run transactional probes. Abort: uncertain old-writer state.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-06-shift-user-traffic">RB-06 Shift user traffic</h3>
+<p>Check TLS, ingress, WAF, DNS TTL, health and synthetic transactions. Move a small controlled cohort before full cutover where feasible. Monitor error rate and saturation. Rollback only when writer authority and data direction are safe.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-07-reconcile-and-stabilize">RB-07 Reconcile and stabilize</h3>
+<p>Unfreeze approved delivery paths gradually; compare Git revisions, Application sync status, resource health, data lag and error budgets. Keep old region fenced until explicitly released. Exit: sustained SLO observation window.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h3 id="rb-08-failback-and-close">RB-08 Failback and close</h3>
+<p>Plan reverse replication and resynchronization; take fresh backup; validate parity; schedule change window; fence current writer before reverse promotion. Publish RCA, measured RTO/RPO, owners, remediation deadlines and retest date.</p>
+<p><strong>Required record:</strong> incident/change ID, operator, UTC timestamps, redacted procedures and approvals, observed state, abort decision, validation screenshots/logs and communication updates.</p>
+<h2 id="12-evidence-and-scorecard-100-points">12. Evidence and scorecard (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Recovery objectives and dependency ownership</td>
+<td style="text-align: right;">15</td>
+<td>Signed RPO/RTO and service inventory</td>
+</tr>
+<tr class="even">
+<td>Git, registry and immutable supply chain</td>
+<td style="text-align: right;">10</td>
+<td>Mirror integrity and verified digests</td>
+</tr>
+<tr class="odd">
+<td>Backup and encrypted key recovery</td>
+<td style="text-align: right;">15</td>
+<td>Successful clean-room restore</td>
+</tr>
+<tr class="even">
+<td>Kubernetes and Argo CD bootstrap</td>
+<td style="text-align: right;">15</td>
+<td>Version-pinned rebuild transcript</td>
+</tr>
+<tr class="odd">
+<td>Database consistency and single-writer fencing</td>
+<td style="text-align: right;">15</td>
+<td>Transaction check and fence proof</td>
+</tr>
+<tr class="even">
+<td>Cross-region routing and observability</td>
+<td style="text-align: right;">10</td>
+<td>Client-side synthetic health</td>
+</tr>
+<tr class="odd">
+<td>Failback and rollback readiness</td>
+<td style="text-align: right;">10</td>
+<td>Reverse-sync and abort plan</td>
+</tr>
+<tr class="even">
+<td>Game day, incident communication and remediation</td>
+<td style="text-align: right;">10</td>
+<td>Timed exercise and owner signoff</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Mandatory gates (regardless of score):</strong> no production blast radius; no plaintext secret exposure; successful application-consistent data recovery; provably single writer; signed RPO/RTO measurements; functioning user-facing transaction; validated failback/rollback ownership. Recommend 90/100 minimum plus all mandatory gates for acceptance.</p>
+<h2 id="13-sample-dr-drill-report-template">13. Sample DR drill report template</h2>
+<pre class="text" tabindex="0"><code>Incident/drill ID:
+Primary / secondary region:
+Incident commander / database owner / platform owner:
+Start UTC / declaration UTC / recovered transaction UTC:
+Target RPO / observed RPO:
+Target RTO / observed RTO:
+Source Git revision / OCI digest:
+Backup ID / DB recovery point / validation checksum:
+Old writer fence evidence:
+DNS/traffic change ID and observed client health:
+Alerts and synthetic check results:
+Abort decisions / unexpected impacts:
+Runbook deviations / corrective actions / owners / due dates:
+Approvers / next scheduled restore drill:</code></pre>
+<h2 id="14-cleanup-and-rollback">14. Cleanup and rollback</h2>
+<p>Confirm the authoritative writer first. Return synthetic traffic to the original endpoint only after completing Lab 17. Otherwise keep the approved recovery site authoritative. Only then delete <strong>explicitly identified disposable</strong> restored namespaces, backups and temporary artifacts according to retention policy. Never delete a backup used as sole recovery evidence. Keep redacted drill logs and checksums in the approved evidence store.</p>
+<h2 id="15-definition-of-done">15. Definition of done</h2>
+<p>The team can rebuild a clean isolated GitOps control plane from pinned sources, restore representative stateful data to a known point, demonstrate verified old-writer fencing, execute client-observed regional cutover, safely reverse the operation, and show measured RPO/RTO within approved limits. Publish the dependency map, drill artifacts, exception register and follow-up owners.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://velero.io/docs/v1.17/resource-filtering/">Velero resource filters</a></li>
+<li><a href="https://velero.io/docs/v1.17/restore-reference/">Velero restore behavior</a></li>
+<li><a href="https://www.postgresql.org/docs/current/app-pgrestore.html">PostgreSQL archive restore</a></li>
+<li><a href="https://www.postgresql.org/docs/current/app-pgdump.html">PostgreSQL logical backup</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://git-scm.com/docs/git-clone">Git mirror cloning</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/disaster_recovery/">Argo CD disaster recovery</a></li>
+<li><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Recovery objectives</a></li>
+</ul>
+<hr>
+<p><a href="091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.html">← Previous · 091</a> · <a href="../index.html">GitOps index</a> · <a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">Next · 093 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 006 — Enterprise GitLab Repository Administration, Groups, Projects and Access Control</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-groups-subgroups-and-projects">3. Groups, subgroups and projects</a><a href="#4-gitlab-roles-and-effective-permissions">4. GitLab roles and effective permissions</a><a href="#5-enterprise-identity-and-access-standard">5. Enterprise identity and access standard</a><a href="#6-repository-and-release-governance">6. Repository and release governance</a><a href="#7-hands-on-lab--groupproject-access-and-permission-testing">7. Hands-on lab — group/project access and permission testing</a><a href="#8-optional-read-only-gitlab-api-inventory">8. Optional read-only GitLab API inventory</a><a href="#9-troubleshooting-runbook">9. Troubleshooting runbook</a><a href="#10-production-acceptance-checklist">10. Production acceptance checklist</a><a href="#11-knowledge-checks">11. Knowledge checks</a><a href="#12-completion-criteria">12. Completion criteria</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-006--enterprise-gitlab-repository-administration-groups-projects-and-access-control">Chapter 006 — Enterprise GitLab Repository Administration, Groups, Projects and Access Control</h1>
+<p><strong>Part 02 — GitLab Repository Administration</strong><br>
+<strong>Track:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Reference:</strong> EKS / AKS / GKE; shared Kubernetes cluster with separate <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code> namespaces<br>
+<strong>Lab:</strong> Disposable GitLab group and project with generic names only</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Design a GitLab group/subgroup/project hierarchy for application, platform, and GitOps responsibilities.</li>
+<li>Explain inheritance, direct membership, role permissions, service accounts and least privilege.</li>
+<li>Configure safe project visibility, branch rules, merge approval policies and CI runner boundaries.</li>
+<li>Separate development, build, and production release permissions.</li>
+<li>Audit membership, tokens, project settings and access changes.</li>
+<li>Validate access boundaries using a practical non-production lab.</li>
+<li>Troubleshoot access-denied and unintended-permission scenarios.</li>
+</ol>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<pre class="text" tabindex="0"><code>GitLab instance
+└── platform-engineering/                  # Top-level group
+    ├── applications/                      # Product teams
+    │   └── demo-app/                      # Application source + CI
+    ├── helm-charts/                       # Chart maintainers
+    │   └── demo-app-chart/                # Versioned Helm chart
+    ├── gitops/                            # Deployment desired state
+    │   └── platform-environments/         # dev/test/staging/prod
+    └── platform-automation/               # Privileged automation
+        └── release-orchestration/         # Restricted service identity</code></pre>
+<p><strong>Boundary principle:</strong> A developer who can merge application code should not automatically be able to change production GitOps configuration or Argo CD administration.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Area</th>
+<th>Primary owners</th>
+<th>Allowed operations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Application source</td>
+<td>Application maintainers</td>
+<td>Develop, review, merge under branch rules</td>
+</tr>
+<tr class="even">
+<td>Helm charts</td>
+<td>Platform maintainers</td>
+<td>Version, review and publish charts</td>
+</tr>
+<tr class="odd">
+<td>GitOps Dev/Test</td>
+<td>Application + platform teams</td>
+<td>Reviewed environment configuration changes</td>
+</tr>
+<tr class="even">
+<td>GitOps Staging</td>
+<td>Release/platform owners</td>
+<td>Controlled promotion</td>
+</tr>
+<tr class="odd">
+<td>GitOps Production</td>
+<td>Restricted release/platform owners</td>
+<td>Approved production desired-state changes</td>
+</tr>
+<tr class="even">
+<td>GitLab runners</td>
+<td>CI platform administrators</td>
+<td>Register, scope, secure and monitor runners</td>
+</tr>
+<tr class="odd">
+<td>Argo CD control plane</td>
+<td>Platform administrators</td>
+<td>Manage Projects, sync policies, credentials</td>
+</tr>
+</tbody>
+</table>
+</div><p>GitLab project permissions, GitOps approvals, Argo CD RBAC and Kubernetes RBAC are <strong>different enforcement layers</strong>. All must be configured and tested.</p>
+<h2 id="3-groups-subgroups-and-projects">3. Groups, subgroups and projects</h2>
+<h3 id="group">Group</h3>
+<p>A group organizes projects, memberships, runners, settings, access tokens and governance. A standard role granted at a parent flows down to its subgroups and projects. Keep broad grants away from the common parent when production requires separate membership.</p>
+<h3 id="subgroup">Subgroup</h3>
+<p>A subgroup enables delegation and separation by business capability, trust boundary or operational ownership. Do not assume a subgroup blocks access inherited from a parent group.</p>
+<h3 id="project">Project</h3>
+<p>A project holds Git repositories, merge requests, CI/CD configuration, registries, settings, issues and access policies. Apply project-specific protections to sensitive GitOps or release repositories.</p>
+<h3 id="visibility">Visibility</h3>
+<ul>
+<li><strong>Private:</strong> Access limited to authorized members; recommended default for internal enterprise projects.</li>
+<li><strong>Internal:</strong> On GitLab Self-Managed and Dedicated, signed-in internal users can generally clone an internal project even without direct membership. External users are excluded from this default. GitLab.com does not offer this visibility for new projects.</li>
+<li><strong>Public:</strong> Suitable only for intentionally public content, with no confidential files or secrets.</li>
+</ul>
+<p><strong>Governance:</strong> Set a restrictive default visibility, prevent unauthorized visibility changes, and audit external sharing.</p>
+<h2 id="4-gitlab-roles-and-effective-permissions">4. GitLab roles and effective permissions</h2>
+<p>Common GitLab roles include Guest, Planner (where available), Reporter, Developer, Maintainer and Owner; exact role names and capabilities depend on version, deployment and tier.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Role</th>
+<th>Illustrative purpose</th>
+<th>Guidance</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Guest</td>
+<td>Issue collaboration</td>
+<td>Standard Guest access does not permit cloning a private project</td>
+</tr>
+<tr class="even">
+<td>Planner</td>
+<td>Planning and tracking</td>
+<td>Check repository permissions separately for the installed version</td>
+</tr>
+<tr class="odd">
+<td>Reporter</td>
+<td>Read source, create issues and view reports</td>
+<td>Review artifact and registry exposure</td>
+</tr>
+<tr class="even">
+<td>Developer</td>
+<td>Branch development and merge requests</td>
+<td>No direct protected production push</td>
+</tr>
+<tr class="odd">
+<td>Maintainer</td>
+<td>Project administration and approvals</td>
+<td>Small, accountable set</td>
+</tr>
+<tr class="even">
+<td>Owner</td>
+<td>Broad group or project administration</td>
+<td>Very restricted, audited</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Do not rely on this table as a permission matrix.</strong> Consult the GitLab version's role-permissions reference and verify effective access. Inherited membership, shared groups, custom roles and project settings can change what an individual can do.</p>
+<h3 id="worked-example--two-routes-to-one-project">Worked example — two routes to one project</h3>
+<p>Suppose Mina has Developer access in <code>applications</code> and Reporter access through a group invited to <code>demo-app</code>. She retains Developer capabilities through the parent. Removing the invitation will not remove her inherited access. To reduce access, change the grant at its source after reviewing the impact on every descendant.</p>
+<p>For a project shared with a group, the share contributes the lower of the member’s role in that group and the share’s maximum role. An independent, stronger grant still applies. Check specialized and custom roles by capability. A protected branch can restrict writes even when the user has project-level Developer access.</p>
+<h3 id="effective-access-investigation">Effective-access investigation</h3>
+<p>For each sensitive project, review:</p>
+<ol type="1">
+<li>Direct project membership.</li>
+<li>Parent group and subgroup inherited membership.</li>
+<li>Group/project shares and invited groups.</li>
+<li>Custom roles and service accounts.</li>
+<li>Personal, project and group access tokens.</li>
+<li>Deploy tokens and deploy keys.</li>
+<li>Protected branch/tag rules and approval requirements.</li>
+<li>Runner assignments and CI/CD variable scopes.</li>
+</ol>
+<h2 id="5-enterprise-identity-and-access-standard">5. Enterprise identity and access standard</h2>
+<ul>
+<li>Use enterprise SSO/SAML or supported centralized identity integration.</li>
+<li>Enforce MFA and lifecycle-based access provisioning/deprovisioning.</li>
+<li>Map teams to GitLab groups; avoid granting permissions user by user unless justified.</li>
+<li>Restrict Owner and Maintainer roles.</li>
+<li>Use dedicated service accounts or supported project/group access tokens for automation.</li>
+<li>Give automation the minimum API scope and shortest practical token lifetime.</li>
+<li>Rotate credentials and audit inactive tokens, unused memberships and external collaborators.</li>
+<li>Restrict privileged runners to trusted protected refs and authorized projects.</li>
+<li>Enforce independent reviewers for production GitOps paths.</li>
+<li>Maintain break-glass access with time limits, logging and post-incident review.</li>
+</ul>
+<h3 id="choose-an-automation-identity">Choose an automation identity</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Mechanism</th>
+<th>Suitable use</th>
+<th>Review during offboarding</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>CI job token</td>
+<td>Supported GitLab operations during the job</td>
+<td>Triggering user, target allowlist and endpoint permissions</td>
+</tr>
+<tr class="even">
+<td>Project or group access token</td>
+<td>Automation with a scoped bot identity</td>
+<td>Bot role, scopes, expiry and inherited reach of a group token</td>
+</tr>
+<tr class="odd">
+<td>Service account</td>
+<td>A dedicated non-human identity with explicit memberships</td>
+<td>Memberships, owner, credentials and rotation</td>
+</tr>
+<tr class="even">
+<td>Deploy token</td>
+<td>Repository reads or registry operations within granted scopes</td>
+<td>Expiration, consumers and allowed registries</td>
+</tr>
+<tr class="odd">
+<td>Deploy key</td>
+<td>SSH repository access, optionally writable</td>
+<td>Enabled projects, branch grants and key revocation</td>
+</tr>
+</tbody>
+</table>
+</div><p>Removing the person who created a deploy key can leave that key usable. Inventory these credentials separately. Confirm replacement consumers are working before retiring a shared credential during routine offboarding.</p>
+<h3 id="why-ci-identities-need-special-treatment">Why CI identities need special treatment</h3>
+<p>Pipeline code is executable code. A token available to an untrusted merge-request job can be stolen or abused. A protected branch alone is insufficient if untrusted pipeline configuration can be executed with privileged credentials. Verify runner isolation, protected variables, pipeline source, merge request provenance and token permissions.</p>
+<h2 id="6-repository-and-release-governance">6. Repository and release governance</h2>
+<h3 id="application-repository">Application repository</h3>
+<ul>
+<li>Protected default branch.</li>
+<li>Short-lived feature branches.</li>
+<li>Passing MR pipeline and independent review.</li>
+<li>CODEOWNERS for CI, container build and security-sensitive paths.</li>
+<li>No production deployment credentials in untrusted jobs.</li>
+</ul>
+<h3 id="helm-repository">Helm repository</h3>
+<ul>
+<li>Versioned charts and review of templates.</li>
+<li>Lint/template tests and security checks.</li>
+<li>Restricted chart publication permissions.</li>
+<li>Pinned dependencies and chart provenance where supported.</li>
+</ul>
+<h3 id="gitops-repository">GitOps repository</h3>
+<ul>
+<li>Separate directories for environment desired state.</li>
+<li>Protected target branch with required Code Owner review for production paths where supported. Directories alone do not restrict repository reads. Use separate projects when read access must differ.</li>
+<li>Production image digests and chart versions pinned.</li>
+<li>Release approval distinct from application code approval.</li>
+<li>Argo CD Project restrictions and controlled production synchronization.</li>
+</ul>
+<p><strong>Production note:</strong> CODEOWNERS is not automatically an enforced approval rule on every GitLab tier. Verify the project actually requires the expected code-owner approval.</p>
+<h2 id="7-hands-on-lab--groupproject-access-and-permission-testing">7. Hands-on lab — group/project access and permission testing</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li>GitLab test instance or a disposable group where you have permission to manage memberships.</li>
+<li>A lab administrator, Developer A and Reporter B using separate authorized test sessions. The administrator can act as the independent reviewer for A if eligible. Use a separate reviewer if the policy requires one.</li>
+<li>An isolated runner accepting untagged jobs with a Docker or Kubernetes executor, no production credentials and no privileged access.</li>
+<li>Bash and Git for the branch exercise. Python 3.12 is optional for the inventory example.</li>
+<li>No production projects, secrets or real users should be modified.</li>
+<li>The lab assumes GitLab web UI; labels may vary by version.</li>
+</ul>
+<h3 id="step-a--create-a-disposable-group">Step A — Create a disposable group</h3>
+<p>Create a group such as <code>training-platform</code> with <strong>Private</strong> visibility.</p>
+<p>Create subgroups:</p>
+<pre class="text" tabindex="0"><code>training-platform/
+├── applications/
+├── helm-charts/
+└── gitops/</code></pre>
+<p>Create projects:</p>
+<pre class="text" tabindex="0"><code>training-platform/applications/demo-app
+training-platform/helm-charts/demo-app-chart
+training-platform/gitops/platform-environments</code></pre>
+<p>Keep all three projects private and initialize each with a README on <code>main</code>. If top-level group creation is restricted, use an authorized disposable training subgroup. Inspect all ancestors and shares before assigning roles. If either test account already has elevated access, use another clean training identity or record the exercise as blocked. Do not modify shared parent memberships.</p>
+<h3 id="step-b--configure-membership">Step B — Configure membership</h3>
+<ul>
+<li>Grant test user A <strong>Developer</strong> in <code>applications/demo-app</code>.</li>
+<li>Grant test user B <strong>Reporter</strong> in <code>applications/demo-app</code>.</li>
+<li>Do <strong>not</strong> grant either test user access to <code>gitops/platform-environments</code> unless needed for a specific read-only test.</li>
+<li>Keep group/project Owner access limited to the lab administrator.</li>
+</ul>
+<p>Inspect each project’s <strong>Members</strong> page. Record direct, inherited and shared routes. For the baseline, A and B should have direct access only to the application. Do not put either identity in the common parent.</p>
+<h3 id="step-c--protect-the-default-branch">Step C — Protect the default branch</h3>
+<p>In <code>applications/demo-app</code>, configure a protected <code>main</code> branch:</p>
+<ol type="1">
+<li>Under <strong>Settings → Repository → Branch rules</strong>, set <strong>Allowed to push and merge</strong> to <strong>No one</strong> explicitly. Set <strong>Allowed to merge</strong> to <strong>Maintainers</strong> and disable force pushes. Check overlapping wildcard and group rules because more permissive grants can apply.</li>
+<li>Require independent review. GitLab Free approvals are optional. On Premium or Ultimate configure a required approval rule, prevent author approval and confirm reviewer eligibility. Record any unavailable enforcement as unverified.</li>
+<li>As administrator, introduce the following root <code>.gitlab-ci.yml</code> through a setup MR. Use GitLab CI Lint, verify the MR pipeline, obtain review and merge. Confirm a passing default-branch pipeline. Keep existing protections intact.</li>
+</ol>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages: [validate]
+
+validate:
+  stage: validate
+  image: alpine:3.23
+  script:
+    - echo "Validating training repository"
+    - test -s README.md</code></pre>
+<ol start="4" type="1">
+<li>Under <strong>Settings → Merge requests</strong>, enable <strong>Pipelines must succeed</strong> and leave skipped pipelines disallowed. The training tag can move. Pin a reviewed image digest in production.</li>
+</ol>
+<h3 id="step-d--test-effective-permissions">Step D — Test effective permissions</h3>
+<p>Use separate authenticated sessions. Verify the account and the training project before each check. Never copy a token into a command, URL or evidence file.</p>
+<p><strong>Developer A.</strong> In a fresh workspace, replace the placeholder URL and stop on errors. Check that the remote is the private application project before pushing.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training-platform/applications/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git switch -c feature/ch006-access-check
+printf '\nTraining access check\n' &gt;&gt; README.md
+git add README.md
+git diff --cached --check
+git diff --cached</code></pre>
+<p>After reviewing the change, run the following from the same directory.</p>
+<pre class="bash" tabindex="0"><code>git commit -m "docs: exercise application review"
+git push -u origin feature/ch006-access-check</code></pre>
+<p>Open an MR to <code>main</code>. Check that the validation job runs. As the reviewer, inspect merge checks before approving. Observe the pipeline gate while pending and the approval gate after CI passes. If a state changes too quickly to observe, record it as unverified.</p>
+<p><strong>Read-only branch checks.</strong> Use the branches endpoint in Section 8 as each named user with an approved authenticated client. The response field <code>can_push</code> describes the caller. An administrator’s response cannot establish A’s or B’s rights. Use the existing feature branch for both identities.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Identity</th>
+<th>Application read</th>
+<th>Feature branch can_push</th>
+<th>main can_push</th>
+<th>Private GitOps read</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A, Developer</td>
+<td>Yes</td>
+<td>true</td>
+<td>false</td>
+<td>Denied</td>
+</tr>
+<tr class="even">
+<td>B, Reporter</td>
+<td>Yes</td>
+<td>false</td>
+<td>false</td>
+<td>Denied</td>
+</tr>
+</tbody>
+</table>
+</div><p>As B, open the README and confirm the MR cannot be merged by B. For both users, confirm the GitOps project is inaccessible using its verified URL. A 404 alone can mean an incorrect path. Have the administrator confirm that the same project exists, and verify each test session can still read the application. Authentication failures and network errors are inconclusive. These branch responses establish reported permissions only. Do not record a rejected push unless one occurred.</p>
+<p><strong>Inheritance exercise.</strong> After recording the baseline, grant B Reporter in the disposable <code>applications</code> subgroup only. Confirm the inherited membership before removing B’s direct application grant. If the UI does not allow duplicate grants, remove the direct grant first, verify loss of access, then grant Reporter in the subgroup. B should now be able to read the application through the subgroup while remaining unable to read the sibling GitOps project. Remove only the temporary subgroup grant and verify loss of application access in a fresh session. An existing local clone remains readable.</p>
+<h3 id="step-e--collect-evidence">Step E — Collect evidence</h3>
+<p>Capture:</p>
+<pre class="text" tabindex="0"><code>[ ] Group/subgroup/project hierarchy
+[ ] Private visibility settings
+[ ] Direct and inherited membership inventory
+[ ] Developer feature-branch push succeeds
+[ ] A and B show can_push=false on main
+[ ] B can read the application but cannot push the feature branch or merge
+[ ] B retains inherited read access and loses it after final removal
+[ ] Private GitOps access denied for unauthorized user
+[ ] Merge request approvals and pipeline status
+[ ] Runner scope and privileged token inventory</code></pre>
+<p>An unexpected permission grant is a failed test. Investigate inherited roles, shares and custom role permissions before proceeding.</p>
+<h3 id="step-f--cleanup">Step F — Cleanup</h3>
+<p>Close the training MR if it will not be merged. Remove the feature branch after review. Remove the remaining lab grants at their source, verify revocation and retain only sanitized evidence. Delete a disposable project or group only after confirming authorization, ownership and absence of shared dependencies.</p>
+<h2 id="8-optional-read-only-gitlab-api-inventory">8. Optional read-only GitLab API inventory</h2>
+<p>For authorized projects, an administrator may inventory project membership and protected branches using the GitLab REST API. Use a token with only the scopes required by your instance, and keep it out of terminal history, CI logs and shared files.</p>
+<p>Example endpoints (replace placeholders and authenticate through your approved secure method):</p>
+<pre class="text" tabindex="0"><code>GET /api/v4/projects/:id/members
+GET /api/v4/projects/:id/members/all
+GET /api/v4/projects/:id/repository/branches/:branch
+GET /api/v4/projects/:id/protected_branches
+GET /api/v4/projects/:id/access_tokens
+GET /api/v4/groups/:id/members
+GET /api/v4/groups/:id/members/all</code></pre>
+<p>Use the numeric ID of the relevant project or group. Encode the branch as one URL path segment, for example <code>feature%2Fch006-access-check</code>. For lists, follow the server’s next-page links until exhausted. Check every status code before parsing. An unavailable endpoint, insufficient access or incomplete pagination is an evidence gap.</p>
+<ul>
+<li><code>members</code> lists direct members. <code>members/all</code> adds inherited and visible invited memberships. Duplicate ancestor grants can collapse to the highest access level, so inspect the ancestor groups and shares to reconstruct the routes.</li>
+<li>The project access-token list covers project tokens only. Review group tokens, personal credentials, deploy tokens, deploy keys and job token permissions separately. Never publish raw membership or token inventories.</li>
+<li>Use the following offline example to compare two <strong>synthetic</strong> membership lists. It highlights accounts needing investigation. It cannot identify a particular ancestor, detect every equal-level grant or establish branch permissions.</li>
+</ul>
+<pre class="python" tabindex="0"><code>def compare_members(direct, effective):
+    def index(rows):
+        result = {}
+        for row in rows:
+            uid, level = row["id"], row["access_level"]
+            if type(uid) is not int or type(level) is not int or uid in result:
+                raise ValueError("Invalid or duplicate membership row")
+            result[uid] = level
+        return result
+
+    local = index(direct)
+    visible = index(effective)
+    if local.keys() - visible.keys():
+        raise ValueError("Recheck snapshot timing, visibility and pagination")
+    return {
+        "only_in_all": sorted(visible.keys() - local.keys()),
+        "different_level": sorted(
+            uid for uid in local if local[uid] != visible[uid]
+        ),
+    }
+
+
+if __name__ == "__main__":
+    direct = [{"id": 101, "access_level": 20}]
+    effective = [{"id": 101, "access_level": 30},
+                 {"id": 102, "access_level": 20}]
+    print(compare_members(direct, effective))</code></pre>
+<p>Expect 102 under <code>only_in_all</code> and 101 under <code>different_level</code>. For 101, investigate which path supplies Developer (30) instead of the direct Reporter (20). For 102, look for an indirect grant.</p>
+<h2 id="9-troubleshooting-runbook">9. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Unexpected repository access</td>
+<td>Inherited group membership or shared group</td>
+<td>Review <code>Members</code> and <code>members/all</code></td>
+</tr>
+<tr class="even">
+<td>Developer cannot push feature branch</td>
+<td>Role, branch rule, token scope</td>
+<td>Check effective permissions and push rules</td>
+</tr>
+<tr class="odd">
+<td>Developer can push to <code>main</code></td>
+<td>Branch protection misconfigured</td>
+<td>Verify allowed-to-push policy</td>
+</tr>
+<tr class="even">
+<td>CODEOWNERS not enforced</td>
+<td>Tier, file location, approval settings</td>
+<td>Confirm required approval rule</td>
+</tr>
+<tr class="odd">
+<td>Pipeline absent</td>
+<td>Event excluded or configuration invalid</td>
+<td>Inspect workflow rules and CI Lint</td>
+</tr>
+<tr class="even">
+<td>Job pending</td>
+<td>Runner unavailable or restricted</td>
+<td>Inspect runner tags, scope and protection</td>
+</tr>
+<tr class="odd">
+<td>Bot token can modify production</td>
+<td>Excessive role or token scope</td>
+<td>Revoke/rotate and reduce permissions</td>
+</tr>
+<tr class="even">
+<td>GitOps repo inaccessible to Argo CD</td>
+<td>Repository credential or project restriction</td>
+<td>Check repository credentials and Argo CD Project policy</td>
+</tr>
+<tr class="odd">
+<td>Access persists after removal</td>
+<td>Other inherited/share membership or active tokens</td>
+<td>Inventory all access paths; revoke as needed</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-acceptance-checklist">10. Production acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Groups and projects follow a documented ownership hierarchy.</label></li>
+<li><label><input type="checkbox">Sensitive projects are private by default.</label></li>
+<li><label><input type="checkbox">Identity lifecycle and MFA/SSO policies are enforced.</label></li>
+<li><label><input type="checkbox">Group inheritance and project shares are reviewed.</label></li>
+<li><label><input type="checkbox">Owner/Maintainer assignments are restricted and audited.</label></li>
+<li><label><input type="checkbox">Protected branch and tag rules are tested.</label></li>
+<li><label><input type="checkbox">CI runners and privileged variables are restricted to trusted jobs.</label></li>
+<li><label><input type="checkbox">Bot tokens have minimum scopes, expiration and rotation.</label></li>
+<li><label><input type="checkbox">Production GitOps permissions are separate from application development permissions.</label></li>
+<li><label><input type="checkbox">CODEOWNERS and required approvals are actually enforced.</label></li>
+<li><label><input type="checkbox">Argo CD and Kubernetes access controls are independently verified.</label></li>
+<li><label><input type="checkbox">Break-glass and access revocation procedures are documented and tested.</label></li>
+</ul>
+<h2 id="11-knowledge-checks">11. Knowledge checks</h2>
+<ol type="1">
+<li>Why can a user retain project access after being removed from direct membership?</li>
+<li>What is the difference between a GitLab group role and a protected-branch rule?</li>
+<li>Why is Developer access to source code not sufficient justification for production GitOps access?</li>
+<li>Why are CI/CD runner and token permissions part of repository administration?</li>
+<li>Why must CODEOWNERS approval enforcement be verified?</li>
+<li>What evidence proves that an access-control boundary is effective?</li>
+</ol>
+<h2 id="12-completion-criteria">12. Completion criteria</h2>
+<p><strong>Pass:</strong> You can create an authorized group/project hierarchy, verify inherited versus direct access, demonstrate application access, GitOps denial and the effect of removing inherited access using distinct test identities, enforce branch protections, and document a least-privilege release governance model.</p>
+<p>Keep the lab open if a required control is unverified. Distinguish observed operations, API-reported capabilities and manual review in the evidence record.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/user/permissions/">Roles and permissions</a></li>
+<li><a href="https://docs.gitlab.com/user/project/members/">Membership sources</a></li>
+<li><a href="https://docs.gitlab.com/user/public_access/">Visibility levels</a></li>
+<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">Branch rules</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">Approval tiers</a></li>
+<li><a href="https://docs.gitlab.com/user/project/codeowners/">Code Owners</a></li>
+<li><a href="https://docs.gitlab.com/api/project_members/">Project members API</a></li>
+<li><a href="https://docs.gitlab.com/api/protected_branches/">Protected branches API</a></li>
+<li><a href="https://docs.gitlab.com/api/project_access_tokens/">Project access tokens API</a></li>
+<li><a href="https://docs.gitlab.com/api/rest/">REST pagination and encoding</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/workflow/">Workflow rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/configure_runners/">Runner configuration</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/ci_job_token/">CI job tokens</a></li>
+<li><a href="https://docs.gitlab.com/user/project/merge_requests/auto_merge/">Pipeline merge checks</a></li>
+<li><a href="https://docs.gitlab.com/user/group/subgroups/">Subgroups</a></li>
+<li><a href="https://docs.gitlab.com/user/project/deploy_tokens/">Deploy tokens</a></li>
+<li><a href="https://docs.gitlab.com/user/project/deploy_keys/">Deploy keys</a></li>
+<li><a href="https://docs.gitlab.com/user/profile/service_accounts/">Service accounts</a></li>
+<li><a href="https://docs.gitlab.com/user/project/settings/project_access_tokens/">Project access tokens</a></li>
+<li><a href="https://docs.gitlab.com/user/group/settings/group_access_tokens/">Group access tokens</a></li>
+<li><a href="https://docs.gitlab.com/api/group_members/">Group members API</a></li>
+<li><a href="https://docs.gitlab.com/api/branches/">Branches API</a></li>
+<li><a href="https://docs.gitlab.com/user/project/members/sharing_projects_groups/">Group sharing and role limits</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint</a></li>
+</ul>
+<hr>
+<p><a href="../01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.html">← Previous · 005</a> · <a href="../index.html">GitOps index</a> · <a href="007-gitlab-protected-branches-tags-codeowners-approval-policies.html">Next · 007 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.md">Markdown source</a></footer></main></div></body></html>

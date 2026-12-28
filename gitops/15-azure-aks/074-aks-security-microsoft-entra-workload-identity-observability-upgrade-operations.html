@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 074 — AKS Security, Microsoft Entra Workload Identity, Observability and Upgrade Operations</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-security-and-operations-architecture">2. Security and operations architecture</a><a href="#3-threat-model">3. Threat model</a><a href="#4-microsoft-entra-and-azure-rbac">4. Microsoft Entra and Azure RBAC</a><a href="#5-aks-access-via-kubelogin">5. AKS access via kubelogin</a><a href="#6-kubernetes-rbac-baseline">6. Kubernetes RBAC baseline</a><a href="#7-workload-identity-architecture">7. Workload identity architecture</a><a href="#8-workload-identity-inventory">8. Workload identity inventory</a><a href="#9-federated-credential-creation">9. Federated credential creation</a><a href="#10-serviceaccount-and-pod-example">10. ServiceAccount and Pod example</a><a href="#11-azure-key-vault-and-secret-delivery">11. Azure Key Vault and secret delivery</a><a href="#12-key-vault-csi-secretproviderclass-example">12. Key Vault CSI SecretProviderClass example</a><a href="#13-azure-container-registry-security">13. Azure Container Registry security</a><a href="#14-pod-security-and-admission">14. Pod security and admission</a><a href="#15-network-isolation-and-private-api">15. Network isolation and private API</a><a href="#16-argo-cd-security-boundaries">16. Argo CD security boundaries</a><a href="#17-azure-activity-log-versus-aks-audit-logs">17. Azure Activity Log versus AKS audit logs</a><a href="#18-diagnostic-settings-and-log-categories">18. Diagnostic settings and log categories</a><a href="#19-azure-monitor-and-managed-prometheus">19. Azure Monitor and managed Prometheus</a><a href="#20-suggested-slos-and-alerts">20. Suggested SLOs and alerts</a><a href="#21-aks-upgrade-strategy">21. AKS upgrade strategy</a><a href="#22-version-inventory">22. Version inventory</a><a href="#23-node-image-and-add-on-upgrades">23. Node image and add-on upgrades</a><a href="#24-gitlab-upgrade-policy-gates">24. GitLab upgrade policy gates</a><a href="#25-lab-a--identity-and-rbac-inventory">25. Lab A — Identity and RBAC inventory</a><a href="#26-lab-b--read-only-access-and-denial">26. Lab B — Read-only access and denial</a><a href="#27-lab-c--workload-identity-federation">27. Lab C — Workload identity federation</a><a href="#28-lab-d--federation-failure-injection">28. Lab D — Federation failure injection</a><a href="#29-lab-e--key-vault-csi-access">29. Lab E — Key Vault CSI access</a><a href="#30-lab-f--acr-identity-and-signed-image">30. Lab F — ACR identity and signed image</a><a href="#31-lab-g--pod-security-admission">31. Lab G — Pod Security Admission</a><a href="#32-lab-h--argo-cd-security-boundary">32. Lab H — Argo CD security boundary</a><a href="#33-lab-i--aks-diagnostic-logs">33. Lab I — AKS diagnostic logs</a><a href="#34-lab-j--azure-activity-log-anomaly">34. Lab J — Azure Activity Log anomaly</a><a href="#35-lab-k--managed-prometheusgrafana">35. Lab K — Managed Prometheus/Grafana</a><a href="#36-lab-l--deprecated-api-scan">36. Lab L — Deprecated API scan</a><a href="#37-lab-m--node-image-rotation">37. Lab M — Node image rotation</a><a href="#38-lab-n--aks-control-plane-upgrade-rehearsal">38. Lab N — AKS control-plane upgrade rehearsal</a><a href="#39-lab-o--security-incident-recovery-capstone">39. Lab O — Security incident recovery capstone</a><a href="#40-troubleshooting--eighteen-scenarios">40. Troubleshooting — eighteen scenarios</a><a href="#41-runbook--aks-authorization-incident">41. Runbook — AKS authorization incident</a><a href="#42-runbook--workload-identity-and-key-vault-failure">42. Runbook — workload identity and Key Vault failure</a><a href="#43-runbook--audit-or-monitoring-outage">43. Runbook — audit or monitoring outage</a><a href="#44-runbook--failed-aks-upgrade">44. Runbook — failed AKS upgrade</a><a href="#45-runbook--compromised-managed-identity">45. Runbook — compromised managed identity</a><a href="#46-evidence-template">46. Evidence template</a><a href="#47-scored-operational-assessment">47. Scored operational assessment</a><a href="#48-final-acceptance-checklist">48. Final acceptance checklist</a><a href="#49-knowledge-check">49. Knowledge check</a><a href="#50-references">50. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-074--aks-security-microsoft-entra-workload-identity-observability-and-upgrade-operations">Chapter 074 — AKS Security, Microsoft Entra Workload Identity, Observability and Upgrade Operations</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 15:</strong> Azure Kubernetes Service (AKS)<br>
+<strong>Chapter:</strong> 074 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevSecOps, Kubernetes Administrators, Security Engineers</p>
+<blockquote>
+<p><strong>Safety:</strong> Perform security failure injection, role changes, policy enforcement and upgrades only in an approved staging AKS cluster. Never remove production break-glass access, disable audit logging, force node drains or change shared Key Vault policies during exercises. Control-plane downgrade is not a routine AKS recovery option.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After completing this chapter, you will:</p>
+<ol type="1">
+<li>Design least-privilege Microsoft Entra, Azure RBAC and Kubernetes authorization.</li>
+<li>Implement AKS Microsoft Entra Workload ID with federated identity credentials.</li>
+<li>Protect Azure Key Vault, ACR and managed identity access.</li>
+<li>Enforce workload admission, Pod security and GitOps security boundaries.</li>
+<li>Configure AKS diagnostic logs, Azure Activity Log and Azure Monitor.</li>
+<li>Build Prometheus/Grafana operational dashboards and alerts.</li>
+<li>Validate AKS Kubernetes, node-image and add-on upgrade compatibility.</li>
+<li>Troubleshoot authorization, identity, monitoring and upgrade failures.</li>
+<li>Execute incident recovery and document security acceptance evidence.</li>
+</ol>
+<h2 id="2-security-and-operations-architecture">2. Security and operations architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Operation</th>
+<th>Identity and control</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Retrieve user credentials</td>
+<td>Operator with Azure management permission on AKS</td>
+<td>Role assignments and approved sign-in</td>
+</tr>
+<tr class="even">
+<td>Call the API</td>
+<td>Entra authentication, configured authorizer and admission on applicable writes</td>
+<td>Kubernetes audit decision</td>
+</tr>
+<tr class="odd">
+<td>Pull an image</td>
+<td>Kubelet identity and ACR repository permissions</td>
+<td>Pod events and registry diagnostics</td>
+</tr>
+<tr class="even">
+<td>Read a vault secret</td>
+<td>ServiceAccount federation, managed identity and Key Vault authorization</td>
+<td>Token exchange result and vault audit</td>
+</tr>
+<tr class="odd">
+<td>Promote a release</td>
+<td>Protected GitLab review, Argo CD project and admission policy</td>
+<td>Source revision, verified digest and running workload</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Security model:</strong> Azure subscription permissions, AKS API authentication, Kubernetes authorization, Pod admission and Azure resource permissions are separate layers. A principal may authenticate successfully and still be correctly denied a Kubernetes or Azure operation.</p>
+<h2 id="3-threat-model">3. Threat model</h2>
+<p>Review the following threats:</p>
+<ul>
+<li>Compromised developer or CI identity.</li>
+<li>Overbroad Azure Contributor or Owner assignments.</li>
+<li>Unauthorized Kubernetes cluster-admin privileges.</li>
+<li>Federated identity credential subject mismatch or overly broad trust.</li>
+<li>Pods using legacy static service principal secrets.</li>
+<li>Key Vault secret exposure through manifests, logs or permissive RBAC.</li>
+<li>Privileged containers and unsafe host access.</li>
+<li>Unauthorized Argo CD project destinations or repositories.</li>
+<li>Public AKS API exposure or insecure ingress.</li>
+<li>Missing audit evidence and monitoring gaps.</li>
+<li>Deprecated Kubernetes APIs or incompatible controllers during upgrades.</li>
+<li>Excessive node disruption and failed stateful recovery.</li>
+</ul>
+<p>Apply preventive controls, detection, safe containment and documented recovery.</p>
+<h2 id="4-microsoft-entra-and-azure-rbac">4. Microsoft Entra and Azure RBAC</h2>
+<p>Use Microsoft Entra groups for human access, privileged identity management where available, MFA and short-lived role elevation. Scope Azure role assignments to the resource group or resource instead of the entire subscription wherever possible.</p>
+<p>Repeat the operator setup from <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> sections 5 and 17 in a private Bash session. Keep jq, the temporary kubeconfig, private71, k71 and the verified resource ID in scope. These examples assume the same private Azure RBAC cluster. Stop on identity, endpoint or TLS mismatches and keep tracing disabled.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target74() {
+  local live
+  live=$(private71) || return 1
+  [[ -n "$live" &amp;&amp; "$live" == "$host71" ]]
+}
+target74 || exit 1
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
+  --query '{aad:aadProfile,identity:identity,api:apiServerAccessProfile}' -o json
+for scope in "$rid" "$rid/namespaces/demo-staging"; do
+  az role assignment list --subscription "$sub" --scope "$scope" \
+    --include-inherited --query '[].{role:roleDefinitionName,principal:principalId,scope:scope}' -o table
+done</code></pre>
+<p>This inventories assignments at the two scopes and ancestors. Review nested groups, active elevations, custom roles and applicable conditions separately. Test effective access with the intended identity.</p>
+<p><strong>Do not treat Azure RBAC and Kubernetes RBAC as interchangeable.</strong> AKS can use Azure RBAC for Kubernetes authorization when enabled, but Kubernetes RBAC remains relevant for ServiceAccounts and controllers. Confirm the actual authorization mode.</p>
+<h2 id="5-aks-access-via-kubelogin">5. AKS access via kubelogin</h2>
+<p>Use a <strong>separate observer session</strong> with the approved observer account. Repeat the <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> setup but omit the operator-only node listing. Use user credentials and a fresh private kubeconfig. The Azure Kubernetes Service Cluster User Role permits credential retrieval. Separately scope Azure Kubernetes Service RBAC Reader to the demo-staging namespace. Check for broader inherited permissions. This example requires an English kubectl client.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+[[ "$operator" == "${APPROVED_OBSERVER_UPN:?required}" ]] || exit 1
+expect74() {
+  local expected=$1 reply rc=0
+  shift
+  reply=$(k71 auth can-i "$@") || rc=$?
+  case "$expected:$rc:$reply" in
+    yes:0:yes|no:1:no) return 0 ;;
+    *) echo "Unexpected permission or API error" &gt;&amp;2; return 1 ;;
+  esac
+}
+expect74 yes list pods -n demo-staging
+expect74 yes get deployments.apps -n demo-staging
+expect74 no get secrets -n demo-staging
+expect74 no create pods --subresource=exec -n demo-staging
+expect74 no patch deployments.apps -n demo-staging
+expect74 no list pods -n kube-system</code></pre>
+<p>Only an explicit expected decision counts. Investigate extra reason text, a timeout or authentication failure separately. These are access reviews. They do not retrieve Secret values or generate actual denied Secret requests. Remove the temporary file after testing and return to the operator session.</p>
+<p>A private cluster requires approved network and DNS connectivity. Avoid distributing long-lived admin kubeconfigs; test and audit emergency access separately.</p>
+<h2 id="6-kubernetes-rbac-baseline">6. Kubernetes RBAC baseline</h2>
+<p>This alternative illustrates an Entra-integrated cluster using native Kubernetes RBAC for human authorization. Replace the group placeholder with the Entra group object ID. Use the Azure role path in section 5 for the <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> human observer. Do not grant both paths just to make a check pass.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: app-observer
+  namespace: demo-staging
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-observer
+  namespace: demo-staging
+subjects:
+  - kind: Group
+    name: REPLACE_WITH_ENTRA_GROUP_OBJECT_ID
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: app-observer
+  apiGroup: rbac.authorization.k8s.io</code></pre>
+<p>The group must be mapped using the chosen authentication/authorization design. This example intentionally excludes Kubernetes Secrets.</p>
+<h2 id="7-workload-identity-architecture">7. Workload identity architecture</h2>
+<p>AKS Workload ID uses the cluster OIDC issuer and a federated identity credential to let a Kubernetes ServiceAccount exchange projected tokens for Microsoft Entra tokens. It avoids storing static service principal secrets in Pods.</p>
+<p>Key controls:</p>
+<ul>
+<li>Enable OIDC issuer and workload identity on AKS.</li>
+<li>Create dedicated user-assigned managed identity per trust boundary.</li>
+<li>Use exact issuer, audience and subject for federation.</li>
+<li>Annotate the Kubernetes ServiceAccount with the managed identity client ID.</li>
+<li>Label Pods for Azure Workload Identity webhook injection.</li>
+<li>Scope Azure permissions to required resources and actions.</li>
+<li>Confirm token exchange and negative authorization tests.</li>
+</ul>
+<h2 id="8-workload-identity-inventory">8. Workload identity inventory</h2>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target74 || exit 1
+issuer74() {
+  az aks show --subscription "$sub" -g "$rg" -n "$cluster" -o json |
+    jq -er --arg id "$rid" '
+      select((.id | ascii_downcase) == ($id | ascii_downcase) and
+        .oidcIssuerProfile.enabled == true and
+        .securityProfile.workloadIdentity.enabled == true) |
+      .oidcIssuerProfile.issuerUrl | select(type == "string" and startswith("https://") and length &gt; 8)'
+}
+issuer=$(issuer74)
+az identity list --subscription "$sub" -g "$rg" --query '[].{name:name,client:clientId,principal:principalId}' -o table
+k71 -n demo-staging get serviceaccounts</code></pre>
+<p>Use the actual OIDC issuer returned by the cluster. Do not guess issuer URL, tenant ID or identity client ID.</p>
+<h2 id="9-federated-credential-creation">9. Federated credential creation</h2>
+<p>Create a dedicated uami-demo-reader identity through reviewed IaC in the staging resource group. Obtain the approved client ID and exact issuer independently from the reviewed deployment outputs. Keep the issuer’s trailing slash. This Bash example prints the proposed command without writing to Azure.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target74 || exit 1
+current=$(issuer74)
+[[ "$current" == "$issuer" &amp;&amp; "$issuer" == "${APPROVED_ISSUER:?required}" ]] || exit 1
+identity=uami-demo-reader
+identity_id="/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/$identity"
+az identity show --subscription "$sub" -g "$rg" -n "$identity" -o json |
+  jq -e --arg id "$identity_id" --arg tenant "$tenant" --arg client "${APPROVED_CLIENT_ID:?required}" '
+    (.id | ascii_downcase) == ($id | ascii_downcase) and
+    .tenantId == $tenant and .clientId == $client and
+    (.principalId | type == "string" and length &gt; 0)' &gt;/dev/null
+printf '%q ' az identity federated-credential create --subscription "$sub" \
+  --name fic-demo-reader --identity-name "$identity" --resource-group "$rg" \
+  --issuer "$issuer" --subject system:serviceaccount:demo-staging:demo-reader \
+  --audiences api://AzureADTokenExchange
+printf '\n'</code></pre>
+<p>Inspect existing credentials before approval. Apply the reviewed configuration through its owner and verify the stored subject, issuer and audience. Allow for propagation and use a fresh test Pod. Use the identity’s client ID for SDK selection and its principal object ID for Azure role assignments. Restrict who can create workloads using this ServiceAccount or change the association.</p>
+<p>Federated credentials are trust configuration, not Azure resource authorization. Separately grant the minimum role needed for the target Key Vault, Storage account or other Azure resource.</p>
+<h2 id="10-serviceaccount-and-pod-example">10. ServiceAccount and Pod example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-reader
+  namespace: demo-staging
+  annotations:
+    azure.workload.identity/client-id: REPLACE_WITH_UAMI_CLIENT_ID
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-reader
+  namespace: demo-staging
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-reader
+  template:
+    metadata:
+      labels:
+        app: demo-reader
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: demo-reader
+      nodeSelector: {workload-tier: applications}
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reader
+          image: registry.example.internal/demo/reader@sha256:REPLACE_WITH_REAL_DIGEST
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]</code></pre>
+<p>Replace placeholders before use and ensure the container image supports non-root execution. Use an image with a supported Azure Identity SDK and a bounded synthetic read. Verify the intended credential path without logging tokens. The label opts the Pod into webhook mutation. Existing Pods need recreation after template or identity changes. Test the SDK flow separately from the CSI mount.</p>
+<h2 id="11-azure-key-vault-and-secret-delivery">11. Azure Key Vault and secret delivery</h2>
+<p>Preferred approaches include Secrets Store CSI Driver with Azure Key Vault provider, or an approved External Secrets Operator deployment using workload identity.</p>
+<p>Security requirements:</p>
+<ul>
+<li>No Key Vault secret values in Git, Terraform outputs or CI logs.</li>
+<li>Scoped Key Vault RBAC permissions.</li>
+<li>Rotation and application reload behavior tested.</li>
+<li>Kubernetes Secret synchronization enabled only when needed.</li>
+<li>Private endpoint and DNS connectivity validated.</li>
+<li>Audit and alert on unusual secret access.</li>
+</ul>
+<p><strong>Important:</strong> CSI-mounted secrets and synchronized Kubernetes Secrets have different exposure and lifecycle risks. Kubernetes Secret RBAC remains necessary when synchronization is enabled.</p>
+<h2 id="12-key-vault-csi-secretproviderclass-example">12. Key Vault CSI SecretProviderClass example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: demo-kv
+  namespace: demo-staging
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: REPLACE_WITH_UAMI_CLIENT_ID
+    keyvaultName: REPLACE_WITH_KEY_VAULT_NAME
+    tenantId: REPLACE_WITH_TENANT_ID
+    objects: |
+      array:
+        - |
+          objectName: demo-synthetic-secret
+          objectType: secret</code></pre>
+<p>Install the supported driver and Azure provider first. In a dedicated Azure RBAC vault, grant the test managed identity Key Vault Secrets User for the approved synthetic secret scope. Key Vault Reader alone cannot read the secret value. Verify vault DNS and network access from the provider. The example assumes the vault and managed identity share a tenant.</p>
+<p>Save the section 10 objects as reader.yaml and the class as vault.yaml. The following Kustomize overlay adds a read-only mount. Use it only in the CSI lab. Save the first block as mount.yaml and the second as kustomization.yaml.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-reader
+  namespace: demo-staging
+spec:
+  template:
+    spec:
+      containers:
+        - name: reader
+          volumeMounts:
+            - name: vault
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: vault
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: demo-kv</code></pre>
+<pre class="yaml" tabindex="0"><code>apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [reader.yaml, vault.yaml]
+patches:
+  - path: mount.yaml</code></pre>
+<p>Render with kustomize build . and replace all placeholders through reviewed configuration before sync. Verify the same client ID in both objects. The Azure provider uses the class clientID for this CSI flow. The annotation and Pod label also support the SDK example. No secretObjects synchronization is configured. Verify the mounted file /mnt/secrets-store/demo-synthetic-secret is readable using a Boolean application check. Never print or archive its contents.</p>
+<p>Enable supported autorotation before testing. Compare a nonsecret version identifier in SecretProviderClassPodStatus with the application reload event. Watch the mounted directory and reopen changed files. Avoid subPath for rotating content. Environment variables populated from a synchronized Secret require a Pod restart.</p>
+<h2 id="13-azure-container-registry-security">13. Azure Container Registry security</h2>
+<p>Grant the AKS kubelet identity approved pull permissions under the ACR registry's authorization mode. For registry RBAC use AcrPull. For RBAC Registry + ABAC Repository Permissions use Container Registry Repository Reader with the intended repository condition and avoid attach-acr. Restrict push permissions to protected CI identity. Scan, sign and deploy immutable image digests.</p>
+<p>Never use the ACR admin account for ordinary workloads. Review ACR private networking, DNS and image-pull troubleshooting separately from application workload identity.</p>
+<h2 id="14-pod-security-and-admission">14. Pod security and admission</h2>
+<p>Use Pod Security Admission, Azure Policy for AKS where supported, and approved policy-as-code controllers such as Gatekeeper or Kyverno.</p>
+<p>Use a new disposable namespace. The v1.33 labels are a reproducible example. Match the reviewed policy minor for the cluster under test and preserve existing enforcement elsewhere.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: Namespace
+metadata:
+  name: admission-lab-74
+  labels:
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.33
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.33</code></pre>
+<p>Start in warn/audit, then validate and selectively enforce. System controllers may require documented exceptions. Pod Security Admission is not an image signature verifier; configure an appropriate admission integration for image trust.</p>
+<h2 id="15-network-isolation-and-private-api">15. Network isolation and private API</h2>
+<p>Keep the AKS API private where required, validate private DNS and approved operator connectivity, enforce supported NetworkPolicy, and restrict Azure egress through approved routes.</p>
+<p>NetworkPolicy manifests do not provide enforcement unless the installed AKS network dataplane supports and enables it. Test both allowed and denied traffic.</p>
+<h2 id="16-argo-cd-security-boundaries">16. Argo CD security boundaries</h2>
+<p>Separate platform and application AppProjects. Restrict repository sources, destinations, cluster-scoped resource types and privileged namespace access. Protect Argo CD credentials and require GitLab CODEOWNERS approval for security-sensitive manifests.</p>
+<p>Do not let application teams modify admission policy, cluster-admin RBAC or shared workload identity associations through an unrestricted AppProject.</p>
+<h2 id="17-azure-activity-log-versus-aks-audit-logs">17. Azure Activity Log versus AKS audit logs</h2>
+<p>Azure Activity Log records Azure control-plane events, such as role assignments and resource changes. Kubernetes audit logs record Kubernetes API activity when configured through AKS diagnostics. They are complementary.</p>
+<p>Capture logs to an approved Log Analytics workspace or central archive with encryption, retention, access controls and alert routing.</p>
+<h2 id="18-diagnostic-settings-and-log-categories">18. Diagnostic settings and log categories</h2>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target74 || exit 1
+az monitor diagnostic-settings categories list --subscription "$sub" --resource "$rid" -o table
+az monitor diagnostic-settings list --subscription "$sub" --resource "$rid" -o json</code></pre>
+<p>For a resource-specific Log Analytics destination, collect kube-audit for read and write evidence. AKSAuditAdmin excludes get and list. Use this query against AKSAudit with the exact cluster resource ID and drill window. Legacy AzureDiagnostics export needs a different query.</p>
+<pre class="kusto" tabindex="0"><code>let clusterId = "REPLACE_WITH_AKS_RESOURCE_ID";
+AKSAudit
+| where TimeGenerated &gt; ago(30m) and _ResourceId =~ clusterId
+| where Stage == "ResponseComplete" and Verb in ("get", "list")
+| extend Code = toint(ResponseStatus.code)
+| where Code in (200, 403)
+| project TimeGenerated, AuditId, Verb, Code, Resource=tostring(ObjectRef.resource)
+| order by TimeGenerated desc</code></pre>
+<p>Correlate the request time and audit ID with the known test identity using restricted evidence. A matching status alone is insufficient. Use Key Vault data-plane audit events for secret access and Entra sign-in evidence for token exchange. Azure Activity Log covers management changes such as role assignment creation.</p>
+<p>AKS log categories and resource-specific table support vary. Inspect available categories and configure through approved Terraform or Azure Policy rather than assuming a fixed set. Avoid exposing tokens or sensitive request metadata in log exports.</p>
+<h2 id="19-azure-monitor-and-managed-prometheus">19. Azure Monitor and managed Prometheus</h2>
+<pre class="text" tabindex="0"><code>AKS diagnostics -&gt; Log Analytics -&gt; audit/security queries
+Azure Activity Log -&gt; central activity archive
+Container Insights -&gt; node/Pod/container telemetry
+Managed Prometheus -&gt; Kubernetes and controller metrics
+Azure Managed Grafana -&gt; SRE dashboards
+Argo CD metrics -&gt; GitOps reconciliation alerts
+Application traces -&gt; latency/error SLOs</code></pre>
+<p>Validate supported metrics and scrape configuration before deploying alerts. Configure collection cost budgets and cardinality controls.</p>
+<h2 id="20-suggested-slos-and-alerts">20. Suggested SLOs and alerts</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Indicator</th>
+<th>Alert condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>AKS API</td>
+<td>Reachability/auth failures</td>
+<td>Sustained operational failure</td>
+</tr>
+<tr class="even">
+<td>Nodes</td>
+<td>Ready capacity by pool/AZ</td>
+<td>Critical pool below safe floor</td>
+</tr>
+<tr class="odd">
+<td>Workload identity</td>
+<td>Token exchange/authorization</td>
+<td>Sustained AccessDenied</td>
+</tr>
+<tr class="even">
+<td>Key Vault</td>
+<td>Secret fetch success/latency</td>
+<td>Application credential unavailable</td>
+</tr>
+<tr class="odd">
+<td>CoreDNS</td>
+<td>DNS errors/latency</td>
+<td>Sustained resolution failures</td>
+</tr>
+<tr class="even">
+<td>Ingress</td>
+<td>Healthy endpoints/5xx</td>
+<td>User-impacting failure</td>
+</tr>
+<tr class="odd">
+<td>Storage</td>
+<td>PVC mount/provisioning</td>
+<td>Sustained attach or mount failure</td>
+</tr>
+<tr class="even">
+<td>Argo CD</td>
+<td>Sync/health/reconciliation</td>
+<td>Prolonged Degraded/OutOfSync</td>
+</tr>
+<tr class="odd">
+<td>Upgrades</td>
+<td>Version skew and node readiness</td>
+<td>Failed node image rollout</td>
+</tr>
+</tbody>
+</table>
+</div><p>Set actual numeric objectives based on application service tier and measured baselines.</p>
+<h3 id="alert-example">Alert example</h3>
+<p>This Prometheus rule file assumes a single cluster, one-minute evaluation and a continuously deployed two-replica demo-reader. Confirm the metric and labels are actually collected. Scope by cluster in shared workspaces. Retire or adjust these rules with the workload.</p>
+<pre class="yaml" tabindex="0"><code>groups:
+  - name: aks-reader
+    interval: 1m
+    rules:
+      - alert: ReaderUnavailable
+        expr: max(kube_deployment_status_replicas_available{namespace="demo-staging",deployment="demo-reader"}) &lt; 2
+        for: 5m
+        labels: {severity: warning}
+      - alert: ReaderMetricAbsent
+        expr: absent(kube_deployment_status_replicas_available{namespace="demo-staging",deployment="demo-reader"})
+        for: 5m
+        labels: {severity: warning}</code></pre>
+<p>Run promtool check rules and promtool test rules before converting to the supported managed rule-group format. Missing data can indicate a collection gap or a deleted Deployment. For unavailable replicas inspect Pod events and mount failures. Neither alert establishes whether the application loaded a rotated secret. Track that separately with a nonsecret application status.</p>
+<h2 id="21-aks-upgrade-strategy">21. AKS upgrade strategy</h2>
+<ol type="1">
+<li>Review supported Kubernetes target versions and maintenance policy.</li>
+<li>Inventory deprecated APIs and installed CRDs/webhooks.</li>
+<li>Validate Azure CNI, CoreDNS, CSI, ingress, Argo CD and policy controllers.</li>
+<li>Verify backup and application restore.</li>
+<li>Check node pool surge capacity and PodDisruptionBudgets.</li>
+<li>Rehearse a staged upgrade in nonproduction.</li>
+<li>Advance the control plane first, then rotate eligible pools in controlled batches. For supported non-LTS clusters advance one minor at a time. Only consider an LTS skip when offered by AKS and validated against version skew and all dependencies.</li>
+<li>Validate workload identity, DNS, storage and ingress.</li>
+<li>Soak and measure SLOs before production promotion.</li>
+<li>Record forward recovery; do not assume control-plane downgrade.</li>
+</ol>
+<h2 id="22-version-inventory">22. Version inventory</h2>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target74 || exit 1
+az aks show --subscription "$sub" -g "$rg" -n "$cluster" \
+  --query '{requested:kubernetesVersion,current:currentKubernetesVersion,state:provisioningState}' -o json
+az aks get-upgrades --subscription "$sub" -g "$rg" -n "$cluster" -o json
+az aks nodepool list --subscription "$sub" -g "$rg" --cluster-name "$cluster" \
+  --query '[].{pool:name,requested:orchestratorVersion,current:currentOrchestratorVersion,image:nodeImageVersion,state:provisioningState,surge:upgradeSettings.maxSurge}' -o json
+k71 version
+k71 get nodes -o wide
+k71 get pdb -A
+k71 get apiservices
+k71 get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pre>
+<p>Treat missing current versions, unhealthy pools or unresolved skew as review blockers. Compare live kubelet versions and approved target builds. The private71 helper expects Succeeded. Monitor active or failed operations through the separately verified Azure management path, then rerun preflight after recovery. Do not rely on a static version compatibility table. Use the selected AKS region, Kubernetes release, Azure CLI version and supported controller matrix.</p>
+<h2 id="23-node-image-and-add-on-upgrades">23. Node image and add-on upgrades</h2>
+<p>Node image upgrades are distinct from control-plane minor upgrades. Verify OS image, kernel, CNI, CSI and runtime compatibility. Drain safely with surge capacity, readiness checks, topology spread and PDBs.</p>
+<p>PDBs limit voluntary eviction, not all node failures. A restrictive PDB can block planned upgrades. Never force-drain production Pods solely to make a change appear successful.</p>
+<h2 id="24-gitlab-upgrade-policy-gates">24. GitLab upgrade policy gates</h2>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+stages: [validate, compatibility, report]
+
+validate:
+  stage: validate
+  image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/validate-kubernetes-manifests.sh
+    - ./ci/check-deprecated-apis.sh
+    - test -s validation.json
+  artifacts:
+    paths: [validation.json]
+    expire_in: 1 day
+
+compatibility:
+  stage: compatibility
+  image: registry.example.internal/ci/azure-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/check-aks-version-and-addon-compatibility.sh
+    - ./ci/check-workload-identity-policy.sh
+    - test -s compatibility.json
+  artifacts:
+    paths: [compatibility.json]
+    expire_in: 1 day
+
+report:
+  stage: report
+  needs: [validate, compatibility]
+  image: registry.example.internal/ci/report-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/generate-upgrade-readiness-report.sh validation.json compatibility.json &gt; readiness.md
+    - test -s readiness.md
+  artifacts:
+    paths: [readiness.md]
+    expire_in: 1 day</code></pre>
+<p>Run untrusted merge requests on isolated runners without Azure credentials. Use redacted, independently collected inventory. The two check stages must write the named JSON artifacts. Reject stale or mismatched cluster, revision or target evidence and require a passing verdict for every required check. File size checks alone only confirm output exists. Images and scripts are placeholders to be implemented and pinned. A passing pipeline does not authorize an unreviewed production control-plane upgrade.</p>
+<p>Before each drill, record the target, baseline, stop thresholds, recovery owner, time and budget. Stop on unexpected privilege, shared impact or missing audit coverage. Restore the approved state, revoke temporary access, verify fresh sessions and account for previously issued tokens. Mark simulations and unexecuted tests separately.</p>
+<h2 id="25-lab-a--identity-and-rbac-inventory">25. Lab A — Identity and RBAC inventory</h2>
+<ol type="1">
+<li>Verify tenant, subscription and AKS context.</li>
+<li>Inventory Azure role assignments and AKS authorization mode.</li>
+<li>Review Microsoft Entra groups and privileged role eligibility.</li>
+<li>Inspect Kubernetes ClusterRoles and RoleBindings.</li>
+<li>Identify access to Secrets and cluster-scoped resources.</li>
+<li>Archive redacted baseline.</li>
+</ol>
+<p><strong>Pass:</strong> privileged access is scoped and documented.</p>
+<h2 id="26-lab-b--read-only-access-and-denial">26. Lab B — Read-only access and denial</h2>
+<ol type="1">
+<li>Create approved staging observer identity.</li>
+<li>Grant only required Azure/Kubernetes permissions.</li>
+<li>Verify permitted Pod read.</li>
+<li>Run the authorization reviews in section 5 without fetching a Secret or mutating a workload.</li>
+<li>For an actual 403 request a known harmless synthetic ConfigMap outside the observer namespace, discard the response body and verify the matching read audit event.</li>
+<li>Revoke test access.</li>
+</ol>
+<p><strong>Pass:</strong> least privilege is proven.</p>
+<h2 id="27-lab-c--workload-identity-federation">27. Lab C — Workload identity federation</h2>
+<ol type="1">
+<li>Create user-assigned managed identity.</li>
+<li>Retrieve AKS OIDC issuer.</li>
+<li>Configure exact ServiceAccount federated subject.</li>
+<li>Deploy labeled synthetic workload.</li>
+<li>Verify authorized Azure API read.</li>
+<li>Test unrelated ServiceAccount denial.</li>
+</ol>
+<p><strong>Pass:</strong> no static Azure client secret is used.</p>
+<h2 id="28-lab-d--federation-failure-injection">28. Lab D — Federation failure injection</h2>
+<ol type="1">
+<li>Record working identity baseline.</li>
+<li>In a dedicated test identity with no other workload dependencies, replace the subject with a reserved unused test subject under a timed rollback. Block other workloads from assuming it.</li>
+<li>Start a fresh test Pod and confirm token exchange failure, distinguishing cached access and network failure.</li>
+<li>Inspect issuer, audience, subject and client ID.</li>
+<li>Restore exact trust.</li>
+<li>Verify recovery.</li>
+</ol>
+<p><strong>Pass:</strong> trust errors are diagnosable without broadening permissions.</p>
+<h2 id="29-lab-e--key-vault-csi-access">29. Lab E — Key Vault CSI access</h2>
+<ol type="1">
+<li>Deploy approved CSI driver/provider.</li>
+<li>Create synthetic Key Vault secret.</li>
+<li>Grant scoped secret read to test identity.</li>
+<li>Render the section 12 overlay and mount through the SecretProviderClass. Check both replicas without exposing the value.</li>
+<li>Verify unauthorized Pod cannot retrieve secret.</li>
+<li>Rotate synthetic value and test reload.</li>
+</ol>
+<p><strong>Pass:</strong> Key Vault access and rotation are controlled.</p>
+<h2 id="30-lab-f--acr-identity-and-signed-image">30. Lab F — ACR identity and signed image</h2>
+<ol type="1">
+<li>Verify registry authorization mode.</li>
+<li>Configure kubelet pull permission.</li>
+<li>Push signed synthetic digest-pinned image.</li>
+<li>Verify successful deployment.</li>
+<li>Test a denied repository with a valid uncached signed image. Separately test unsigned Pod admission with server-side dry run. Record the specific reason in each case.</li>
+<li>Restore approved artifact.</li>
+</ol>
+<p><strong>Pass:</strong> pull and admission controls operate independently.</p>
+<h2 id="31-lab-g--pod-security-admission">31. Lab G — Pod Security Admission</h2>
+<ol type="1">
+<li>Enable Pod Security Admission warn/audit.</li>
+<li>Deploy compliant non-root synthetic Pod.</li>
+<li>Compare compliant and privileged Pod fixtures using server-side dry run.</li>
+<li>Inspect warnings and policy audit.</li>
+<li>Add restricted enforce and matching enforce-version labels to the disposable namespace after review. Repeat both dry runs and require the expected policy rejection only for the unsafe fixture.</li>
+<li>Record exception policy.</li>
+</ol>
+<p><strong>Pass:</strong> risky Pod settings are rejected in enforced scope.</p>
+<h2 id="32-lab-h--argo-cd-security-boundary">32. Lab H — Argo CD security boundary</h2>
+<ol type="1">
+<li>Create restricted staging AppProject.</li>
+<li>Register approved GitOps repository.</li>
+<li>Deploy permitted namespaced application.</li>
+<li>Attempt unauthorized cluster-scoped resource.</li>
+<li>Confirm Argo CD denial.</li>
+<li>Restore reviewed policy.</li>
+</ol>
+<p><strong>Pass:</strong> application teams cannot bypass platform boundaries.</p>
+<h2 id="33-lab-i--aks-diagnostic-logs">33. Lab I — AKS diagnostic logs</h2>
+<ol type="1">
+<li>Enable approved AKS audit/diagnostic categories.</li>
+<li>Generate authorized and denied Kubernetes API calls.</li>
+<li>Locate events in Log Analytics.</li>
+<li>Verify retention and access restrictions.</li>
+<li>Measure ingestion delay.</li>
+<li>Preserve redacted evidence.</li>
+</ol>
+<p><strong>Pass:</strong> Kubernetes API activity is auditable.</p>
+<h2 id="34-lab-j--azure-activity-log-anomaly">34. Lab J — Azure Activity Log anomaly</h2>
+<ol type="1">
+<li>Perform approved staging Azure role assignment change.</li>
+<li>Locate Activity Log record.</li>
+<li>Trigger synthetic detection for unexpected role elevation.</li>
+<li>Verify alert delivery.</li>
+<li>Revert test assignment.</li>
+<li>Document incident workflow.</li>
+</ol>
+<p><strong>Pass:</strong> privileged Azure changes are detectable.</p>
+<h2 id="35-lab-k--managed-prometheusgrafana">35. Lab K — Managed Prometheus/Grafana</h2>
+<ol type="1">
+<li>Configure approved collection.</li>
+<li>Verify node, Pod, CoreDNS and Argo CD targets.</li>
+<li>Create capacity and reconciliation dashboards.</li>
+<li>Generate synthetic Pod failure.</li>
+<li>Confirm alert routing.</li>
+<li>Review retention and cost.</li>
+</ol>
+<p><strong>Pass:</strong> operational failures are visible.</p>
+<h2 id="36-lab-l--deprecated-api-scan">36. Lab L — Deprecated API scan</h2>
+<ol type="1">
+<li>Inventory Kubernetes manifests and CRDs.</li>
+<li>Select a supported target AKS version.</li>
+<li>Run deprecation scanner.</li>
+<li>Introduce synthetic deprecated API fixture.</li>
+<li>Confirm GitLab validation fails.</li>
+<li>Migrate fixture to supported API.</li>
+</ol>
+<p><strong>Pass:</strong> compatibility blockers are caught before upgrade.</p>
+<h2 id="37-lab-m--node-image-rotation">37. Lab M — Node image rotation</h2>
+<ol type="1">
+<li>Check system/user node pool health.</li>
+<li>Verify PDBs and surge capacity.</li>
+<li>Initiate approved staging node image upgrade.</li>
+<li>Observe cordon, drain and replacement.</li>
+<li>Validate storage mounts and workload SLO.</li>
+<li>Record rollback/forward repair.</li>
+</ol>
+<p><strong>Pass:</strong> node image rotation preserves required availability.</p>
+<h2 id="38-lab-n--aks-control-plane-upgrade-rehearsal">38. Lab N — AKS control-plane upgrade rehearsal</h2>
+<ol type="1">
+<li>Review available target version and compatibility.</li>
+<li>Validate backups, add-ons, webhooks and node pools.</li>
+<li>Approve staging upgrade.</li>
+<li>Observe Azure upgrade status.</li>
+<li>Update compatible node pools/add-ons as planned.</li>
+<li>Test identity, DNS, ingress, storage and GitOps.</li>
+</ol>
+<p><strong>Pass:</strong> staging upgrade is operationally verified.</p>
+<h2 id="39-lab-o--security-incident-recovery-capstone">39. Lab O — Security incident recovery capstone</h2>
+<ol type="1">
+<li>Simulate wrong workload identity federation.</li>
+<li>Simulate a separate Argo CD admission denial.</li>
+<li>Correlate AKS audit, Azure Activity Log and app logs.</li>
+<li>Restore reviewed IAM and GitOps configuration.</li>
+<li>Verify authorized/denied access and application health.</li>
+<li>Measure detection and recovery time.</li>
+</ol>
+<p><strong>Pass:</strong> security recovery is traceable and least-privileged.</p>
+<h2 id="40-troubleshooting--eighteen-scenarios">40. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>kubectl authentication fails</td>
+<td>Tenant/kubelogin/token</td>
+<td>Verify Entra identity</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>kubectl Forbidden</td>
+<td>Azure/Kubernetes RBAC</td>
+<td>Correct scoped access</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Azure role assignment ineffective</td>
+<td>Wrong scope/propagation</td>
+<td>Verify principal and scope</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Workload token exchange fails</td>
+<td>OIDC subject/audience</td>
+<td>Repair federation</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Workload Azure API AccessDenied</td>
+<td>Missing resource role</td>
+<td>Grant minimum permission</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Key Vault CSI mount fails</td>
+<td>Identity/DNS/provider</td>
+<td>Inspect CSI and Key Vault</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Key Vault rotation not reflected</td>
+<td>Rotation/reload behavior</td>
+<td>Repair refresh path</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>ACR ImagePullBackOff</td>
+<td>Kubelet identity/ACR mode</td>
+<td>Restore pull permission</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Privileged Pod admitted</td>
+<td>Policy enforcement gap</td>
+<td>Fix admission scope</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Argo CD sync denied</td>
+<td>AppProject/admission</td>
+<td>Correct reviewed manifest</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>AKS audit logs missing</td>
+<td>Diagnostics/export</td>
+<td>Restore logging</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Azure role change not alerted</td>
+<td>Activity Log rule</td>
+<td>Repair detection</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Prometheus targets missing</td>
+<td>Scrape configuration</td>
+<td>Restore metrics</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Alert noise</td>
+<td>Threshold/cardinality</td>
+<td>Tune alerts</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Upgrade blocked</td>
+<td>Deprecated APIs/webhooks</td>
+<td>Migrate compatibility</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Node rotation stalls</td>
+<td>PDB/surge capacity</td>
+<td>Restore headroom</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>CSI/ingress fails post-upgrade</td>
+<td>Add-on incompatibility</td>
+<td>Restore supported version</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Workload degraded post-upgrade</td>
+<td>Runtime/API behavior</td>
+<td>Forward repair or replacement</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="41-runbook--aks-authorization-incident">41. Runbook — AKS authorization incident</h2>
+<ol type="1">
+<li>Identify affected identity, tenant and cluster.</li>
+<li>Check Microsoft Entra authentication and kubelogin.</li>
+<li>Review Azure role scope and AKS authorization mode.</li>
+<li>Inspect Kubernetes RBAC and audit logs.</li>
+<li>Restore only required access through approved IaC.</li>
+<li>Verify denied excessive permissions.</li>
+<li>Record incident evidence and owner.</li>
+</ol>
+<h2 id="42-runbook--workload-identity-and-key-vault-failure">42. Runbook — workload identity and Key Vault failure</h2>
+<ol type="1">
+<li>Identify ServiceAccount, managed identity and Key Vault.</li>
+<li>Verify OIDC issuer, audience, subject and Pod label.</li>
+<li>Inspect CSI provider and token exchange errors.</li>
+<li>Check Azure resource role assignments and private DNS.</li>
+<li>Restore scoped trust/permissions.</li>
+<li>Verify secret retrieval and rotation.</li>
+<li>Preserve audit trail.</li>
+</ol>
+<h2 id="43-runbook--audit-or-monitoring-outage">43. Runbook — audit or monitoring outage</h2>
+<ol type="1">
+<li>Identify missing AKS diagnostics, Activity Log or metrics.</li>
+<li>Inspect diagnostic settings and collection health.</li>
+<li>Verify workspace permissions, routing and ingestion.</li>
+<li>Restore logging without exposing secret values.</li>
+<li>Generate synthetic event.</li>
+<li>Confirm alert delivery and retention.</li>
+<li>Document coverage gap and corrective action.</li>
+</ol>
+<h2 id="44-runbook--failed-aks-upgrade">44. Runbook — failed AKS upgrade</h2>
+<ol type="1">
+<li>Freeze concurrent platform changes.</li>
+<li>Inspect AKS operation status and version compatibility.</li>
+<li>Check deprecated APIs, admission webhooks and node pools.</li>
+<li>Restore compatible CSI/CNI/ingress/controller components.</li>
+<li>Validate workloads, storage and GitOps.</li>
+<li>Plan supported forward remediation or replacement cluster.</li>
+<li>Do not assume control-plane downgrade.</li>
+<li>Record RCA and preventive tests.</li>
+</ol>
+<h2 id="45-runbook--compromised-managed-identity">45. Runbook — compromised managed identity</h2>
+<ol type="1">
+<li>Contain affected workload and federated trust.</li>
+<li>Review Azure Activity Log, Key Vault audit and AKS audit.</li>
+<li>Remove unauthorized assignments or credentials under incident authority. Block new exchanges and contain access at the resource boundary. Existing tokens and cached permissions may persist. Verify containment before reopening traffic.</li>
+<li>Rotate affected secrets and restore approved identity.</li>
+<li>Redeploy signed artifact through protected GitOps MR.</li>
+<li>Validate authorization boundaries and application SLO.</li>
+<li>Document blast radius and long-term remediation.</li>
+</ol>
+<h2 id="46-evidence-template">46. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change/incident ID:
+Azure tenant, subscription and AKS cluster:
+Microsoft Entra access and PIM evidence:
+Azure/Kubernetes RBAC authorization tests:
+OIDC issuer and federated credential subject:
+Managed identity client ID (nonsecret):
+Key Vault access/rotation evidence:
+ACR pull and image verification:
+Admission and Argo CD AppProject revision:
+AKS diagnostic/Activity Log evidence:
+Prometheus/Grafana targets and alerts:
+AKS, node image and add-on versions:
+Deprecated API scan:
+Upgrade duration and application SLO:
+Recovery time and approver:</code></pre>
+<h2 id="47-scored-operational-assessment">47. Scored operational assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Entra authentication and least-privilege RBAC</td>
+<td style="text-align: right;">20</td>
+<td>Allowed/denied tests</td>
+</tr>
+<tr class="even">
+<td>Workload identity and Key Vault</td>
+<td style="text-align: right;">20</td>
+<td>Federation and rotation</td>
+</tr>
+<tr class="odd">
+<td>Admission, ACR and GitOps security</td>
+<td style="text-align: right;">20</td>
+<td>Policy and artifact verification</td>
+</tr>
+<tr class="even">
+<td>Audit logs, monitoring and alerting</td>
+<td style="text-align: right;">20</td>
+<td>Synthetic event evidence</td>
+</tr>
+<tr class="odd">
+<td>Upgrade compatibility and recovery</td>
+<td style="text-align: right;">15</td>
+<td>Rehearsal and node rotation</td>
+</tr>
+<tr class="even">
+<td>Documentation and ownership</td>
+<td style="text-align: right;">5</td>
+<td>Evidence packet</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failure: unscoped admin, exposed static credentials, unauthorized Key Vault read, missing security audit coverage, or unsupported upgrade without recovery planning.</p>
+<h2 id="48-final-acceptance-checklist">48. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Microsoft Entra and Azure RBAC reviewed.</label></li>
+<li><label><input type="checkbox">Kubernetes RBAC and break-glass procedures tested.</label></li>
+<li><label><input type="checkbox">Workload identity federation scoped to exact ServiceAccount.</label></li>
+<li><label><input type="checkbox">Key Vault access and rotation validated.</label></li>
+<li><label><input type="checkbox">ACR pull and signed digest enforcement verified.</label></li>
+<li><label><input type="checkbox">Pod security and admission controls tested.</label></li>
+<li><label><input type="checkbox">Argo CD AppProject restrictions enforced.</label></li>
+<li><label><input type="checkbox">AKS diagnostic and Azure Activity logs functioning.</label></li>
+<li><label><input type="checkbox">Managed Prometheus/Grafana alerts validated.</label></li>
+<li><label><input type="checkbox">Deprecated API scan and add-on compatibility approved.</label></li>
+<li><label><input type="checkbox">Node image and control-plane upgrade rehearsed.</label></li>
+<li><label><input type="checkbox">Fifteen hands-on labs completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Five production runbooks validated.</label></li>
+<li><label><input type="checkbox">Evidence, owners and recovery procedures approved.</label></li>
+</ul>
+<h2 id="49-knowledge-check">49. Knowledge check</h2>
+<ol type="1">
+<li>How do Microsoft Entra authentication, Azure RBAC and Kubernetes RBAC differ?</li>
+<li>Why must federated credentials match the ServiceAccount subject?</li>
+<li>Why is workload identity safer than static service principal secrets?</li>
+<li>What is the difference between Key Vault CSI mounting and Kubernetes Secret synchronization?</li>
+<li>Why does an ACR pull identity differ from application workload identity?</li>
+<li>Why is Pod Security Admission not image signature verification?</li>
+<li>How do Azure Activity Logs differ from Kubernetes audit logs?</li>
+<li>Which components need compatibility review before AKS upgrades?</li>
+<li>Why can PDBs stall node rotation?</li>
+<li>What evidence demonstrates a safe AKS security and upgrade posture?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol type="1">
+<li>Entra authenticates users. Azure roles govern Azure operations and configured AKS authorization. Kubernetes RBAC grants API permissions through bindings.</li>
+<li>Exact subject matching limits which ServiceAccount can exchange a token.</li>
+<li>Federation avoids distributing a static client secret. Protect the workload and its trust configuration.</li>
+<li>CSI mounts files. Optional synchronization creates another copy under Kubernetes Secret access controls.</li>
+<li>The kubelet pulls images before the workload runs and obtains application credentials.</li>
+<li>Pod Security Admission validates Pod security settings. Image trust requires a separate verifier.</li>
+<li>Activity Log covers Azure management operations. Kubernetes audit covers API requests.</li>
+<li>Check control plane, pools, kubelets, CNI, CSI, DNS, webhooks, ingress, CRDs, policy engines and GitOps controllers.</li>
+<li>An insufficient number of healthy replicas can leave no permitted evictions.</li>
+<li>Require verified least privilege, negative tests, successful rotation, correlated audit records, alert delivery, compatibility evidence and timed recovery.</li>
+</ol>
+<h2 id="50-references">50. References</h2>
+<ul>
+<li><p><a href="https://learn.microsoft.com/azure/aks/entra-id-control-plane-authentication">AKS Microsoft Entra integration</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/entra-id-authorization">AKS Azure RBAC</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/workload-identity-overview">AKS Workload Identity</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/csi-secrets-store-driver">Azure Key Vault CSI integration</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/concepts-security">AKS security concepts</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/monitor-aks">AKS monitoring</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/upgrade-aks-control-plane">AKS cluster upgrades</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/upgrade-node-image">AKS node image upgrades</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Kubernetes Pod Security Admission</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/">Argo CD</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/csi-secrets-store-identity-access">Key Vault CSI identity configuration</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/csi-secrets-store-configuration-options">CSI rotation and synchronization</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/workload-identity-deploy-cluster">Workload ID deployment</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/cluster-container-registry-integration">ACR role selection</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/monitor-aks-reference">AKS diagnostic categories</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/kubelogin-authentication">Kubelogin authentication</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Prometheus rule testing</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/cli/azure/identity/federated-credential?view=azure-cli-latest">Azure CLI federated credentials</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aksaudit">AKSAudit fields</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aksauditadmin">AKSAuditAdmin coverage</a></p></li>
+</ul>
+<hr>
+<p><a href="073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">← Previous · 073</a> · <a href="../index.html">GitOps index</a> · <a href="075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Next · 075 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>

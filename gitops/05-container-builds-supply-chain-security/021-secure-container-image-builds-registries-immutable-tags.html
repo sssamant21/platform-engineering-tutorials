@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 021 — Secure Container Image Builds, Registries and Immutable Tags</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-oci-image-fundamentals">3. OCI image fundamentals</a><a href="#4-build-security-controls">4. Build security controls</a><a href="#5-hands-on-lab--minimal-container-image">5. Hands-on lab — minimal container image</a><a href="#6-gitlab-ci-architecture-validation-vs-publishing">6. GitLab CI architecture: validation vs publishing</a><a href="#7-kubernetes-deployment-by-digest">7. Kubernetes deployment by digest</a><a href="#8-operational-failure-injections">8. Operational failure injections</a><a href="#9-observability-and-sre-indicators">9. Observability and SRE indicators</a><a href="#10-troubleshooting-runbook">10. Troubleshooting runbook</a><a href="#11-incident-response-and-rollback">11. Incident response and rollback</a><a href="#12-acceptance-checklist">12. Acceptance checklist</a><a href="#13-evidence-worksheet">13. Evidence worksheet</a><a href="#14-knowledge-checks">14. Knowledge checks</a><a href="#15-completion">15. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-021--secure-container-image-builds-registries-and-immutable-tags">Chapter 021 — Secure Container Image Builds, Registries and Immutable Tags</h1>
+<p><strong>Part 05 — Container Builds and Software Supply-Chain Security</strong> | <strong>Chapter 021 / 100</strong><br>
+<strong>Audience:</strong> SRE, platform, infrastructure, DevSecOps and release engineers<br>
+<strong>Lab:</strong> Disposable GitLab project, rootless-compatible Docker/BuildKit workstation or isolated build runner, disposable container registry<br>
+<strong>Architecture:</strong> GitLab CI validates and builds once; GitOps promotes the same immutable image digest across Dev → Test → Staging → Production namespaces. All four namespaces share one Kubernetes cluster in the reference architecture.</p>
+<blockquote>
+<p><strong>Safety:</strong> Use generic training names only. Do not expose registry passwords, mount a host Docker socket into untrusted MR jobs, enable privileged Docker-in-Docker on a shared runner, or push to production repositories during this lab. No Kubernetes production changes are required.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Explain OCI image layers, manifests, indexes, tags and digests.</li>
+<li>Build a minimal, non-root application image using a multi-stage Dockerfile.</li>
+<li>Separate MR validation from trusted publishing on protected refs.</li>
+<li>Authenticate to a registry using scoped, short-lived credentials.</li>
+<li>Publish and inspect a container image and record its registry digest.</li>
+<li>Demonstrate why tags are mutable and why GitOps should pin digests.</li>
+<li>Validate container runtime security, image metadata and provenance boundaries.</li>
+<li>Diagnose build, authentication, push, architecture and pull failures.</li>
+<li>Define operational acceptance criteria and a rollback procedure.</li>
+</ol>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<figure><img src="../flow-021-1.svg" alt="Flowchart with text equivalent below"><details><summary>Diagram text</summary><pre class="mermaid" tabindex="0"><code>flowchart TD
+    A["Merge request"] --&gt; B["Tests and scans"]
+    B --&gt; C["Approved merge to protected main"]
+    C --&gt; D["Isolated trusted build"]
+    D --&gt; E["Publish to release registry"]
+    E --&gt; F["Verify digest and provenance"]
+    F --&gt; G["Reviewed GitOps change"]
+    G --&gt; H["Argo CD syncs Dev"]
+    H --&gt; I["Promote same digest through Test, Staging and Production"]</code></pre>
+</details></figure><p><strong>Core principle:</strong> Build once and promote the exact same digest. Do not rebuild separately for each environment, because different builds can produce different artifacts even from the same source commit.</p>
+<h2 id="3-oci-image-fundamentals">3. OCI image fundamentals</h2>
+<p>An OCI-compatible image is a content-addressed collection of configuration and filesystem layers referenced by a manifest. A multi-platform image index can point to architecture-specific manifests.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Concept</th>
+<th>Example</th>
+<th>Operational meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Repository</td>
+<td><code>registry.example.com/training/demo-app</code></td>
+<td>Image namespace</td>
+</tr>
+<tr class="even">
+<td>Tag</td>
+<td><code>:main-abc1234</code></td>
+<td>Human-readable reference, usually mutable</td>
+</tr>
+<tr class="odd">
+<td>Manifest digest</td>
+<td><code>@sha256:...</code></td>
+<td>Content-addressed image reference</td>
+</tr>
+<tr class="even">
+<td>Layer</td>
+<td>Compressed filesystem change</td>
+<td>Shared/cached build content</td>
+</tr>
+<tr class="odd">
+<td>Image config</td>
+<td>Entrypoint, user, env, labels</td>
+<td>Runtime defaults</td>
+</tr>
+<tr class="even">
+<td>Multi-platform index</td>
+<td>linux/amd64 + linux/arm64</td>
+<td>Platform selection</td>
+</tr>
+<tr class="odd">
+<td>Registry retention</td>
+<td>Keep/delete artifacts</td>
+<td>Affects rollback availability</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Nuance:</strong> A digest identifies the referenced manifest or index bytes. A multi-platform index digest is not interchangeable with an architecture-specific manifest digest. Record the exact digest intended for deployment and confirm the target cluster architecture is supported.</p>
+<h3 id="why-tags-are-not-enough">Why tags are not enough</h3>
+<p>A commit-based tag can still move unless a registry rule prevents updates. Protected tags restrict who can change them. GitLab immutable tag rules prevent overwriting or deleting matching tags while enforced. Check availability on your instance (generally available in GitLab 18.10, Ultimate). Record the effective rule and rollback retention separately. The abbreviated digests below are illustrative.</p>
+<pre class="text" tabindex="0"><code>demo-app:main  -&gt; sha256:AAAA  (Monday)
+demo-app:main  -&gt; sha256:BBBB  (Tuesday)</code></pre>
+<p>A Kubernetes manifest referencing only <code>demo-app:main</code> may resolve differently over time. A GitOps manifest referencing <code>demo-app@sha256:AAAA</code> selects the same immutable content as long as the registry retains it and the platform supports it.</p>
+<p>Do not confuse a source commit SHA, an image tag containing a commit SHA, and an OCI registry digest. They are different identifiers.</p>
+<h2 id="4-build-security-controls">4. Build security controls</h2>
+<ul>
+<li>Use a trusted, reviewed base image pinned by digest for production.</li>
+<li>Use a multi-stage build to exclude compilers and build tools from runtime.</li>
+<li>Use a non-root UID and a minimal runtime filesystem.</li>
+<li>Do not put secrets in <code>ARG</code>, <code>ENV</code>, image layers, build logs or committed files.</li>
+<li>Use BuildKit secret mounts for authorized build-time secrets when necessary.</li>
+<li>Pin dependency versions and verify dependency integrity.</li>
+<li>Limit build context with <code>.dockerignore</code>.</li>
+<li>Scan dependencies, source and built image with supported scanners.</li>
+<li>Keep the trusted publish runner isolated from untrusted MR code.</li>
+<li>Produce SBOM and provenance attestations in later chapters.</li>
+<li>Retain approved digests for rollback; registry garbage collection can make a digest unavailable.</li>
+</ul>
+<p><strong>Build isolation:</strong> Rootless BuildKit or a hardened dedicated build service is preferred where compatible. Docker-in-Docker in privileged mode and Docker socket mounting are high-risk patterns and are <strong>not</strong> required for this lab.</p>
+<h2 id="5-hands-on-lab--minimal-container-image">5. Hands-on lab — minimal container image</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li>Fresh disposable Git checkout <code>demo-app</code> with an initialized default branch. Work on a training branch from the repository root.</li>
+<li>Bash, Git, curl, Docker Engine with BuildKit and the Buildx plugin. Use an isolated training account and Docker context with no existing credentials for the target registry. A standalone BuildKit daemon does not supply Docker run or login commands.</li>
+<li>Python 3.12 for local tests.</li>
+<li>An authorized disposable registry repository, such as a GitLab Container Registry project.</li>
+<li>Permission to inspect the registry and create scoped tokens.</li>
+<li>Network access to fetch an approved Python base image.</li>
+</ul>
+<h3 id="step-1--create-files">Step 1 — Create files</h3>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitlab-ci.yml
+├── .dockerignore
+├── Dockerfile
+├── README.md
+├── src/
+│   ├── __init__.py
+│   └── server.py
+└── tests/
+    └── test_server.py</code></pre>
+<p>Create <code>src/</code> and <code>tests/</code>, then an empty <code>src/__init__.py</code>. This single-threaded Python HTTP server is for local training only. It matches the exact request target, so <code>/healthz?probe=1</code> returns 404.</p>
+<p><code>src/server.py</code>:</p>
+<pre class="python" tabindex="0"><code>import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+def response(path: str) -&gt; tuple[int, dict[str, str]]:
+    if path == "/healthz":
+        return 200, {"status": "ok"}
+    return 404, {"error": "not found"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        code, payload = response(self.path)
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+if __name__ == "__main__":
+    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()</code></pre>
+<p><code>tests/test_server.py</code>:</p>
+<pre class="python" tabindex="0"><code>import unittest
+from src.server import response
+
+
+class ServerTests(unittest.TestCase):
+    def test_health(self):
+        self.assertEqual(response("/healthz"), (200, {"status": "ok"}))
+
+    def test_unknown(self):
+        self.assertEqual(response("/missing")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-app
+
+Disposable image build and registry digest lab.</code></pre>
+<h3 id="step-2--create-dockerignore">Step 2 — Create <code>.dockerignore</code></h3>
+<pre class="dockerignore" tabindex="0"><code>**
+!Dockerfile
+!src/
+src/**
+!src/__init__.py
+!src/server.py</code></pre>
+<p>This reduces accidental inclusion of sensitive or irrelevant files. It does not replace secret scanning.</p>
+<h3 id="step-3--multi-stage-dockerfile">Step 3 — Multi-stage Dockerfile</h3>
+<pre class="dockerfile" tabindex="0"><code># syntax=docker/dockerfile:1
+# Training base tag; production should pin a reviewed digest.
+FROM python:3.12-slim AS build
+WORKDIR /build
+COPY src/__init__.py src/server.py ./src/
+RUN python -m compileall -q src
+
+FROM python:3.12-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY --from=build /build/src/__init__.py /build/src/server.py /app/src/
+USER 65532:65532
+EXPOSE 8080
+CMD ["python", "-m", "src.server"]</code></pre>
+<p>The build stage checks syntax. The final stage copies only the two source files and excludes generated bytecode. Both stages use the same Python base, so this example does not demonstrate a smaller base image. A production build should replace the training base tag with an approved digest, verify that the base includes a compatible interpreter, and document rebuild cadence for security updates.</p>
+<h3 id="step-4--local-unit-tests">Step 4 — Local unit tests</h3>
+<pre class="bash" tabindex="0"><code>python -B -m unittest discover -s tests -v</code></pre>
+<p>Expect two passing tests. Create the validation file in section 6 before committing. Review the staged files and commit only the training sources.</p>
+<pre class="bash" tabindex="0"><code>git add .dockerignore Dockerfile README.md src/__init__.py src/server.py tests/test_server.py .gitlab-ci.yml
+git diff --cached --stat
+# Stop if any unexpected files are staged.
+git commit -m "Add Chapter 021 disposable image lab"</code></pre>
+<p>Save the Bash blocks in steps 5–10 in order as <strong>one script outside the checkout</strong>. Review the script first, then run it from the project root with Bash in an interactive terminal. It stops on failure. Use a dedicated training registry account. The script checks the checkout before building. Keep generated files outside the checkout. Do not source the script into your login shell.</p>
+<h3 id="step-5--build-the-image">Step 5 — Build the image</h3>
+<pre class="bash" tabindex="0"><code>set +x
+set -euo pipefail
+work=$(mktemp -d)
+cid=""
+logged_in=0
+cleanup() {
+  if [[ -n "$cid" ]]; then docker stop "$cid" &gt;/dev/null || true; fi
+  if [[ "$logged_in" == 1 ]]; then docker logout "$registry" || true; fi
+  rm -f "$work/push.log" "$work/inspect.txt"
+  rmdir "$work" || true
+}
+trap cleanup EXIT
+state=$(git status --porcelain)
+[[ -z "$state" ]] || { echo "Use a clean training checkout"; exit 1; }
+commit=$(git rev-parse --verify HEAD)
+python -B -m unittest discover -s tests -v
+docker build --pull -t demo-app:ch021 .
+image_id=$(docker image inspect demo-app:ch021 --format '{{.Id}}')
+[[ -n "$image_id" ]]
+user=$(docker image inspect "$image_id" --format '{{.Config.User}}')
+[[ "$user" == "65532:65532" ]] || exit 1</code></pre>
+<p>Use the local image ID for the run and tag steps. This ID identifies the local image configuration, not the registry manifest. A user check alone does not detect embedded secrets.</p>
+<h3 id="step-6--run-the-container-without-extra-privileges">Step 6 — Run the container without extra privileges</h3>
+<pre class="bash" tabindex="0"><code>cid=$(docker run --rm --read-only --cap-drop ALL \
+  --security-opt no-new-privileges=true \
+  -p 127.0.0.1:8080:8080 -d "$image_id")
+docker inspect "$cid" --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}'
+docker exec "$cid" python -c 'import os, sys; sys.exit((os.getuid(), os.getgid()) != (65532, 65532))'
+curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
+  --max-time 3 --fail --silent --show-error http://127.0.0.1:8080/healthz |
+  python -c 'import json, sys; data=json.load(sys.stdin); print(json.dumps(data)); sys.exit(data != {"status":"ok"})'
+docker logs "$cid"
+docker stop "$cid"
+cid=""</code></pre>
+<p>Expected response:</p>
+<pre class="json" tabindex="0"><code>{"status": "ok"}</code></pre>
+<p>The read-only filesystem works for this simple app; more complex applications may require an explicitly mounted writable temporary directory. If the port is already occupied, choose another local host port.</p>
+<h3 id="step-7--tag-for-a-disposable-registry">Step 7 — Tag for a disposable registry</h3>
+<p>Enter the exact disposable repository path from the project, including any registry port, without a URL scheme or tag. Never use a release repository. The unique suffix reduces collisions on rebuilds.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Training registry host[:port]/group/project: " repo
+registry=${repo%%/*}
+[[ "$repo" == */* &amp;&amp; -n "$registry" &amp;&amp; "$repo" != *://* &amp;&amp; "$repo" != *@* ]] || exit 1
+tag="lab-${commit:0:12}-$(date -u +%Y%m%d%H%M%S)"
+ref="$repo:$tag"
+printf 'Commit %s, push target %s\n' "$commit" "$ref"
+read -r -p "Retype the approved training repository to confirm: " approved
+[[ "$approved" == "$repo" ]] || exit 1
+docker tag "$image_id" "$ref"</code></pre>
+<h3 id="step-8--authenticate-securely">Step 8 — Authenticate securely</h3>
+<p>Use an expiring training deploy token with GitLab <code>read_registry</code> and <code>write_registry</code> for a push. Use only <code>read_registry</code> for pulls. Docker can persist credentials in a helper or local configuration. The exit trap logs out after a successful login. Check logout and revoke the token after the lab.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Registry username: " username
+read -r -s -p "Registry token: " token
+printf '\n'
+[[ -n "$username" &amp;&amp; -n "$token" ]] || exit 1
+printf '%s' "$token" | docker login "$registry" --username "$username" --password-stdin
+unset token
+logged_in=1</code></pre>
+<h3 id="step-9--push-and-inspect-the-digest">Step 9 — Push and inspect the digest</h3>
+<pre class="bash" tabindex="0"><code>docker push "$ref" | tee "$work/push.log"
+digest=$(awk '{for(i=1;i&lt;NF;i++) if($i=="digest:") print $(i+1)}' "$work/push.log")
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No unique push digest"; exit 1; }
+docker buildx imagetools inspect "$ref" | tee "$work/inspect.txt"
+observed=$(awk '$1=="Digest:" {print $2; exit}' "$work/inspect.txt")
+[[ "$observed" == "$digest" ]] || { echo "Tag digest mismatch"; exit 1; }</code></pre>
+<p>The script expects standard Docker CLI text output. If the format differs, stop and compare the push receipt with the registry’s top-level manifest or index using approved tooling. Never silently substitute a new tag resolution. A matching digest does not authenticate the builder.</p>
+<h3 id="step-10--pull-by-digest">Step 10 — Pull by digest</h3>
+<pre class="bash" tabindex="0"><code>pinned="$repo@$digest"
+docker pull "$pinned"
+pulled_id=$(docker image inspect "$pinned" --format '{{.Id}}')
+[[ "$pulled_id" == "$image_id" ]] || { echo "Unexpected platform image"; exit 1; }
+printf 'Verified training reference: %s\n' "$pinned"</code></pre>
+<p>This comparison assumes the same local platform for build and pull. For a multi-platform release, retain the index digest and verify each required platform separately. Save the verified reference and commit in the worksheet before cleanup.</p>
+<h2 id="6-gitlab-ci-architecture-validation-vs-publishing">6. GitLab CI architecture: validation vs publishing</h2>
+<p>Separate these three roles. GitLab can provide a per-job registry user and password with read-write access to the job’s own project registry. Omitting a login command or choosing a runner tag does not revoke that access. Keep the release registry in a separate controlled project or registry. Confirm validation identities cannot write there, review job token access and isolate trusted credentials from MR code.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Runner pool</th>
+<th>Pipeline source</th>
+<th>Permissions</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>mr-validation</code></td>
+<td>Merge requests</td>
+<td>Tests/scans only, no release registry write</td>
+</tr>
+<tr class="even">
+<td><code>trusted-build</code></td>
+<td>Protected default branch</td>
+<td>Registry push with scoped credentials</td>
+</tr>
+<tr class="odd">
+<td><code>release-automation</code></td>
+<td>Approved promotion workflow</td>
+<td>GitOps change proposal, no direct cluster-admin</td>
+</tr>
+</tbody>
+</table>
+</div><p>Save this <strong>validation-only</strong> pipeline as <code>.gitlab-ci.yml</code>. Use an eligible <code>mr-validation</code> runner for both permitted sources. It does not require Docker-in-Docker, privileged runners or registry credentials:</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules: &amp;validation_rules
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages: [validate, test]
+
+default:
+  image: python:3.12-slim
+  tags: [mr-validation]
+
+syntax:
+  rules: *validation_rules
+  stage: validate
+  script:
+    - python -m compileall -q src tests
+
+unit_tests:
+  rules: *validation_rules
+  stage: test
+  needs:
+    - job: syntax
+      artifacts: false
+  script:
+    - python -B -m unittest discover -s tests -v</code></pre>
+<p>A <strong>separate, centrally governed trusted publish pipeline</strong> should run only on protected refs and a dedicated build runner. Choose a supported nonprivileged BuildKit/build service and implement registry authentication via a secret manager or approved GitLab CI registry variables. Do not copy MR-supplied arbitrary Dockerfiles into a highly privileged build environment without threat-modeling the build process.</p>
+<h3 id="trusted-publish-pseudo-workflow">Trusted publish pseudo-workflow</h3>
+<pre class="text" tabindex="0"><code>1. Verify protected ref and approvals.
+2. Fetch reviewed commit.
+3. Build with approved, pinned base images.
+4. Run real security scanners and policy enforcement.
+5. Publish once to scoped registry repository.
+6. Query registry for immutable manifest/index digest.
+7. Record commit, digest, builder identity, scan results and provenance.
+8. Open reviewed GitOps MR updating image digest for demo-dev.
+9. Promote same digest through demo-test, demo-staging, demo-prod.</code></pre>
+<p>This sequence is a production architecture checklist, not a claim that the validation-only YAML publishes images.</p>
+<h2 id="7-kubernetes-deployment-by-digest">7. Kubernetes deployment by digest</h2>
+<p>Illustrative GitOps Deployment excerpt:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: demo-dev
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo-app
+  template:
+    metadata:
+      labels:
+        app: demo-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo-app
+          image: registry.example.com/training/demo-app@sha256:&lt;ACTUAL_DIGEST&gt;
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi</code></pre>
+<p>Replace the entire image value with the verified <code>repository@sha256:…</code> reference. Verify the training namespace, context, admission policies and pull credentials before a server-side dry run. This example includes a pod-level seccomp profile. It does not deploy anything. With <code>IfNotPresent</code>, a cached image can mask a missing registry object. Check rollback availability against the registry directly.</p>
+<p>For Helm, inspect the rendered reference. Kubernetes accepts <code>name:tag@digest</code> and uses the digest for pulling. Prefer <code>name@digest</code> to keep the intended identity clear.</p>
+<h2 id="8-operational-failure-injections">8. Operational failure injections</h2>
+<p>Perform these only in the disposable environment.</p>
+<h3 id="test-a--mutable-tag-demonstration">Test A — Mutable tag demonstration</h3>
+<p>Push a different harmless training image to the <strong>same disposable tag</strong> (only if registry policy allows). Observe that the tag's digest changes. Restore the original image if required.</p>
+<p><strong>Expected:</strong> Tag can move; previously recorded digest remains a reference to original content if retained.</p>
+<h3 id="test-b--wrong-digest">Test B — Wrong digest</h3>
+<p>Compare a malformed digest with a correctly formatted but confirmed absent digest in the disposable repository.</p>
+<p><strong>Expected:</strong> Malformed syntax can fail locally. An authenticated request for an absent manifest can return <code>MANIFEST_UNKNOWN</code> or a not-found response. Distinguish these from access denial. Restore the verified reference.</p>
+<h3 id="test-c--authentication-denied">Test C — Authentication denied</h3>
+<p>Attempt a push using a credential with read-only scope, or inspect permissions without issuing a push.</p>
+<p><strong>Expected:</strong> A read-only credential cannot publish. Mark a permissions-only review separately from a tested denial.</p>
+<h3 id="test-d--runtime-privilege-review">Test D — Runtime privilege review</h3>
+<p>Inspect image user and container security settings. Attempt no privileged host operations.</p>
+<p><strong>Expected:</strong> Container runs as non-root with dropped capabilities and no-new-privileges.</p>
+<h3 id="test-e--missing-architecture">Test E — Missing architecture</h3>
+<p>Inspect image platforms and compare with your target Kubernetes node architecture.</p>
+<p><strong>Expected:</strong> Document any mismatch; do not promote unsupported platform images.</p>
+<h3 id="test-f--registry-retention">Test F — Registry retention</h3>
+<p>Review whether an old approved digest remains available after tag changes. Do not delete shared registry content.</p>
+<p><strong>Expected:</strong> Retention policy preserves required rollback digests.</p>
+<h2 id="9-observability-and-sre-indicators">9. Observability and SRE indicators</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Why it matters</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Build duration p95</td>
+<td>CI latency and cost</td>
+<td>Inspect cache, network and builder capacity</td>
+</tr>
+<tr class="even">
+<td>Registry push failure rate</td>
+<td>Publishing reliability</td>
+<td>Check auth, storage, throttling</td>
+</tr>
+<tr class="odd">
+<td>Digest resolution failures</td>
+<td>Deployment and rollback risk</td>
+<td>Inspect retention and replication</td>
+</tr>
+<tr class="even">
+<td>Image size</td>
+<td>Pull latency and storage</td>
+<td>Reduce layers/dependencies</td>
+</tr>
+<tr class="odd">
+<td>Scanner coverage</td>
+<td>Supply-chain risk</td>
+<td>Fix gaps and policy enforcement</td>
+</tr>
+<tr class="even">
+<td>Base-image age</td>
+<td>Exposure to known vulnerabilities</td>
+<td>Rebuild with approved updates</td>
+</tr>
+<tr class="odd">
+<td>Architecture mismatch</td>
+<td>Pod startup failures</td>
+<td>Publish supported platforms</td>
+</tr>
+<tr class="even">
+<td>Provenance completeness</td>
+<td>Auditability</td>
+<td>Record source, builder and digest</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-troubleshooting-runbook">10. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Build fails during COPY</td>
+<td>Wrong context or .dockerignore</td>
+<td>Inspect build context</td>
+</tr>
+<tr class="even">
+<td>Container exits</td>
+<td>Entrypoint, missing files, permission</td>
+<td>Check logs and user</td>
+</tr>
+<tr class="odd">
+<td>Read-only filesystem failure</td>
+<td>App writes at runtime</td>
+<td>Add approved writable volume</td>
+</tr>
+<tr class="even">
+<td>Push unauthorized</td>
+<td>Token scope or registry URL</td>
+<td>Verify credential and repository</td>
+</tr>
+<tr class="odd">
+<td>Digest differs from expectation</td>
+<td>Different manifest/platform or rebuild</td>
+<td>Inspect OCI index and platform</td>
+</tr>
+<tr class="even">
+<td>ImagePullBackOff</td>
+<td>Registry auth, DNS, architecture or missing digest</td>
+<td>Inspect pod events</td>
+</tr>
+<tr class="odd">
+<td>Registry tag overwritten</td>
+<td>Mutable tag policy</td>
+<td>Deploy by digest, protect tags</td>
+</tr>
+<tr class="even">
+<td>Vulnerability scan fails</td>
+<td>Known vulnerable dependency/base</td>
+<td>Triage, remediate and rebuild</td>
+</tr>
+<tr class="odd">
+<td>Rollback digest missing</td>
+<td>Retention or garbage collection</td>
+<td>Restore retained artifact/backup</td>
+</tr>
+<tr class="even">
+<td>Builder saturation</td>
+<td>Concurrency/resource limits</td>
+<td>Scale isolated builders</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-incident-response-and-rollback">11. Incident response and rollback</h2>
+<ol type="1">
+<li>Identify affected commit, image repository, tag, registry digest and environment.</li>
+<li>Determine whether failure is build, registry, security or runtime related.</li>
+<li>Quarantine suspicious images and revoke exposed registry credentials.</li>
+<li>Preserve nonsecret logs, scan reports and manifest evidence.</li>
+<li>Stop promotion of the affected digest.</li>
+<li>Select a previously approved and <strong>still available</strong> digest.</li>
+<li>Update GitOps configuration through a reviewed revert/promotion MR.</li>
+<li>Verify Argo CD sync, pod readiness and application SLOs.</li>
+<li>Record timeline, root cause and preventive action.</li>
+</ol>
+<p>A Git rollback changes desired configuration; it does not resurrect an image that registry retention has deleted.</p>
+<h2 id="12-acceptance-checklist">12. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">OCI tag, digest, manifest and index distinctions explained.</label></li>
+<li><label><input type="checkbox">Multi-stage image builds successfully.</label></li>
+<li><label><input type="checkbox">Application unit tests pass.</label></li>
+<li><label><input type="checkbox">Non-root container responds to <code>/healthz</code>.</label></li>
+<li><label><input type="checkbox">Read-only filesystem and dropped capabilities validated.</label></li>
+<li><label><input type="checkbox">Registry authentication uses scoped credentials.</label></li>
+<li><label><input type="checkbox">Image pushed only to authorized disposable repository.</label></li>
+<li><label><input type="checkbox">Registry digest recorded and pull-by-digest validated.</label></li>
+<li><label><input type="checkbox">MR validation and trusted publish identities separated.</label></li>
+<li><label><input type="checkbox">Mutable tag and rollback retention risks documented.</label></li>
+<li><label><input type="checkbox">Production image base pinning and scanner policy identified.</label></li>
+<li><label><input type="checkbox">No production cluster changes or secrets exposed.</label></li>
+</ul>
+<h2 id="13-evidence-worksheet">13. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 021 — SECURE IMAGE BUILD AND REGISTRY LAB
+Date:
+GitLab project:
+Builder / Docker / BuildKit version:
+Runner trust tier:
+Source commit:
+Base image and approved digest:
+Image repository:
+Published tag:
+Published registry digest:
+Platform(s):
+Runtime UID:
+Read-only filesystem test:
+Health endpoint test:
+Image size:
+Registry auth scope:
+Scanner/policy results:
+Tag mutability test:
+Pull-by-digest test:
+Retention review:
+Reviewer:
+Open risks and owners:</code></pre>
+<h2 id="14-knowledge-checks">14. Knowledge checks</h2>
+<ol type="1">
+<li>Why does a source commit SHA not uniquely identify a container image?</li>
+<li>What is the difference between a tag and a registry digest?</li>
+<li>Why can a multi-platform image have both an index digest and platform-specific digests?</li>
+<li>Why should MR runners not receive registry write credentials?</li>
+<li>What does a multi-stage build remove from the runtime image?</li>
+<li>Why is a SHA-256 checksum not a signature or provenance attestation?</li>
+<li>How does registry retention affect disaster recovery and GitOps rollback?</li>
+</ol>
+<h2 id="15-completion">15. Completion</h2>
+<p><strong>Pass:</strong> You build and run a non-root image, publish it to an authorized disposable registry, retrieve and pull by its real digest, demonstrate the operational risks of mutable tags, and document trusted publishing and GitOps promotion boundaries.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.docker.com/build/building/multi-stage/">Multi-stage builds</a></li>
+<li><a href="https://docs.docker.com/build/building/context/">Build context and ignore rules</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/image/push/">Docker push</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/login/">Docker login</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">Buildx registry inspection</a></li>
+<li><a href="https://docs.docker.com/engine/containers/run/">Container runtime options</a></li>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/">GitLab registry authentication</a></li>
+<li><a href="https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/">Immutable container tags</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/ci_job_token/">Job token access</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://docs.python.org/3.12/library/http.server.html">Python HTTP server</a></li>
+<li><a href="https://github.com/opencontainers/image-spec/blob/main/image-index.md">OCI image index</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></li>
+<li><a href="https://docs.docker.com/build/building/secrets/">Build secrets</a></li>
+<li><a href="https://docs.docker.com/reference/cli/docker/image/pull/">Pulling by digest</a></li>
+</ul>
+<hr>
+<p><a href="../04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.html">← Previous · 020</a> · <a href="../index.html">GitOps index</a> · <a href="022-container-image-vulnerability-scanning-sbom-dependency-security.html">Next · 022 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md">Markdown source</a></footer></main></div></body></html>

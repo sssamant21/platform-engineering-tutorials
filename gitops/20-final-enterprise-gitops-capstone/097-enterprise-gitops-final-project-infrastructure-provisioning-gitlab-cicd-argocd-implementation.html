@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 097 — Enterprise GitOps Final Project: Infrastructure Provisioning, GitLab CI/CD and Argo CD Implementation</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-implementation-architecture">2. Implementation architecture</a><a href="#3-prerequisites">3. Prerequisites</a><a href="#4-repository-layout">4. Repository layout</a><a href="#5-terraform-foundation">5. Terraform foundation</a><a href="#6-gitlab-ci-pipeline-template">6. GitLab CI pipeline template</a><a href="#7-helm-chart-and-deployment">7. Helm chart and deployment</a><a href="#8-argo-cd-project-and-application">8. Argo CD project and application</a><a href="#9-safe-implementation-preflight">9. Safe implementation preflight</a><a href="#10-hands-on-labs--18-implementation-exercises">10. Hands-on labs — 18 implementation exercises</a><a href="#11-troubleshooting--20-implementation-failures">11. Troubleshooting — 20 implementation failures</a><a href="#12-eight-implementation-runbooks">12. Eight implementation runbooks</a><a href="#13-acceptance-scorecard-100-points">13. Acceptance scorecard (100 points)</a><a href="#14-evidence-and-handoff-template">14. Evidence and handoff template</a><a href="#15-definition-of-done">15. Definition of done</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-097--enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-and-argo-cd-implementation">Chapter 097 — Enterprise GitOps Final Project: Infrastructure Provisioning, GitLab CI/CD and Argo CD Implementation</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 20:</strong> Final Enterprise GitOps Capstone<br>
+<strong>Chapter:</strong> 097 / 100<br>
+<strong>Audience:</strong> SRE, Platform Engineering, Cloud Infrastructure, Security and Release Engineering</p>
+<blockquote>
+<p><strong>Safety:</strong> This is a lab implementation reference. Never apply Terraform plans, change CI credentials, install controllers or synchronize Applications in production without an approved change and verified blast radius. Placeholder paths and domains require implementation in a disposable repository and cluster.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Turn the <a href="096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Chapter 096</a> architecture into a reproducible implementation: pinned Terraform and cloud identities, Kubernetes prerequisites, GitLab CI/CD with protected runners, tested Helm charts, signed OCI images, Argo CD AppProjects/Applications, secret delivery, environment promotion, rollback and acceptance evidence.</p>
+<h2 id="2-implementation-architecture">2. Implementation architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Identity and action</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Infrastructure</td>
+<td>Lab planner reads state and proposes changes</td>
+<td>Account, region, state key and reviewed plan</td>
+</tr>
+<tr class="even">
+<td>Build</td>
+<td>Isolated builder tests the API, publishes and signs the image</td>
+<td>Source, SBOM, digest and signer</td>
+</tr>
+<tr class="odd">
+<td>Release</td>
+<td>Reviewer approves a chart commit containing the verified digest</td>
+<td>Protected merge and immutable commit ID</td>
+</tr>
+<tr class="even">
+<td>Bootstrap</td>
+<td>Platform owner pins the Application to that earlier commit in a separate change</td>
+<td>Reviewed project, destination and revision</td>
+</tr>
+<tr class="odd">
+<td>Reconciliation</td>
+<td>Argo CD renders Helm and synchronizes approved resources</td>
+<td>Live revision, workload image and client result</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Separation of duties:</strong> infrastructure provisioning, image building and desired-state reconciliation use separate identities. Production cluster write access must not be granted to generic build runners.</p>
+<h2 id="3-prerequisites">3. Prerequisites</h2>
+<p>A disposable Kubernetes cluster and cloud sandbox; protected GitLab project; isolated runner; OCI registry; Terraform, Helm, kubectl, Git and a suitable test runtime. Use pinned versions and least-privilege identities. This chapter does not provision a specific cloud account because provider IDs, regions, VPCs and billing must be supplied by the operator.</p>
+<h2 id="4-repository-layout">4. Repository layout</h2>
+<pre class="text" tabindex="0"><code>enterprise-gitops/
+  infrastructure/terraform/
+    modules/{network,cluster,identity}/
+    environments/lab/{main.tf,providers.tf,variables.tf,lab.tfvars}
+  platform/
+    namespaces/lab.yaml
+    argocd/projects/project.yaml
+    argocd/applications/application.yaml
+    external-secrets/
+  applications/synthetic-api/
+    chart/{Chart.yaml,values.yaml,templates/}
+    tests/
+  scripts/{preflight.sh,verify.py}
+  .gitlab-ci.yml
+  CODEOWNERS</code></pre>
+<p>Keep the release commit separate from the later Application change so a commit never needs to contain its own hash. Store the Application and AppProject under platform ownership. Protect their paths and the CI scripts from unreviewed changes.</p>
+<h2 id="5-terraform-foundation">5. Terraform foundation</h2>
+<p>This AWS example configures a provider and checks account scope. It creates no cluster. Add reviewed network, identity and cluster modules to the lab root before assessing provisioning. Use a dedicated lab role and independently approved account ID. Enter the region and quoted twelve-digit lab_account_id in lab.tfvars without credentials.</p>
+<pre class="hcl" tabindex="0"><code>terraform {
+  required_version = "&gt;= 1.6.0, &lt; 2.0.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~&gt; 5.0"
+    }
+  }
+}
+
+variable "region" {
+  type = string
+}
+
+variable "lab_account_id" {
+  type = string
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.lab_account_id))
+    error_message = "Supply the approved lab account ID."
+  }
+}
+
+provider "aws" {
+  region              = var.region
+  allowed_account_ids = [var.lab_account_id]
+  default_tags {
+    tags = { Project = "enterprise-gitops-lab", Environment = "lab" }
+  }
+}
+
+data "aws_caller_identity" "lab" {}</code></pre>
+<p>Version ranges are compatibility constraints. Pin the tested CLI via the toolchain image, review provider checksums and commit .terraform.lock.hcl. Pin remote modules separately by exact version or commit. Require a separately configured encrypted remote backend with locking, access controls and state recovery. Provider restrictions do not constrain backend credentials. Verify both identities, the state key and workspace independently.</p>
+<h2 id="6-gitlab-ci-pipeline-template">6. GitLab CI pipeline template</h2>
+<p>Use a dedicated GitOps project. This pipeline validates the protected default branch after merge and prepares a manual review record. Require separate merge-request checks on isolated unprivileged runners before merge. Replace the placeholder with an independently verified toolchain digest. The image needs a shell, Git, Python, PyYAML, pytest and Helm. Supply actual API tests or run them in the application project and require evidence tied to the release. Use a protected runner, restrict variable overrides, disallow direct pushes and enforce independent approval on the lab-review environment. The jobs need no cluster credentials.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+stages: [validate, test, review]
+default:
+  image: registry.example.invalid/ci/toolchain@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  tags: [protected-capstone]
+validate:
+  stage: validate
+  script:
+    - |
+      set -eu
+      umask 077
+      chart=applications/synthetic-api/chart
+      mkdir lab-output
+      helm lint "$chart" --strict --namespace enterprise-gitops-lab
+      helm template capstone-lab "$chart" --namespace enterprise-gitops-lab &gt; lab-output/rendered.yaml
+      python scripts/verify.py lab-output/rendered.yaml "$APPROVED_DIGEST"
+      printf 'revision=%s digest=%s\n' "$CI_COMMIT_SHA" "$APPROVED_DIGEST" &gt; lab-output/release.txt
+  artifacts:
+    expire_in: 1 day
+    paths: [lab-output/release.txt]
+unit_tests:
+  stage: test
+  script:
+    - python -m pytest -q applications/synthetic-api/tests
+review_release:
+  stage: review
+  dependencies: [validate]
+  environment:
+    name: lab-review
+  when: manual
+  allow_failure: false
+  script:
+    - test -s lab-output/release.txt
+    - cat lab-output/release.txt</code></pre>
+<p>Set APPROVED_DIGEST from a trusted release record after signature verification. Protect it from developer overrides. The comparison below does not authenticate a signer. Preserve the pipeline ID, reviewer and approval externally. The manual job displays the validated record. It neither edits Git nor deploys. Restrict access to job logs and use disposable clean workspaces.</p>
+<h2 id="7-helm-chart-and-deployment">7. Helm chart and deployment</h2>
+<p>Use the following files under applications/synthetic-api/chart. The synthetic image must support non-root operation with a read-only filesystem, listen on port 8080 and serve /ready and /live. Pre-create a dedicated synthetic-api ServiceAccount in enterprise-gitops-lab with no unnecessary grants. Platform owners manage network policy, registry access, quotas, secret integration and disruption budgets separately.</p>
+<pre class="yaml" tabindex="0"><code># applications/synthetic-api/chart/Chart.yaml
+apiVersion: v2
+name: synthetic-api
+description: Synthetic GitOps capstone API
+type: application
+version: 0.1.0
+appVersion: "1.0.0"</code></pre>
+<pre class="yaml" tabindex="0"><code># applications/synthetic-api/chart/values.yaml
+image:
+  repository: registry.example.invalid/lab/synthetic-api
+  digest: sha256:REPLACE_WITH_VERIFIED_DIGEST</code></pre>
+<p>Replace the registry host in both values.yaml and the verifier. Supply the signed digest including its sha256 prefix. Save the following as templates/api.yaml. Both CI and Argo CD use the chart defaults, the same release name and the same namespace. Do not inject extra parameters or environment overrides.</p>
+<pre class="yaml" tabindex="0"><code>{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" .Values.image.digest) }}
+{{- fail "Set a verified sha256 image digest" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synthetic-api
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: synthetic-api}
+  template:
+    metadata:
+      labels: {app: synthetic-api}
+    spec:
+      serviceAccountName: synthetic-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+          livenessProbe:
+            httpGet: {path: /live, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: synthetic-api
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector: {app: synthetic-api}
+  ports:
+    - {name: http, port: 80, targetPort: http}</code></pre>
+<p>Save this focused render test as scripts/verify.py. It checks the two expected resources, image, selector and port contract. Use schema validation, admission and independent policy checks as additional gates.</p>
+<pre class="python" tabindex="0"><code>import re
+import sys
+from pathlib import Path
+import yaml
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def verify(docs, digest):
+    require(re.fullmatch(r"sha256:[0-9a-f]{64}", digest), "invalid digest")
+    require(len(docs) == 2, "expected exactly two objects")
+    items = {(x["apiVersion"], x["kind"]): x for x in docs}
+    deploy = items["apps/v1", "Deployment"]["spec"]
+    svc = items["v1", "Service"]["spec"]
+    for obj in docs:
+        meta = obj["metadata"]
+        require(meta["namespace"] == "enterprise-gitops-lab"
+                and meta["name"] == "synthetic-api", "wrong target")
+    labels = {"app": "synthetic-api"}
+    require(deploy["selector"] == {"matchLabels": labels}
+            and deploy["template"]["metadata"]["labels"] == labels
+            and svc["selector"] == labels, "selector mismatch")
+    pod = deploy["template"]["spec"]
+    require(pod["serviceAccountName"] == "synthetic-api"
+            and pod["automountServiceAccountToken"] is False, "identity")
+    require(not pod.get("initContainers"), "unexpected init container")
+    api, = pod["containers"]
+    require(api["image"] == "registry.example.invalid/lab/synthetic-api@" + digest,
+            "unapproved image")
+    require(api["ports"] == [{"name": "http", "containerPort": 8080}]
+            and svc["type"] == "ClusterIP"
+            and svc["ports"] == [{"name": "http", "port": 80, "targetPort": "http"}],
+            "port or service exposure mismatch")
+
+
+if __name__ == "__main__":
+    raw = Path(sys.argv[1]).read_text(encoding="utf-8")
+    verify([x for x in yaml.safe_load_all(raw) if x is not None], sys.argv[2])</code></pre>
+<h2 id="8-argo-cd-project-and-application">8. Argo CD project and application</h2>
+<p>Save the two documents separately at the paths in Section 4. Replace the Git URL consistently, including in <a href="096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Chapter 096</a>’s checker. Replace the revision placeholder with the full 40-character SHA-1 of the approved chart commit from Section 6. Reject placeholders before bootstrap.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: capstone-lab
+  namespace: argocd
+spec:
+  description: Isolated synthetic API lab
+  sourceRepos:
+    - https://git.example.invalid/platform/enterprise-gitops.git
+  destinations:
+    - namespace: enterprise-gitops-lab
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: capstone-lab
+  namespace: argocd
+spec:
+  project: capstone-lab
+  source:
+    repoURL: https://git.example.invalid/platform/enterprise-gitops.git
+    targetRevision: "REPLACE_WITH_APPROVED_CHART_COMMIT"
+    path: applications/synthetic-api/chart
+    helm:
+      releaseName: capstone-lab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: enterprise-gitops-lab
+  syncPolicy:
+    syncOptions: [CreateNamespace=false]</code></pre>
+<p>The local server means the cluster hosting Argo CD. Never point this example at an unverified controller. Pre-create the namespace. Keep automatic sync off and leave pruning unselected during manual synchronization. Restrict Application changes, override rights and alternate project selection. The project limits resource kinds. Enforce fields, identities, image provenance and namespace access through admission and scoped Kubernetes RBAC.</p>
+<h2 id="9-safe-implementation-preflight">9. Safe implementation preflight</h2>
+<p>Adapt <a href="../19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">Chapter 094</a> Section 5 to the approved lab inventory. Replace its context, namespace and evidence label consistently. Mount a trusted immutable kubeconfig, verify cloud account, TLS endpoint, cluster and namespace UIDs, then perform the read-only checks. Do not reuse that identity for dry runs or sync. Stop on any discrepancy.</p>
+<h2 id="10-hands-on-labs--18-implementation-exercises">10. Hands-on labs — 18 implementation exercises</h2>
+<p>Run shell blocks separately from the repository root. Record change ID, approved target, actor, UTC time, evidence, expected outcome and rollback owner for each lab. Stop on any mismatch. Use only disposable infrastructure. Separate review, dry run and execution evidence.</p>
+<h3 id="lab-01--bootstrap-local-toolchain">Lab 01 — Bootstrap local toolchain</h3>
+<p>Compare tool versions and the CI image digest with the approved tool manifest. Include the Helm version bundled in Argo CD.</p>
+<p><strong>Acceptance.</strong> Record matching versions or resolve differences before rendering.</p>
+<h3 id="lab-02--validate-cloud-identity">Lab 02 — Validate cloud identity</h3>
+<p>Inspect the effective cloud principal, account, role trust and backend access independently. Run Section 9 after cluster creation.</p>
+<p><strong>Acceptance.</strong> Require matching lab identifiers and explicit denial of production access for the lab identity.</p>
+<h3 id="lab-03--terraform-initialize">Lab 03 — Terraform initialize</h3>
+<p>Use a clean checkout with the reviewed provider lock file. Initialize without backend access for validation only.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+terraform -chdir=infrastructure/terraform/environments/lab init -backend=false -lockfile=readonly -input=false</code></pre>
+<p><strong>Acceptance.</strong> Verify lock checksums and exact module sources. Initialization can download executable plugins.</p>
+<h3 id="lab-04--terraform-validate">Lab 04 — Terraform validate</h3>
+<p>Check formatting and internal consistency in the same checkout.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+terraform -chdir=infrastructure/terraform/environments/lab fmt -check -recursive
+terraform -chdir=infrastructure/terraform/environments/lab validate</code></pre>
+<p><strong>Acceptance.</strong> Record successful validation separately from cloud API, quota and permission checks.</p>
+<h3 id="lab-05--review-infrastructure-plan">Lab 05 — Review infrastructure plan</h3>
+<p>Use a separate fresh checkout with reviewed remote backend configuration and lab modules. This example requires an existing lab workspace selected via TF_WORKSPACE=lab in a backend supporting named workspaces. Confirm the expected workspace, backend account, locking and state lineage. Use short-lived credentials and private storage outside the checkout for the plan.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+umask 077
+export TF_WORKSPACE=lab
+: "${PRIVATE_PLAN_DIR:?Use a fresh private directory outside the repository}"
+[[ "$PRIVATE_PLAN_DIR" == /* &amp;&amp; -d "$PRIVATE_PLAN_DIR" ]]
+tf=(terraform -chdir=infrastructure/terraform/environments/lab)
+"${tf[@]}" init -input=false -lockfile=readonly
+[[ $("${tf[@]}" workspace show) == lab ]]
+"${tf[@]}" plan -input=false -lock-timeout=60s -var-file=lab.tfvars -out="$PRIVATE_PLAN_DIR/lab.tfplan"</code></pre>
+<p><strong>Acceptance.</strong> Review changes, replacements, cost and quota. Treat plan contents as sensitive. Reject drift and any unexpected destruction. No apply is included.</p>
+<h3 id="lab-06--kubernetes-prerequisite-check">Lab 06 — Kubernetes prerequisite check</h3>
+<p>Require ready nodes, allocatable headroom and working DNS, network isolation and storage probes. Check the ingress controller only if separately installed.</p>
+<p><strong>Acceptance.</strong> Record functional probe results and installed versions.</p>
+<h3 id="lab-07--namespace-and-quota-manifests">Lab 07 — Namespace and quota manifests</h3>
+<p>Have the platform owner prepare the namespace, quota, service account and network controls. Validate namespace creation separately from namespaced objects. Dry run does not persist the namespace.</p>
+<p><strong>Acceptance.</strong> Verify actual prerequisites and quota for replicas plus rollout surge before proceeding.</p>
+<h3 id="lab-08--gitlab-runner-isolation">Lab 08 — GitLab runner isolation</h3>
+<p>Test that an unprotected ref cannot use the protected runner or read protected variables. Review runner isolation, cache boundaries and short-lived credentials.</p>
+<p><strong>Acceptance.</strong> Capture denial without printing credential values. Runner tags alone do not prove protection.</p>
+<h3 id="lab-09--pipeline-syntax-and-tests">Lab 09 — Pipeline syntax and tests</h3>
+<p>Run GitLab CI Lint against the complete file. Simulate the default branch, then exercise protected and unprotected refs in the lab. Run the real application tests.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+python -m pytest -q applications/synthetic-api/tests</code></pre>
+<p><strong>Acceptance.</strong> Require passing tests and confirm unauthorized users cannot run the manual job.</p>
+<h3 id="lab-10--container-provenance">Lab 10 — Container provenance</h3>
+<p>Verify the exact published digest against the expected signing identity, issuer and build provenance using the approved verifier. Match SBOM subject and platform manifest.</p>
+<p><strong>Acceptance.</strong> Reject an unsigned image and a substituted digest before updating the release record.</p>
+<h3 id="lab-11--helm-chart-lint">Lab 11 — Helm chart lint</h3>
+<p>Run Section 6 validation at the release commit. Keep rendered output local. Compare the chart, namespace, Helm inputs and release name against the candidate Application.</p>
+<p><strong>Acceptance.</strong> Require a successful render and verifier result. Test a mismatched digest.</p>
+<h3 id="lab-12--helm-manifest-dry-run">Lab 12 — Helm manifest dry-run</h3>
+<p>Inspect both objects before submitting the exact reviewed render to server dry run. Use a separate scoped identity with the real patch permissions and a preverified immutable kubeconfig.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+kubectl --kubeconfig=/run/lab/dry-config --context=capstone-lab --request-timeout=30s \
+  -n enterprise-gitops-lab apply --server-side --dry-run=server --validate=strict \
+  -f lab-output/rendered.yaml</code></pre>
+<p><strong>Acceptance.</strong> Require schema and admission success and no persisted changes. This does not prove controller rights or runtime health.</p>
+<h3 id="lab-13--argo-cd-install-verification">Lab 13 — Argo CD install verification</h3>
+<p>Compare installed CRDs with the pinned release. Check controller readiness, repository access and the registered local destination.</p>
+<p><strong>Acceptance.</strong> Confirm both custom resource APIs are served and the controller sees the intended cluster.</p>
+<h3 id="lab-14--appproject-boundary">Lab 14 — AppProject boundary</h3>
+<p>Run <a href="096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Chapter 096</a> review.py with the two expanded documents, rendered.yaml and the independently approved commit. Have the platform owner install only the reviewed project first.</p>
+<p><strong>Acceptance.</strong> Test rejected alternate repositories, foreign namespaces and additional kinds. Compare the live project with the reviewed version.</p>
+<h3 id="lab-15--application-deployment">Lab 15 — Application deployment</h3>
+<p>Validate the Application against installed CRDs and inspect the diff. After separate approval register it through the lab bootstrap workflow. Confirm the pinned revision and manually sync only the reviewed objects without pruning.</p>
+<p><strong>Acceptance.</strong> Require a successful operation, Synced and Healthy status, exact revision, observed workload image and ready endpoints. A dry run alone leaves this lab pending.</p>
+<h3 id="lab-16--secrets-and-identity">Lab 16 — Secrets and identity</h3>
+<p>If using External Secrets, have the platform owner manage the resource outside the application project. Use a synthetic marker and a dedicated consumer to verify refresh and adoption. The minimal API does not consume a secret.</p>
+<p><strong>Acceptance.</strong> Require denied cross-team access and positive marker adoption without logging values.</p>
+<h3 id="lab-17--promotion-and-rollback">Lab 17 — Promotion and rollback</h3>
+<p>Promote through a new reviewed commit. For rollback check schema compatibility and repin to the prior verified chart commit through review. This Deployment uses a rolling update. Canary routing needs separate controls.</p>
+<p><strong>Acceptance.</strong> Confirm the intended revision, rollout completion and client checks after rollback. Block reversal across incompatible migrations.</p>
+<h3 id="lab-18--integration-acceptance">Lab 18 — Integration acceptance</h3>
+<p>Through an approved private client run a synthetic API transaction and check its expected result and downstream effect. Correlate ticket, pipeline, digest, revision, workload status and independent telemetry.</p>
+<p><strong>Acceptance.</strong> Sign only demonstrated results. The chart supplies a ClusterIP Service. External ingress and transaction fixtures must be supplied separately.</p>
+<h2 id="11-troubleshooting--20-implementation-failures">11. Troubleshooting — 20 implementation failures</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Scenario</th>
+<th>First check</th>
+<th>Safe remediation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Terraform provider version mismatch</td>
+<td>Lock file versus constraints</td>
+<td>Review a deliberate provider update and verify checksums</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Terraform state lock</td>
+<td>Lock ID and active job owner</td>
+<td>Wait for the owner or invoke RB-02</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Cloud IAM access denied</td>
+<td>Caller ARN, account and denied action</td>
+<td>Correct the narrow role or boundary and retest</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Cloud quota exhausted</td>
+<td>Regional quota and planned surge</td>
+<td>Resize the plan or obtain approved capacity</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Node group not ready</td>
+<td>Bootstrap events and subnet addresses</td>
+<td>Repair node identity or capacity and check Ready status</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>CNI initialization failure</td>
+<td>Plugin logs and address pool</td>
+<td>Restore compatible networking and verify Pod connectivity</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>CSI driver missing</td>
+<td>StorageClass provisioner and registered drivers</td>
+<td>Install approved driver and test disposable volume binding</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Namespace quota exceeded</td>
+<td>Requested resources versus available quota</td>
+<td>Allow for surge and retest without removing safeguards</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>GitLab runner offline</td>
+<td>Runner availability and protected tag match</td>
+<td>Restore a trusted runner and verify isolation</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Protected variable unavailable</td>
+<td>Ref protection and environment scope</td>
+<td>Fix approved scope without exposing the value</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Pipeline unit test failure</td>
+<td>First failing assertion and fixture version</td>
+<td>Reproduce with pinned dependencies and keep promotion blocked</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>OCI image signing failure</td>
+<td>Issuer, subject and artifact digest</td>
+<td>Quarantine the release until verified provenance is available</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>ImagePullBackOff</td>
+<td>Pod pull events and registry permissions</td>
+<td>Verify exact digest, network and scoped pull identity</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Helm render invalid</td>
+<td>Chart inputs and template error</td>
+<td>Reproduce the exact release render and rerun verification</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Kubernetes admission denied</td>
+<td>Admission reason and matched policy</td>
+<td>Correct the workload and retry server dry run</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Argo CD repo authentication failure</td>
+<td>Repository URL, TLS trust and credential scope</td>
+<td>Restore read-only access and verify pinned fetch</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>AppProject destination rejected</td>
+<td>Registered server and namespace</td>
+<td>Correct the Application instead of broadening permissions</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>ExternalSecret sync failure</td>
+<td>Provider grant and refresh status</td>
+<td>Repair binding and verify a synthetic marker</td>
+</tr>
+<tr class="odd">
+<td>19</td>
+<td>Argo CD drift loop</td>
+<td>Competing field owners and generated values</td>
+<td>Resolve ownership and verify convergence without forced sync</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>Rollback incompatible with DB migration</td>
+<td>Old binary compatibility with migrated schema</td>
+<td>Stop rollback and coordinate a forward repair with the data owner</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-eight-implementation-runbooks">12. Eight implementation runbooks</h2>
+<p>Record the approved operator, time, source and live revisions, remediation, rollback decision, synthetic outcome and reviewer for each procedure. Retain sanitized evidence only.</p>
+<h3 id="rb-01-infrastructure-plan-and-change">RB-01 Infrastructure plan and change</h3>
+<p><strong>Trigger and procedure:</strong> Verify account, remote state, provider lock, change ID, peer review and blast radius. Execute only an approved plan; verify the resulting state securely and plan any reversal as a reviewed change.</p>
+<h3 id="rb-02-terraform-recovery">RB-02 Terraform recovery</h3>
+<p><strong>Trigger and procedure:</strong> On partial apply or lock, inspect state ownership and provider errors; never force-unlock without verifying abandoned lock and approval.</p>
+<h3 id="rb-03-gitlab-ci-failure">RB-03 GitLab CI failure</h3>
+<p><strong>Trigger and procedure:</strong> Inspect runner, protected variables, test reports, artifacts and identity; rerun only idempotent jobs after fixing root cause.</p>
+<h3 id="rb-04-supply-chain-rejection">RB-04 Supply-chain rejection</h3>
+<p><strong>Trigger and procedure:</strong> Quarantine unsigned or unexpected digest, verify build provenance and signing trust root; promote only approved immutable artifacts.</p>
+<h3 id="rb-05-helm-deployment-failure">RB-05 Helm deployment failure</h3>
+<p><strong>Trigger and procedure:</strong> Inspect rendered manifests, values, hooks, CRDs and rollout status; revert only after compatibility and database migration checks.</p>
+<h3 id="rb-06-argo-cd-reconciliation-failure">RB-06 Argo CD reconciliation failure</h3>
+<p><strong>Trigger and procedure:</strong> Inspect repo credentials, AppProject, sync policies, manifest generation and controller logs; prevent uncontrolled prune or sync loops.</p>
+<h3 id="rb-07-identity-and-secrets-outage">RB-07 Identity and secrets outage</h3>
+<p><strong>Trigger and procedure:</strong> Validate workload identity, KMS grants and External Secrets conditions; rotate via approved vault without printing plaintext.</p>
+<h3 id="rb-08-production-readiness-handoff">RB-08 Production readiness handoff</h3>
+<p><strong>Trigger and procedure:</strong> Review source revision, signed artifacts, SLO probes, rollback, DR dependencies, runbooks and owner signoffs before promotion.</p>
+<h2 id="13-acceptance-scorecard-100-points">13. Acceptance scorecard (100 points)</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Terraform and cloud identity</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Kubernetes prerequisites and isolation</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>GitLab pipeline and protected runner</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>OCI/Helm supply-chain verification</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Argo CD project and reconciliation</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Secrets and policy enforcement</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Promotion, rollback and observability</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Operational evidence and handoff</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100 and mandatory gates: correct lab context, reviewed Terraform plan, protected CI identity, signed immutable artifact, AppProject destination restrictions, no plaintext secrets, working synthetic transaction and documented rollback.</p>
+<p>Award points only for demonstrated rows. Missing mandatory evidence blocks acceptance. Require a tested rollback, live reconciliation and protected approval records before signoff.</p>
+<h2 id="14-evidence-and-handoff-template">14. Evidence and handoff template</h2>
+<pre class="text" tabindex="0"><code>Change ID / lab account / cluster context:
+Provider lock and pinned module sources:
+Terraform plan reviewer:
+Runner identity and protected CI settings:
+Unit test and Helm lint results:
+Image digest / signature / SBOM reference:
+Argo CD AppProject / Application revision:
+Secrets and policy evidence:
+Deployment health / synthetic transaction:
+Rollback and DR prerequisites:
+Final score / exceptions / owners:
+Approver / next implementation milestone:</code></pre>
+<h2 id="15-definition-of-done">15. Definition of done</h2>
+<p>The team has a version-pinned and peer-reviewed IaC plan, an auditable CI pipeline, a tested Helm chart, restricted Argo CD reconciliation, verified identity/secrets integration and an evidence-backed synthetic deployment in a disposable cluster. No production readiness is claimed until later operational tests pass.</p>
+<h3 id="primary-references">Primary references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Terraform validation</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Provider lock files</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_control/">GitLab manual job controls</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">AppProject specification</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Server dry run</a></li>
+<li><a href="https://helm.sh/docs/chart_template_guide/function_list/">Helm template functions</a></li>
+<li><a href="https://registry.terraform.io/providers/hashicorp/aws/latest/docs">AWS provider configuration</a></li>
+</ul>
+<hr>
+<p><a href="096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">← Previous · 096</a> · <a href="../index.html">GitOps index</a> · <a href="098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">Next · 098 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md">Markdown source</a></footer></main></div></body></html>

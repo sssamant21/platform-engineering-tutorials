@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 072 — AKS Node Pools, Autoscaling, Scheduling and Production Capacity Management</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-capacity-control-comparison">3. Capacity control comparison</a><a href="#4-system-versus-user-node-pools">4. System versus user node pools</a><a href="#5-preflight-and-inventory">5. Preflight and inventory</a><a href="#6-terraform-system-pool">6. Terraform system pool</a><a href="#7-terraform-user-pool-with-cluster-autoscaler">7. Terraform user pool with Cluster Autoscaler</a><a href="#8-azure-cli-node-pool-inspection-and-scaling">8. Azure CLI node pool inspection and scaling</a><a href="#9-scheduling-constraints">9. Scheduling constraints</a><a href="#10-workload-placement-example">10. Workload placement example</a><a href="#11-node-taints-and-tolerations">11. Node taints and tolerations</a><a href="#12-hpa-versus-node-autoscaling">12. HPA versus node autoscaling</a><a href="#13-cluster-autoscaler-scale-down-controls">13. Cluster Autoscaler scale-down controls</a><a href="#14-spot-node-pools">14. Spot node pools</a><a href="#15-availability-zones-and-disruption">15. Availability zones and disruption</a><a href="#16-resource-requests-and-capacity-planning">16. Resource requests and capacity planning</a><a href="#17-azure-quotas-and-vm-sku-availability">17. Azure quotas and VM SKU availability</a><a href="#18-aks-node-auto-provisioning-nap">18. AKS node auto-provisioning (NAP)</a><a href="#19-gitops-ownership-and-policy-checks">19. GitOps ownership and policy checks</a><a href="#20-gitlab-capacity-governance-example">20. GitLab capacity governance example</a><a href="#21-monitoring-and-alerting">21. Monitoring and alerting</a><a href="#22-production-change-workflow">22. Production change workflow</a><a href="#23-upgrade-and-node-image-lifecycle">23. Upgrade and node image lifecycle</a><a href="#24-lab-a--node-pool-inventory">24. Lab A — Node pool inventory</a><a href="#25-lab-b--create-a-user-pool-with-terraform">25. Lab B — Create a user pool with Terraform</a><a href="#26-lab-c--scheduling-with-node-selectors">26. Lab C — Scheduling with node selectors</a><a href="#27-lab-d--taints-and-tolerations">27. Lab D — Taints and tolerations</a><a href="#28-lab-e--cluster-autoscaler-scale-up">28. Lab E — Cluster Autoscaler scale-up</a><a href="#29-lab-f--hpa-plus-node-autoscaler">29. Lab F — HPA plus node autoscaler</a><a href="#30-lab-g--resource-request-accuracy">30. Lab G — Resource request accuracy</a><a href="#31-lab-h--availability-zone-topology">31. Lab H — Availability-zone topology</a><a href="#32-lab-i--pdb-and-voluntary-disruption">32. Lab I — PDB and voluntary disruption</a><a href="#33-lab-j--spot-batch-scheduling">33. Lab J — Spot batch scheduling</a><a href="#34-lab-k--pool-ceiling-and-quota-diagnosis">34. Lab K — Pool ceiling and quota diagnosis</a><a href="#35-lab-l--system-pool-resilience">35. Lab L — System pool resilience</a><a href="#36-lab-m--azure-disk-topology">36. Lab M — Azure Disk topology</a><a href="#37-lab-n--gitops-capacity-rollback">37. Lab N — GitOps capacity rollback</a><a href="#38-lab-o--finops-and-operational-acceptance">38. Lab O — FinOps and operational acceptance</a><a href="#39-troubleshooting--eighteen-scenarios">39. Troubleshooting — eighteen scenarios</a><a href="#40-runbook--pending-pods-and-failed-scale-up">40. Runbook — Pending Pods and failed scale-up</a><a href="#41-runbook--spot-interruption">41. Runbook — Spot interruption</a><a href="#42-runbook--system-node-pool-outage">42. Runbook — system node pool outage</a><a href="#43-runbook--autoscaler-oscillation">43. Runbook — autoscaler oscillation</a><a href="#44-runbook--node-upgrade-blocked-by-pdb">44. Runbook — node upgrade blocked by PDB</a><a href="#45-evidence-template">45. Evidence template</a><a href="#46-scored-operational-readiness">46. Scored operational readiness</a><a href="#47-final-acceptance-checklist">47. Final acceptance checklist</a><a href="#48-knowledge-check">48. Knowledge check</a><a href="#49-references">49. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-072--aks-node-pools-autoscaling-scheduling-and-production-capacity-management">Chapter 072 — AKS Node Pools, Autoscaling, Scheduling and Production Capacity Management</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 15:</strong> Azure Kubernetes Service (AKS)<br>
+<strong>Chapter:</strong> 072 / 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, Cloud Engineers, Kubernetes Administrators and FinOps</p>
+<blockquote>
+<p><strong>Lab safety:</strong> All changes and disruption tests are for a dedicated staging AKS cluster with synthetic workloads. Node pool deletion, eviction, Spot interruption and autoscaler misconfiguration can cause outages. Never scale system capacity to zero or force-drain critical production workloads. Confirm Azure subscription and Kubernetes context before each write.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter you will:</p>
+<ol type="1">
+<li>Design dedicated AKS system and user node pools.</li>
+<li>Compare manual scaling, Cluster Autoscaler, Horizontal Pod Autoscaler and node auto-provisioning.</li>
+<li>Configure autoscaling safely using Terraform and Azure CLI.</li>
+<li>Control placement with selectors, affinity, taints, tolerations and topology spread.</li>
+<li>Use Azure Spot node pools for interruption-tolerant workloads.</li>
+<li>Diagnose Pending Pods, insufficient VM capacity, subnet limits and node readiness failures.</li>
+<li>Apply PodDisruptionBudgets, graceful termination and safe upgrade policies.</li>
+<li>Design capacity headroom, quotas, budgets and operational dashboards.</li>
+<li>Validate failure recovery, GitOps ownership and FinOps acceptance.</li>
+</ol>
+<h2 id="2-architecture">2. Architecture</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Trigger</th>
+<th>Decision</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Protected infrastructure change</td>
+<td>Terraform sets pool configuration and approved bounds</td>
+<td>Plan, pool identity and min/max</td>
+</tr>
+<tr class="even">
+<td>Application change</td>
+<td>Argo CD reconciles workload templates, HPA and disruption policy</td>
+<td>Reviewed Git revision and live spec</td>
+</tr>
+<tr class="odd">
+<td>CPU demand</td>
+<td>HPA requests a new replica count through the scale subresource</td>
+<td>Current and desired replicas, metric samples</td>
+</tr>
+<tr class="even">
+<td>Pod creation</td>
+<td>Scheduler tries eligible nodes against requests and constraints</td>
+<td>Binding or FailedScheduling event</td>
+</tr>
+<tr class="odd">
+<td>Unschedulable demand</td>
+<td>Cluster Autoscaler evaluates existing pool templates and limits</td>
+<td>Autoscaler logs, Azure operations and new Ready nodes</td>
+</tr>
+<tr class="even">
+<td>Falling demand</td>
+<td>HPA may reduce replicas and the autoscaler may later remove eligible nodes</td>
+<td>Replica history, drain events and service health</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Control loops:</strong> HPA changes workload replica counts based on metrics. Cluster Autoscaler changes node pool size based on schedulability and utilization constraints. AKS node auto-provisioning, where supported, can provision node configurations dynamically; it is not identical to Cluster Autoscaler and must not be assumed to coexist with every AKS configuration.</p>
+<h2 id="3-capacity-control-comparison">3. Capacity control comparison</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>Primary function</th>
+<th>Common owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Manual node count</td>
+<td>Fixed VM count</td>
+<td>Terraform/AKS operator</td>
+</tr>
+<tr class="even">
+<td>Cluster Autoscaler</td>
+<td>Scale existing eligible node pools</td>
+<td>AKS managed autoscaler</td>
+</tr>
+<tr class="odd">
+<td>Horizontal Pod Autoscaler</td>
+<td>Scale Pod replicas</td>
+<td>Kubernetes application</td>
+</tr>
+<tr class="even">
+<td>Vertical Pod Autoscaler</td>
+<td>Recommend/adjust Pod requests</td>
+<td>Platform/application team</td>
+</tr>
+<tr class="odd">
+<td>AKS node auto-provisioning</td>
+<td>Dynamically provision node capacity</td>
+<td>AKS NAP controller</td>
+</tr>
+<tr class="even">
+<td>Scheduled scaling</td>
+<td>Planned capacity changes</td>
+<td>Approved automation</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Important:</strong> use the official AKS compatibility documentation before enabling node auto-provisioning. It has requirements and feature limitations, and its provisioning model must not conflict with Cluster Autoscaler ownership.</p>
+<h2 id="4-system-versus-user-node-pools">4. System versus user node pools</h2>
+<p>A system pool should provide stable capacity for critical Kubernetes components and approved platform controllers. User pools should host application workloads and may have different VM sizes, OS images, capacity types and scaling limits.</p>
+<p>Recommended principles:</p>
+<ul>
+<li>Maintain sufficient system nodes for multi-AZ resilience and rolling upgrades.</li>
+<li>Use On-Demand for critical system workloads.</li>
+<li>Keep a minimum reliable application capacity for important services.</li>
+<li>Use taints and tolerations deliberately; do not strand essential add-ons.</li>
+<li>Avoid mixing privileged system workloads with untrusted application workloads.</li>
+<li>Plan resource reservations and DaemonSet overhead.</li>
+<li>Maintain separate ownership for infrastructure and Kubernetes workload placement.</li>
+</ul>
+<h2 id="5-preflight-and-inventory">5. Preflight and inventory</h2>
+<p>Use the private staging cluster from <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a>. Repeat the operator setup in sections 5 and 17 in a fresh Bash session. Keep the temporary kubeconfig, account71, private71 and k71 helpers in scope. The examples use the same subscription, tenant, region and private host. Stop if a check fails. Keep tracing off and redact inventory before archiving.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target72() {
+  local host
+  host=$(private71) || return 1
+  [[ -n "$host" &amp;&amp; "$host" == "$host71" ]] || return 1
+  k71 get nodes -L agentpool,kubernetes.azure.com/mode,topology.kubernetes.io/zone
+}
+target72 || exit 1
+az aks nodepool list --subscription "$sub" -g "$rg" --cluster-name "$cluster" \
+  --query '[].{pool:name,mode:mode,sku:vmSize,count:count,min:minCount,max:maxCount,autoscale:enableAutoScaling,zones:availabilityZones}' -o json
+k71 get pods -A -o wide
+k71 get pdb -A</code></pre>
+<p>Verify that resource groups, cluster names, Azure region and subscription match the approved staging environment.</p>
+<h2 id="6-terraform-system-pool">6. Terraform system pool</h2>
+<p>Retain this block inside the existing azurerm_kubernetes_cluster.aks resource from <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a>. Do not declare the cluster a second time.</p>
+<pre class="hcl" tabindex="0"><code>  default_node_pool {
+    name                         = "system"
+    vm_size                      = "Standard_D4s_v5"
+    node_count                   = 3
+    vnet_subnet_id               = azurerm_subnet.nodes.id
+    zones                        = ["1", "2", "3"]
+    only_critical_addons_enabled = true
+  }</code></pre>
+<p>With AzureRM 4.40.0 this setting applies CriticalAddonsOnly=true:NoSchedule. Check tolerations and actual placement of every required component, including bootstrap Jobs. Three nodes across three configured zones do not guarantee one Ready node in each. Availability zones and VM SKUs vary by region. The system pool must have adequate headroom for CoreDNS, monitoring, Argo CD, admission webhooks and maintenance.</p>
+<h2 id="7-terraform-user-pool-with-cluster-autoscaler">7. Terraform user pool with Cluster Autoscaler</h2>
+<p>Update the existing apps resource in place in source control. This exercise increases the <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> ceiling from six to eight nodes. Review the plan for replacements and approve the additional quota and cost before applying.</p>
+<pre class="hcl" tabindex="0"><code>resource "azurerm_kubernetes_cluster_node_pool" "apps" {
+  name                  = "apps"
+  kubernetes_cluster_id = azurerm_kubernetes_cluster.aks.id
+  vm_size               = "Standard_D4s_v5"
+  mode                  = "User"
+  auto_scaling_enabled  = true
+  node_count            = 2
+  min_count             = 2
+  max_count             = 8
+  zones                 = ["1", "2", "3"]
+  vnet_subnet_id        = azurerm_subnet.nodes.id
+
+  lifecycle {
+    ignore_changes = [node_count]
+  }
+
+  node_labels = {
+    "workload-tier" = "applications"
+  }
+
+  tags = {
+    Environment = "staging"
+    ManagedBy   = "terraform"
+  }
+}</code></pre>
+<p>The initial node count is two. The autoscaler then owns the live count. Terraform continues to enforce the bounds. Inspect actual counts in Azure because the lifecycle rule suppresses count drift in the plan. Do not simultaneously manage a fixed desired node count and autoscaler-managed size in conflicting controllers.</p>
+<h2 id="8-azure-cli-node-pool-inspection-and-scaling">8. Azure CLI node pool inspection and scaling</h2>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target72 || exit 1
+pool72=$(az aks nodepool show --subscription "$sub" -g "$rg" \
+  --cluster-name "$cluster" --name apps -o json)
+jq -e --arg id "$rid/agentPools/apps" '
+  select((.id | ascii_downcase) == ($id | ascii_downcase) and
+         .name == "apps" and .mode == "User" and (.typePropertiesType // .type) == "VirtualMachineScaleSets" and
+         .provisioningState == "Succeeded" and .enableAutoScaling == true and
+         .minCount == 2 and (.maxCount == 6 or .maxCount == 8)) |
+  {name,count,minCount,maxCount,enableAutoScaling}' &lt;&lt;&lt; "$pool72" || exit 1
+if [[ $(jq -r .maxCount &lt;&lt;&lt; "$pool72") == 6 ]]; then
+  printf '%q ' az aks nodepool update --subscription "$sub" -g "$rg" \
+    --cluster-name "$cluster" --name apps --update-cluster-autoscaler \
+    --min-count 2 --max-count 8
+  printf '\n'
+fi</code></pre>
+<p>This prints a proposed command only for the six-node baseline. At eight, no update is needed. Confirm the pool type field in your CLI version and stop on missing or unexpected values. Use --enable-cluster-autoscaler for first enablement and --update-cluster-autoscaler for an already enabled VM scale set pool. Verify provisioning status and bounds again after any approved change.</p>
+<p>CLI changes can introduce Terraform drift. Prefer an approved infrastructure change through Terraform; use direct CLI mutation only under documented emergency/change procedure and reconcile back to IaC.</p>
+<h2 id="9-scheduling-constraints">9. Scheduling constraints</h2>
+<p>A Pod may be unschedulable because of:</p>
+<ul>
+<li>Insufficient requested CPU, memory, ephemeral storage or GPU.</li>
+<li>Node selector or required affinity that matches no pool.</li>
+<li>Missing toleration for a node taint.</li>
+<li>Strict zone/topology spread with insufficient AZ capacity.</li>
+<li>Volume node affinity (Azure Disk zonal storage).</li>
+<li>Unsupported hardware requests or architecture constraints.</li>
+<li>No free Pod slots on eligible nodes.</li>
+</ul>
+<p>Distinguish these cases from admission failures and post-binding failures. A rejected quota request can leave a ReplicaSet with FailedCreate events and no new Pod. A scheduled Pod waiting for network setup or image pulls may also display Pending. Check PodScheduled, the node assignment and the most recent events before diagnosing scale-up.</p>
+<p>Cluster Autoscaler can only help if an eligible node pool can supply a node satisfying the Pod constraints.</p>
+<h2 id="10-workload-placement-example">10. Workload placement example</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  selector:
+    matchLabels:
+      app: demo-api
+  template:
+    metadata:
+      labels:
+        app: demo-api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector:
+        workload-tier: applications
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: demo-api
+      containers:
+        - name: api
+          image: registry.example.internal/demo/api@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8080}
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi</code></pre>
+<p>Use an approved non-root image by digest that responds successfully on /readyz at port 8080. This Deployment delegates replicas to the HPA in section 12. Install both before measuring availability and wait for at least three Ready replicas. Without the HPA, initial creation defaults to one. For a standalone fixed-count trial use a separate overlay with three replicas and no HPA. ScheduleAnyway provides preferred spreading; it does not guarantee one replica per AZ. Use strict topology only when its Pending behavior is acceptable.</p>
+<h2 id="11-node-taints-and-tolerations">11. Node taints and tolerations</h2>
+<p>Use this finite Job with the Spot pool in section 14. Replace the placeholder with a signed non-root worker image that exits successfully after processing a synthetic item. Use an external checkpoint and an idempotent item key.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: batch/v1
+kind: Job
+metadata:
+  name: synthetic-batch
+  namespace: demo-staging
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels: {app: synthetic-batch}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector:
+        workload-tier: batch
+        kubernetes.azure.com/scalesetpriority: spot
+      tolerations:
+        - key: kubernetes.azure.com/scalesetpriority
+          operator: Equal
+          value: spot
+          effect: NoSchedule
+        - key: workload
+          operator: Equal
+          value: batch
+          effect: NoSchedule
+      containers:
+        - name: worker
+          image: registry.example.internal/demo/worker@sha256:REPLACE_WITH_REAL_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}</code></pre>
+<p>Unlike a bare Pod with restartPolicy Never, the Job controller can replace failed Pods within its retry and deadline limits. The selector pins this Job to Spot. For fallback use a separately reviewed regular-capacity Job template with matching labels, and guard against duplicate processing.</p>
+<p>A toleration permits placement but does not force it. Pair it with labels/affinity for isolation. Taints do not replace Kubernetes RBAC or network security.</p>
+<h2 id="12-hpa-versus-node-autoscaling">12. HPA versus node autoscaling</h2>
+<pre class="yaml" tabindex="0"><code>apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: demo-api
+  minReplicas: 3
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65</code></pre>
+<p>Check metrics.k8s.io and CPU requests for every relevant container, including injected sidecars. For three Ready replicas with 250m requests and mean 200m usage, utilization is 80%. The basic recommendation is ceil(3 × 80 / 65) = 4 replicas. Bounds, tolerance, missing metrics, readiness and stabilization can alter actual behavior. HPA updates the replica target, the Deployment controller manages ReplicaSets and the scheduler places Pods.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+k71 -n demo-staging describe hpa demo-api
+k71 -n demo-staging top pods -l app=demo-api
+k71 -n demo-staging get pods -l app=demo-api -o wide
+k71 -n demo-staging get events --sort-by=.metadata.creationTimestamp</code></pre>
+<p>Avoid reapplying a fixed spec.replicas while HPA owns scaling. For existing workloads, rehearse the ownership handoff to avoid a temporary reset to one replica. If using Argo CD ignoreDifferences, scope /spec/replicas to the named Deployment and enable RespectIgnoreDifferences=true for sync. Check initial creation separately.</p>
+<h2 id="13-cluster-autoscaler-scale-down-controls">13. Cluster Autoscaler scale-down controls</h2>
+<p>Review:</p>
+<ul>
+<li>Scale-down delay after scale-up.</li>
+<li>Unneeded-node evaluation timing.</li>
+<li>PodDisruptionBudgets and eviction rules.</li>
+<li>System Pods and kube-system priority.</li>
+<li>Node group minimum and maximum sizes.</li>
+<li>Pod local storage and graceful termination.</li>
+<li>Autoscaler profile options supported by AKS.</li>
+</ul>
+<p>The AKS profile applies across autoscaled pools. Review the effect on other workloads before changing it. Do not copy upstream Cluster Autoscaler flags into AKS blindly; AKS exposes a supported autoscaler profile subset through Azure configuration.</p>
+<h2 id="14-spot-node-pools">14. Spot node pools</h2>
+<p>Azure Spot VMs may be evicted when capacity is reclaimed or pricing conditions change. Use them only for tolerant batch, queue workers and appropriately replicated stateless workloads.</p>
+<p>Preview the CLI request for an isolated, single-node test pool outside Terraform ownership. It prints a command without submitting it. Set APPROVED_SUBNET_ID from the reviewed subnet resource ID. Verify the name is unused, the application subnet is approved and the SKU and Spot quota are available. For a Terraform-managed environment deliver equivalent settings through a protected IaC change instead.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target72 || exit 1
+subnet72=$(az aks nodepool show --subscription "$sub" -g "$rg" \
+  --cluster-name "$cluster" --name apps --query vnetSubnetId -o tsv)
+[[ -n "$subnet72" &amp;&amp; "$subnet72" == "${APPROVED_SUBNET_ID:?required}" ]] || exit 1
+printf '%q ' az aks nodepool add --subscription "$sub" -g "$rg" \
+  --cluster-name "$cluster" --name spotbatch --mode User \
+  --priority Spot --eviction-policy Delete --spot-max-price -1 \
+  --node-vm-size Standard_D4s_v5 --node-count 1 --vnet-subnet-id "$subnet72" \
+  --labels workload-tier=batch --node-taints workload=batch:NoSchedule
+printf '\n'</code></pre>
+<p>The -1 price setting permits pricing up to the regular VM price. Check the actual AKS Spot label and NoSchedule taint and the custom batch label and taint before Lab J. This fixed pool has no autoscaler configured. After eviction verify capacity explicitly. A retrying Job cannot create a VM.</p>
+<p>Spot availability is not guaranteed, and eviction may occur independently of PodDisruptionBudgets. Never rely on Spot as the sole capacity for critical system services. Include queue retries, idempotency and checkpoints.</p>
+<h2 id="15-availability-zones-and-disruption">15. Availability zones and disruption</h2>
+<p>Zone spreading protects against some infrastructure failures but does not automatically make an application highly available. Deploy multiple replicas, readiness probes, topology spread and safe PodDisruptionBudgets. Cluster Autoscaler does not choose which zone in a multi-zone scale set gets the next node. Two minimum nodes cannot cover three zones. For strict zonal demand, evaluate separate pools per zone and balancing similar groups. Verify actual eligible domains, including taints and affinity. A zonal Azure Disk requires compatible placement. Supported zone-redundant disks can attach across zones in the region. Inspect SKU, PV affinity and CSI constraints before attributing a failure to zone mismatch.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-api
+  namespace: demo-staging
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: demo-api</code></pre>
+<p>With three healthy replicas and no outstanding disruptions, minAvailable 2 normally allows one eviction. At twelve healthy replicas the same floor can allow ten. Review whether that protects peak demand. Check status.disruptionsAllowed before draining. Deployment rollout strategy and HPA scale-down require separate controls. A PDB constrains voluntary evictions; it cannot prevent an Azure VM failure or Spot eviction. A too-strict PDB can block upgrades and scale-down.</p>
+<h2 id="16-resource-requests-and-capacity-planning">16. Resource requests and capacity planning</h2>
+<p>Start with node allocatable resources, which already reflect kubelet and OS reservations. Subtract scheduled DaemonSets and other committed requests once. Then reserve the desired fraction of the remaining CPU and memory. Derive the remaining Pod slots after existing Pods. Use the most restrictive dimension for identical single-container replicas. Also check ephemeral storage, devices, disk attachment limits, affinity and upgrade surge.</p>
+<p>Suppose the remaining capacity is 3,500m CPU, 8,192 MiB and 20 Pod slots. With 20% headroom the CPU budget is 2,800m. At 500m per Pod, only five fit. Six need 3,000m and leave 14.3% headroom. For the section 10 workload at 250m and 256 MiB, CPU permits 11 replicas, memory permits 25 and slots permit 20. The planning bound is 11 per node.</p>
+<pre class="python" tabindex="0"><code>def capacity(cpu_m, memory_mib, slots, request_m, request_mib, replicas, reserve=20):
+    values = (cpu_m, memory_mib, slots, request_m, request_mib, replicas, reserve)
+    if any(type(x) is not int or x &lt; 0 for x in values):
+        raise ValueError("Use nonnegative integer units")
+    if request_m == 0 or request_mib == 0 or reserve &gt;= 100:
+        raise ValueError("Check requests and reserve percentage")
+    usable = 100 - reserve
+    per_node = min(cpu_m * usable // (100 * request_m),
+                   memory_mib * usable // (100 * request_mib), slots)
+    if replicas and not per_node:
+        raise ValueError("No replica fits this node template")
+    nodes = (replicas + per_node - 1) // per_node if replicas else 0
+    return per_node, nodes
+
+print(capacity(3500, 8192, 20, 250, 256, 12))  # (11, 2)</code></pre>
+<p>Two such nodes meet this planning bound at HPA maximum, so the HPA demo alone may never trigger node scale-up. To preserve this reserve through one node loss, plan three eligible nodes before considering topology. Headroom in a worksheet does not constrain the scheduler. For autoscaler testing exceed the actual free requests on eligible nodes using bounded synthetic demand.</p>
+<h2 id="17-azure-quotas-and-vm-sku-availability">17. Azure quotas and VM SKU availability</h2>
+<p>Node scale-up can fail because of regional or VM-family vCPU quota, zone scarcity, subscription policy, capacity reservations or networking limitations.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+target72 || exit 1
+az vm list-usage --subscription "$sub" --location "$region" -o table
+az aks nodepool list --subscription "$sub" -g "$rg" --cluster-name "$cluster" -o table
+k71 get events -A --sort-by=.metadata.creationTimestamp</code></pre>
+<p>For the section 7 maximum, three system and eight application nodes at four vCPUs each need 44 regular vCPUs. One surge node per pool adds eight if both overlap. Include other consumers and check regional and family quotas independently. Account for Spot quota separately. With the <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> Overlay design, these 13 nodes plus one Spot node need 14 /24 blocks. Quota does not guarantee SKU availability. Investigate the precise Azure operation error before changing instance sizes or quotas.</p>
+<h2 id="18-aks-node-auto-provisioning-nap">18. AKS node auto-provisioning (NAP)</h2>
+<p>Where supported, AKS node auto-provisioning uses a Karpenter-based model to dynamically select/provision capacity. Its feature compatibility, APIs and limitations are not the same as self-managed upstream Karpenter on EKS.</p>
+<p>Before enabling:</p>
+<ol type="1">
+<li>Verify supported AKS region, version, network mode and cluster configuration.</li>
+<li>Choose a documented migration path. Disabling the autoscaler leaves fixed pools. Temporary side-by-side migration requires verifying the AllowClusterAutoscalerAndNAP feature and isolating demand. Avoid indefinite overlap.</li>
+<li>Check supported node pool and workload configurations.</li>
+<li>Define approved VM families, Spot use and resource ceilings.</li>
+<li>Test provisioning, disruption and drift behavior in staging.</li>
+<li>Establish a migration and rollback plan.</li>
+</ol>
+<p>Do not install upstream AWS Karpenter controllers or AWS EC2NodeClass manifests into AKS.</p>
+<h2 id="19-gitops-ownership-and-policy-checks">19. GitOps ownership and policy checks</h2>
+<pre class="text" tabindex="0"><code>Terraform:
+  AKS cluster, system/user node pools, Azure quotas/identity
+Argo CD:
+  namespace quotas, workload requests, HPA, PDB, affinity
+AKS controllers:
+  Cluster Autoscaler or supported NAP-managed capacity
+GitLab:
+  protected MR review, validation, cost and policy gates</code></pre>
+<p>Do not let GitOps continuously revert autoscaler-managed node counts through Terraform. Keep autoscaler ownership explicit and review drift handling.</p>
+<h2 id="20-gitlab-capacity-governance-example">20. GitLab capacity governance example</h2>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+stages: [validate, policy]
+
+validate:
+  stage: validate
+  image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/validate-workload-resources.sh
+    - ./ci/validate-pdb-topology.sh
+
+capacity_policy:
+  stage: policy
+  image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
+  script:
+    - ./ci/check-nodepool-min-max.sh
+    - ./ci/check-spot-placement.sh
+    - ./ci/check-approved-vm-skus.sh</code></pre>
+<p>Run without cloud credentials on isolated runners. Reject unresolved image digests, HPA targets with missing requests, PDB selector mismatches, absent Spot tolerations and pool bounds exceeding the approved envelope. The internal images and scripts are illustrative interfaces, not provided executable assets. Implement them with approved schema validation, policy-as-code and a maintained SKU/region matrix.</p>
+<h2 id="21-monitoring-and-alerting">21. Monitoring and alerting</h2>
+<p>Monitor:</p>
+<ul>
+<li>Nodes Ready/NotReady by node pool and AZ.</li>
+<li>Pending Pods and scheduler failure reasons.</li>
+<li>Cluster Autoscaler activity, failures and scale latency.</li>
+<li>HPA desired/current replicas and metrics health.</li>
+<li>CPU/memory requests versus allocatable capacity.</li>
+<li>Node memory, disk and PID pressure.</li>
+<li>Azure VM quota and regional SKU capacity failures.</li>
+<li>Spot eviction signals and application recovery.</li>
+<li>PodDisruptionBudget violations and blocked drains.</li>
+<li>Azure CNI Pod IP/network capacity.</li>
+<li>Azure Disk CSI attachment failures.</li>
+<li>Node image version and upgrade progress.</li>
+<li>Node pool VM cost, idle headroom and log ingestion cost.</li>
+</ul>
+<p>Metric series depend on installed monitoring components. Validate actual telemetry before creating alerts.</p>
+<h2 id="22-production-change-workflow">22. Production change workflow</h2>
+<ol type="1">
+<li>Create an infrastructure or GitOps MR with capacity forecast.</li>
+<li>Validate Terraform and Kubernetes manifests.</li>
+<li>Review VM SKU, quota, AZ, Spot risk and monthly cost.</li>
+<li>Confirm PDB, topology, storage and application SLO compatibility.</li>
+<li>Apply to staging and observe for an agreed soak period.</li>
+<li>Promote with independent approval.</li>
+<li>Monitor scheduling latency and service health.</li>
+<li>Reconcile any emergency CLI change back to IaC.</li>
+</ol>
+<h2 id="23-upgrade-and-node-image-lifecycle">23. Upgrade and node image lifecycle</h2>
+<p>Coordinate node image updates with workload readiness, autoscaler limits and surge headroom. Validate PDBs and Azure Disk topology before draining. Keep system pool healthy during user-pool rotations.</p>
+<p>AKS control-plane upgrades and node image upgrades are distinct operations. Neither should be assumed reversible by downgrading the control plane.</p>
+<p>For each lab, record owner, baseline, spend and time limits, recovery revision and stop conditions. Stop on service degradation, unexpected node creation or loss of isolation. Use only approved disposable targets. Restore changes via the owning controller, verify readiness and node counts, and check for retained charges. Record simulations separately from live evidence.</p>
+<h2 id="24-lab-a--node-pool-inventory">24. Lab A — Node pool inventory</h2>
+<ol type="1">
+<li>Confirm subscription and cluster context.</li>
+<li>Inventory system and user pools, sizes, AZs and autoscaling settings.</li>
+<li>Record node labels and taints.</li>
+<li>Calculate allocatable versus requested CPU/memory.</li>
+<li>Identify system workload placement.</li>
+<li>Save redacted baseline evidence.</li>
+</ol>
+<p><strong>Pass:</strong> every node has a documented capacity owner.</p>
+<h2 id="25-lab-b--create-a-user-pool-with-terraform">25. Lab B — Create a user pool with Terraform</h2>
+<ol type="1">
+<li>Update the existing apps resource from <a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Chapter 071</a> or create it once if absent.</li>
+<li>Configure autoscaling min/max and AZs.</li>
+<li>Run Terraform fmt, validate and plan.</li>
+<li>Obtain reviewed staging approval.</li>
+<li>Apply and verify node registration.</li>
+<li>Document cost and rollback.</li>
+</ol>
+<p><strong>Pass:</strong> the user pool is healthy and Terraform-managed.</p>
+<h2 id="26-lab-c--scheduling-with-node-selectors">26. Lab C — Scheduling with node selectors</h2>
+<ol type="1">
+<li>Deploy synthetic workload with nodeSelector matching user pool.</li>
+<li>Confirm placement using k71 -n demo-staging get pods -o wide and compare the selected nodes with pool labels.</li>
+<li>Change selector to nonexistent label in disposable namespace.</li>
+<li>Observe Pending scheduler events.</li>
+<li>Restore valid selector.</li>
+<li>Record diagnosis.</li>
+</ol>
+<p><strong>Pass:</strong> placement constraints are understood and recoverable.</p>
+<h2 id="27-lab-d--taints-and-tolerations">27. Lab D — Taints and tolerations</h2>
+<ol type="1">
+<li>Create isolated batch pool or disposable tainted node group.</li>
+<li>Apply workload without toleration.</li>
+<li>Observe unschedulability.</li>
+<li>Repeat using a new test workload with matching toleration and selector. Keep selectors identical between trials.</li>
+<li>Verify placement.</li>
+<li>Remove test resources.</li>
+</ol>
+<p><strong>Pass:</strong> batch isolation works without affecting system workloads.</p>
+<h2 id="28-lab-e--cluster-autoscaler-scale-up">28. Lab E — Cluster Autoscaler scale-up</h2>
+<ol type="1">
+<li>Deploy a separate bounded synthetic workload with explicit CPU and memory requests and no HPA. Ensure one Pod fits an empty eligible node.</li>
+<li>Increase replicas beyond existing user-pool allocatable capacity.</li>
+<li>Observe Pending Pods and autoscaler decisions.</li>
+<li>Verify node pool scale-up.</li>
+<li>Measure Pod scheduling latency.</li>
+<li>Scale back and observe safe scale-down.</li>
+</ol>
+<p><strong>Pass:</strong> autoscaler reacts within approved objective.</p>
+<h2 id="29-lab-f--hpa-plus-node-autoscaler">29. Lab F — HPA plus node autoscaler</h2>
+<ol type="1">
+<li>Deploy metrics-server-compatible synthetic CPU workload.</li>
+<li>Configure HPA with min/max replicas.</li>
+<li>Generate controlled CPU load.</li>
+<li>Observe HPA increasing replicas.</li>
+<li>Verify Cluster Autoscaler provisions nodes if needed.</li>
+<li>Stop load and measure scale-down behavior.</li>
+</ol>
+<p><strong>Pass:</strong> record HPA movement and service health. Claim combined scaling only when extra unschedulable replicas triggered a confirmed node increase. Otherwise leave combined scaling pending.</p>
+<h2 id="30-lab-g--resource-request-accuracy">30. Lab G — Resource request accuracy</h2>
+<ol type="1">
+<li>Capture actual CPU/memory use and requests.</li>
+<li>Identify under- and over-requested synthetic workloads.</li>
+<li>Adjust requests through reviewed GitOps MR.</li>
+<li>Observe scheduling and HPA changes.</li>
+<li>Validate latency/error SLO.</li>
+<li>Record capacity efficiency.</li>
+</ol>
+<p><strong>Pass:</strong> requests reflect workload demand and headroom.</p>
+<h2 id="31-lab-h--availability-zone-topology">31. Lab H — Availability-zone topology</h2>
+<ol type="1">
+<li>Deploy three synthetic replicas.</li>
+<li>Apply preferred topology spread across AZs.</li>
+<li>Verify actual node/AZ placement.</li>
+<li>Simulate a constrained AZ in staging using node affinity.</li>
+<li>Observe scheduler and autoscaler behavior.</li>
+<li>Restore safe placement.</li>
+</ol>
+<p><strong>Pass:</strong> zone constraints and capacity tradeoffs are documented.</p>
+<h2 id="32-lab-i--pdb-and-voluntary-disruption">32. Lab I — PDB and voluntary disruption</h2>
+<ol type="1">
+<li>Deploy replicated synthetic API.</li>
+<li>Configure PDB minAvailable 2.</li>
+<li>Verify spare capacity, local data safety, healthy replicas and allowed disruptions before draining one disposable application node. Stop on blocked eviction. Never bypass the eviction API.</li>
+<li>Observe evictions, readiness and rescheduling.</li>
+<li>Test an overly strict PDB in isolated namespace.</li>
+<li>Restore the reviewed PDB and schedulability on any retained test node. Verify Ready replicas.</li>
+</ol>
+<p><strong>Pass:</strong> voluntary disruption respects availability objective.</p>
+<h2 id="33-lab-j--spot-batch-scheduling">33. Lab J — Spot batch scheduling</h2>
+<ol type="1">
+<li>Create isolated staging Spot pool.</li>
+<li>Submit the section 11 Job with both selectors and tolerations. Verify the work item is idempotent.</li>
+<li>Verify Spot placement.</li>
+<li>Simulate interruption through an approved test harness.</li>
+<li>Confirm retries and durable checkpoints, then reconcile completed item IDs. If Spot remains unavailable, test the approved separate fallback template.</li>
+<li>Remove Spot test resources.</li>
+</ol>
+<p><strong>Pass:</strong> workload tolerates interruption without losing required work.</p>
+<h2 id="34-lab-k--pool-ceiling-and-quota-diagnosis">34. Lab K — Pool ceiling and quota diagnosis</h2>
+<ol type="1">
+<li>Record regional VM-family quota.</li>
+<li>Restrict disposable staging pool max size below demand.</li>
+<li>Trigger synthetic scale-up.</li>
+<li>Observe autoscaler and Pending events.</li>
+<li>Restore safe limits and capacity.</li>
+<li>Document actual quota escalation process.</li>
+</ol>
+<p><strong>Pass:</strong> demonstrate the configured ceiling and identify the evidence needed for a genuine quota rejection. Only report a quota failure with a matching Azure operation error. Do not exhaust a subscription to generate one.</p>
+<h2 id="35-lab-l--system-pool-resilience">35. Lab L — System pool resilience</h2>
+<ol type="1">
+<li>Verify critical platform Pods on system nodes.</li>
+<li>Check system pool capacity and AZ spread.</li>
+<li>Verify remaining capacity, multiple healthy replicas and recovery access. Use an approved maintenance rehearsal on one disposable node. Stop on a blocked eviction or degraded platform component.</li>
+<li>Verify CoreDNS, Argo CD and monitoring remain healthy.</li>
+<li>Restore node readiness.</li>
+<li>Record SLO impact.</li>
+</ol>
+<p><strong>Pass:</strong> platform controllers survive a controlled node rotation.</p>
+<h2 id="36-lab-m--azure-disk-topology">36. Lab M — Azure Disk topology</h2>
+<ol type="1">
+<li>Bind a disposable zonal Azure Disk claim with a consumer. Check that the selected SKU is zonal before continuing.</li>
+<li>Identify PV zone affinity.</li>
+<li>Stop the original synthetic consumer, confirm detachment, then request a different zone for its replacement. Never force-detach the disk.</li>
+<li>Inspect scheduler and CSI errors.</li>
+<li>Restore compatible node placement.</li>
+<li>Validate synthetic data integrity.</li>
+</ol>
+<p><strong>Pass:</strong> storage topology constraints are understood.</p>
+<h2 id="37-lab-n--gitops-capacity-rollback">37. Lab N — GitOps capacity rollback</h2>
+<ol type="1">
+<li>Propose workload resource and HPA changes through protected MR.</li>
+<li>Run capacity and policy checks.</li>
+<li>Merge to staging.</li>
+<li>Submit an unsafe replica/request fixture to CI and confirm rejection without deploying it.</li>
+<li>Revert reviewed GitOps change.</li>
+<li>Verify application health and node scale stabilization.</li>
+</ol>
+<p><strong>Pass:</strong> workload capacity policy is safely reversible.</p>
+<h2 id="38-lab-o--finops-and-operational-acceptance">38. Lab O — FinOps and operational acceptance</h2>
+<ol type="1">
+<li>Inventory node pool VM SKUs and hourly cost.</li>
+<li>Measure requested/allocatable CPU and memory.</li>
+<li>Compare On-Demand and Spot workload placement.</li>
+<li>Review unused node headroom and autoscaler bounds.</li>
+<li>Multiply measured node-hours by effective SKU rates, including idle and surge periods. Project a representative daily cost over 730/24 days and add disks, networking and monitoring. Record interruption risk separately.</li>
+<li>Approve production capacity guardrails.</li>
+</ol>
+<p><strong>Pass:</strong> capacity changes improve efficiency without violating SLOs.</p>
+<h2 id="39-troubleshooting--eighteen-scenarios">39. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Pods Pending despite spare nodes</td>
+<td>Affinity/taints/requests</td>
+<td>Inspect scheduler events</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Node pool does not scale</td>
+<td>Autoscaler disabled/max reached</td>
+<td>Review autoscaler configuration</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Scale-up fails</td>
+<td>Azure vCPU quota</td>
+<td>Review quota and Azure operations</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Scale-up unavailable in AZ</td>
+<td>VM SKU scarcity</td>
+<td>Use approved zone/SKU alternative</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Nodes NotReady</td>
+<td>CNI/kubelet/OS/network</td>
+<td>Inspect node conditions</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>System Pods Pending</td>
+<td>Insufficient system capacity</td>
+<td>Restore system pool headroom</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>HPA shows unknown metrics</td>
+<td>Metrics pipeline unavailable</td>
+<td>Repair metrics-server/adapter</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>HPA scales but Pods stay Pending</td>
+<td>Node capacity or constraints</td>
+<td>Diagnose Cluster Autoscaler</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Spot Pods evicted</td>
+<td>Azure Spot interruption</td>
+<td>Retry/fallback to On-Demand</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Scale-down blocked</td>
+<td>PDB/local storage/system Pods</td>
+<td>Review eviction constraints</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Excessive node churn</td>
+<td>Aggressive scale-down</td>
+<td>Tune supported autoscaler profile</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>Application concentrated in one AZ</td>
+<td>Weak topology spread</td>
+<td>Adjust scheduling rules</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>Disk PVC prevents rescheduling</td>
+<td>PV zone affinity</td>
+<td>Restore zonal node capacity</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>Wrong VM architecture</td>
+<td>Missing architecture constraint</td>
+<td>Restrict supported architecture</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Pod density exhausted</td>
+<td>maxPods/CNI capacity</td>
+<td>Review networking configuration</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Terraform continually changes count</td>
+<td>Autoscaler/IaC ownership conflict</td>
+<td>Resolve desired-size ownership</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Upgrade stalls</td>
+<td>PDB/insufficient surge</td>
+<td>Restore headroom and eviction path</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Azure spend spikes</td>
+<td>Overprovisioned nodes</td>
+<td>Review requests, pools and budgets</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="40-runbook--pending-pods-and-failed-scale-up">40. Runbook — Pending Pods and failed scale-up</h2>
+<ol type="1">
+<li>Confirm subscription, AKS context, namespace and affected Pods.</li>
+<li>Inspect Pod requests, selectors, taints, affinity and topology.</li>
+<li>Check autoscaler status, node pool bounds and node conditions.</li>
+<li>Review Azure quota, VM SKU capacity and subnet networking.</li>
+<li>Restore approved capacity or correct constraints.</li>
+<li>Verify Pod readiness, Service endpoints and application SLO.</li>
+<li>Record incident timeline and forecast changes.</li>
+</ol>
+<h2 id="41-runbook--spot-interruption">41. Runbook — Spot interruption</h2>
+<ol type="1">
+<li>Identify evicted Spot nodes and affected batch workloads.</li>
+<li>Confirm retries, checkpoint status and queue backlog.</li>
+<li>Check remaining Spot availability. Verify a separately approved regular-capacity template can resume the work before switching. Ensure the prior worker cannot commit duplicate output.</li>
+<li>Restore capacity within approved cost guardrails.</li>
+<li>Validate data/work completion and application health.</li>
+<li>Review diversification and interruption handling.</li>
+<li>Document recovery and follow-up.</li>
+</ol>
+<h2 id="42-runbook--system-node-pool-outage">42. Runbook — system node pool outage</h2>
+<ol type="1">
+<li>Identify unavailable system nodes and critical add-ons.</li>
+<li>Check AKS control-plane status and node pool health.</li>
+<li>Restore On-Demand system capacity and zone coverage.</li>
+<li>Validate CoreDNS, CNI, CSI, Argo CD and monitoring.</li>
+<li>Avoid deleting the last healthy system node.</li>
+<li>Confirm platform and application SLO.</li>
+<li>Record preventive headroom and maintenance improvements.</li>
+</ol>
+<h2 id="43-runbook--autoscaler-oscillation">43. Runbook — autoscaler oscillation</h2>
+<ol type="1">
+<li>Inspect recent workload and Terraform/GitOps changes.</li>
+<li>Review autoscaler events, HPA metrics and node churn.</li>
+<li>Identify over-aggressive requests, limits or scale-down.</li>
+<li>Stabilize workload replica policy and capacity headroom.</li>
+<li>Correct supported autoscaler profile under change control.</li>
+<li>Verify stable scale behavior and costs.</li>
+<li>Add regression tests.</li>
+</ol>
+<h2 id="44-runbook--node-upgrade-blocked-by-pdb">44. Runbook — node upgrade blocked by PDB</h2>
+<ol type="1">
+<li>Identify affected node pool and Pods blocking eviction.</li>
+<li>Inspect PDB allowed disruptions and workload health.</li>
+<li>Restore missing replicas or capacity before changing PDB.</li>
+<li>Review topology and Azure Disk placement.</li>
+<li>Resume approved node rotation with surge headroom.</li>
+<li>Verify workload readiness and data consistency.</li>
+<li>Record change evidence.</li>
+</ol>
+<h2 id="45-evidence-template">45. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Change / incident ID:
+Azure subscription, region, AKS cluster:
+System/user node pools:
+VM SKUs, AZs and autoscaler bounds:
+Node labels, taints and topology:
+Workload requests/limits and HPA:
+Cluster Autoscaler / NAP configuration:
+Pending Pods and scheduler events:
+Spot eviction and fallback evidence:
+PDB and node rotation results:
+Azure quota and networking:
+GitOps and Terraform revisions:
+SLO and scheduling latency:
+Monthly cost baseline and forecast:
+Recovery time, owner and approver:</code></pre>
+<h2 id="46-scored-operational-readiness">46. Scored operational readiness</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>System/user pool architecture</td>
+<td style="text-align: right;">20</td>
+<td>Capacity ownership and availability</td>
+</tr>
+<tr class="even">
+<td>Cluster Autoscaler/HPA behavior</td>
+<td style="text-align: right;">20</td>
+<td>Scale-up/down tests</td>
+</tr>
+<tr class="odd">
+<td>Scheduling and topology</td>
+<td style="text-align: right;">15</td>
+<td>Affinity, taints, AZ spread</td>
+</tr>
+<tr class="even">
+<td>Spot and disruption resilience</td>
+<td style="text-align: right;">15</td>
+<td>Retry/PDB/drain tests</td>
+</tr>
+<tr class="odd">
+<td>GitOps and Terraform governance</td>
+<td style="text-align: right;">10</td>
+<td>Reviewed changes and rollback</td>
+</tr>
+<tr class="even">
+<td>Monitoring and incident recovery</td>
+<td style="text-align: right;">10</td>
+<td>Alerts and runbooks</td>
+</tr>
+<tr class="odd">
+<td>FinOps and capacity planning</td>
+<td style="text-align: right;">10</td>
+<td>Budget and utilization analysis</td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failure: critical system services depend solely on Spot capacity, unauthorized node pool changes, uncontrolled autoscaler ownership conflict, untested data loss risk, or missing recovery procedure.</p>
+<h2 id="47-final-acceptance-checklist">47. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">System/user node pool separation validated.</label></li>
+<li><label><input type="checkbox">Autoscaler ownership and Terraform drift handling documented.</label></li>
+<li><label><input type="checkbox">Node pool min/max bounds and Azure quotas reviewed.</label></li>
+<li><label><input type="checkbox">Workload requests, HPA and scheduler constraints tested.</label></li>
+<li><label><input type="checkbox">Taints, tolerations and topology spread validated.</label></li>
+<li><label><input type="checkbox">Spot limited to interruption-tolerant workloads.</label></li>
+<li><label><input type="checkbox">PDBs and controlled node drains tested.</label></li>
+<li><label><input type="checkbox">Azure Disk topology considered for stateful Pods.</label></li>
+<li><label><input type="checkbox">System pool survives controlled maintenance.</label></li>
+<li><label><input type="checkbox">GitOps capacity changes and rollback reviewed.</label></li>
+<li><label><input type="checkbox">Fifteen hands-on labs completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Five production runbooks tested.</label></li>
+<li><label><input type="checkbox">SLO, cost and capacity objectives accepted.</label></li>
+</ul>
+<h2 id="48-knowledge-check">48. Knowledge check</h2>
+<ol type="1">
+<li>Why are AKS system and user pools separated?</li>
+<li>How do HPA and Cluster Autoscaler interact?</li>
+<li>Why can a Pending Pod fail to trigger a successful node scale-up?</li>
+<li>What is the difference between a toleration and a node selector?</li>
+<li>Why does a PDB not protect against all Spot evictions?</li>
+<li>How does Azure Disk zone affinity constrain rescheduling?</li>
+<li>Why must Terraform not fight autoscaler-managed node count?</li>
+<li>When should AKS node auto-provisioning be considered?</li>
+<li>Which metrics indicate under-requested versus over-requested workloads?</li>
+<li>What evidence proves a node pool is production-ready?</li>
+</ol>
+<h3 id="answer-guide">Answer guide</h3>
+<ol type="1">
+<li>Independent system capacity limits interference from application demand.</li>
+<li>HPA requests replicas. Unschedulable replicas can trigger eligible pool growth.</li>
+<li>Check template fit, pool bounds, quota, subnet space, volume zones and SKU availability.</li>
+<li>Tolerations allow matching taints. Selectors require matching labels.</li>
+<li>Spot reclamation can occur outside voluntary eviction controls.</li>
+<li>A zonal volume needs a compatible node in the same zone. Check the actual disk SKU.</li>
+<li>Resetting live counts during apply can reverse a scaling decision.</li>
+<li>Evaluate NAP for variable VM requirements after testing AKS compatibility and migration.</li>
+<li>Compare requests with sustained and peak usage, throttling, OOM events, latency and idle capacity.</li>
+<li>Require live placement, scaling, disruption, recovery, cost and SLO evidence plus approved ownership.</li>
+</ol>
+<h2 id="49-references">49. References</h2>
+<ul>
+<li><p><a href="https://learn.microsoft.com/azure/aks/create-node-pools">AKS Node Pools</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/cluster-autoscaler">AKS Cluster Autoscaler</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/node-auto-provisioning">AKS Node Auto-Provisioning</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/spot-node-pool">AKS Spot Node Pools</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/reliability-availability-zones-configure">AKS Availability Zones</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/monitor-aks">AKS Monitoring</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/">Kubernetes Assign Pods to Nodes</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">Kubernetes Topology Spread</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Kubernetes HPA</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Kubernetes PDB</a></p></li>
+<li><p><a href="https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs">Terraform AzureRM Provider</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/use-system-pools">System pools</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/csi-storage-drivers">Azure Disk CSI and ZRS</a></p></li>
+<li><p><a href="https://learn.microsoft.com/azure/aks/cluster-autoscaler-overview">Autoscaler and zone behavior</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/aks/migrate-from-autoscaler-to-node-auto-provisioning">Migration to NAP</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/cli/azure/aks/nodepool?view=azure-cli-latest">Azure CLI pool operations</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/">Kubernetes Jobs</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync options</a></p></li>
+</ul>
+<hr>
+<p><a href="071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">← Previous · 071</a> · <a href="../index.html">GitOps index</a> · <a href="073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">Next · 073 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md">Markdown source</a></footer></main></div></body></html>

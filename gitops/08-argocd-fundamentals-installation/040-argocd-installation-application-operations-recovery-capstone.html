@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 040 — Argo CD Installation, Application Operations and Recovery Capstone</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-mission">1. Mission</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-deliverables">3. Deliverables</a><a href="#4-phase-1--preflight-and-approval">4. Phase 1 — Preflight and approval</a><a href="#5-phase-2--validate-the-control-plane">5. Phase 2 — Validate the control plane</a><a href="#6-phase-3--security-and-authorization-audit">6. Phase 3 — Security and authorization audit</a><a href="#7-phase-4--validate-gitlab-and-helm-rendering">7. Phase 4 — Validate GitLab and Helm rendering</a><a href="#8-phase-5--restricted-appproject">8. Phase 5 — Restricted AppProject</a><a href="#9-phase-6--define-four-applications">9. Phase 6 — Define four Applications</a><a href="#10-phase-7--manual-dev-sync-and-runtime-checks">10. Phase 7 — Manual Dev sync and runtime checks</a><a href="#11-phase-8--reviewed-gitops-promotion">11. Phase 8 — Reviewed GitOps promotion</a><a href="#12-phase-9--safe-drift-demonstration">12. Phase 9 — Safe drift demonstration</a><a href="#13-phase-10--failure-injection-matrix">13. Phase 10 — Failure injection matrix</a><a href="#14-phase-11--gitops-rollback-exercise">14. Phase 11 — GitOps rollback exercise</a><a href="#15-operational-diagnostic-decision-tree">15. Operational diagnostic decision tree</a><a href="#16-security-and-reliability-acceptance-gates">16. Security and reliability acceptance gates</a><a href="#17-observability">17. Observability</a><a href="#18-backup-ha-and-recovery-readiness">18. Backup, HA and recovery readiness</a><a href="#19-sre-incident-runbook">19. SRE incident runbook</a><a href="#20-scored-assessment">20. Scored assessment</a><a href="#21-evidence-worksheet">21. Evidence worksheet</a><a href="#22-acceptance-checklist">22. Acceptance checklist</a><a href="#23-cleanup">23. Cleanup</a><a href="#24-knowledge-assessment">24. Knowledge assessment</a><a href="#25-part-08-completion">25. Part 08 completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-040--argo-cd-installation-application-operations-and-recovery-capstone">Chapter 040 — Argo CD Installation, Application Operations and Recovery Capstone</h1>
+<p><strong>Part 08 — Argo CD Fundamentals and Installation: Final Capstone</strong><br>
+<strong>Chapter 040 of 100</strong> | <strong>Audience:</strong> SRE, infrastructure and platform operations engineers<br>
+<strong>Prerequisites:</strong> Chapters 036–039, Helm Chapters 031–035 and GitLab CI/CD foundations.</p>
+<blockquote>
+<p><strong>Safety boundary:</strong> This chapter is designed for an authorized disposable Kubernetes environment. The reference topology uses <strong>one cluster</strong> and four namespaces: <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>. Argo CD runs in <code>argocd</code>. Do not install cluster-scoped CRDs, modify SSO/RBAC, delete resources, inject failures or enable automated pruning in a shared production cluster without approved change control. Never place real credentials in Git or evidence logs.</p>
+</blockquote>
+<h2 id="1-mission">1. Mission</h2>
+<p>You are the platform on-call engineer assigned to certify an Argo CD deployment and GitLab-to-Kubernetes GitOps delivery process. The application is a generic HTTP service packaged as a reusable Helm chart. The platform must support reviewed changes, least-privilege access, drift detection, recovery and reliable release evidence.</p>
+<p>The capstone integrates:</p>
+<ul>
+<li><strong>036:</strong> Architecture, controllers, repo-server, Application/AppProject and reconciliation.</li>
+<li><strong>037:</strong> Installation, namespace/RBAC design, SSO and bootstrap configuration.</li>
+<li><strong>038:</strong> CLI/UI operations, GitLab repository credentials, TLS and connectivity.</li>
+<li><strong>039:</strong> Application creation, sync, health, drift and GitOps rollback.</li>
+</ul>
+<p><strong>Exit standard</strong> — A passing assessment requires 85/100 or higher, all critical controls verified and all required evidence present. Mark unperformed exercises <strong>Not Tested</strong>. An offline rehearsal leaves live acceptance incomplete.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<pre class="text" tabindex="0"><code>        GitLab source repository
+        build/test/scan/sign ONCE
+                  |
+     OCI image@sha256:&lt;verified digest&gt;
+                  |
+        Reviewed GitOps repository
+                  |
+       +----------+-----------+
+       | Argo CD control plane|
+       | namespace: argocd    |
+       | server + repo-server |
+       | application controller
+       | Redis + ApplicationSet
+       +----------+-----------+
+                  |
+             Kubernetes API
+                  |
+           ONE training cluster
+        +---------+---------+----------+
+        |         |         |          |
+     demo-dev  demo-test demo-staging demo-prod
+        |         |         |          |
+       Application per namespace + Helm values</code></pre>
+<p>Argo CD is the authoritative controller for these workloads. <strong>Do not independently use <code>helm upgrade</code>, <code>helm rollback</code> or <code>kubectl rollout undo</code> to manage an Argo CD-owned application.</strong> Recovery is through reviewed GitOps desired-state changes.</p>
+<h2 id="3-deliverables">3. Deliverables</h2>
+<p>Create a working lab repository or copy:</p>
+<pre class="text" tabindex="0"><code>argocd-capstone/
+├── charts/
+│   ├── demo-app/           # Chart.yaml, Chart.lock, values, schema and templates
+│   └── platform-common/    # reviewed local library
+├── environments/           # dev, test, staging and prod each have values.yaml
+├── projects/demo-platform.yaml
+├── apps/
+│   ├── demo-app-dev.yaml
+│   ├── demo-app-test.yaml
+│   ├── demo-app-staging.yaml
+│   └── demo-app-prod.yaml
+├── tests/
+│   ├── trace-apps.py
+│   ├── check-apps.py
+│   └── preflight.sh
+└── docs/
+    ├── CHANGE-RECORD.md
+    ├── SECURITY-REVIEW.md
+    ├── INCIDENT-RUNBOOK.md
+    └── EVIDENCE.md</code></pre>
+<p>Reuse the validated chart from Part 07; do not substitute a minimal chart that omits probes, security contexts, resource requests, configuration checksum or image digest pinning.</p>
+<h2 id="4-phase-1--preflight-and-approval">4. Phase 1 — Preflight and approval</h2>
+<p>For offline practice use sections 7–9 and 13–14 with synthetic values. Prepare the files in sections 8–9 before running section 7. For the live path, use the verified Bash helpers <code>lab_kube</code> and <code>lab_argo</code> from <a href="038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a> in a dedicated terminal. Check permissions separately. The Dev operator does not automatically have platform inventory or repository access. Use an authorized platform reviewer for those checks.</p>
+<pre class="bash" tabindex="0"><code>lab_kube cluster-info
+lab_kube version
+lab_kube get namespaces
+lab_kube get crd applications.argoproj.io
+lab_kube get crd appprojects.argoproj.io
+lab_kube get crd applicationsets.argoproj.io
+lab_kube get deployments,statefulsets,services -n argocd
+argocd version --client</code></pre>
+<p>If Argo CD is not installed, do not install it without approved cluster-scoped change authorization. Follow <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> using a pinned, reviewed artifact and compatibility matrix.</p>
+<p>Record:</p>
+<pre class="text" tabindex="0"><code>Cluster/context:
+Change ID and approver:
+Approved Argo CD version:
+Kubernetes version:
+Argo CD namespace:
+GitLab repository:
+Helm chart version:
+Chart package/OCI digest:
+Verified image digest:
+Approved destination namespaces:
+SSO/RBAC owner:
+Backup/rollback owner:
+Application SLO baseline:</code></pre>
+<h2 id="5-phase-2--validate-the-control-plane">5. Phase 2 — Validate the control plane</h2>
+<pre class="bash" tabindex="0"><code>lab_kube get pods -n argocd -o wide
+lab_kube get deployments,statefulsets -n argocd
+lab_kube get services -n argocd
+lab_kube get events -n argocd --sort-by=.metadata.creationTimestamp -o custom-columns=TYPE:.type,REASON:.reason</code></pre>
+<p>Verify the installed topology rather than assuming component workload kinds. Required roles typically include the API server, repository server and application controller, plus cache and optional controllers.</p>
+<p>Inspect capacity, restarts, Pod readiness and availability. Check that Kubernetes API and GitLab connectivity are available. A healthy Argo CD API server alone does not prove reconciliation works.</p>
+<h2 id="6-phase-3--security-and-authorization-audit">6. Phase 3 — Security and authorization audit</h2>
+<p>Inspect the approved RBAC configuration without disclosing secrets:</p>
+<pre class="bash" tabindex="0"><code>lab_kube get configmap argocd-rbac-cm -n argocd -o jsonpath='{.data.policy\.default}{"\n"}'
+lab_kube get serviceaccounts,roles,rolebindings -n argocd
+lab_kube get clusterroles,clusterrolebindings
+lab_kube get appprojects.argoproj.io -n argocd</code></pre>
+<p>Repeat the file-based permission checks in <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> and compare their results with live non-admin identities through <code>lab_argo account can-i</code>. A local policy test cannot establish the groups asserted by SSO. Check the project-scoped repository connection through the authorized workflow in Chapter 038. Record each result separately.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>Required outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Identity</td>
+<td>SSO/OIDC and MFA for human operators</td>
+</tr>
+<tr class="even">
+<td>Default Argo CD RBAC</td>
+<td>Least privilege; no routine shared admin</td>
+</tr>
+<tr class="odd">
+<td>Project restrictions</td>
+<td>Approved repos, namespaces and resource kinds</td>
+</tr>
+<tr class="even">
+<td>Kubernetes RBAC</td>
+<td>Controller privileges reviewed independently</td>
+</tr>
+<tr class="odd">
+<td>GitLab access</td>
+<td>Read-only scoped repo credentials</td>
+</tr>
+<tr class="even">
+<td>Secrets</td>
+<td>External secret management; no plaintext Git</td>
+</tr>
+<tr class="odd">
+<td>TLS/SSH</td>
+<td>Trusted GitLab CA and host keys</td>
+</tr>
+<tr class="even">
+<td>Registry</td>
+<td>Verified immutable image digests</td>
+</tr>
+<tr class="odd">
+<td>CI governance</td>
+<td>Protected branches and MR approval</td>
+</tr>
+<tr class="even">
+<td>Emergency access</td>
+<td>Audited, tested break-glass procedure</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Critical:</strong> An AppProject restriction is not the same as Kubernetes RBAC. A Project cannot remove privileges already held by the controller ServiceAccount.</p>
+<h2 id="7-phase-4--validate-gitlab-and-helm-rendering">7. Phase 4 — Validate GitLab and Helm rendering</h2>
+<p>The <a href="036-argocd-architecture-gitops-reconciliation-core-components.html">Chapter 036</a> trace derives the other Applications from Dev. This capstone also checks all four saved files. Use the training repository URL with the offline fixtures. When adapting to a real repository, review and replace the URL in the Project, Applications and both test scripts together. Keep an independent record of the approved URL.</p>
+<p>Save as <code>tests/check-apps.py</code> with Python 3.10+ and PyYAML.</p>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+import yaml
+
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("duplicate YAML key")
+        return mapping
+
+def load(path):
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueLoader)
+
+envs = ("dev", "test", "staging", "prod")
+repo = "https://gitlab.example.com/platform/demo-gitops.git"
+api = "argoproj.io/v1alpha1"
+server = "https://kubernetes.default.svc"
+project = load(Path("projects/demo-platform.yaml"))
+spec = project["spec"]
+if (project["kind"] != "AppProject" or project["apiVersion"] != api or
+        project["metadata"] != dict(name="demo-platform", namespace="argocd") or
+        set(spec) != {"description", "sourceRepos", "destinations",
+                      "clusterResourceWhitelist", "namespaceResourceWhitelist"} or
+        spec["sourceRepos"] != [repo] or spec["clusterResourceWhitelist"] != [] or
+        spec["destinations"] != [dict(server=server, namespace="demo-" + e) for e in envs]):
+    raise SystemExit("unexpected Project or destination list")
+
+paths = {Path(f"apps/demo-app-{e}.yaml") for e in envs}
+if set(Path("apps").iterdir()) != paths:
+    raise SystemExit("unexpected Application inventory")
+for e in envs:
+    name = "demo-app-" + e
+    source = dict(repoURL=repo, targetRevision="main", path="charts/demo-app",
+                  helm=dict(valueFiles=[f"../../environments/{e}/values.yaml"]))
+    expected = dict(apiVersion=api, kind="Application",
+                    metadata=dict(name=name, namespace="argocd"),
+                    spec=dict(project="demo-platform", source=source,
+                              destination=dict(server=server, namespace="demo-" + e)))
+    if load(Path(f"apps/{name}.yaml")) != expected:
+        raise SystemExit(f"{name}: unexpected source, destination, policy or metadata")
+print("Four manual Application definitions match the training baseline")</code></pre>
+<p>Save as <code>tests/preflight.sh</code> and run <code>bash tests/preflight.sh</code> from the repository root. Include <code>tests/trace-apps.py</code> from <a href="036-argocd-architecture-gitops-reconciliation-core-components.html">Chapter 036</a> for the resource allowlist, selector and namespace checks. This strict fixture comparison intentionally requires the listed destination order and no additional Application settings.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+test -s charts/demo-app/Chart.lock
+python tests/check-apps.py
+helm dependency build charts/demo-app --skip-refresh
+for env in dev test staging prod; do
+  helm lint charts/demo-app --strict --namespace "demo-$env" \
+    -f "environments/$env/values.yaml"
+done
+python tests/trace-apps.py</code></pre>
+<p>Review the resolved dependency source, image digests, security contexts, resource budgets, probes and scaling policy. Record each rendered image against independently verified release evidence. The lock alone does not authenticate the library. Offline rendering cannot establish GitLab access, admission, image availability or runtime health.</p>
+<h2 id="8-phase-5--restricted-appproject">8. Phase 5 — Restricted AppProject</h2>
+<p><code>projects/demo-platform.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-platform
+  namespace: argocd
+spec:
+  description: Approved demo applications in a single training cluster
+  sourceRepos:
+    - https://gitlab.example.com/platform/demo-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: demo-dev
+    - server: https://kubernetes.default.svc
+      namespace: demo-test
+    - server: https://kubernetes.default.svc
+      namespace: demo-staging
+    - server: https://kubernetes.default.svc
+      namespace: demo-prod
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}</code></pre>
+<p>The allowlist covers the baseline resources. Enabling NetworkPolicy or adding Job hooks requires policy review. All four namespaces are allowed by this Project, so the file check must also enforce the environment pairing. Protect Project changes separately. Inspect an existing Project without reapplying it. Only an authorized bootstrap operator may create a missing Project using <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> section 12.</p>
+<h2 id="9-phase-6--define-four-applications">9. Phase 6 — Define four Applications</h2>
+<p>Save the Dev example as <code>apps/demo-app-dev.yaml</code>.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-app-dev
+  namespace: argocd
+spec:
+  project: demo-platform
+  source:
+    repoURL: https://gitlab.example.com/platform/demo-gitops.git
+    targetRevision: main
+    path: charts/demo-app
+    helm:
+      valueFiles:
+        - ../../environments/dev/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev</code></pre>
+<p>Repeat the pattern with the following substitutions:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Application name</th>
+<th>Destination</th>
+<th>Chart-relative values</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>demo-app-dev</code></td>
+<td><code>demo-dev</code></td>
+<td><code>../../environments/dev/values.yaml</code></td>
+</tr>
+<tr class="even">
+<td><code>demo-app-test</code></td>
+<td><code>demo-test</code></td>
+<td><code>../../environments/test/values.yaml</code></td>
+</tr>
+<tr class="odd">
+<td><code>demo-app-staging</code></td>
+<td><code>demo-staging</code></td>
+<td><code>../../environments/staging/values.yaml</code></td>
+</tr>
+<tr class="even">
+<td><code>demo-app-prod</code></td>
+<td><code>demo-prod</code></td>
+<td><code>../../environments/prod/values.yaml</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>Save each definition as <code>apps/NAME.yaml</code>, replacing NAME with the Application name. Change the name, destination namespace and values path together. Omit <code>releaseName</code> and <code>automated</code>. The Application name supplies the default Helm release name. Keep manual sync, with automatic pruning and self-heal off. Only Dev is in scope for live exercises.</p>
+<h2 id="10-phase-7--manual-dev-sync-and-runtime-checks">10. Phase 7 — Manual Dev sync and runtime checks</h2>
+<p>Use <a href="039-argocd-application-creation-synchronization-health-drift-detection.html">Chapter 039</a> sections 7–10 in order. Confirm the approved repository and namespace, the real image digest and the exact reviewed commit. Skip creation for an existing approved Application. Stop on ownership uncertainty, a comparison error, an unapproved change or unexpected deletion. The operator must have permission for the specific sync. Do not fall back to an unreviewed branch tip if revision-specific synchronization is denied.</p>
+<p>After the authorized sync, use the verified <a href="038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a> helpers.</p>
+<pre class="bash" tabindex="0"><code>lab_argo app get demo-app-dev --app-namespace argocd --show-operation
+lab_argo app history demo-app-dev --app-namespace argocd
+lab_kube rollout status deployment/demo-app-dev-demo-app -n demo-dev --timeout=300s
+lab_kube get pods -n demo-dev -l app.kubernetes.io/instance=demo-app-dev
+lab_kube get endpointslices.discovery.k8s.io -n demo-dev \
+  -l kubernetes.io/service-name=demo-app-dev-demo-app -o yaml</code></pre>
+<p>Record the operation phase and applied SHA separately from the current comparison revision, sync status and health. Require the approved SHA, successful operation, Synced and Healthy states, two ready replicas, ready endpoints and HTTP error and latency measurements within the agreed gates.</p>
+<h2 id="11-phase-8--reviewed-gitops-promotion">11. Phase 8 — Reviewed GitOps promotion</h2>
+<p>This is the promotion design. Review Test, Staging and Production on paper in this lab.</p>
+<ol type="1">
+<li>GitLab CI builds, scans and signs the application image once.</li>
+<li>Record the verified <code>image@sha256</code> digest.</li>
+<li>Update Dev values through an approved GitOps MR.</li>
+<li>Review Argo CD diff, sync Dev and validate readiness/SLIs.</li>
+<li>Promote the <strong>same digest</strong> to Test, then Staging, then Production.</li>
+<li>At each gate, capture source commit, chart version, image digest and approval.</li>
+<li>Halt promotion on an unresolved comparison, sync, health or SLO failure.</li>
+</ol>
+<p>Do not rebuild per environment. During a promotion wave, environments may temporarily run different previously approved digests.</p>
+<h2 id="12-phase-9--safe-drift-demonstration">12. Phase 9 — Safe drift demonstration</h2>
+<p>Repeat Chapter 039 section 15. First change only the existing Deployment metadata label <code>app.kubernetes.io/part-of</code> in a local render. Confirm the Pod template and selectors remain unchanged, restore the label, then compare with the original. A local match proves reversibility only.</p>
+<p>For explicitly approved live Dev testing, use the resource-version check in that exercise and record the Deployment UID. Confirm the label is unused by operational policy. Inspect the actual comparison and restore the original value even if Argo CD ignores the difference. Verify the same object, approved commit, health and SLIs. Record any untested live steps.</p>
+<h2 id="13-phase-10--failure-injection-matrix">13. Phase 10 — Failure injection matrix</h2>
+<p>Complete at least four distinct tests in a disposable copy. For offline practice, try a wrong repository URL, a missing overlay, a Dev destination changed to another allowed namespace and an unexpected automatic sync setting. Run preflight after each single change, confirm failure at the intended check, restore the original and rerun. These simulations test local configuration. Label them separately from the live signals below.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Fault</th>
+<th>Expected signal</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GitLab URL</td>
+<td>Invalid source URL</td>
+<td>Repository connection failure</td>
+<td>Restore reviewed URL</td>
+</tr>
+<tr class="even">
+<td>Helm values</td>
+<td>Missing environment values file</td>
+<td>Manifest generation error</td>
+<td>Fix reviewed path</td>
+</tr>
+<tr class="odd">
+<td>Project boundary</td>
+<td>Namespace outside the Project</td>
+<td>AppProject destination denial</td>
+<td>Restore approved namespace</td>
+</tr>
+<tr class="even">
+<td>Image digest</td>
+<td>Unavailable test image digest</td>
+<td>ImagePullBackOff / Degraded</td>
+<td>Revert to verified digest</td>
+</tr>
+<tr class="odd">
+<td>Readiness</td>
+<td>Bad probe path</td>
+<td>Synced but Degraded</td>
+<td>Git revert and sync</td>
+</tr>
+<tr class="even">
+<td>SSO/RBAC</td>
+<td>Denied permission check without syncing</td>
+<td>Access denied</td>
+<td>Keep least privilege</td>
+</tr>
+<tr class="odd">
+<td>Controller capacity</td>
+<td>Simulated queue backlog</td>
+<td>Slow reconciliation</td>
+<td>Capacity/metrics review</td>
+</tr>
+<tr class="even">
+<td>Prune policy</td>
+<td>Dry-run deletion candidate</td>
+<td>Destructive diff</td>
+<td>Halt and review</td>
+</tr>
+</tbody>
+</table>
+</div><p>Never inject faults into shared Argo CD controllers or production workloads.</p>
+<h2 id="14-phase-11--gitops-rollback-exercise">14. Phase 11 — GitOps rollback exercise</h2>
+<p><strong>Offline rehearsal.</strong> Use only the synthetic Part 07 fixtures after section 7 passes. Run this Bash block from the working copy. It creates a temporary repository without a remote, tracks only the synthetic Dev overlay and renders against the unchanged local chart. It tests a configuration regression and the recovery commit without affecting a cluster. The feature flag starts at true.</p>
+<pre class="bash" tabindex="0"><code>(
+  set -eu -o pipefail
+  umask 077
+  lab=$(mktemp -d)
+  printf 'Private evidence directory %s\n' "$lab"
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+  git init -q "$lab/rehearsal"
+  local_git() {
+    git -C "$lab/rehearsal" -c user.name=Training -c user.email=lab@example.invalid \
+      -c commit.gpgSign=false -c core.hooksPath=/dev/null "$@"
+  }
+  overlay="$lab/rehearsal/values.yaml"
+  cp environments/dev/values.yaml "$overlay"
+  render_dev() {
+    helm template demo-app-dev charts/demo-app --namespace demo-dev \
+      -f "$overlay" &gt; "$lab/$1.yaml"
+  }
+  local_git add values.yaml
+  local_git commit -qm baseline
+  render_dev before
+  python - "$overlay" &lt;&lt;'PY'
+from pathlib import Path
+import sys, yaml
+p = Path(sys.argv[1])
+values = yaml.safe_load(p.read_text())
+if values["config"]["featureEnabled"] is not True:
+    raise SystemExit("Expected the original synthetic Dev overlay")
+values["config"]["featureEnabled"] = False
+p.write_text(yaml.safe_dump(values))
+PY
+  local_git commit -qm "Simulate Dev regression" -- values.yaml
+  fault=$(local_git rev-parse HEAD)
+  render_dev changed
+  local_git revert --no-edit "$fault"
+  render_dev recovered
+  python - "$lab" &lt;&lt;'PY'
+import sys, yaml
+from pathlib import Path
+def inspect(name):
+    path = Path(sys.argv[1]) / (name + ".yaml")
+    docs = {o["kind"]: o for o in yaml.safe_load_all(path.read_text()) if o}
+    pod = docs["Deployment"]["spec"]["template"]
+    return (docs["ConfigMap"]["data"]["FEATURE_ENABLED"],
+            pod["metadata"]["annotations"]["checksum/config"],
+            pod["spec"]["containers"][0]["image"])
+first, changed, restored = map(inspect, ("before", "changed", "recovered"))
+if (first[0] != "true" or changed[0] != "false" or first[1] == changed[1]
+        or first[2] != changed[2] or first != restored):
+    raise SystemExit("Unexpected configuration, checksum or image")
+PY
+  cmp "$lab/before.yaml" "$lab/recovered.yaml"
+  local_git log -3 --format='%h %s'
+)</code></pre>
+<p><strong>Authorized live Dev recovery.</strong> Use a reversible, approved Dev-only configuration change with a defined failure signal. The flag above demonstrates a configuration difference. It does not guarantee an outage. Never edit the shared chart on a common branch to inject a Dev fault. All four Applications can track that branch.</p>
+<ol type="1">
+<li>Record the last healthy SHA, chart, verified image digest, configuration and service baseline. Confirm a compatible backout path.</li>
+<li>Observe the regression, pause promotion and preserve sanitized operation, health, endpoint and SLO evidence.</li>
+<li>Submit a GitLab revert MR limited to the faulty change. Review the actual diff for intervening changes, obtain approval and merge.</li>
+<li>Repeat <a href="039-argocd-application-creation-synchronization-health-drift-detection.html">Chapter 039</a> sections 9–10 against the <strong>new revert commit</strong>. Confirm successful synchronization, restored configuration, readiness, routing and user-facing recovery.</li>
+<li>Record detection and recovery times, unresolved data or migration effects and preventive changes.</li>
+</ol>
+<p>Argo CD history rollback is unavailable with automated sync enabled. An independent Helm rollback cannot restore Git desired state. Keep live recovery <strong>Not Tested</strong> until it is observed.</p>
+<h2 id="15-operational-diagnostic-decision-tree">15. Operational diagnostic decision tree</h2>
+<pre class="text" tabindex="0"><code>Argo CD API unavailable?
+  -&gt; server Pods, TLS, SSO, ingress/port-forward
+Application comparison fails?
+  -&gt; GitLab URL, credentials, DNS, repo-server, Helm path
+Application sync fails?
+  -&gt; AppProject, Kubernetes RBAC, admission, hooks
+Application Synced but Degraded?
+  -&gt; Pods, probes, image pull, Service, runtime dependencies
+Application OutOfSync unexpectedly?
+  -&gt; Git commit, live drift, HPA, mutating webhooks
+Application Healthy but user impact?
+  -&gt; HTTP errors, latency, dependencies, traffic routing</code></pre>
+<p>Do not resolve authorization failures by granting cluster-admin or bypassing security admission.</p>
+<h2 id="16-security-and-reliability-acceptance-gates">16. Security and reliability acceptance gates</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>GitLab MR approval</td>
+<td>Approved commit/change record</td>
+</tr>
+<tr class="even">
+<td>Artifact immutability</td>
+<td>Verified image digest and chart version</td>
+</tr>
+<tr class="odd">
+<td>GitLab credentials</td>
+<td>Scoped read-only repo access</td>
+</tr>
+<tr class="even">
+<td>Argo CD RBAC</td>
+<td>Authorized and denied-action tests</td>
+</tr>
+<tr class="odd">
+<td>AppProject</td>
+<td>Approved repo/destination restrictions</td>
+</tr>
+<tr class="even">
+<td>Manifest rendering</td>
+<td>Helm lint/template results</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes readiness</td>
+<td>Deployment/Pods/Service endpoints</td>
+</tr>
+<tr class="even">
+<td>Application health</td>
+<td>Sync and health independently recorded</td>
+</tr>
+<tr class="odd">
+<td>User-facing SLO</td>
+<td>HTTP errors/latency baseline comparison</td>
+</tr>
+<tr class="even">
+<td>Recovery</td>
+<td>Tested Git revert and restored SLIs</td>
+</tr>
+<tr class="odd">
+<td>Control-plane readiness</td>
+<td>Components/metrics/backup owner</td>
+</tr>
+<tr class="even">
+<td>Auditability</td>
+<td>Logs, approvers, timestamps and runbook</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="17-observability">17. Observability</h2>
+<p>Monitor:</p>
+<ul>
+<li>Argo CD server, controller and repo-server availability.</li>
+<li>Repository connection and manifest generation failures.</li>
+<li>Application OutOfSync and Degraded duration.</li>
+<li>Reconciliation duration and controller queue/backlog.</li>
+<li>Sync operation failures, unexpected prune candidates and resource deletions.</li>
+<li>Kubernetes Pod restarts, readiness, OOMKills and EndpointSlices.</li>
+<li>Application HTTP 5xx, p95/p99 latency and SLO burn.</li>
+<li>GitLab token/SSO certificate expiration and audit events.</li>
+</ul>
+<p>Set thresholds based on measured workloads. A successful sync is not proof of user-facing reliability.</p>
+<h2 id="18-backup-ha-and-recovery-readiness">18. Backup, HA and recovery readiness</h2>
+<p>Document owners and tested procedures for:</p>
+<ul>
+<li>Backup/restore of Applications, AppProjects and Argo CD configuration.</li>
+<li>Secure recovery of repository credentials and SSO integration.</li>
+<li>Compatible Argo CD/Kubernetes/CRD versions.</li>
+<li>HA server, controller, repo-server and cache topology.</li>
+<li>GitLab and registry availability dependencies.</li>
+<li>Reconciliation backlog and API throttling.</li>
+<li>Disaster recovery without unintentional pruning.</li>
+<li>Rollback limits for CRD upgrades and data migrations.</li>
+</ul>
+<p>An Argo CD outage can delay reconciliation while existing application Pods continue serving. Avoid emergency changes that turn a control-plane outage into an application outage.</p>
+<h2 id="19-sre-incident-runbook">19. SRE incident runbook</h2>
+<p><strong>Incident:</strong> Production Application is Synced but Degraded after a GitOps promotion.</p>
+<pre class="text" tabindex="0"><code>1. Confirm cluster/context, Application, namespace and owner.
+2. Stop subsequent promotions.
+3. Capture GitOps commit, chart version and image digest.
+4. Inspect Argo CD sync/health, resource tree and events.
+5. Inspect Kubernetes Deployment, Pods, Service endpoints and logs.
+6. Compare HTTP error rate/latency to pre-release baseline.
+7. Determine whether the release caused the regression.
+8. Revert the reviewed GitOps change when appropriate.
+9. Reconcile; validate readiness and SLO recovery.
+10. Record impact, root cause, detection/recovery times and action items.</code></pre>
+<p>Protect secret contents and sensitive logs when collecting evidence.</p>
+<h2 id="20-scored-assessment">20. Scored assessment</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Category</th>
+<th style="text-align: right;">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Argo CD architecture and component inventory</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Secure installation and compatibility review</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>SSO/RBAC, AppProject and GitLab access</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even">
+<td>Helm chart/values and immutable artifact verification</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Four-namespace Application design</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Manual sync, diff and runtime verification</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Drift, prune and self-heal risk management</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td>Failure injection and GitOps rollback</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="odd">
+<td>Observability, backup and incident runbook</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="even">
+<td>Evidence and sign-off</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Critical controls:</strong> Correct cluster context; no plaintext secrets; no unapproved privileged changes; no unauthorized pruning; verified immutable image; single deployment owner; tested GitOps recovery path; required production approval.</p>
+<p>Apply the following rules in order. Record each category score within its maximum, the reviewer and a reference to the supporting evidence. Award no points for unperformed work.</p>
+<ol type="1">
+<li><strong>NOT READY</strong> if any critical control fails, a required gate fails or a completed assessment scores below 85.</li>
+<li><strong>INCOMPLETE</strong> if any mandatory evidence, live test, gate, critical control result or reviewer sign-off is missing or untested. An offline revert cannot satisfy the live recovery gate.</li>
+<li><strong>PASS</strong> only if the completed assessment scores at least 85, all required gates and critical controls pass and four distinct failure cases have documented results and recovery.</li>
+</ol>
+<p>Use this Python function to check the decision after reviewing the evidence. Supply scores in table order, one result for each of the 12 section 16 gates and eight critical controls in order, and the distinct case IDs with verified recovery. Mark recovery <strong>NOT TESTED</strong> in both lists when only the local rehearsal ran. The reviewer must validate the evidence and signatures independently.</p>
+<pre class="python" tabindex="0"><code>def decision(scores, gates, controls, recovered_cases, evidence_complete, signed_off):
+    limits = (10, 10, 15, 10, 10, 10, 10, 15, 5, 5)
+    statuses = tuple(gates) + tuple(controls)
+    if "FAIL" in statuses:
+        return "NOT READY"
+    if (len(gates) != 12 or len(controls) != 8 or
+            any(status != "PASS" for status in statuses) or
+            evidence_complete is not True or signed_off is not True or
+            len({case.strip() for case in recovered_cases if case.strip()}) &lt; 4):
+        return "INCOMPLETE"
+    if len(scores) != len(limits) or any(
+        type(n) is not int or not 0 &lt;= n &lt;= cap for n, cap in zip(scores, limits)
+    ):
+        raise ValueError("Check the ten integer category scores")
+    return "PASS" if sum(scores) &gt;= 85 else "NOT READY"</code></pre>
+<p>For this training assessment, evaluate production approval through the documented governance process. Do not deploy to production to earn points.</p>
+<h2 id="21-evidence-worksheet">21. Evidence worksheet</h2>
+<p>Create <code>docs/EVIDENCE.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># Chapter 040 — Argo CD Capstone Evidence
+
+Date:
+Reviewer:
+Change ID:
+Cluster/context:
+Argo CD version:
+Control-plane namespace:
+Component readiness:
+CRD/RBAC review:
+SSO group mapping:
+Denied-action test:
+GitLab repository:
+Repository authentication method (no secrets):
+AppProject:
+Dev/Test/Staging/Prod Application names:
+Destination namespaces:
+Helm chart version:
+Chart digest:
+Verified image digest:
+Offline render results:
+GitOps source commit:
+Diff review:
+Manual sync result:
+Sync/health status:
+Runtime Pod/Service verification:
+SLO baseline and post-change:
+Drift exercise:
+Failure tests (at least four):
+Rollback Git commit:
+Recovery duration:
+Backup/HA owner:
+Open risks:
+Score / 100:
+Category scores and evidence references:
+Required gates PASS / FAIL / NOT TESTED:
+Critical controls PASS / FAIL / NOT TESTED:
+Live recovery and SLO evidence:
+Reviewer sign-off:
+Final decision:</code></pre>
+<h2 id="22-acceptance-checklist">22. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Correct cluster and namespace inventory verified.</label></li>
+<li><label><input type="checkbox">Argo CD installation version, integrity and topology reviewed.</label></li>
+<li><label><input type="checkbox">CRDs, Kubernetes RBAC and Argo CD RBAC audited.</label></li>
+<li><label><input type="checkbox">SSO and least-privilege access tested.</label></li>
+<li><label><input type="checkbox">GitLab repo connectivity and TLS trust verified.</label></li>
+<li><label><input type="checkbox">AppProject source/destination boundaries reviewed.</label></li>
+<li><label><input type="checkbox">All four Application definitions match one-cluster design.</label></li>
+<li><label><input type="checkbox">Helm chart renders for all environment overlays.</label></li>
+<li><label><input type="checkbox">Image digest verified and promotion chain documented.</label></li>
+<li><label><input type="checkbox">Manual sync and application runtime checks completed.</label></li>
+<li><label><input type="checkbox">Sync/health differences explained and recorded.</label></li>
+<li><label><input type="checkbox">Drift test safely performed or explicitly marked untested.</label></li>
+<li><label><input type="checkbox">At least four fault scenarios validated or simulated with evidence.</label></li>
+<li><label><input type="checkbox">GitOps revert and SLO recovery validated.</label></li>
+<li><label><input type="checkbox">Prune/self-heal safeguards documented.</label></li>
+<li><label><input type="checkbox">Monitoring, backup and incident runbook completed.</label></li>
+<li><label><input type="checkbox">Acceptance score and reviewer sign-off recorded.</label></li>
+</ul>
+<h2 id="23-cleanup">23. Cleanup</h2>
+<p>For disposable lab Applications only, use an approved GitOps change and controlled deletion process. <strong>Do not delete shared namespaces, Argo CD CRDs, the control plane or production Applications.</strong> Inspect ApplicationSet ownership and finalizers first. A resources finalizer can cascade deletion to workloads. Non-cascading deletion can leave workloads behind. Review the intended outcome and verify ownership afterward. Preserve evidence and change records.</p>
+<h2 id="24-knowledge-assessment">24. Knowledge assessment</h2>
+<ol type="1">
+<li>What are the distinct responsibilities of the API server, repo-server and application controller?</li>
+<li>Why are AppProject permissions insufficient without Kubernetes RBAC review?</li>
+<li>Why does Argo CD not normally create a Helm CLI release?</li>
+<li>How can an Application be Synced and Degraded simultaneously?</li>
+<li>What is the operational difference between Git change and live drift?</li>
+<li>Why is self-heal risky for emergency live changes?</li>
+<li>What are the consequences of enabling automated prune?</li>
+<li>Why must GitLab repository credentials be read-only and scoped?</li>
+<li>Why is Git revert preferred for application rollback?</li>
+<li>Which SLO signals must pass before production promotion?</li>
+<li>How can an Argo CD outage affect reconciliation without stopping existing Pods?</li>
+<li>What evidence proves a safe production release?</li>
+</ol>
+<h2 id="25-part-08-completion">25. Part 08 completion</h2>
+<p>Part 08 covers the following chapters. Finishing the reading and offline work leaves live certification separate.</p>
+<ul>
+<li><strong>036:</strong> Argo CD Architecture, GitOps Reconciliation and Core Components.</li>
+<li><strong>037:</strong> Argo CD Installation, Namespaces, RBAC and Initial Configuration.</li>
+<li><strong>038:</strong> Argo CD CLI, UI, Authentication and Repository Connectivity.</li>
+<li><strong>039:</strong> Argo CD Application Creation, Synchronization, Health and Drift Detection.</li>
+<li><strong>040:</strong> Argo CD Installation, Application Operations and Recovery Capstone.</li>
+</ul>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/">Application specification</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Helm integration</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Projects</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Automated sync</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">Application deletion</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_sync/">Application sync</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/disaster_recovery/">Disaster recovery</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/">Diff customization</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployments</a></li>
+<li><a href="https://git-scm.com/docs/git-revert">Git revert</a></li>
+</ul>
+<hr>
+<p><a href="039-argocd-application-creation-synchronization-health-drift-detection.html">← Previous · 039</a> · <a href="../index.html">GitOps index</a> · <a href="../09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.html">Next · 041 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

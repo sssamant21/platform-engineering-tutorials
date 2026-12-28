@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 042 — Argo CD ApplicationSets, Generators, Templates and Automated Application Provisioning</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-ownership">2. Architecture and ownership</a><a href="#3-when-to-use-applicationsets">3. When to use ApplicationSets</a><a href="#4-generator-mechanics">4. Generator mechanics</a><a href="#5-reference-gitops-repository-layout">5. Reference GitOps repository layout</a><a href="#6-lab-a--preflight-read-only">6. Lab A — Preflight (read-only)</a><a href="#7-lab-b--first-list-generator">7. Lab B — First List generator</a><a href="#8-understand-the-generated-output">8. Understand the generated output</a><a href="#9-lab-c--compare-template-output-offline">9. Lab C — Compare template output offline</a><a href="#10-lab-d--preview-and-inspect-generation-disposable-only">10. Lab D — Preview and inspect generation (disposable only)</a><a href="#11-lab-e--review-and-sync-dev-only">11. Lab E — Review and sync Dev only</a><a href="#12-git-directory-generator">12. Git directory generator</a><a href="#13-git-file-generator">13. Git file generator</a><a href="#14-cluster-generator">14. Cluster generator</a><a href="#15-matrix-and-merge-generators">15. Matrix and Merge generators</a><a href="#16-go-templates-and-missing-keys">16. Go templates and missing keys</a><a href="#17-generator-refresh-and-reconciliation">17. Generator refresh and reconciliation</a><a href="#18-security-and-policy-boundaries">18. Security and policy boundaries</a><a href="#19-drift-and-ownership-collisions">19. Drift and ownership collisions</a><a href="#20-failure-injection-lab">20. Failure injection lab</a><a href="#21-incident-runbook--unexpected-applications-generated">21. Incident runbook — Unexpected Applications generated</a><a href="#22-sre-operational-observability">22. SRE operational observability</a><a href="#23-eks-aks-and-gke-considerations">23. EKS, AKS and GKE considerations</a><a href="#24-acceptance-checklist">24. Acceptance checklist</a><a href="#25-evidence-worksheet">25. Evidence worksheet</a><a href="#26-knowledge-checks">26. Knowledge checks</a><a href="#27-completion">27. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-042--argo-cd-applicationsets-generators-templates-and-automated-application-provisioning">Chapter 042 — Argo CD ApplicationSets, Generators, Templates and Automated Application Provisioning</h1>
+<p><strong>Part 09 — Argo CD Applications and ApplicationSets</strong> | <strong>Chapter 042 of 100</strong><br>
+<strong>Audience:</strong> SRE, platform infrastructure and Kubernetes administrators<br>
+<strong>Prerequisites:</strong> Chapters 036–041, the <a href="../08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">Chapter 040</a>–041 checkout and an approved GitOps repository. Live work also requires an authorized Argo CD installation<br>
+<strong>Reference design:</strong> One Kubernetes cluster, Argo CD in <code>argocd</code>, workloads in <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>.</p>
+<blockquote>
+<p><strong>Safety:</strong> ApplicationSets create and update Application resources automatically. A template or generator change can affect many environments at once. First inspect generator output, use a disposable lab, keep Application sync manual, disable pruning and self-heal, and do not delete a production ApplicationSet without understanding Application ownership and deletion policy. Never put credentials in generator templates or Git.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By completing this chapter you will:</p>
+<ol type="1">
+<li>Explain the ApplicationSet controller and its relationship to Application reconciliation.</li>
+<li>Choose List, Git, Cluster and Matrix/Merge generators appropriately.</li>
+<li>Design a deterministic template that creates four Applications in one cluster.</li>
+<li>Separate environment metadata, Helm values and promotion policy.</li>
+<li>Validate generated Applications and avoid naming/destination collisions.</li>
+<li>Understand requeue intervals, Git polling/webhooks and generator refresh.</li>
+<li>Control ApplicationSet modification and generated Application permissions.</li>
+<li>Troubleshoot generator errors, template rendering and reconciliation.</li>
+<li>Recover from bad generator changes through GitOps.</li>
+<li>Produce an operational acceptance record with safety evidence.</li>
+</ol>
+<h2 id="2-architecture-and-ownership">2. Architecture and ownership</h2>
+<pre class="text" tabindex="0"><code>GitLab CI: build/test/scan/sign ONCE
+             |
+    image@sha256:&lt;digest&gt;
+             |
+      Reviewed GitOps repo
+             |
+   ApplicationSet definition
+             |
+   ApplicationSet controller
+      generator + template
+             |
+       FOUR Applications
+          |   |   |   |
+       dev test stage prod
+             |
+    Argo CD application controller
+             |
+      Kubernetes API
+             |
+         ONE cluster</code></pre>
+<p><strong>ApplicationSet controller:</strong> Generates and maintains <code>Application</code> objects. <strong>Application controller:</strong> Compares each Application's rendered desired manifests with Kubernetes and performs authorized sync. ApplicationSet itself does not deploy Pods.</p>
+<p>An AppProject constrains allowed source repositories and destination namespaces; Kubernetes RBAC and admission policies must independently constrain controller permissions.</p>
+<h2 id="3-when-to-use-applicationsets">3. When to use ApplicationSets</h2>
+<p>Use ApplicationSets when a platform manages many similarly structured Applications across environments, clusters, tenants or repositories. For four fixed namespaces, a List generator is an understandable starting point. ApplicationSets are not mandatory: four explicitly reviewed Application manifests may be simpler when production requires different ownership or approval gates.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Method</th>
+<th>Best use</th>
+<th>Operational risk</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Explicit Applications</td>
+<td>Few Apps, highly individualized policy</td>
+<td>Repetitive configuration</td>
+</tr>
+<tr class="even">
+<td>List generator</td>
+<td>Fixed approved environment inventory</td>
+<td>Wrong list entry impacts destination</td>
+</tr>
+<tr class="odd">
+<td>Git directory/file generator</td>
+<td>App inventory in Git</td>
+<td>Untrusted Git changes can create Apps</td>
+</tr>
+<tr class="even">
+<td>Cluster generator</td>
+<td>Fleet inventory based on registered clusters</td>
+<td>Label/credential drift, unintended targets</td>
+</tr>
+<tr class="odd">
+<td>Matrix generator</td>
+<td>Cartesian product of generator outputs</td>
+<td>Unexpected multiplication of Applications</td>
+</tr>
+<tr class="even">
+<td>Merge generator</td>
+<td>Combine generator parameter sets</td>
+<td>Override precedence and missing keys</td>
+</tr>
+</tbody>
+</table>
+</div><p>Choose the least complex generator that meets governance requirements.</p>
+<h2 id="4-generator-mechanics">4. Generator mechanics</h2>
+<p>ApplicationSet evaluation follows:</p>
+<ol type="1">
+<li>Read generator configuration and discover parameter sets.</li>
+<li>Render an Application template once for each parameter set.</li>
+<li>Create/update/delete generated Applications according to ApplicationSet reconciliation and policy.</li>
+<li>Let the Application controller compare/sync those Applications separately.</li>
+</ol>
+<p><strong>Important:</strong> Application deletion and workload pruning are separate operations. Depending on finalizers, ownership and policy, removing an Application may cascade to managed resources. Test deletion behavior in a disposable environment before adopting it.</p>
+<h2 id="5-reference-gitops-repository-layout">5. Reference GitOps repository layout</h2>
+<pre class="text" tabindex="0"><code>demo-gitops/
+├── charts/
+│   ├── demo-app/         # chart, lock, schema, defaults and templates
+│   └── platform-common/  # reviewed library
+├── environments/         # dev, test, staging and prod each have values.yaml
+├── projects/demo-platform.yaml
+├── apps/                 # four offline reference files only
+├── applicationsets/demo-environments.yaml
+├── tests/                # previous preflight scripts and check-set.py
+└── docs/
+    ├── promotion-policy.md
+    ├── generator-change-runbook.md
+    └── evidence.md</code></pre>
+<p>Use the <a href="041-argocd-application-architecture-sources-destinations-multi-environment-design.html">Chapter 041</a> checkout. Keep <code>apps/</code> as offline comparison fixtures, outside any path reconciled by a parent Application. If explicit Applications already exist, do not run the live creation exercise in that instance. Use an empty disposable instance or follow a separately reviewed migration. Editing the List definition in Git affects the controller only when the updated definition reaches Kubernetes.</p>
+<h2 id="6-lab-a--preflight-read-only">6. Lab A — Preflight (read-only)</h2>
+<p>For live checks use the verified Bash helpers from <a href="../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a>. Use an authorized platform identity. The Dev operator in Chapter 037 has no ApplicationSet management grant.</p>
+<pre class="bash" tabindex="0"><code>lab_kube get crd applicationsets.argoproj.io
+lab_kube get pods,deployments -n argocd
+lab_kube get appprojects.argoproj.io demo-platform -n argocd
+lab_kube get applications.argoproj.io -n argocd
+lab_kube get applicationsets.argoproj.io -n argocd</code></pre>
+<p>Review controller permissions, effective policy flags and the installed CRD. Check the four namespaces and confirm the Project allows the repository, destinations and required kinds. Stop if inventory is incomplete or existing owners overlap. Offline users can skip this section.</p>
+<h2 id="7-lab-b--first-list-generator">7. Lab B — First List generator</h2>
+<p><code>applicationsets/demo-environments.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: demo-environments
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - name: dev
+          - name: test
+          - name: staging
+          - name: prod
+  template:
+    metadata:
+      name: 'demo-app-{{ .name }}'
+      namespace: argocd
+    spec:
+      project: demo-platform
+      source:
+        repoURL: https://gitlab.example.com/platform/demo-gitops.git
+        targetRevision: main
+        path: charts/demo-app
+        helm:
+          valueFiles:
+            - '../../environments/{{ .name }}/values.yaml'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'demo-{{ .name }}'
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true</code></pre>
+<p>The only variable is the environment name. Keep the Project, cluster, repository and chart fixed. The Helm release defaults to each generated Application name. Replace the training URL consistently in all approved definitions and checks before live use.</p>
+<p>Two policies act at different levels.</p>
+<ul>
+<li><strong>ApplicationSet policy</strong> under <code>spec.syncPolicy</code> requests creation and updates without routine deletion of Applications removed from the list. Verify the controller's effective <code>--policy</code> and <code>--enable-policy-override</code> settings. An explicit controller policy can take precedence. Per-set overrides are disabled by default. If the requested policy is ineffective, stop before creation.</li>
+<li><strong>Application sync policy</strong> belongs under <code>spec.template.spec.syncPolicy</code>. This template omits it, keeping workload sync manual. Manual sync does not prevent the generator from changing Application definitions.</li>
+</ul>
+<p>Deleting the parent can still garbage-collect child Applications through owner references. For new children, <code>preserveResourcesOnDeletion: true</code> prevents the controller from adding the Argo CD resource deletion finalizer. Inspect actual finalizers, especially on existing children. Retained workloads can become unmanaged. Neither policy protects against every pruning or deletion path.</p>
+<h2 id="8-understand-the-generated-output">8. Understand the generated output</h2>
+<p>The List generator yields:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Generator <code>name</code></th>
+<th>Generated Application</th>
+<th>Destination</th>
+<th>Helm values</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>dev</td>
+<td><code>demo-app-dev</code></td>
+<td><code>demo-dev</code></td>
+<td><code>../../environments/dev/values.yaml</code></td>
+</tr>
+<tr class="even">
+<td>test</td>
+<td><code>demo-app-test</code></td>
+<td><code>demo-test</code></td>
+<td><code>../../environments/test/values.yaml</code></td>
+</tr>
+<tr class="odd">
+<td>staging</td>
+<td><code>demo-app-staging</code></td>
+<td><code>demo-staging</code></td>
+<td><code>../../environments/staging/values.yaml</code></td>
+</tr>
+<tr class="even">
+<td>prod</td>
+<td><code>demo-app-prod</code></td>
+<td><code>demo-prod</code></td>
+<td><code>../../environments/prod/values.yaml</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>All four Applications target <strong>the same Kubernetes cluster</strong> via <code>https://kubernetes.default.svc</code>. They are not four clusters or four Argo CD installations.</p>
+<h2 id="9-lab-c--compare-template-output-offline">9. Lab C — Compare template output offline</h2>
+<p>Save as <code>tests/check-set.py</code>. This small checker accepts only the literal <code>{{ .name }}</code> substitution in section 7. It deliberately rejects changes to the four-element list or its order. Keep new ApplicationSet-specific test files outside the reference <code>apps/</code> directory. The independently checked Chapter 040 files are the expected output. This is a fixture comparison, not an implementation of the ApplicationSet controller.</p>
+<pre class="python" tabindex="0"><code>from pathlib import Path
+import yaml
+
+class Unique(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep=deep)
+        if len(result) != len(node.value):
+            raise ValueError("Duplicate YAML key")
+        return result
+
+def load(path):
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=Unique)
+
+def check(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
+
+def expand(value, env):
+    if isinstance(value, str):
+        value = value.replace("{{ .name }}", env)
+        check("{{" not in value and "}}" not in value, "Unsupported expression")
+    elif isinstance(value, list):
+        return [expand(item, env) for item in value]
+    elif isinstance(value, dict):
+        return {k: expand(v, env) for k, v in value.items()}
+    return value
+
+doc = load("applicationsets/demo-environments.yaml")
+check(set(doc) == {"apiVersion", "kind", "metadata", "spec"} and
+      doc["apiVersion"] == "argoproj.io/v1alpha1" and doc["kind"] == "ApplicationSet" and
+      doc["metadata"] == dict(name="demo-environments", namespace="argocd"), "Identity")
+spec = doc["spec"]
+check(set(spec) == {"goTemplate", "goTemplateOptions", "generators", "template", "syncPolicy"}
+      and spec["goTemplate"] is True and spec["goTemplateOptions"] == ["missingkey=error"],
+      "Unexpected template settings")
+check(spec["syncPolicy"].get("preserveResourcesOnDeletion") is True and
+      spec["syncPolicy"] == dict(applicationsSync="create-update", preserveResourcesOnDeletion=True),
+      "Retention policy")
+envs = ("dev", "test", "staging", "prod")
+expected = [{"name": e} for e in envs]
+check(spec["generators"] == [{"list": {"elements": expected}}], "Inventory or order changed")
+for env in envs:
+    name = "demo-app-" + env
+    generated = expand(spec["template"], env)
+    check(set(generated) == {"metadata", "spec"}, "Unexpected template fields")
+    generated.update(apiVersion=doc["apiVersion"], kind="Application")
+    check(generated == load(f"apps/{name}.yaml"), f"{name}: template mismatch")
+    print(name, generated["spec"]["destination"]["namespace"])</code></pre>
+<p>Run in a disposable checkout with Bash, Python 3.10+, PyYAML and Helm. Use the scripts from Chapters 040 and 041.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+bash tests/preflight.sh
+python tests/check-set.py
+python tests/ownership.py</code></pre>
+<p>Expect four matching definitions and 20 distinct rendered workload resources across all environments. Do not deploy the synthetic image.</p>
+<h2 id="10-lab-d--preview-and-inspect-generation-disposable-only">10. Lab D — Preview and inspect generation (disposable only)</h2>
+<p>Server-side dry run checks API validation and admission. It does not execute the controller. In Argo CD v3.6.7, <code>argocd appset generate</code> requires a configured Argo CD server. Only send an approved manifest to the verified lab endpoint. Keep output in a private terminal.</p>
+<pre class="bash" tabindex="0"><code>setfile=applicationsets/demo-environments.yaml
+lab_kube create --dry-run=server --validate=strict -n argocd -f "$setfile"
+lab_argo appset generate "$setfile" --appset-namespace argocd -o yaml</code></pre>
+<p>Compare all four results with section 8, including repository, revision, chart, values, project and manual policy. Verify the effective retention settings. Confirm no matching Application or ApplicationSet exists, including objects managed by another controller. If an object exists, stop. The following block is for a new, explicitly authorized disposable installation only.</p>
+<pre class="bash" tabindex="0"><code>lab_kube create -n argocd -f "$setfile"
+lab_kube get applicationsets.argoproj.io demo-environments -n argocd \
+  -o jsonpath='{.metadata.uid}{"\n"}{.status.conditions[*].type}{"\n"}'</code></pre>
+<p>Wait for reconciliation. Use jq to check the child inventory against the parent's UID. Retry the read after investigating any mismatch. Do not retry creation.</p>
+<pre class="bash" tabindex="0"><code>parent_uid=$(lab_kube get applicationsets.argoproj.io demo-environments -n argocd \
+  -o jsonpath='{.metadata.uid}')
+lab_kube get applications.argoproj.io -n argocd -o json |
+  jq -e --arg uid "${parent_uid:?missing parent UID}" '
+    [.items[] | select(any(.metadata.ownerReferences[]?;
+      .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $children |
+    ([$children[].metadata.name] | sort) ==
+      ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
+    all($children[];
+      (.metadata.name | sub("^demo-app-"; "")) as $e |
+      .spec.project == "demo-platform" and
+      .spec.destination.server == "https://kubernetes.default.svc" and
+      .spec.destination.namespace == ("demo-" + $e) and
+      .spec.source.helm.valueFiles == [("../../environments/" + $e + "/values.yaml")] and
+      .spec.syncPolicy.automated == null and
+      ((.metadata.finalizers // []) | length) == 0)'</code></pre>
+<p>A true result confirms only these fields. Also check controller conditions, resolved sources, tracking configuration and pending operations. Generated Applications may be OutOfSync before the first authorized deployment.</p>
+<h2 id="11-lab-e--review-and-sync-dev-only">11. Lab E — Review and sync Dev only</h2>
+<p>Use the reviewed SHA and diff procedure in <a href="../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">Chapter 039</a> sections 9–10 for the generated Dev Application. Set <code>app=demo-app-dev</code>, <code>ns=demo-dev</code> and <code>workload=demo-app-dev-demo-app</code> in the verified session. Skip standalone Application creation. The ApplicationSet owns the definition. Stop if an unexpected source override, automated sync, pending operation or destructive change appears. Obtain separate approval for the exact Dev sync and confirm the applied revision, endpoints and user-facing health.</p>
+<p>Leave Test, Staging and Production unsynchronized in this exercise. Fix generated specifications through the reviewed parent or its input, since direct edits can be overwritten.</p>
+<h2 id="12-git-directory-generator">12. Git directory generator</h2>
+<p>The following sections describe alternative generator fragments. Do not append them to the List exercise. To try directory discovery in a separate training copy, create one directory per environment under <code>inventory/</code>, each with a tracked file. Replace the <code>generators</code> field under <code>spec</code> and change every <code>{{ .name }}</code> in the template to <code>{{ .path.basename }}</code>.</p>
+<pre class="yaml" tabindex="0"><code>generators:
+  - git:
+      repoURL: https://gitlab.example.com/platform/demo-gitops.git
+      revision: main
+      directories:
+        - path: inventory/*</code></pre>
+<p>This can discover application directories automatically. <strong>Security:</strong> A Git change adding a directory could create a new Application. Restrict who can modify generator configuration and discovered paths. Validate generated names, destinations and Project constraints.</p>
+<p>Use a deterministic naming convention; avoid directory names that could produce invalid Kubernetes resource names.</p>
+<h2 id="13-git-file-generator">13. Git file generator</h2>
+<p>An alternative is one JSON file per environment in a dedicated directory, for example <code>inventory/dev.json</code> containing <code>{"name":"dev"}</code>. Keep the original <code>{{ .name }}</code> template and replace the generator list.</p>
+<pre class="yaml" tabindex="0"><code>generators:
+  - git:
+      repoURL: https://gitlab.example.com/platform/demo-gitops.git
+      revision: main
+      files:
+        - path: inventory/*.json</code></pre>
+<p>Require exactly one string field <code>name</code> with a value in the approved inventory. Reject extra fields and duplicate or missing environments in CI. Test the actual matched paths because file globbing can include unintended files.</p>
+<p><strong>Governance:</strong> Do not let arbitrary Git file contents choose privileged AppProjects, cluster API servers or sensitive namespaces.</p>
+<h2 id="14-cluster-generator">14. Cluster generator</h2>
+<p>The Cluster generator discovers Argo CD-registered clusters, often filtered by labels. This is useful for EKS, AKS and GKE fleet operations but is <strong>not needed</strong> for the four-namespace single-cluster reference lab.</p>
+<p>This independent fragment requires a fleet-specific template using the registered cluster parameters. Cluster names are not environment names.</p>
+<pre class="yaml" tabindex="0"><code>generators:
+  - clusters:
+      selector:
+        matchLabels:
+          platform.example.com/gitops-enabled: "true"</code></pre>
+<p>A label change or cluster registration change can affect many generated Applications. Protect cluster Secrets, labels and generator configuration. The local cluster may not appear in label-selected results unless it is explicitly represented by a cluster Secret; verify the installed version's behavior.</p>
+<h2 id="15-matrix-and-merge-generators">15. Matrix and Merge generators</h2>
+<p><strong>Matrix</strong> combines two child generators. For independent inputs it produces a Cartesian product. For example, three apps × four environments can create twelve Applications. Before rollout, calculate the expected count and verify that no combination targets a prohibited namespace.</p>
+<p><strong>Merge</strong> starts with the first generator. Later matching records override earlier fields. Unmatched override records are discarded. Use unique top-level merge keys. Nested merge keys are unsupported with Go templating.</p>
+<p>Prefer a simple List generator until the number of Applications and governance requirements justify more complex composition.</p>
+<h2 id="16-go-templates-and-missing-keys">16. Go templates and missing keys</h2>
+<p>The section 7 template uses these settings.</p>
+<pre class="yaml" tabindex="0"><code>spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error</code></pre>
+<p>Go templates evaluate each string field independently. Use <code>{{ .name }}</code> for the List element. A direct missing key fails with this option. An empty string still requires input validation. Do not put a template string in a boolean or object field or span control blocks across fields. Test with the installed controller.</p>
+<h2 id="17-generator-refresh-and-reconciliation">17. Generator refresh and reconciliation</h2>
+<p>Generator outputs can change because of:</p>
+<ul>
+<li>Git commits adding/removing environment records.</li>
+<li>Repository polling or webhook refresh.</li>
+<li>Cluster Secret registration or label changes.</li>
+<li>ApplicationSet template updates.</li>
+<li>Controller restart or cache refresh.</li>
+</ul>
+<p>The fixed List has no Git discovery poll. A change to the chart branch is handled by the Application controller. Git generators normally poll every 180 seconds unless configured otherwise through <code>requeueAfterSeconds</code> or controller defaults. Cache behavior can delay visibility. Configure the ApplicationSet webhook specifically for generator refresh. Reconciliation is eventually consistent. Do not promise an exact propagation time without measuring the deployed release and configuration. Monitor ApplicationSet controller errors, generated Application counts and reconciliation latency.</p>
+<h2 id="18-security-and-policy-boundaries">18. Security and policy boundaries</h2>
+<p>ApplicationSets introduce an additional trust boundary: the generator/template can create Applications, and Applications can deploy Kubernetes resources.</p>
+<p>Protect:</p>
+<ol type="1">
+<li>GitLab protected branches and CODEOWNERS for ApplicationSet definitions.</li>
+<li>Argo CD RBAC for ApplicationSet create/update/delete.</li>
+<li>AppProject source, destination and resource restrictions.</li>
+<li>Controller Kubernetes RBAC.</li>
+<li>Cluster registration credentials and labels.</li>
+<li>Repository credentials and external secrets.</li>
+<li>Application naming and resource ownership.</li>
+<li>Deletion, pruning and finalizer behavior.</li>
+</ol>
+<p>Avoid granting developers arbitrary control over <code>spec.template.spec.project</code> or <code>destination.server</code>. Validate the selected Argo CD version's ApplicationSet security guidance before delegating generator changes.</p>
+<h2 id="19-drift-and-ownership-collisions">19. Drift and ownership collisions</h2>
+<p>An ApplicationSet manages Application objects. The Application controller manages Kubernetes resources described by those Applications.</p>
+<p>Collision scenarios:</p>
+<ul>
+<li>An explicit Application and an ApplicationSet both manage the same Application.</li>
+<li>Two generated Applications render the same Kubernetes resource.</li>
+<li>A generator rename changes an Application name, leaving the old Application subject to deletion/retention policy.</li>
+<li>Two chart releases use identical names in the same namespace.</li>
+<li>A Project restriction is loosened unintentionally.</li>
+</ul>
+<p>Before adoption, inspect <code>ownerReferences</code>, generated names, target namespaces and rendered resource identities. Consider <code>FailOnSharedResource=true</code> as a defense-in-depth sync option where supported, but test it before production.</p>
+<h2 id="20-failure-injection-lab">20. Failure injection lab</h2>
+<p>Perform in an approved disposable scope:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Fault</th>
+<th>Expected observation</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Missing List generator parameter</td>
+<td>Template/render error or invalid Application</td>
+<td>Restore required key</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Duplicate generated Application name</td>
+<td>Collision/conflict</td>
+<td>Enforce unique naming</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Missing values file</td>
+<td>Application manifest-generation error</td>
+<td>Correct chart-relative file</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Unauthorized destination</td>
+<td>AppProject blocks Application sync</td>
+<td>Restore allowed namespace</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Invalid Git revision</td>
+<td>Source comparison error</td>
+<td>Restore reviewed revision</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Unapproved extra environment</td>
+<td>Unexpected generated Application</td>
+<td>Reject MR and revert</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Deleted generator entry</td>
+<td>Potential Application removal/retention</td>
+<td>Stop; review deletion policy</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Controller unavailable (tabletop)</td>
+<td>Generation delayed</td>
+<td>Restore controller and validate backlog</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not simulate deletion by removing a production generator entry. Tabletop exercises count only as simulations, not live recovery validation.</p>
+<h2 id="21-incident-runbook--unexpected-applications-generated">21. Incident runbook — Unexpected Applications generated</h2>
+<p><strong>Scenario:</strong> A merged generator change unexpectedly creates an Application targeting an unauthorized namespace.</p>
+<ol type="1">
+<li>Confirm cluster context, ApplicationSet name, Git commit and change owner.</li>
+<li>Stop any unauthorized synchronization; assess whether generated Applications have auto-sync enabled.</li>
+<li>Inspect generator inputs, template and expected Application count.</li>
+<li>Check whether Project, admission and Kubernetes RBAC blocked changes. Inspect actual resources for impact.</li>
+<li>Capture controller events and sanitized logs.</li>
+<li>Revert the offending GitOps commit through an approved MR.</li>
+<li>Review ApplicationSet deletion policy, owner references and finalizers <strong>before</strong> removing any Application.</li>
+<li>Reconcile and compare the inventory by owner UID. Under effective create-update policy a reverted entry can leave an extra Application. Resolve it through an approved ownership and retention review.</li>
+<li>Verify workloads and SLOs remain healthy.</li>
+<li>Document root cause, blast radius, recovery and preventive CI policy.</li>
+</ol>
+<p>Never blindly delete an ApplicationSet to fix unexpected generation.</p>
+<h2 id="22-sre-operational-observability">22. SRE operational observability</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Signal</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>ApplicationSet controller availability</td>
+<td>Generation control plane health</td>
+</tr>
+<tr class="even">
+<td>Generator evaluation errors</td>
+<td>Invalid Git/cluster metadata</td>
+</tr>
+<tr class="odd">
+<td>Expected vs actual Application count</td>
+<td>Missing or unexpected targets</td>
+</tr>
+<tr class="even">
+<td>Reconciliation duration</td>
+<td>Controller backlog</td>
+</tr>
+<tr class="odd">
+<td>Generated Application OutOfSync</td>
+<td>Pending or failed deployment</td>
+</tr>
+<tr class="even">
+<td>Generated Application Degraded</td>
+<td>Runtime problems</td>
+</tr>
+<tr class="odd">
+<td>AppProject destination denial</td>
+<td>Policy enforcement</td>
+</tr>
+<tr class="even">
+<td>Unexpected Application deletion</td>
+<td>Destructive change detection</td>
+</tr>
+<tr class="odd">
+<td>GitLab MR and audit events</td>
+<td>Traceability</td>
+</tr>
+<tr class="even">
+<td>HTTP error rate/p95/p99</td>
+<td>User-facing SLO impact</td>
+</tr>
+</tbody>
+</table>
+</div><p>Define alerts based on measured baselines and distinguish intentional manual-sync waiting from incidents.</p>
+<h2 id="23-eks-aks-and-gke-considerations">23. EKS, AKS and GKE considerations</h2>
+<p>ApplicationSet templates can target EKS, AKS and GKE clusters when those clusters are securely registered with Argo CD. The same generator pattern applies, but cloud workload identity, private API endpoints, DNS, registry authentication and RBAC differ.</p>
+<p>This chapter <strong>does not</strong> provision multiple clusters. The lab deliberately targets one cluster and four namespaces; fleet patterns appear in later chapters.</p>
+<h2 id="24-acceptance-checklist">24. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">ApplicationSet controller and CRD verified.</label></li>
+<li><label><input type="checkbox">Existing Application ownership reviewed.</label></li>
+<li><label><input type="checkbox">List generator creates exactly four expected Application definitions.</label></li>
+<li><label><input type="checkbox">All four targets belong to the same approved cluster.</label></li>
+<li><label><input type="checkbox">Source repository and chart-relative values paths validated.</label></li>
+<li><label><input type="checkbox">Generated Applications use manual sync, no prune/self-heal.</label></li>
+<li><label><input type="checkbox">AppProject limits sources/destinations.</label></li>
+<li><label><input type="checkbox">Dev diff reviewed and sync tested only with authorization.</label></li>
+<li><label><input type="checkbox">Git/Cluster/Matrix/Merge generator risks understood.</label></li>
+<li><label><input type="checkbox">Template style and missing-key handling documented.</label></li>
+<li><label><input type="checkbox">Deletion policy and finalizers reviewed.</label></li>
+<li><label><input type="checkbox">At least three failure scenarios tested or marked not tested.</label></li>
+<li><label><input type="checkbox">Incident recovery and monitoring evidence captured.</label></li>
+</ul>
+<h2 id="25-evidence-worksheet">25. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 042 — APPLICATIONSETS
+Date:
+Operator/reviewer:
+Cluster/context:
+Argo CD version:
+ApplicationSet controller status:
+GitLab repository:
+Source commit:
+Generator type:
+Template mode (fasttemplate / Go):
+Expected Application count:
+Actual Application count:
+Generated names:
+Destination namespaces:
+AppProject:
+Helm chart version:
+Verified image digest:
+Manual sync policy:
+Dev sync/health:
+Controller reconciliation metrics:
+Ownership/finalizer review:
+Failure tests:
+Recovery Git commit:
+SLO evidence:
+Open risks:
+Decision: PASS / NOT READY / NOT TESTED</code></pre>
+<h2 id="26-knowledge-checks">26. Knowledge checks</h2>
+<ol type="1">
+<li>What does the ApplicationSet controller do that the Application controller does not?</li>
+<li>Why is a List generator suitable for four fixed environments?</li>
+<li>How can a Git directory generator create unexpected Applications?</li>
+<li>Why might a Cluster generator omit the local cluster?</li>
+<li>What is the risk of a Matrix generator?</li>
+<li>What changes when <code>goTemplate: true</code> is enabled?</li>
+<li>Why does <code>applicationsSync: create-update</code> not guarantee workload retention after ApplicationSet deletion?</li>
+<li>How do AppProjects limit generator-created Applications?</li>
+<li>What is the danger of duplicate Application names or resource ownership?</li>
+<li>How should an SRE recover from a bad generator change?</li>
+</ol>
+<h2 id="27-completion">27. Completion</h2>
+<p><strong>Pass:</strong> You can safely generate four manual-sync Applications from a List generator, validate source/destination policy, inspect generated ownership, and recover from generator failures through reviewed GitOps changes.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">Controller modification policies</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/">Deletion and retention</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/GoTemplate/">Go templates</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git/">Git generators</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Matrix/">Matrix generator</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Merge/">Merge generator</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">Cluster generator</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-List/">List generator</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/">ApplicationSet security</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_appset_generate/">Preview command</a></li>
+</ul>
+<hr>
+<p><a href="041-argocd-application-architecture-sources-destinations-multi-environment-design.html">← Previous · 041</a> · <a href="../index.html">GitOps index</a> · <a href="043-argocd-applicationset-git-cluster-generators-multi-environment-operations.html">Next · 043 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.md">Markdown source</a></footer></main></div></body></html>

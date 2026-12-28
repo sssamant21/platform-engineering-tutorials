@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 087 — GitOps Service-Level Indicators, SLOs, Error Budgets and Reliability Alerting</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-reliability-operating-model">2. Reliability operating model</a><a href="#3-sli-versus-slo-versus-sla">3. SLI versus SLO versus SLA</a><a href="#4-define-eligible-events">4. Define eligible events</a><a href="#5-availability-math">5. Availability math</a><a href="#6-time-based-versus-request-based-availability">6. Time-based versus request-based availability</a><a href="#7-latency-sli">7. Latency SLI</a><a href="#8-slo-portfolio">8. SLO portfolio</a><a href="#9-prometheus-metrics-contract">9. Prometheus metrics contract</a><a href="#10-promql-availability-recording-rules">10. PromQL availability recording rules</a><a href="#11-rolling-window-slo">11. Rolling-window SLO</a><a href="#12-error-budget-worked-example">12. Error budget worked example</a><a href="#13-burn-rate-math">13. Burn rate math</a><a href="#14-multi-window-multi-burn-rate-design">14. Multi-window multi-burn-rate design</a><a href="#15-four-burn-rate-alerts">15. Four burn-rate alerts</a><a href="#16-alertmanager-routing">16. Alertmanager routing</a><a href="#17-missing-data-is-not-success">17. Missing data is not success</a><a href="#18-low-traffic-services">18. Low-traffic services</a><a href="#19-regional-and-tenant-slos">19. Regional and tenant SLOs</a><a href="#20-slo-driven-release-governance">20. SLO-driven release governance</a><a href="#21-gitlab-ci-gate-example">21. GitLab CI gate example</a><a href="#22-error-budget-policy">22. Error-budget policy</a><a href="#23-slo-dashboard">23. SLO dashboard</a><a href="#24-incident-response">24. Incident response</a><a href="#25-governance-and-review-cadence">25. Governance and review cadence</a><a href="#26-lab-a--sli-specification">26. Lab A — SLI specification</a><a href="#27-lab-b--request-availability">27. Lab B — Request availability</a><a href="#28-lab-c--error-budget-calculation">28. Lab C — Error-budget calculation</a><a href="#29-lab-d--latency-sli">29. Lab D — Latency SLI</a><a href="#30-lab-e--rolling-window">30. Lab E — Rolling window</a><a href="#31-lab-f--fast-burn-alert">31. Lab F — Fast-burn alert</a><a href="#32-lab-g--slow-burn-alert">32. Lab G — Slow-burn alert</a><a href="#33-lab-h--low-traffic-handling">33. Lab H — Low-traffic handling</a><a href="#34-lab-i--missing-telemetry">34. Lab I — Missing telemetry</a><a href="#35-lab-j--regional-segmentation">35. Lab J — Regional segmentation</a><a href="#36-lab-k--gitlab-release-gate">36. Lab K — GitLab release gate</a><a href="#37-lab-l--argo-cd-deployment-correlation">37. Lab L — Argo CD deployment correlation</a><a href="#38-lab-m--alertmanager-escalation">38. Lab M — Alertmanager escalation</a><a href="#39-lab-n--error-budget-policy-tabletop">39. Lab N — Error-budget policy tabletop</a><a href="#40-lab-o--slo-incident-capstone">40. Lab O — SLO incident capstone</a><a href="#41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</a><a href="#42-runbook--fast-error-budget-burn">42. Runbook — fast error-budget burn</a><a href="#43-runbook--missing-slo-telemetry">43. Runbook — missing SLO telemetry</a><a href="#44-runbook--false-positive-or-alert-storm">44. Runbook — false positive or alert storm</a><a href="#45-runbook--slo-gated-release-failure">45. Runbook — SLO-gated release failure</a><a href="#46-runbook--exhausted-error-budget">46. Runbook — exhausted error budget</a><a href="#47-runbook--regional-slo-regression">47. Runbook — regional SLO regression</a><a href="#48-evidence-template">48. Evidence template</a><a href="#49-scored-slo-readiness">49. Scored SLO readiness</a><a href="#50-final-acceptance-checklist">50. Final acceptance checklist</a><a href="#51-knowledge-check">51. Knowledge check</a><a href="#52-references">52. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-087--gitops-service-level-indicators-slos-error-budgets-and-reliability-alerting">Chapter 087 — GitOps Service-Level Indicators, SLOs, Error Budgets and Reliability Alerting</h1>
+<p><strong>Curriculum:</strong> Enterprise GitLab CI/CD, Helm, GitOps and Argo CD<br>
+<strong>Part 18:</strong> Observability, SLOs and Troubleshooting<br>
+<strong>Chapter:</strong> 087 / 100<br>
+<strong>Audience:</strong> SREs, Platform Engineers, Reliability Engineers, Release Engineers and Incident Commanders</p>
+<blockquote>
+<p><strong>Safety:</strong> Use synthetic traffic and staging environments for alert testing and error injection. Do not intentionally degrade production traffic, silence critical pages or halt live deployments without approved change control. SLO targets and release policies are examples; adopt them only after business-owner agreement and baseline measurement.</p>
+</blockquote>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>By the end, you can define user-centric SLIs, construct rolling SLOs, calculate error budgets, write correct PromQL for rates and latency, configure multi-window multi-burn-rate alerts, correlate GitLab and Argo CD changes, implement safe release gates, avoid low-traffic and missing-data pitfalls, and operate incident response from SLO evidence.</p>
+<h2 id="2-reliability-operating-model">2. Reliability operating model</h2>
+<pre class="text" tabindex="0"><code>User journey and business criticality
+                 |
+          SLI specification
+                 |
+         approved SLO target
+                 |
+       error budget + burn rate
+                 |
+      Prometheus recording rules
+                 |
+        alerting + SRE routing
+                 |
+    GitLab/Argo CD release policy
+                 |
+       rollback / incident RCA
+                 |
+       monthly SLO review</code></pre>
+<p>Do not equate Kubernetes Pod Ready, Argo CD Healthy or a successful GitLab pipeline with end-user availability.</p>
+<h2 id="3-sli-versus-slo-versus-sla">3. SLI versus SLO versus SLA</h2>
+<ul>
+<li><strong>SLI:</strong> a measured indicator such as fraction of eligible requests that succeed.</li>
+<li><strong>SLO:</strong> a target for an SLI over a specified period, e.g., 99.9% availability over rolling 30 days.</li>
+<li><strong>SLA:</strong> an externally committed service agreement, potentially with remedies; do not assume internal SLOs are contractual SLAs.</li>
+<li><strong>Error budget:</strong> allowed amount of bad events/time within the SLO window.</li>
+</ul>
+<h2 id="4-define-eligible-events">4. Define eligible events</h2>
+<p>A reliable SLI specifies the population, success criteria, excluded traffic, source of truth, label filters, aggregation and missing-data behavior.</p>
+<p>For HTTP APIs, classify requests by actual user experience. A 4xx may be a legitimate user error or a service defect; do not universally treat all 4xx as healthy without product agreement.</p>
+<h2 id="5-availability-math">5. Availability math</h2>
+<pre class="text" tabindex="0"><code>Availability = good eligible events / all eligible events
+Error fraction = bad eligible events / all eligible events
+Allowed bad events = eligible events * (1 - SLO)
+Budget consumed = observed bad events / allowed bad events
+Burn rate = observed error fraction / (1 - SLO)</code></pre>
+<p>For 99.9% SLO, error-budget fraction is 0.001. For 1,000,000 eligible requests in the window, 1,000 bad requests exhaust the request-based error budget.</p>
+<p>These equations require complete measurements, a positive eligible count and an objective below 100% for burn calculations. With a fractional event allowance, round down only when answering how many whole failures still meet the target. Keep full precision for consumption. A 100% restore target allows no misses. Alert on any missed drill directly, since division by a zero budget is undefined.</p>
+<h2 id="6-time-based-versus-request-based-availability">6. Time-based versus request-based availability</h2>
+<p>Time-based availability measures successful intervals; request-based availability measures eligible event success. They answer different questions, especially during zero traffic.</p>
+<p>Choose one method deliberately. A service with no requests should not automatically be reported as 100% available if the SLI definition requires active probes.</p>
+<h2 id="7-latency-sli">7. Latency SLI</h2>
+<p>Measure the fraction of eligible requests completing in at most 500 ms. For this example the classic histogram records every eligible elapsed time once, including completed errors. Availability is evaluated separately. Define timeout handling at the caller boundary and count requests that exceed the deadline. If the objective requires both success and speed, restrict only the numerator to successes.</p>
+<pre class="promql" tabindex="0"><code>sum by (cluster_id, environment, service_name) (
+  rate(demo_request_duration_seconds_bucket{environment="staging",service_name="demo-api",le="0.5"}[5m])
+)
+/
+sum by (cluster_id, environment, service_name) (
+  rate(demo_request_duration_seconds_count{environment="staging",service_name="demo-api"}[5m])
+)</code></pre>
+<p>The cumulative bucket includes exactly 0.5 seconds. Verify that every replica exposes this boundary in seconds. Compare +Inf with count and check for missing replicas. This five-minute estimate is diagnostic. For the 30-day objective use matching 30-day increases in both terms.</p>
+<h2 id="8-slo-portfolio">8. SLO portfolio</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>SLI</th>
+<th>Illustrative objective</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>User-facing API</td>
+<td>Eligible request success</td>
+<td>99.9% / 30 days</td>
+</tr>
+<tr class="even">
+<td>User-facing API</td>
+<td>Requests within 500 ms</td>
+<td>99% / 30 days</td>
+</tr>
+<tr class="odd">
+<td>GitLab CI</td>
+<td>Successful eligible pipelines</td>
+<td>99% / 30 days</td>
+</tr>
+<tr class="even">
+<td>Argo CD reconciliation</td>
+<td>Approved changes reconciled within 10 min</td>
+<td>99% / 30 days</td>
+</tr>
+<tr class="odd">
+<td>Fleet deployment</td>
+<td>Healthy cohort by deadline</td>
+<td>99% / 30 days</td>
+</tr>
+<tr class="even">
+<td>Critical backup</td>
+<td>Successful verified restores</td>
+<td>100% of scheduled drills</td>
+</tr>
+</tbody>
+</table>
+</div><p>Keep product SLOs separate from internal platform SLIs. An application may serve traffic while GitOps reconciliation is unavailable.</p>
+<h2 id="9-prometheus-metrics-contract">9. Prometheus metrics contract</h2>
+<p>Reuse the bounded labels and counters from Chapters 084 and 086. These are example metric families. Braces list dimensions, not runnable selectors.</p>
+<pre class="text" tabindex="0"><code>demo_requests_total{service_name,environment,cluster_id,outcome}
+demo_request_duration_seconds_bucket{service_name,environment,cluster_id,le}
+demo_request_duration_seconds_count{service_name,environment,cluster_id}
+demo_slo_expected{service_name,environment,cluster_id}
+gitops_change_reconciled_total{service_name,environment,cluster_id,result}
+synthetic_probe_success{service_name,environment,region}</code></pre>
+<p>Initialize both good and bad counter series to zero per target. Record one outcome per eligible attempt at a single boundary. Document retries, exclusions, service-caused 4xx and timeout behavior. Keep an independent inventory gauge of 1 for each expected service and cluster. The GitOps counter is custom. Count each approved change once by its deadline, including overdue changes that never reconciled. Synthetic checks form a separate population.</p>
+<h2 id="10-promql-availability-recording-rules">10. PromQL availability recording rules</h2>
+<p>Save this native Prometheus rules document as ratios.yml. Use the seven distinct windows required by Section 14. The six-hour series serves two tiers. Apply rate to individual counters before summing so resets are handled per target. The five-minute availability estimate is one minus the five-minute bad fraction.</p>
+<pre class="yaml" tabindex="0"><code>groups:
+  - name: demo-api-sli
+    interval: 30s
+    rules:
+      - record: demo_api:bad_fraction:rate1h
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[1h])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[1h])
+          )
+      - record: demo_api:bad_fraction:rate5m
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[5m])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[5m])
+          )
+      - record: demo_api:bad_fraction:rate6h
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[6h])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[6h])
+          )
+      - record: demo_api:bad_fraction:rate30m
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[30m])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[30m])
+          )
+      - record: demo_api:bad_fraction:rate1d
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[1d])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[1d])
+          )
+      - record: demo_api:bad_fraction:rate2h
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[2h])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[2h])
+          )
+      - record: demo_api:bad_fraction:rate3d
+        expr: |
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[3d])
+          )
+          /
+          sum by (cluster_id, environment, service_name) (
+            rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[3d])
+          )</code></pre>
+<p>No denominator floor is used. At 0.0005 eligible requests per second and 0.00005 failures per second, the observed failure ratio is 10%. A floor of 0.001 would report 5%. Zero divided by zero yields NaN. A missing series can produce no result or a biased ratio. Check coverage separately.</p>
+<h2 id="11-rolling-window-slo">11. Rolling-window SLO</h2>
+<p>The query below returns the observed bad fraction per cluster. Subtract it from one for availability. Divide it by 0.001 for the fraction of the 99.9% request budget consumed over the full window.</p>
+<pre class="promql" tabindex="0"><code>sum by (cluster_id, environment, service_name) (
+  increase(demo_requests_total{environment="staging",service_name="demo-api",outcome="bad"}[30d])
+)
+/
+sum by (cluster_id, environment, service_name) (
+  increase(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[30d])
+)</code></pre>
+<p>Check retention, continuous coverage, inventory and duplicate scrapes. An increase can extrapolate to range boundaries, so compare estimates with an independent event ledger. A partial history can still return a number. Keep the 30-day result unverified until coverage is proven. Avoid averaging five-minute ratios. For expensive queries precompute aligned non-overlapping counts and reconcile them against the source before relying on them.</p>
+<h2 id="12-error-budget-worked-example">12. Error budget worked example</h2>
+<p>For 99.9% request availability and 2,000,000 eligible events, budget = 2,000 bad events. If 750 eligible bad events occurred, 37.5% of budget is consumed and 1,250 events remain.</p>
+<p>For that same population availability is 99.9625%. At 2,100 bad events the service has consumed 105% and exceeded the allowance by 100. A rolling remainder changes as both good and bad events expire.</p>
+<p>Do not compare request-based error budgets to time-based outage minutes without an explicit conversion model.</p>
+<h2 id="13-burn-rate-math">13. Burn rate math</h2>
+<p>For 99.9% target, 2% bad requests corresponds to burn rate 0.02 / 0.001 = 20. A 14.4x burn over one hour consumes approximately 2% of a 30-day error budget, assuming steady traffic/time-based proportionality in the standard multi-window model.</p>
+<p>For variable traffic, the exact contribution of a subwindow to a fixed request budget is its burn rate multiplied by its share of eligible requests in the full period. At 14.4× and 1% of total requests the contribution is 14.4%, even if the subwindow lasted only an hour.</p>
+<p>Burn-rate alerts detect rapid budget consumption; they do not replace immediate outage alerts or dependency-specific paging.</p>
+<h2 id="14-multi-window-multi-burn-rate-design">14. Multi-window multi-burn-rate design</h2>
+<p>An illustrative 30-day SLO policy:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Severity</th>
+<th style="text-align: right;">Burn rate</th>
+<th>Long window</th>
+<th>Short window</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Page: fast burn</td>
+<td style="text-align: right;">14.4x</td>
+<td>1h</td>
+<td>5m</td>
+</tr>
+<tr class="even">
+<td>Page: sustained burn</td>
+<td style="text-align: right;">6x</td>
+<td>6h</td>
+<td>30m</td>
+</tr>
+<tr class="odd">
+<td>Ticket: slow burn</td>
+<td style="text-align: right;">3x</td>
+<td>1d</td>
+<td>2h</td>
+</tr>
+<tr class="even">
+<td>Ticket: very slow burn</td>
+<td style="text-align: right;">1x</td>
+<td>3d</td>
+<td>6h</td>
+</tr>
+</tbody>
+</table>
+</div><p>Choose thresholds based on SLO guidance and service traffic; require both long- and short-window conditions for each tier to reduce false alerts.</p>
+<h2 id="15-four-burn-rate-alerts">15. Four burn-rate alerts</h2>
+<p>Save as burn.yml and load alongside ratios.yml. Each comparison uses the burn multiplier times 0.001. Equality does not trigger a strict greater-than test. Both windows must match for the same cluster, service and environment. Use a separate lab instance or retire overlapping <a href="../17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> rules through review to prevent duplicate pages.</p>
+<pre class="yaml" tabindex="0"><code>groups:
+  - name: demo-api-slo-burn
+    interval: 30s
+    rules:
+      - alert: DemoApiFastBurn
+        expr: |
+          (demo_api:bad_fraction:rate1h{environment="staging",service_name="demo-api"} &gt; 0.0144)
+          and on (cluster_id, environment, service_name)
+          (demo_api:bad_fraction:rate5m{environment="staging",service_name="demo-api"} &gt; 0.0144)
+        labels: {severity: page, team: platform-sre}
+        annotations:
+          summary: 'Fast burn on {{ $labels.cluster_id }}'
+      - alert: DemoApiSustainedBurn
+        expr: |
+          (demo_api:bad_fraction:rate6h{environment="staging",service_name="demo-api"} &gt; 0.006)
+          and on (cluster_id, environment, service_name)
+          (demo_api:bad_fraction:rate30m{environment="staging",service_name="demo-api"} &gt; 0.006)
+        labels: {severity: page, team: platform-sre}
+        annotations:
+          summary: 'Sustained burn on {{ $labels.cluster_id }}'
+      - alert: DemoApiSlowBurn
+        expr: |
+          (demo_api:bad_fraction:rate1d{environment="staging",service_name="demo-api"} &gt; 0.003)
+          and on (cluster_id, environment, service_name)
+          (demo_api:bad_fraction:rate2h{environment="staging",service_name="demo-api"} &gt; 0.003)
+        labels: {severity: ticket, team: platform-sre}
+        annotations:
+          summary: 'Slow burn on {{ $labels.cluster_id }}'
+      - alert: DemoApiVerySlowBurn
+        expr: |
+          (demo_api:bad_fraction:rate3d{environment="staging",service_name="demo-api"} &gt; 0.001)
+          and on (cluster_id, environment, service_name)
+          (demo_api:bad_fraction:rate6h{environment="staging",service_name="demo-api"} &gt; 0.001)
+        labels: {severity: ticket, team: platform-sre}
+        annotations:
+          summary: 'VerySlow burn on {{ $labels.cluster_id }}'</code></pre>
+<p>Check both files with <code>promtool check rules ratios.yml burn.yml</code>. Separate groups may see a previous evaluation's recording. Allow for evaluation and notification delays. A rate may be present with much less than a full window of data. Confirm warm-up, freshness and reset behavior before treating a result as representative. These alerts do not enforce a minimum sample count. Use the independent safeguards in Sections 17–18.</p>
+<h2 id="16-alertmanager-routing">16. Alertmanager routing</h2>
+<p>Group by service_name, environment and cluster_id. Route severity=page and severity=ticket to designated receivers. Configure a tested fallback route. Multiple named tiers can fire together. Grouping alone does not suppress redundant alerts. Scope inhibition to matching service, environment and cluster labels, and verify they exist. Deduplicate related events while preserving incident severity.</p>
+<p>Test notification receiver, escalation, inhibition, maintenance windows and resolved messages. Do not silently drop alerts when a route is misconfigured.</p>
+<h2 id="17-missing-data-is-not-success">17. Missing data is not success</h2>
+<p>Use this expression as a warning condition for a missing outcome in an expected cluster. For example, require five minutes of continuous failure after the range no longer provides both rates.</p>
+<pre class="promql" tabindex="0"><code>(demo_slo_expected{environment="staging",service_name="demo-api"} == 1)
+unless on (cluster_id, environment, service_name)
+(
+  count by (cluster_id, environment, service_name) (
+    count by (cluster_id, environment, service_name, outcome) (
+      rate(demo_requests_total{environment="staging",service_name="demo-api",outcome=~"good|bad"}[5m])
+    )
+  ) == 2
+)</code></pre>
+<p>Two flat counters are present during zero traffic. This check will not catch that condition, a vanished inventory source or a missing replica when others still report both outcomes. Monitor inventory freshness, expected targets, scrape health, rule evaluation errors and independent probes separately. Block promotion on incomplete evidence.</p>
+<h2 id="18-low-traffic-services">18. Low-traffic services</h2>
+<p>Use synthetic checks, longer windows and minimum sample counts for sparse traffic. Five bad requests out of ten is statistically different from 5,000 bad requests out of 10,000 in terms of alert stability.</p>
+<p>Both examples have 50% failures. A single request can shift the smaller sample substantially. Record any volume threshold and keep user-path probes active even below it.</p>
+<h2 id="19-regional-and-tenant-slos">19. Regional and tenant SLOs</h2>
+<p>Report both global and segmented SLIs. A high-volume healthy region can mask complete failure of a low-volume region.</p>
+<p>Compute the fleet ratio by summing counts first. For example, 99,900 successful requests in one cluster and 100 failures out of 100 in another yield 99.9% overall while the smaller cluster is unavailable. Map cluster IDs to approved region metadata before reporting regional totals.</p>
+<p>Use controlled labels to avoid unbounded per-customer cardinality. Tenant-level reporting may require a separate aggregated system.</p>
+<h2 id="20-slo-driven-release-governance">20. SLO-driven release governance</h2>
+<pre class="text" tabindex="0"><code>GitLab protected MR
+        |
+policy / signature / test gates
+        |
+staging canary deployment
+        |
+SLO and synthetic evaluation
+       / \
+    pass  fail
+      |     |
+  wave-2  stop and rollback
+      |
+production approval</code></pre>
+<p>A release gate must have sufficient observation time and reliable telemetry. An absent SLO measurement must fail closed or require explicit documented human exception.</p>
+<h2 id="21-gitlab-ci-gate-example">21. GitLab CI gate example</h2>
+<p>This staging job consumes a required artifact from an existing trusted collect_canary job in an earlier stage. Run the collector only after the canary sync. Have it authenticate to an approved telemetry endpoint, verify TLS and query the exact pipeline, EKS canary, release and observation window. Produce one JSON object in canary.json. Do not accept a report supplied by the application repository or pipeline variables. The validator below checks content. It relies on the protected producer and GitLab artifact provenance for authenticity.</p>
+<pre class="yaml" tabindex="0"><code>slo_gate:
+  stage: verify
+  image: registry.example.internal/ci/python@sha256:REPLACE_WITH_APPROVED_DIGEST
+  needs:
+    - job: collect_canary
+      artifacts: true
+  script:
+    - python3 -I ci/check_canary.py canary.json
+  allow_failure: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'</code></pre>
+<p>Define verify in stages, replace the image placeholder and protect both jobs and the validator from unreviewed edits. Require the promotion job to depend on slo_gate with a nonoptional needs entry and the same inclusion rules. Do not allow skipped pipelines to authorize deployment. Restrict pipeline variable overrides. Use an independent release approval and recheck freshness before sync.</p>
+<p>Save the following as ci/check_canary.py. This example runs in the GitOps repository where CI_COMMIT_SHA identifies the candidate GitOps commit. The producer must verify the running digest against the reviewed manifest and compute the Boolean checks for the same release. This ten-minute synthetic gate follows <a href="../17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">Chapter 082</a>. Its 1% threshold is separate from the 30-day request objective.</p>
+<pre class="python" tabindex="0"><code>import json
+import os
+import sys
+import time
+from pathlib import Path
+
+
+def unique(pairs):
+    data = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError("duplicate key")
+        data[key] = value
+    return data
+
+
+def ready(row, now, pipeline, revision):
+    identity = dict(pipeline=pipeline, revision=revision, cluster="eks-staging",
+                    service="demo-api", environment="staging", status="pass")
+    flags = ("complete", "digest_ok", "budget_ok", "dependencies_ok")
+    numbers = ("synced_at", "start", "end", "total", "failed")
+    if not isinstance(row, dict) or set(row) != set(identity) | set(flags) | set(numbers):
+        return False
+    if not pipeline or not revision or any(row[k] != v for k, v in identity.items()):
+        return False
+    if any(row[k] is not True for k in flags):
+        return False
+    if any(type(row[k]) is not int for k in numbers):
+        return False
+    return (0 &lt;= row["synced_at"] &lt;= row["start"]
+            and row["end"] - row["start"] == 600
+            and 0 &lt;= now - row["end"] &lt;= 60
+            and row["total"] &gt;= 100
+            and 0 &lt;= 100 * row["failed"] &lt; row["total"])
+
+
+if __name__ == "__main__":
+    report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"),
+                        object_pairs_hook=unique)
+    if not ready(report, int(time.time()), os.environ["CI_PIPELINE_ID"],
+                 os.environ["CI_COMMIT_SHA"]):
+        raise SystemExit("Canary evidence rejected")</code></pre>
+<p>Use synchronized UTC epoch seconds, integer probe counts, JSON booleans and string IDs. Example for a fixed test clock of 1700000660 seconds follows. This historical fixture must fail against a current clock.</p>
+<pre class="json" tabindex="0"><code>{
+  "pipeline": "42", "revision": "1111111111111111111111111111111111111111",
+  "cluster": "eks-staging", "environment": "staging", "service": "demo-api",
+  "status": "pass", "complete": true, "digest_ok": true,
+  "budget_ok": true, "dependencies_ok": true, "synced_at": 1700000000,
+  "start": 1700000000, "end": 1700000600, "total": 101, "failed": 1
+}</code></pre>
+<p>Missing files, invalid JSON, duplicate keys, mismatched IDs, unavailable measurements and failed checks must stop the job. Test the full pipeline with GitLab CI Lint and a disposable protected branch before adoption.</p>
+<h2 id="22-error-budget-policy">22. Error-budget policy</h2>
+<p>Define objective owners, burn thresholds, freeze triggers, exceptions and recovery conditions. A depleted error budget should trigger reliability review and risk reduction, not an unthinking freeze of urgent security or incident fixes.</p>
+<p>Use documented exception approvals with expiry and compensating controls.</p>
+<h2 id="23-slo-dashboard">23. SLO dashboard</h2>
+<p>Show rolling objective, current good/bad eligible events, budget consumed, remaining budget, burn-rate windows, release annotations, regional comparison and runbook links.</p>
+<p>Display numerator/denominator and data freshness. A single green percentage without sample count can mislead.</p>
+<h2 id="24-incident-response">24. Incident response</h2>
+<p>During an SLO alert, identify impacted user journeys, cluster/region, recent GitLab changes, Argo CD state, ingress, application and data dependencies.</p>
+<p>Mitigate first, measure recovery, preserve evidence, and follow with RCA and error-budget review.</p>
+<h2 id="25-governance-and-review-cadence">25. Governance and review cadence</h2>
+<p>Review weekly burn, release impact and false alerts; monthly review objectives, business relevance and recurring reliability investments.</p>
+<p>Version SLI definitions and keep an audit trail when exclusions, windows or objectives change.</p>
+<p>Set an approved fault duration, cost ceiling, rollback owner and independent observation path for each exercise. Use disposable targets and a test receiver. Stop on unexpected impact or loss of visibility.</p>
+<h2 id="26-lab-a--sli-specification">26. Lab A — SLI specification</h2>
+<ol type="1">
+<li>Select synthetic API.</li>
+<li>Define eligible traffic and success.</li>
+<li>Identify metric source and labels.</li>
+<li>Document exclusions.</li>
+<li>Specify missing-data behavior.</li>
+<li>Obtain reviewer approval.</li>
+</ol>
+<p><strong>Pass:</strong> SLI definition reproducible.</p>
+<h2 id="27-lab-b--request-availability">27. Lab B — Request availability</h2>
+<ol type="1">
+<li>Generate 1,000 synthetic requests.</li>
+<li>Record 999 good outcomes and one bad outcome in an independent ledger.</li>
+<li>Calculate availability manually.</li>
+<li>Query Prometheus counters.</li>
+<li>Expect 99.9% from the ledger. Explain any scrape-boundary differences before accepting the estimate.</li>
+<li>Record differences.</li>
+</ol>
+<p><strong>Pass:</strong> measured ratio matches known events.</p>
+<h2 id="28-lab-c--error-budget-calculation">28. Lab C — Error-budget calculation</h2>
+<ol type="1">
+<li>Select 99.9% illustrative target.</li>
+<li>Calculate budget for synthetic event volume.</li>
+<li>Inject known bad-event count.</li>
+<li>Calculate consumption and remainder.</li>
+<li>Validate dashboard math.</li>
+<li>Archive evidence.</li>
+</ol>
+<p><strong>Pass:</strong> budget calculation correct.</p>
+<h2 id="29-lab-d--latency-sli">29. Lab D — Latency SLI</h2>
+<ol type="1">
+<li>Instrument classic histogram.</li>
+<li>Include durations just below, exactly at and just above 500 ms. Expect two of these three in the threshold bucket.</li>
+<li>Query bucket/count ratio.</li>
+<li>Validate selected 500 ms bucket.</li>
+<li>Compare with synthetic ground truth.</li>
+<li>Document limitations.</li>
+</ol>
+<p><strong>Pass:</strong> latency SLI correct.</p>
+<h2 id="30-lab-e--rolling-window">30. Lab E — Rolling window</h2>
+<ol type="1">
+<li>Define approved rolling period.</li>
+<li>Verify metrics retention.</li>
+<li>Query increase over sample window.</li>
+<li>Compare with recorded counters.</li>
+<li>Inspect reset behavior.</li>
+<li>Document cost.</li>
+</ol>
+<p><strong>Pass:</strong> window semantics understood.</p>
+<h2 id="31-lab-f--fast-burn-alert">31. Lab F — Fast-burn alert</h2>
+<ol type="1">
+<li>Load the ratio rules and 14.4× alert in isolation. Use a warmed-up synthetic series.</li>
+<li>Replay 2% bad in both windows. Also test 1.44% equality and a high long window with a healthy short window.</li>
+<li>Verify both windows exceed threshold.</li>
+<li>Confirm alert routing.</li>
+<li>Restore healthy traffic.</li>
+<li>Confirm resolution.</li>
+</ol>
+<p><strong>Pass:</strong> fast burn pages appropriately.</p>
+<h2 id="32-lab-g--slow-burn-alert">32. Lab G — Slow-burn alert</h2>
+<ol type="1">
+<li>Select the 3× ticket rule with 1-day and 2-hour windows. The 6× sustained rule pages.</li>
+<li>Replay synthetic long-window data.</li>
+<li>Verify alert threshold.</li>
+<li>Confirm ticket route.</li>
+<li>Test short-window recovery.</li>
+<li>Record noise rate.</li>
+</ol>
+<p><strong>Pass:</strong> sustained degradation detected.</p>
+<h2 id="33-lab-h--low-traffic-handling">33. Lab H — Low-traffic handling</h2>
+<ol type="1">
+<li>Simulate sparse requests.</li>
+<li>Introduce one synthetic error.</li>
+<li>Inspect ratio instability.</li>
+<li>Add minimum sample policy.</li>
+<li>Verify synthetic probe.</li>
+<li>Document behavior.</li>
+</ol>
+<p><strong>Pass:</strong> low traffic not falsely declared healthy.</p>
+<h2 id="34-lab-i--missing-telemetry">34. Lab I — Missing telemetry</h2>
+<ol type="1">
+<li>Remove the only disposable exporter for a test cluster while preserving its inventory signal.</li>
+<li>Wait for range samples to age out and compare against a zero-traffic fixture with flat counters.</li>
+<li>Trigger no-data alert.</li>
+<li>Confirm release gate blocks/needs exception.</li>
+<li>Restore target.</li>
+<li>Verify data freshness.</li>
+</ol>
+<p><strong>Pass:</strong> missing data cannot pass as success.</p>
+<h2 id="35-lab-j--regional-segmentation">35. Lab J — Regional segmentation</h2>
+<ol type="1">
+<li>Tag EKS, AKS and GKE staging traffic.</li>
+<li>Generate errors in one cluster only.</li>
+<li>Compare global and per-cluster ratios.</li>
+<li>Verify localized alert.</li>
+<li>Restore cluster.</li>
+<li>Document masking risk.</li>
+</ol>
+<p><strong>Pass:</strong> regional outage visible.</p>
+<h2 id="36-lab-k--gitlab-release-gate">36. Lab K — GitLab release gate</h2>
+<ol type="1">
+<li>Create protected staging release MR.</li>
+<li>Test the validator offline, then exercise the complete protected default-branch staging pipeline after review.</li>
+<li>Test healthy pass response.</li>
+<li>Test unhealthy fail response.</li>
+<li>Test a missing artifact, replayed pipeline, stale window, duplicate field, wrong revision and empty report.</li>
+<li>Verify gate fails closed.</li>
+</ol>
+<p><strong>Pass:</strong> no bypass on missing telemetry.</p>
+<h2 id="37-lab-l--argo-cd-deployment-correlation">37. Lab L — Argo CD deployment correlation</h2>
+<ol type="1">
+<li>Record GitLab commit and digest.</li>
+<li>Reconcile staging Application.</li>
+<li>Annotate dashboard with revision.</li>
+<li>Trigger synthetic regression.</li>
+<li>Correlate SLO burn with change.</li>
+<li>Revert the reviewed GitOps revision after checking compatibility and manually sync if required.</li>
+</ol>
+<p><strong>Pass:</strong> deployment impact traceable.</p>
+<h2 id="38-lab-m--alertmanager-escalation">38. Lab M — Alertmanager escalation</h2>
+<ol type="1">
+<li>Configure test receiver.</li>
+<li>Fire staging SLO alert.</li>
+<li>Verify grouping and route.</li>
+<li>Simulate unresolved page.</li>
+<li>Verify escalation through the configured on-call integration.</li>
+<li>Confirm the resolved notification on a receiver configured to send it.</li>
+</ol>
+<p><strong>Pass:</strong> incident reaches owner.</p>
+<h2 id="39-lab-n--error-budget-policy-tabletop">39. Lab N — Error-budget policy tabletop</h2>
+<ol type="1">
+<li>Present synthetic exhausted budget.</li>
+<li>Identify freeze/exception rules.</li>
+<li>Review urgent security fix scenario.</li>
+<li>Record approvers and compensating controls.</li>
+<li>Select reliability work.</li>
+<li>Publish decision.</li>
+</ol>
+<p><strong>Pass:</strong> policy supports informed decisions.</p>
+<h2 id="40-lab-o--slo-incident-capstone">40. Lab O — SLO incident capstone</h2>
+<ol type="1">
+<li>Deploy synthetic API on three staging clusters.</li>
+<li>Generate localized elevated 5xx.</li>
+<li>Detect multi-window burn.</li>
+<li>Correlate GitLab and Argo CD changes.</li>
+<li>Halt promotion and rollback.</li>
+<li>Verify recovery, budget impact and RCA.</li>
+</ol>
+<p><strong>Pass:</strong> SLO governs incident and release lifecycle.</p>
+<h2 id="41-troubleshooting--eighteen-scenarios">41. Troubleshooting — eighteen scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Availability shows 100% during outage</td>
+<td>Missing-data default</td>
+<td>Add no-data alert</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>SLI denominator zero</td>
+<td>No traffic</td>
+<td>Use synthetic checks</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Wrong error fraction</td>
+<td>Incorrect status filter</td>
+<td>Review eligibility</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Counter rate negative/confusing</td>
+<td>Reset/misused metric</td>
+<td>Use rate/increase</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Latency SLI wrong</td>
+<td>Bucket mismatch</td>
+<td>Inspect histogram</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Burn-rate alert too noisy</td>
+<td>Single short window</td>
+<td>Add long window</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Burn-rate alert never fires</td>
+<td>Threshold math</td>
+<td>Recalculate budget</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Regional outage hidden</td>
+<td>Global aggregation</td>
+<td>Segment by cluster</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Alertmanager not paging</td>
+<td>Routing mismatch</td>
+<td>Test receiver</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>Duplicate alerts</td>
+<td>Grouping/inhibition</td>
+<td>Tune routing</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>Recording rule missing</td>
+<td>Config/load error</td>
+<td>Validate rules</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>SLO query slow</td>
+<td>Long raw range</td>
+<td>Use recordings</td>
+</tr>
+<tr class="odd">
+<td>13</td>
+<td>CI gate passes on null</td>
+<td>Weak client validation</td>
+<td>Fail closed</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>CI gate times out</td>
+<td>Telemetry/API outage</td>
+<td>Block or exception</td>
+</tr>
+<tr class="odd">
+<td>15</td>
+<td>Argo CD Healthy but API down</td>
+<td>App-only health</td>
+<td>Probe user path</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>Budget calculation disputed</td>
+<td>Mixed windows</td>
+<td>Align definitions</td>
+</tr>
+<tr class="odd">
+<td>17</td>
+<td>Pipeline SLO hides failures</td>
+<td>Wrong eligible jobs</td>
+<td>Define population</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>Release freeze blocks urgent fix</td>
+<td>Rigid policy</td>
+<td>Use reviewed exception</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="42-runbook--fast-error-budget-burn">42. Runbook — fast error-budget burn</h2>
+<ol type="1">
+<li>Confirm SLI query, numerator, denominator and freshness.</li>
+<li>Identify affected service, region and user journey.</li>
+<li>Inspect recent GitLab/Argo CD releases.</li>
+<li>Halt further risky promotion.</li>
+<li>Mitigate or rollback approved change.</li>
+<li>Verify synthetic checks and burn reduction.</li>
+<li>Record incident and budget consumption.</li>
+</ol>
+<h2 id="43-runbook--missing-slo-telemetry">43. Runbook — missing SLO telemetry</h2>
+<ol type="1">
+<li>Verify scrape target, collector and datasource.</li>
+<li>Check metrics retention and label changes.</li>
+<li>Confirm no-data alert and release gate behavior.</li>
+<li>Restore secure telemetry collection.</li>
+<li>Validate synthetic request counts.</li>
+<li>Recompute impacted window carefully.</li>
+<li>Document evidence gap.</li>
+</ol>
+<h2 id="44-runbook--false-positive-or-alert-storm">44. Runbook — false positive or alert storm</h2>
+<ol type="1">
+<li>Confirm real user impact with independent probes.</li>
+<li>Inspect rule thresholds and sample counts.</li>
+<li>Check low-traffic and reset behavior.</li>
+<li>Review Alertmanager grouping and inhibition.</li>
+<li>Tune rule through protected change.</li>
+<li>Replay synthetic alert.</li>
+<li>Record improvement.</li>
+</ol>
+<h2 id="45-runbook--slo-gated-release-failure">45. Runbook — SLO-gated release failure</h2>
+<ol type="1">
+<li>Identify GitLab pipeline, environment and artifact digest.</li>
+<li>Inspect gate response and telemetry freshness.</li>
+<li>Confirm SLO status and observation window.</li>
+<li>If unhealthy, halt and mitigate.</li>
+<li>If telemetry unavailable, fail closed or invoke approved exception.</li>
+<li>Verify audit trail and release owner approval.</li>
+<li>Retry only after criteria satisfied.</li>
+</ol>
+<h2 id="46-runbook--exhausted-error-budget">46. Runbook — exhausted error budget</h2>
+<ol type="1">
+<li>Validate rolling-window budget consumption.</li>
+<li>Identify major contributing incidents.</li>
+<li>Review release risk and planned changes.</li>
+<li>Prioritize reliability remediation.</li>
+<li>Evaluate urgent fixes via documented exception.</li>
+<li>Set recovery and review milestones.</li>
+<li>Communicate decisions and owners.</li>
+</ol>
+<h2 id="47-runbook--regional-slo-regression">47. Runbook — regional SLO regression</h2>
+<ol type="1">
+<li>Compare global and provider/cluster SLOs.</li>
+<li>Identify impacted region and traffic cohort.</li>
+<li>Inspect ingress, network, app and dependencies.</li>
+<li>Confirm release annotations.</li>
+<li>Restore regional service safely.</li>
+<li>Verify local and global SLO.</li>
+<li>Document masking prevention.</li>
+</ol>
+<h2 id="48-evidence-template">48. Evidence template</h2>
+<pre class="text" tabindex="0"><code>Service and SLO owner:
+SLI definition and eligible population:
+SLO target and rolling window:
+Numerator, denominator and data source:
+Missing-data and low-traffic handling:
+Error budget allowed, consumed, remaining:
+Burn rates and alert windows:
+GitLab MR, digest and Argo CD revision:
+Affected provider/cluster/region:
+Synthetic user check:
+Alert route and incident timeline:
+Release gate outcome and approval:
+Mitigation, recovery and RCA:</code></pre>
+<h2 id="49-scored-slo-readiness">49. Scored SLO readiness</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th style="text-align: right;">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SLI specification and instrumentation</td>
+<td style="text-align: right;">20</td>
+<td>Correct eligible events</td>
+</tr>
+<tr class="even">
+<td>SLO and error-budget math</td>
+<td style="text-align: right;">20</td>
+<td>Reproducible calculations</td>
+</tr>
+<tr class="odd">
+<td>Burn-rate alerting</td>
+<td style="text-align: right;">20</td>
+<td>Multi-window tests</td>
+</tr>
+<tr class="even">
+<td>Missing data and regional segmentation</td>
+<td style="text-align: right;">15</td>
+<td>Negative tests</td>
+</tr>
+<tr class="odd">
+<td>Release governance</td>
+<td style="text-align: right;">15</td>
+<td>Fail-closed gate</td>
+</tr>
+<tr class="even">
+<td>Incident runbooks and review</td>
+<td style="text-align: right;">10</td>
+<td>RCA and ownership</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 85/100 and no critical failure: missing data treated as healthy, unauthorized production promotion, untested paging, unmeasured user impact or undefined SLO owner.</p>
+<h2 id="50-final-acceptance-checklist">50. Final acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">SLI eligible events and exclusions documented.</label></li>
+<li><label><input type="checkbox">Availability and latency ratios verified.</label></li>
+<li><label><input type="checkbox">Rolling SLO window approved.</label></li>
+<li><label><input type="checkbox">Error budget calculation independently checked.</label></li>
+<li><label><input type="checkbox">Burn-rate multi-window rules tested.</label></li>
+<li><label><input type="checkbox">Alertmanager routing and escalation tested.</label></li>
+<li><label><input type="checkbox">No-data and low-traffic handling validated.</label></li>
+<li><label><input type="checkbox">Regional and fleet SLO dashboards available.</label></li>
+<li><label><input type="checkbox">GitLab and Argo CD revisions correlated.</label></li>
+<li><label><input type="checkbox">Release gate fails closed.</label></li>
+<li><label><input type="checkbox">Error-budget policy and exception process approved.</label></li>
+<li><label><input type="checkbox">Synthetic incident and rollback completed.</label></li>
+<li><label><input type="checkbox">Fourteen practical exercises and one policy tabletop completed.</label></li>
+<li><label><input type="checkbox">Eighteen troubleshooting scenarios reviewed.</label></li>
+<li><label><input type="checkbox">Six production runbooks validated.</label></li>
+<li><label><input type="checkbox">Readiness assessment signed off.</label></li>
+</ul>
+<h2 id="51-knowledge-check">51. Knowledge check</h2>
+<ol type="1">
+<li>What makes an SLI different from an SLO?</li>
+<li>How does request-based availability differ from time-based availability?</li>
+<li>Why must numerator and denominator use the same eligible traffic?</li>
+<li>How do you compute error budget for 99.9% over 2 million requests?</li>
+<li>What does a 14.4x burn rate mean?</li>
+<li>Why do multi-window alerts reduce false positives?</li>
+<li>How can no traffic make an SLO misleading?</li>
+<li>Why should regional SLOs complement a global SLO?</li>
+<li>What should a release gate do when metrics are missing?</li>
+<li>When is an error-budget policy exception appropriate?</li>
+</ol>
+<h2 id="52-references">52. References</h2>
+<ul>
+<li><p><a href="https://prometheus.io/docs/practices/histograms/">Histogram boundaries</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL set operations</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/yaml/#needsartifacts">GitLab job dependencies and artifacts</a></p></li>
+<li><p><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE workbook: Alerting on SLOs</a></p></li>
+<li><p><a href="https://sre.google/workbook/implementing-slos/">Google SRE workbook: Implementing SLOs</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus query functions</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/">Prometheus recording rules</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus alerting rules</a></p></li>
+<li><p><a href="https://prometheus.io/docs/alerting/latest/alertmanager/">Alertmanager</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD metrics</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
+<li><p><a href="https://opentelemetry.io/docs/">OpenTelemetry</a></p></li>
+</ul>
+<hr>
+<p><strong>Chapter 087 complete.</strong></p>
+<hr>
+<p><a href="086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.html">← Previous · 086</a> · <a href="../index.html">GitOps index</a> · <a href="088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">Next · 088 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md">Markdown source</a></footer></main></div></body></html>

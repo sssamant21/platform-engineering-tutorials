@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 011 — GitLab CI/CD YAML Fundamentals, Pipeline Structure and Execution Rules</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-gitlab-cicd-execution-architecture">2. GitLab CI/CD execution architecture</a><a href="#3-anatomy-of-gitlab-ciyml">3. Anatomy of .gitlab-ci.yml</a><a href="#4-pipeline-creation-with-workflow-rules">4. Pipeline creation with workflow: rules</a><a href="#5-stage-sequencing-versus-dag-dependencies">5. Stage sequencing versus DAG dependencies</a><a href="#6-reuse-and-configuration-composition">6. Reuse and configuration composition</a><a href="#7-hands-on-lab--rules-stages-dependencies-and-validation">7. Hands-on lab — rules, stages, dependencies and validation</a><a href="#8-production-design-guidance">8. Production design guidance</a><a href="#9-troubleshooting-runbook">9. Troubleshooting runbook</a><a href="#10-enterprise-acceptance-checklist">10. Enterprise acceptance checklist</a><a href="#11-knowledge-checks">11. Knowledge checks</a><a href="#12-completion-criteria">12. Completion criteria</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-011--gitlab-cicd-yaml-fundamentals-pipeline-structure-and-execution-rules">Chapter 011 — GitLab CI/CD YAML Fundamentals, Pipeline Structure and Execution Rules</h1>
+<p><strong>Part 03 — GitLab CI/CD Fundamentals</strong><br>
+<strong>Chapter:</strong> 011 of 100<br>
+<strong>Audience:</strong> Platform Engineers, SREs, DevOps and GitLab Administrators<br>
+<strong>Hands-on:</strong> A disposable GitLab project and nonprivileged runner<br>
+<strong>Reference architecture:</strong> GitLab CI → immutable image → reviewed GitOps promotion → Argo CD → Kubernetes (Dev/Test/Staging/Prod namespaces on a shared cluster)</p>
+<blockquote>
+<p>This chapter focuses on how GitLab evaluates pipeline YAML and schedules jobs. It does <strong>not</strong> grant production deployment permissions or deploy Kubernetes workloads.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>After this chapter you can:</p>
+<ol type="1">
+<li>Explain the purpose and structure of <code>.gitlab-ci.yml</code>.</li>
+<li>Use <code>workflow: rules</code>, <code>rules</code>, <code>stages</code>, <code>needs</code>, <code>default</code> and <code>variables</code>.</li>
+<li>Distinguish merge-request pipelines from default-branch pipelines.</li>
+<li>Avoid duplicate pipelines, accidentally skipped jobs and unintended release execution.</li>
+<li>Understand YAML anchors, <code>extends</code>, <code>include</code>, <code>before_script</code> and <code>after_script</code>.</li>
+<li>Validate pipeline configuration, simulate failures and troubleshoot scheduling.</li>
+<li>Define production guardrails for runner isolation, identity and GitOps approval.</li>
+</ol>
+<h2 id="2-gitlab-cicd-execution-architecture">2. GitLab CI/CD execution architecture</h2>
+<ol type="1">
+<li>GitLab resolves included configuration and evaluates the workflow for the event. A rejected event creates no pipeline.</li>
+<li>For an admitted event, job rules select the jobs. GitLab validates their dependency graph before scheduling any work.</li>
+<li>A matching runner executes each eligible job and returns its status, logs and configured artifacts.</li>
+<li>The project’s merge checks determine whether the merge request (MR) may proceed. A later trusted build and a separately approved GitOps change are outside this lab.</li>
+</ol>
+<p><strong>Responsibility split:</strong> GitLab controls pipeline creation and job scheduling; runners execute jobs. GitLab CI must not silently modify production desired state or perform unrestricted <code>kubectl apply</code> to the shared Kubernetes cluster.</p>
+<h2 id="3-anatomy-of-gitlab-ciyml">3. Anatomy of <code>.gitlab-ci.yml</code></h2>
+<p>This example uses the files in Section 7. Treat the examples in Sections 3–6 as separate configurations or fragments. Use only the complete Section 7 configuration for the lab.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+  - test
+
+default:
+  image: python:3.12-slim
+  interruptible: true
+
+variables:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+syntax_check:
+  stage: validate
+  script:
+    - python -m compileall -q src tests
+
+unit_tests:
+  stage: test
+  script:
+    - python -B -m unittest -v tests.test_calculator.CalculatorTests.test_add tests.test_calculator.CalculatorTests.test_multiply</code></pre>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Keyword</th>
+<th>Function</th>
+<th>Operational concern</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>workflow</code></td>
+<td>Controls pipeline creation</td>
+<td>Avoid duplicate/unintended pipelines</td>
+</tr>
+<tr class="even">
+<td><code>stages</code></td>
+<td>Declares stage order</td>
+<td>Barriers may delay work</td>
+</tr>
+<tr class="odd">
+<td><code>default</code></td>
+<td>Shares supported job defaults</td>
+<td>Review executor image and privileges</td>
+</tr>
+<tr class="even">
+<td><code>variables</code></td>
+<td>Defines nonsecret configuration</td>
+<td>Do not store credentials in YAML</td>
+</tr>
+<tr class="odd">
+<td><code>job_name</code></td>
+<td>Defines a job</td>
+<td>Use stable, descriptive names</td>
+</tr>
+<tr class="even">
+<td><code>stage</code></td>
+<td>Assigns job to stage</td>
+<td>Defaults to <code>test</code> if omitted</td>
+</tr>
+<tr class="odd">
+<td><code>script</code></td>
+<td>Runs commands</td>
+<td>Exit status controls success</td>
+</tr>
+<tr class="even">
+<td><code>rules</code></td>
+<td>Controls job inclusion/behavior</td>
+<td>First matching rule wins</td>
+</tr>
+<tr class="odd">
+<td><code>needs</code></td>
+<td>Defines DAG dependencies</td>
+<td>Can start jobs before earlier stages finish</td>
+</tr>
+<tr class="even">
+<td><code>artifacts</code></td>
+<td>Stores job outputs</td>
+<td>Retention and access matter</td>
+</tr>
+<tr class="odd">
+<td><code>cache</code></td>
+<td>Speeds up dependency reuse</td>
+<td>Untrusted and potentially stale</td>
+</tr>
+</tbody>
+</table>
+</div><p>GitLab copies a supported <code>default</code> keyword only when the job has no value for that keyword. A job’s own value replaces that default. The quoted variable value is a string. <code>PYTHONDONTWRITEBYTECODE</code> suppresses automatic bytecode writes on import. Explicit <code>compileall</code> still produces bytecode. The package job later selects only source files.</p>
+<h2 id="4-pipeline-creation-with-workflow-rules">4. Pipeline creation with <code>workflow: rules</code></h2>
+<p>GitLab evaluates <code>workflow: rules</code> before it creates jobs. A common enterprise pattern is to run merge-request pipelines for proposed changes and pipelines on pushes to the default branch. This includes merge results and any permitted direct pushes. Branch protection and review settings establish authorization.</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never</code></pre>
+<p>Expected behavior:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Event</th>
+<th>Pipeline</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Push to a feature branch without MR</td>
+<td>Not created</td>
+</tr>
+<tr class="even">
+<td>Feature branch with an open MR, MR pipeline event</td>
+<td>Created</td>
+</tr>
+<tr class="odd">
+<td>Push/merge to default branch</td>
+<td>Created</td>
+</tr>
+<tr class="even">
+<td>Tag push</td>
+<td>Not created</td>
+</tr>
+<tr class="odd">
+<td>Schedule</td>
+<td>Not created</td>
+</tr>
+<tr class="even">
+<td>API, web or trigger-token pipeline on main</td>
+<td>Not created</td>
+</tr>
+<tr class="odd">
+<td>Feature push event with an open MR</td>
+<td>Not created for the push event. The separate MR event is admitted</td>
+</tr>
+</tbody>
+</table>
+</div><p>Testing the branch name alone would also admit a schedule or an API request targeting main. A tag push has source <code>push</code> but lacks <code>CI_COMMIT_BRANCH</code>. The explicit source and branch tests work together. These rules are intentional for the lab. In production, teams may need explicit scheduled, tag or security pipelines. Add only required sources, with appropriate authorization and tests.</p>
+<h3 id="job-level-rules">Job-level rules</h3>
+<p>Add this fragment to Section 3 to require a README check for both admitted events. Rules are evaluated in order. The first match sets the job behavior. When no rule matches, GitLab omits that job. Job rules cannot admit an event rejected by the workflow.</p>
+<pre class="yaml" tabindex="0"><code>docs_check:
+  stage: validate
+  script:
+    - test -f README.md
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'</code></pre>
+<p><strong>Avoid this common error:</strong> Using broad fallback <code>when: always</code> rules alongside MR rules without a matching workflow policy can create duplicate push and MR pipelines.</p>
+<h2 id="5-stage-sequencing-versus-dag-dependencies">5. Stage sequencing versus DAG dependencies</h2>
+<h3 id="stage-based-ordering">Stage-based ordering</h3>
+<pre class="yaml" tabindex="0"><code>stages: [validate, test, package]
+
+lint:
+  stage: validate
+  script: ["echo lint"]
+
+test:
+  stage: test
+  script: ["echo test"]
+
+package:
+  stage: package
+  script: ["echo package"]</code></pre>
+<p>All jobs in a stage normally wait for earlier stages to complete successfully.</p>
+<h3 id="directed-acyclic-graph-dag-ordering-with-needs">Directed acyclic graph (DAG) ordering with <code>needs</code></h3>
+<p>The following independent example adds a second validation job. Tests can start while documentation checks are running. Packaging must wait for both paths.</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate, test, package]
+
+lint:
+  stage: validate
+  script: ["echo lint"]
+
+docs:
+  stage: validate
+  script: ["echo docs"]
+
+test:
+  stage: test
+  needs: [lint]
+  script: ["echo test"]
+
+package:
+  stage: package
+  needs: [test, docs]
+  script: ["echo package"]</code></pre>
+<p>In the graph above, a failed docs job still blocks packaging. If a required dependency can disappear under <code>rules</code>, align the rules or pipeline creation can fail. For a genuinely optional job, a dependency entry can be written as <code>{job: docs, optional: true}</code>. If present, the job still has to satisfy the dependency. If all needs are optional and absent, the dependent job can start immediately. Keep mandatory checks required.</p>
+<p>A job with <code>needs</code> can fetch artifacts only from listed producers. Transfer defaults to true per entry. Use <code>artifacts: false</code> inside an entry when only ordering matters.</p>
+<h2 id="6-reuse-and-configuration-composition">6. Reuse and configuration composition</h2>
+<h3 id="extends"><code>extends</code></h3>
+<pre class="yaml" tabindex="0"><code>.python_job:
+  image: python:3.12-slim
+  before_script:
+    - python --version
+
+lint:
+  extends: .python_job
+  script:
+    - python -m compileall -q src</code></pre>
+<p>The leading dot makes <code>.python_job</code> a hidden template. <code>extends</code> merges mappings by key. Child values win and arrays such as <code>script</code> are replaced rather than concatenated. The example runs <code>python --version</code> before compilation. Compilation checks syntax, not style.</p>
+<h3 id="yaml-anchors">YAML anchors</h3>
+<pre class="yaml" tabindex="0"><code>.common_steps:
+  script: &amp;commands
+    - python --version
+    - python -m compileall -q src
+
+validate:
+  image: python:3.12-slim
+  script: *commands</code></pre>
+<p>Anchors are YAML-level reuse within the same YAML file; they do not provide general cross-file inheritance.</p>
+<h3 id="include"><code>include</code></h3>
+<p>Save the complete <code>extends</code> example as <code>ci/quality.yml</code> in the same repository and revision. Use this root file to load it.</p>
+<pre class="yaml" tabindex="0"><code>include:
+  - local: '/ci/quality.yml'</code></pre>
+<p>Use <code>include</code> for maintained templates and reusable jobs. In production, review trust and version pinning for external/project/remote includes. Changes to a shared CI template can affect many projects; apply CODEOWNERS and change governance.</p>
+<h3 id="before_script-and-after_script"><code>before_script</code> and <code>after_script</code></h3>
+<p>The runner combines <code>before_script</code> and <code>script</code> in the same shell. It starts <code>after_script</code> in a separate shell before artifact and cache uploads. Shell exports from setup do not carry into that shell. Files in the workspace can persist. A failing <code>after_script</code> does not turn an otherwise successful script into a failed job. Put required verification in <code>script</code>. Timeouts can prevent cleanup.</p>
+<h2 id="7-hands-on-lab--rules-stages-dependencies-and-validation">7. Hands-on lab — rules, stages, dependencies and validation</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li>Disposable private GitLab project such as <code>https://gitlab.example.com/training/demo-app</code>.</li>
+<li>Initialize a fresh project with a README on <code>main</code>. Use a nonprivileged Docker or Kubernetes runner accepting untagged jobs. Keep earlier labs in their own projects.</li>
+<li>Use Git, Bash (Git Bash on Windows) and Python 3.12. No cloud credentials or Kubernetes access are required.</li>
+</ul>
+<h3 id="step-1--create-the-branch-and-application-files">Step 1 — Create the branch and application files</h3>
+<p>Replace the URL, start in a fresh directory and check the remote before editing. Stop on unexpected errors.</p>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
+cd demo-app
+git remote -v
+git switch main
+git pull --ff-only origin main
+git switch -c feature/ch011-ci-yaml
+mkdir -p src tests
+touch src/__init__.py tests/__init__.py</code></pre>
+<pre class="text" tabindex="0"><code>demo-app/
+├── .gitlab-ci.yml
+├── README.md
+├── src/
+│   ├── __init__.py
+│   └── calculator.py
+└── tests/
+    ├── __init__.py
+    └── test_calculator.py</code></pre>
+<p>Leave both <code>__init__.py</code> files empty.</p>
+<p><code>src/calculator.py</code>:</p>
+<pre class="python" tabindex="0"><code>def add(a: int, b: int) -&gt; int:
+    return a + b
+
+
+def multiply(a: int, b: int) -&gt; int:
+    return a * b</code></pre>
+<p><code>tests/test_calculator.py</code>:</p>
+<pre class="python" tabindex="0"><code>import unittest
+from src.calculator import add, multiply
+
+
+class CalculatorTests(unittest.TestCase):
+    def test_add(self):
+        self.assertEqual(add(2, 3), 5)
+
+    def test_multiply(self):
+        self.assertEqual(multiply(3, 4), 12)
+
+
+if __name__ == "__main__":
+    unittest.main()</code></pre>
+<p><code>README.md</code>:</p>
+<pre class="markdown" tabindex="0"><code># demo-app
+
+Disposable GitLab CI/CD YAML fundamentals lab.</code></pre>
+<h3 id="step-2--add-complete-pipeline">Step 2 — Add complete pipeline</h3>
+<p><code>.gitlab-ci.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+  - test
+  - package
+  - verify
+
+default:
+  image: python:3.12-slim
+  interruptible: true
+
+variables:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+.python_job:
+  before_script:
+    - python --version
+
+validate_source:
+  extends: .python_job
+  stage: validate
+  script:
+    - python -m compileall -q src tests
+    - test -s README.md
+
+unit_tests:
+  extends: .python_job
+  stage: test
+  needs:
+    - validate_source
+  script:
+    - python -B -m unittest -v tests.test_calculator.CalculatorTests.test_add tests.test_calculator.CalculatorTests.test_multiply
+
+package:
+  extends: .python_job
+  stage: package
+  needs:
+    - unit_tests
+  script:
+    - mkdir -p dist
+    - python -m tarfile -c dist/demo-app-source.tar.gz src/__init__.py src/calculator.py
+  artifacts:
+    paths:
+      - dist/demo-app-source.tar.gz
+    expire_in: 7 days
+
+verify:
+  extends: .python_job
+  stage: verify
+  needs:
+    - job: package
+      artifacts: true
+  script:
+    - test -s dist/demo-app-source.tar.gz
+    - |
+      python - &lt;&lt;'PY'
+      import tarfile
+      from pathlib import Path
+
+      with tarfile.open("dist/demo-app-source.tar.gz", "r:gz") as archive:
+          if archive.getnames() != ["src/__init__.py", "src/calculator.py"]:
+              raise SystemExit("Unexpected archive contents")
+          for entry in archive.getmembers():
+              if not entry.isfile():
+                  raise SystemExit("Expected regular files")
+              data = archive.extractfile(entry)
+              if data is None or data.read() != Path(entry.name).read_bytes():
+                  raise SystemExit("Source mismatch")
+      print("Archive matches checkout")
+      PY</code></pre>
+<p>Expect four jobs in sequence. The named tests fail if either required method disappears. The archive contains just the two source files. Verification checks their names, types and contents against a separate checkout. This does not establish release provenance. The latest successful artifacts on a ref may be retained beyond seven days. Pin a reviewed image digest for production.</p>
+<h3 id="step-3--validate-with-gitlab-ci-lint">Step 3 — Validate with GitLab CI Lint</h3>
+<p>Open GitLab's Pipeline Editor or CI Lint page and validate the file. Review:</p>
+<ul>
+<li>YAML syntax.</li>
+<li>Job names and stages.</li>
+<li><code>needs</code> relationships.</li>
+<li>Rules for merge-request and default-branch events.</li>
+<li>Availability of a matching runner.</li>
+</ul>
+<p>CI Lint’s pipeline simulation models a default-branch push. Verify MR behavior with a real MR. Check runner assignment separately because configuration validation cannot establish availability or isolation.</p>
+<h3 id="step-4--commit-and-create-mr">Step 4 — Commit and create MR</h3>
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py
+git diff --cached --check
+git diff --cached</code></pre>
+<p>After reviewing the staged changes, publish the branch.</p>
+<pre class="bash" tabindex="0"><code>git commit -m "ci: add pipeline rules and DAG fundamentals lab"
+git push -u origin feature/ch011-ci-yaml</code></pre>
+<p>Create an MR targeting <code>main</code>. Keep it open with auto-merge off through the negative test. A feature push before opening the MR should not create a branch pipeline.</p>
+<p>Expected pipeline:</p>
+<pre class="text" tabindex="0"><code>validate_source  passed
+unit_tests    passed
+package       passed
+verify        passed</code></pre>
+<h3 id="step-5--negative-test-failed-unit-test">Step 5 — Negative test: failed unit test</h3>
+<p>Temporarily change the test expectation from <code>5</code> to <code>6</code>, commit and push.</p>
+<p>Expected:</p>
+<ul>
+<li><code>validate_source</code> passes.</li>
+<li><code>unit_tests</code> fails.</li>
+<li><code>package</code> and <code>verify</code> do not run.</li>
+</ul>
+<p>Record the failed pipeline ID before restoring <code>5</code>. Commit and push the fix. Verify that both tests ran and all four jobs passed for the new SHA.</p>
+<h3 id="step-6--negative-test-job-rule-omission">Step 6 — Negative test: job rule omission</h3>
+<p>Add a temporary job to the pipeline:</p>
+<pre class="yaml" tabindex="0"><code>main_only:
+  stage: validate
+  script:
+    - echo "Default branch push"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'</code></pre>
+<p>Expected:</p>
+<ul>
+<li>On an MR pipeline, the job is omitted.</li>
+<li>After approved merge to <code>main</code>, the default-branch pipeline includes it.</li>
+</ul>
+<p>Commit and push the additional job while the MR is open. Expect four MR jobs. After review and merge expect five jobs on main. Because <code>unit_tests</code> needs only <code>validate_source</code>, it can start before <code>main_only</code> finishes. Keep this demonstration job informational. Add it as a required dependency with matching rules if it must gate downstream work.</p>
+<h3 id="step-7--verify-pipeline-source-and-artifacts">Step 7 — Verify pipeline source and artifacts</h3>
+<p>In GitLab inspect:</p>
+<ul>
+<li>Pipeline source: merge request versus push/default branch.</li>
+<li>Commit SHA and MR association.</li>
+<li>Runner assigned to each job.</li>
+<li>Package artifact presence and expiry.</li>
+<li>Job dependencies and total duration.</li>
+</ul>
+<p>Do not print protected variables or authentication tokens into logs.</p>
+<h3 id="step-8--cleanup">Step 8 — Cleanup</h3>
+<p>Remove the temporary job through a follow-up reviewed MR after collecting the default-branch evidence. Delete only merged disposable branches. If the first MR was closed without merging, record the default-branch check as unverified.</p>
+<h2 id="8-production-design-guidance">8. Production design guidance</h2>
+<h3 id="runner-trust-boundaries">Runner trust boundaries</h3>
+<p>Use distinct runner pools for:</p>
+<ul>
+<li>Untrusted MR validation.</li>
+<li>Trusted default-branch builds.</li>
+<li>Restricted release automation.</li>
+</ul>
+<p>Avoid giving untrusted MR jobs cloud credentials, signing keys, privileged Docker sockets or production kubeconfigs. Use short-lived OIDC identity for trusted automation where available.</p>
+<h3 id="gitops-deployment-separation">GitOps deployment separation</h3>
+<p>A production-ready pipeline should eventually:</p>
+<ol type="1">
+<li>Validate and test source.</li>
+<li>Build a container image <strong>once</strong>.</li>
+<li>Scan, generate SBOM/provenance, and sign the image.</li>
+<li>Publish a digest.</li>
+<li>Open reviewed GitOps promotion MRs for Dev → Test → Staging → Prod.</li>
+<li>Let Argo CD reconcile approved configuration.</li>
+</ol>
+<p>Do not build a different image per environment. Namespaces within one cluster do not fully isolate production; apply node isolation, RBAC, quotas, network policy and admission controls, or separate clusters when necessary.</p>
+<h3 id="pipeline-reliability-and-performance">Pipeline reliability and performance</h3>
+<ul>
+<li>Monitor runner saturation, pending-job age, job failure rates and pipeline duration.</li>
+<li>Use <code>needs</code> to reduce safe critical paths.</li>
+<li>Cache dependencies only across appropriate trust boundaries.</li>
+<li>Set artifact retention and pipeline timeout policies.</li>
+<li>Avoid unbounded job fan-out and resource-heavy CI workloads on production nodes.</li>
+</ul>
+<h2 id="9-troubleshooting-runbook">9. Troubleshooting runbook</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Investigation / action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pipeline not created</td>
+<td><code>workflow: rules</code> excluded event</td>
+<td>Inspect pipeline source and CI Lint</td>
+</tr>
+<tr class="even">
+<td>Job omitted</td>
+<td>Job-level <code>rules</code></td>
+<td>Verify first matching rule</td>
+</tr>
+<tr class="odd">
+<td>Duplicate pipelines</td>
+<td>Overlapping push and MR creation</td>
+<td>Tighten <code>workflow: rules</code></td>
+</tr>
+<tr class="even">
+<td>Job stuck pending</td>
+<td>Runner offline, tags, scope, concurrency</td>
+<td>Check runner availability and capacity</td>
+</tr>
+<tr class="odd">
+<td>Invalid <code>needs</code></td>
+<td>Required job omitted by rules</td>
+<td>Align rules or use supported optional dependency</td>
+</tr>
+<tr class="even">
+<td>Unexpected early job</td>
+<td>DAG scheduling</td>
+<td>Inspect <code>needs</code> rather than only stage order</td>
+</tr>
+<tr class="odd">
+<td>Artifact unavailable</td>
+<td><code>needs: artifacts</code>, paths, expiry</td>
+<td>Check dependency and artifact configuration</td>
+</tr>
+<tr class="even">
+<td>Included YAML changes unexpectedly</td>
+<td>Unpinned shared template</td>
+<td>Pin/review include and audit upstream change</td>
+</tr>
+<tr class="odd">
+<td>CI job exposes secret</td>
+<td>Untrusted execution or unsafe logging</td>
+<td>Revoke/rotate and investigate immediately</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-enterprise-acceptance-checklist">10. Enterprise acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">CI YAML validated with GitLab CI Lint.</label></li>
+<li><label><input type="checkbox">MR and default-branch pipeline behavior verified.</label></li>
+<li><label><input type="checkbox">Duplicate pipelines prevented for intended events.</label></li>
+<li><label><input type="checkbox">Job rules and stage/DAG dependencies documented.</label></li>
+<li><label><input type="checkbox">Failed unit tests block packaging and verification.</label></li>
+<li><label><input type="checkbox">Artifacts are accessible only as intended and expire appropriately.</label></li>
+<li><label><input type="checkbox">Untrusted MR jobs cannot access privileged credentials.</label></li>
+<li><label><input type="checkbox">Shared CI templates are reviewed and version-controlled.</label></li>
+<li><label><input type="checkbox">Runner scope, isolation and capacity are documented.</label></li>
+<li><label><input type="checkbox">Production deployment authority remains separate from CI execution.</label></li>
+<li><label><input type="checkbox">Evidence includes actual MR URL, pipeline ID and job results.</label></li>
+</ul>
+<h2 id="11-knowledge-checks">11. Knowledge checks</h2>
+<ol type="1">
+<li>What is the difference between <code>workflow: rules</code> and job-level <code>rules</code>?</li>
+<li>Why can <code>needs</code> allow a job to start before earlier stages finish?</li>
+<li>What happens if a job <code>needs</code> another job omitted by <code>rules</code>?</li>
+<li>Why should production CI includes be pinned and reviewed?</li>
+<li>Why does a valid YAML file not prove a secure pipeline?</li>
+<li>How does GitOps approval differ from successful CI completion?</li>
+</ol>
+<h2 id="12-completion-criteria">12. Completion criteria</h2>
+<p><strong>Pass:</strong> A disposable GitLab MR pipeline successfully executes the four jobs, a failing unit test blocks downstream jobs, a default-branch-only job is omitted from MR pipelines, and you can explain the pipeline creation and runner execution lifecycle.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.gitlab.com/ci/yaml/">CI/CD YAML reference</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/workflow/">Workflow rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/needs/">Job dependencies</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/yaml_optimization/">YAML reuse</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/includes/">Includes</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/lint/">CI Lint</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_artifacts/">Artifact retention</a></li>
+<li><a href="https://docs.gitlab.com/ci/variables/predefined_variables/">Predefined variables</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">MR pipelines</a></li>
+<li><a href="https://docs.gitlab.com/ci/runners/configure_runners/">Runner configuration</a></li>
+<li><a href="https://docs.gitlab.com/ci/pipeline_security/">Pipeline security</a></li>
+<li><a href="https://docs.gitlab.com/ci/jobs/job_execution/">Job execution flow</a></li>
+<li><a href="https://docs.python.org/3.12/library/unittest.html">Python unittest</a></li>
+<li><a href="https://docs.python.org/3.12/library/tarfile.html">Python tarfile</a></li>
+<li><a href="https://docs.python.org/3.12/library/compileall.html">Python compileall</a></li>
+</ul>
+<hr>
+<p><a href="../02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.html">← Previous · 010</a> · <a href="../index.html">GitOps index</a> · <a href="012-gitlab-ci-jobs-stages-dependencies-dag-optimization.html">Next · 012 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md">Markdown source</a></footer></main></div></body></html>

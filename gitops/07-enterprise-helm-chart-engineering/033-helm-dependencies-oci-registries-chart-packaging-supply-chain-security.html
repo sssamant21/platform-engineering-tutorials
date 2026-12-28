@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 033 — Helm Dependencies, OCI Registries, Chart Packaging and Supply-Chain Security</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-objectives">1. Objectives</a><a href="#2-enterprise-artifact-flow">2. Enterprise artifact flow</a><a href="#3-helm-dependency-fundamentals">3. Helm dependency fundamentals</a><a href="#4-dependency-design-choices">4. Dependency design choices</a><a href="#5-lab-a--create-a-local-library-chart">5. Lab A — Create a local library chart</a><a href="#6-declare-and-lock-the-dependency">6. Declare and lock the dependency</a><a href="#7-consume-a-library-helper-safely">7. Consume a library helper safely</a><a href="#8-lab-b--package-the-chart">8. Lab B — Package the chart</a><a href="#9-chart-version-and-application-version-policy">9. Chart version and application version policy</a><a href="#10-oci-registry-fundamentals">10. OCI registry fundamentals</a><a href="#11-lab-c--authenticate-to-an-approved-registry">11. Lab C — Authenticate to an approved registry</a><a href="#12-lab-d--push-and-pull-a-chart">12. Lab D — Push and pull a chart</a><a href="#13-oci-digest-verification-and-signatures">13. OCI digest verification and signatures</a><a href="#14-gitlab-ci-trusted-packaging-pipeline">14. GitLab CI: trusted packaging pipeline</a><a href="#15-gitops-chart-consumption">15. GitOps chart consumption</a><a href="#16-dependency-governance">16. Dependency governance</a><a href="#17-crds-hooks-and-installation-order-hazards">17. CRDs, hooks and installation-order hazards</a><a href="#18-failure-injection-matrix">18. Failure-injection matrix</a><a href="#19-sre-troubleshooting-commands">19. SRE troubleshooting commands</a><a href="#20-incident-runbook--untrusted-chart-promotion">20. Incident runbook — Untrusted chart promotion</a><a href="#21-operational-monitoring">21. Operational monitoring</a><a href="#22-cleanup">22. Cleanup</a><a href="#23-acceptance-checklist">23. Acceptance checklist</a><a href="#24-evidence-worksheet">24. Evidence worksheet</a><a href="#25-knowledge-checks">25. Knowledge checks</a><a href="#26-completion">26. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-033--helm-dependencies-oci-registries-chart-packaging-and-supply-chain-security">Chapter 033 — Helm Dependencies, OCI Registries, Chart Packaging and Supply-Chain Security</h1>
+<p><strong>Part 07 — Enterprise Helm Chart Engineering</strong> | <strong>Chapter 033 / 100</strong><br>
+<strong>Audience:</strong> SRE, infrastructure and platform engineers<br>
+<strong>Prerequisites:</strong> Chapters 021–025 (software supply chain) and 031–032 (Helm chart engineering)<br>
+<strong>Architecture:</strong> One Kubernetes cluster; <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code> and <code>demo-prod</code> are separate namespaces. GitLab CI produces trusted artifacts; Argo CD reconciles reviewed GitOps changes.</p>
+<blockquote>
+<p><strong>Safety:</strong> Use a disposable GitLab project and registry, synthetic chart data and an approved test namespace. Never publish credentials or private registry tokens. Packaging and local verification are safe offline; pushing, installing and cloud-network changes require authorization. Examples that reference <code>registry.example.com</code> are placeholders.</p>
+</blockquote>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>After this chapter, you can:</p>
+<ol type="1">
+<li>Explain Helm chart dependencies, subcharts, library charts and version constraints.</li>
+<li>Use <code>Chart.lock</code> and <code>helm dependency build</code> to repeat dependency version selection.</li>
+<li>Package a chart and inspect its archive.</li>
+<li>Publish and retrieve a Helm chart using an OCI registry.</li>
+<li>Distinguish chart package digest, application image digest, chart version and Git commit.</li>
+<li>Validate chart content, schemas, rendered manifests and artifact integrity.</li>
+<li>Describe chart signing, provenance and registry trust boundaries.</li>
+<li>Design GitLab CI pipelines for trusted chart publication.</li>
+<li>Integrate versioned charts with Argo CD without mixing deployment managers.</li>
+<li>Troubleshoot dependency, registry, digest and supply-chain failures.</li>
+</ol>
+<h2 id="2-enterprise-artifact-flow">2. Enterprise artifact flow</h2>
+<pre class="text" tabindex="0"><code>GitLab application source
+  -&gt; tests / security scans / SBOM / signing
+  -&gt; container image@sha256:&lt;verified-image-digest&gt;
+  -&gt; immutable registry artifact
+
+GitLab Helm chart source
+  -&gt; check Chart.lock and build dependencies
+  -&gt; lint / schema / render / policy tests
+  -&gt; package demo-app-&lt;chart-version&gt;.tgz
+  -&gt; verify provenance / signature / digest
+  -&gt; OCI chart registry
+
+Reviewed GitOps repository
+  -&gt; chart version / trusted OCI source
+  -&gt; verified application image digest
+  -&gt; environment values (nonsecret)
+  -&gt; Argo CD Application per namespace
+  -&gt; Kubernetes reconciliation</code></pre>
+<p><strong>Key separation:</strong> Helm chart packages describe <em>how</em> to deploy; OCI application images contain <em>what</em> executes. They have different digests, signing policies and release lifecycles.</p>
+<h2 id="3-helm-dependency-fundamentals">3. Helm dependency fundamentals</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Mechanism</th>
+<th>Purpose</th>
+<th>SRE risk</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>dependencies</code> in Chart.yaml</td>
+<td>Declare subcharts</td>
+<td>Unreviewed transitive functionality</td>
+</tr>
+<tr class="even">
+<td>Version constraint</td>
+<td>Select acceptable chart versions</td>
+<td>Unexpected updates if loosely bounded</td>
+</tr>
+<tr class="odd">
+<td><code>Chart.lock</code></td>
+<td>Record resolved dependency versions and digest</td>
+<td>Stale lockfile</td>
+</tr>
+<tr class="even">
+<td><code>helm dependency update</code></td>
+<td>Resolve versions and regenerate lock</td>
+<td>May change dependency graph</td>
+</tr>
+<tr class="odd">
+<td><code>helm dependency build</code></td>
+<td>Reconstruct from lockfile</td>
+<td>Fails if locked artifacts unavailable</td>
+</tr>
+<tr class="even">
+<td><code>charts/</code> directory</td>
+<td>Holds dependency archives or unpacked charts</td>
+<td>Vendored artifacts and size</td>
+</tr>
+<tr class="odd">
+<td>Library chart</td>
+<td>Shared template functions, not workload objects</td>
+<td>Template API coupling</td>
+</tr>
+<tr class="even">
+<td><code>condition</code> / <code>tags</code></td>
+<td>Control subchart enablement</td>
+<td>Surprise resource creation</td>
+</tr>
+</tbody>
+</table>
+</div><p>Without a lock, <code>helm dependency build</code> falls back to update behavior. Require a nonempty reviewed lock before CI builds. Its digest checks dependency declarations and resolution metadata. It does not pin the bytes of each dependency. Even a local helper can change under the same version. Pin the source commit, review changes and verify release artifacts independently. A dependency lock improves reproducibility but does not automatically establish that a dependency is trusted, free of vulnerabilities or available forever.</p>
+<h2 id="4-dependency-design-choices">4. Dependency design choices</h2>
+<p>Use a dependency only when it materially simplifies chart ownership. Avoid embedding a database, message broker or privileged infrastructure component as an implicit application dependency without operational approval.</p>
+<p>For this chapter, create a <strong>local library chart</strong> to practice dependency mechanics without reaching a public registry.</p>
+<p>Directory:</p>
+<pre class="text" tabindex="0"><code>charts/
+├── demo-app/
+│   ├── Chart.yaml
+│   ├── Chart.lock
+│   ├── values.yaml
+│   ├── values.schema.json
+│   └── templates/
+└── platform-common/
+    ├── Chart.yaml
+    └── templates/
+        └── _labels.tpl</code></pre>
+<h2 id="5-lab-a--create-a-local-library-chart">5. Lab A — Create a local library chart</h2>
+<p><code>charts/platform-common/Chart.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v2
+name: platform-common
+description: Generic shared chart helpers for platform training
+type: library
+version: 0.1.0</code></pre>
+<p><code>charts/platform-common/templates/_labels.tpl</code>:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- define "platform-common.standardLabels" -}}
+app.kubernetes.io/part-of: platform-training
+{{- end -}}</code></pre>
+<p>Library charts contribute named templates but do not independently create Kubernetes resources. They can be versioned and reused across charts.</p>
+<h2 id="6-declare-and-lock-the-dependency">6. Declare and lock the dependency</h2>
+<p>In <code>charts/demo-app/Chart.yaml</code>, preserve existing metadata and add:</p>
+<pre class="yaml" tabindex="0"><code>dependencies:
+  - name: platform-common
+    version: 0.1.0
+    repository: file://../platform-common</code></pre>
+<p>In the root <code>properties</code> object of <code>charts/demo-app/values.schema.json</code>, add this member alongside <code>image</code>, with commas between members. Helm supplies a dependency map and may populate its <code>global</code> map. This library takes no configuration. Preserve all existing schema checks.</p>
+<pre class="json" tabindex="0"><code>"platform-common": {
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {"type": "object", "additionalProperties": false}
+  }
+}</code></pre>
+<p>Run in a fresh disposable copy of <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Chapter 032</a> with Bash, Helm 4 or Helm 3.22 and GNU coreutils. Use an isolated Helm configuration without remote repositories. Run update only when intentionally resolving dependencies. Start at the repository root.</p>
+<pre class="bash" tabindex="0"><code>set -eu
+helm dependency update charts/demo-app --skip-refresh
+test -s charts/demo-app/Chart.lock
+helm dependency list charts/demo-app
+helm dependency build charts/demo-app --skip-refresh
+helm lint charts/demo-app --strict</code></pre>
+<p>Expected: <code>charts/demo-app/Chart.lock</code> is generated and a packaged dependency is available in <code>charts/demo-app/charts/</code>.</p>
+<p>Commit the library source, parent templates, schema, <code>Chart.yaml</code> and <code>Chart.lock</code>. Establish a repository policy for whether vendored <code>.tgz</code> dependencies are committed or reconstructed in CI; either way, make the policy explicit and test offline build requirements.</p>
+<p><strong>Local path caveat:</strong> <code>file://../platform-common</code> is convenient for a monorepo but requires that sibling directory in CI. A standalone checkout of <code>charts/demo-app</code> cannot resolve it.</p>
+<h2 id="7-consume-a-library-helper-safely">7. Consume a library helper safely</h2>
+<p>In <code>charts/demo-app/templates/_helpers.tpl</code>, define a helper:</p>
+<pre class="gotemplate" tabindex="0"><code>{{- define "demo-app.platformLabels" -}}
+{{- include "platform-common.standardLabels" . -}}
+{{- end -}}</code></pre>
+<p>In the Deployment, replace only the top-level <code>metadata.labels</code> block as shown below. Preserve <code>name</code> and <code>namespace</code>. The parent owns <code>app.kubernetes.io/managed-by</code>. Keep the new part-of label out of the immutable selector.</p>
+<pre class="gotemplate" tabindex="0"><code>  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+    {{- include "demo-app.platformLabels" . | nindent 4 }}</code></pre>
+<p>Validate that helper names are globally unique enough to avoid collisions with other chart dependencies.</p>
+<h2 id="8-lab-b--package-the-chart">8. Lab B — Package the chart</h2>
+<p>First verify the chart version and dependencies:</p>
+<pre class="bash" tabindex="0"><code>set -eu
+test -s charts/demo-app/Chart.lock
+helm dependency build charts/demo-app --skip-refresh
+helm lint charts/demo-app --strict
+mkdir dist
+helm package charts/demo-app --destination dist
+for env in dev test staging prod; do
+  helm template "demo-$env" dist/demo-app-0.1.0.tgz --include-crds \
+    --namespace "demo-$env" -f "environments/$env/values.yaml" &gt; "dist/rendered-$env.yaml"
+  test -s "dist/rendered-$env.yaml"
+done</code></pre>
+<p>Expected package name:</p>
+<pre class="text" tabindex="0"><code>dist/demo-app-0.1.0.tgz</code></pre>
+<p>Inspect without installing:</p>
+<pre class="bash" tabindex="0"><code>helm show chart dist/demo-app-0.1.0.tgz
+helm show values dist/demo-app-0.1.0.tgz
+helm template demo-dev dist/demo-app-0.1.0.tgz \
+  --namespace demo-dev -f environments/dev/values.yaml</code></pre>
+<p>On PowerShell, calculate a local file checksum:</p>
+<pre class="powershell" tabindex="0"><code>Get-FileHash .\dist\demo-app-0.1.0.tgz -Algorithm SHA256</code></pre>
+<p>On Linux with GNU coreutils (on macOS use <code>shasum -a 256</code> instead) replace the checksum file only for a fresh build.</p>
+<pre class="bash" tabindex="0"><code>sha256sum dist/demo-app-0.1.0.tgz &gt; dist/SHA256SUMS
+sha256sum -c dist/SHA256SUMS</code></pre>
+<p>A local <code>.tgz</code> SHA-256 checksum is <strong>not interchangeable</strong> with an OCI registry manifest digest. Record each identifier with its artifact type.</p>
+<h2 id="9-chart-version-and-application-version-policy">9. Chart version and application version policy</h2>
+<p>Metadata excerpt only. Preserve the dependencies from section 6. This assumes 0.1.0 has never been published. <code>appVersion</code> is informational.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v2
+name: demo-app
+type: application
+version: 0.1.0
+appVersion: "1.0.0"</code></pre>
+<p>Use a deliberate chart version bump whenever packaged chart content changes. Avoid silently overwriting a published chart version. Application image updates may occur independently, using the same chart with a new reviewed image digest in GitOps values.</p>
+<p>Suggested release record:</p>
+<pre class="text" tabindex="0"><code>Git commit:          &lt;source-sha&gt;
+Chart name/version:  demo-app / 0.1.0
+Chart OCI digest:    sha256:&lt;registry-manifest-digest&gt;
+Image OCI digest:    sha256:&lt;verified-image-digest&gt;
+Environment:         demo-dev
+GitOps commit:       &lt;approved-config-sha&gt;</code></pre>
+<h2 id="10-oci-registry-fundamentals">10. OCI registry fundamentals</h2>
+<p>Helm 4 and Helm 3.8+ support OCI chart storage in registries. A registry reference typically uses <code>oci://</code>:</p>
+<pre class="text" tabindex="0"><code>oci://registry.example.com/platform/charts/demo-app</code></pre>
+<p>For push, use the repository prefix. Helm infers <code>demo-app</code> and the <code>0.1.0</code> tag from chart metadata. Pull uses the full chart path. The registry path and chart name/version must satisfy Helm OCI naming/version rules. The registry must support OCI artifacts and the account must have appropriate permissions.</p>
+<h2 id="11-lab-c--authenticate-to-an-approved-registry">11. Lab C — Authenticate to an approved registry</h2>
+<p><strong>Do not embed a token in command history.</strong> Prefer an ephemeral CI job token or approved workload identity.</p>
+<p>Example interactive login:</p>
+<pre class="bash" tabindex="0"><code>helm registry login registry.example.com \
+  --username "&lt;approved-user&gt;"</code></pre>
+<p>Enter the credential only when prompted by the Helm CLI. In automation, use <code>--password-stdin</code> with an approved masked secret injection mechanism; do not echo tokens in logs.</p>
+<p>Stay signed in through section 12. Use a disposable user profile. Avoid reusing personal long-lived credentials in shared GitLab runners.</p>
+<h2 id="12-lab-d--push-and-pull-a-chart">12. Lab D — Push and pull a chart</h2>
+<p><strong>Optional, requires approved registry and credentials.</strong></p>
+<pre class="bash" tabindex="0"><code>set -eu
+trap 'helm registry logout registry.example.com' EXIT
+mkdir pulled
+sha256sum -c dist/SHA256SUMS
+helm push dist/demo-app-0.1.0.tgz \
+  oci://registry.example.com/platform/charts
+
+helm pull oci://registry.example.com/platform/charts/demo-app \
+  --version 0.1.0 --destination pulled
+
+helm show chart \
+  oci://registry.example.com/platform/charts/demo-app \
+  --version 0.1.0</code></pre>
+<p>Run these commands in the same Bash script. Read the <code>Digest:</code> line for the OCI manifest. A signed pull can print <code>Chart Hash Verified:</code> first, which refers to the archive. Record and compare the push and pull manifest digests against trusted release evidence. Stop on any mismatch. Compare the package bytes before rendering. For the signed path in section 13, add <code>--verify --keyring "$PUBLIC_RING"</code> to pull and use checksums from the signed build.</p>
+<pre class="bash" tabindex="0"><code>cmp dist/demo-app-0.1.0.tgz pulled/demo-app-0.1.0.tgz
+helm template demo-dev pulled/demo-app-0.1.0.tgz \
+  --namespace demo-dev -f environments/dev/values.yaml</code></pre>
+<p>Verify registry-provided digest and provenance through the approved registry/security tooling. Do not assume a successful <code>helm pull</code> proves the publisher is trusted.</p>
+<h2 id="13-oci-digest-verification-and-signatures">13. OCI digest verification and signatures</h2>
+<p>There are several distinct controls:</p>
+<ol type="1">
+<li><strong>Integrity:</strong> Content matches a known digest.</li>
+<li><strong>Authenticity:</strong> A signature or attestation is tied to a trusted signer identity.</li>
+<li><strong>Provenance:</strong> Evidence links the artifact to a reviewed source and build workflow.</li>
+<li><strong>Policy:</strong> Admission or CI evaluates trust, allowed publishers and vulnerability thresholds.</li>
+<li><strong>Deployment identity:</strong> The deployed chart and image are the exact approved artifacts.</li>
+</ol>
+<p>Helm's traditional <code>helm package --sign</code> and <code>helm verify</code> use PGP-based provenance for chart packages. OCI registries and organizations may instead use compatible artifact-signing workflows (for example, Sigstore/Cosign) where the tooling and artifact media types are supported. <strong>Do not assume all registries, Helm clients or Argo CD versions automatically verify OCI chart signatures.</strong></p>
+<p>For a signed build, replace the section 8 packaging command with the following commands. Keep the subsequent four renders and checksum step. Use an approved isolated signer with a compatible secret keyring, a protected passphrase file and a separately distributed public keyring containing only the approved signer. Check its fingerprint through an independent channel. Never put those files in the chart or artifacts.</p>
+<pre class="bash" tabindex="0"><code>helm package charts/demo-app --destination dist --sign \
+  --key "$SIGNER" --keyring "$SECRET_RING" --passphrase-file "$PASSPHRASE_FILE"
+helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"</code></pre>
+<p>Keep the adjacent <code>.tgz.prov</code> file for Helm to upload with the chart. A successful local checksum only detects change relative to that checksum file. If someone can replace both files, require a trusted signature and release record.</p>
+<p>A verified image signature does not verify the chart, and a verified chart does not verify the image.</p>
+<h2 id="14-gitlab-ci-trusted-packaging-pipeline">14. GitLab CI: trusted packaging pipeline</h2>
+<p>Illustrative <code>.gitlab-ci.yml</code>:</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate, package, publish]
+default:
+  image:
+    name: "registry.example.com/platform/helm@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+
+helm_validate:
+  stage: validate
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      helm lint charts/demo-app --strict
+      for env in dev test staging prod; do
+        helm template "demo-$env" charts/demo-app --include-crds \
+          --namespace "demo-$env" -f "environments/$env/values.yaml" &gt; /dev/null
+      done
+      sh tests/negative.sh
+
+helm_package:
+  stage: package
+  tags: [trusted-build]
+  needs: [helm_validate]
+  environment: chart-signing
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
+  script:
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      mkdir dist
+      helm package charts/demo-app --destination dist --sign \
+        --key "$SIGNER" --keyring "$SECRET_RING" --passphrase-file "$PASSPHRASE_FILE"
+      helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
+      for env in dev test staging prod; do
+        helm template "demo-$env" dist/demo-app-0.1.0.tgz --include-crds \
+          --namespace "demo-$env" -f "environments/$env/values.yaml" &gt; /dev/null
+      done
+      sha256sum dist/demo-app-0.1.0.tgz &gt; dist/SHA256SUMS
+  artifacts:
+    paths: [dist/demo-app-0.1.0.tgz, dist/demo-app-0.1.0.tgz.prov, dist/SHA256SUMS]
+    expire_in: 7 days
+
+helm_publish:
+  stage: publish
+  tags: [trusted-publish]
+  environment: chart-publication
+  needs:
+    - job: helm_package
+      artifacts: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
+  script:
+    - |
+      set -eu
+      sha256sum -c dist/SHA256SUMS
+      helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
+      test -n "$REGISTRY_USER"
+      test -n "$REGISTRY_PASSWORD"
+      trap 'helm registry logout registry.example.com' EXIT
+      printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
+      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts</code></pre>
+<p>Keep <code>tests/negative.sh</code> from Chapter 032. Use fresh isolated workspaces, protected runners and two separately protected environments with restricted approvers. Provision signing files only in chart-signing and registry credentials only in chart-publication. Provide the trusted public keyring independently to both. Use a pinned image with sh, Helm, grep and sha256sum. Disable debug tracing. Require external policy and source review before signing and verify the pushed digest and signed pull before promotion. Update the exact versioned filenames together on each bump.</p>
+<p><strong>Template only:</strong> Replace tool image digests, registry hostname and credentials with approved equivalents. The <code>publish</code> job must additionally be protected by runner isolation, protected branches, authorized credentials, package-version immutability, signature/provenance policy and appropriate approvals. A default-branch rule alone is not a complete security boundary. Prefer a dedicated publish identity with least-privilege access.</p>
+<h2 id="15-gitops-chart-consumption">15. GitOps chart consumption</h2>
+<p>Two common patterns:</p>
+<p><strong>A. Git-sourced chart:</strong> Argo CD reads the chart and values from the GitOps repository. A reviewed Git commit identifies chart changes.</p>
+<p><strong>B. OCI-sourced chart:</strong> Argo CD references a published chart version in a trusted OCI registry and applies approved values. Verify that the installed Argo CD version and repository configuration support your chosen OCI chart source.</p>
+<p>For a Helm OCI repository in Argo CD, enable OCI on the Helm repository and use <code>registry.example.com/platform/charts</code> without the Helm CLI scheme, <code>chart: demo-app</code> and <code>targetRevision: "0.1.0"</code>. Check the installed version and supply values from a separately configured Git source when they live outside the archive. With Git sourcing, ensure Argo CD can access the sibling chart or supply reviewed vendored dependencies.</p>
+<p>For either approach:</p>
+<ul>
+<li>Use a distinct Argo CD Application per environment namespace.</li>
+<li>Keep environment configuration in Git.</li>
+<li>Promote the same immutable application image digest.</li>
+<li>Apply chart version changes deliberately, not as floating updates.</li>
+<li>Record the resolved chart artifact digest in release evidence when the platform supports it.</li>
+<li>Do not manage the same resources with an independent Helm release controller.</li>
+</ul>
+<p>A chart version alone is not proof of immutability if the registry permits overwriting tags/versions.</p>
+<h2 id="16-dependency-governance">16. Dependency governance</h2>
+<p>Before accepting a chart dependency:</p>
+<ol type="1">
+<li>Confirm maintainer, source repository and ownership.</li>
+<li>Review dependency purpose and privileged resources.</li>
+<li>Pin an approved version and commit <code>Chart.lock</code>.</li>
+<li>Validate checksums and registry/source integrity.</li>
+<li>Scan rendered manifests for permissions, host access, images and secret handling.</li>
+<li>Review CRDs and hooks for cluster-wide effects.</li>
+<li>Assess transitive dependencies and support lifecycle.</li>
+<li>Document upgrade, rollback and vulnerability response procedures.</li>
+</ol>
+<p>Helm dependencies may render cluster-scoped resources even when the parent chart is deployed to a namespace. Always inspect output.</p>
+<h2 id="17-crds-hooks-and-installation-order-hazards">17. CRDs, hooks and installation-order hazards</h2>
+<p>Charts may include CRDs in <code>crds/</code> or resources annotated with Helm hooks. These require special attention:</p>
+<ul>
+<li>CRDs are cluster-scoped and can affect multiple tenants.</li>
+<li>Helm installs missing definitions from <code>crds/</code> before templates by default. It skips existing definitions and leaves upgrades and deletion to the operator. Inspect them with <code>helm template --include-crds</code>.</li>
+<li>Hooks can create Jobs and side effects not obvious from standard Deployments.</li>
+<li>Argo CD and Helm handle hooks differently; verify compatibility before migration.</li>
+<li>Never let an unreviewed application chart implicitly install or upgrade shared platform CRDs.</li>
+</ul>
+<p>Use dedicated, reviewed platform change procedures for cluster-scoped components.</p>
+<h2 id="18-failure-injection-matrix">18. Failure-injection matrix</h2>
+<p>Perform tests offline or in a disposable registry:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Fault</th>
+<th>Expected symptom</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>Delete <code>Chart.lock</code></td>
+<td>CI precheck fails. Bare Helm build can recreate the lock</td>
+<td>Regenerate and review lock</td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>Change dependency version without updating lock</td>
+<td>Dependency mismatch or stale lock</td>
+<td>Review <code>helm dependency update</code> diff</td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>Remove local library chart path</td>
+<td>Dependency build fails</td>
+<td>Restore source or use trusted OCI repo</td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>Corrupt chart archive</td>
+<td>Package/render/verification fails</td>
+<td>Rebuild from trusted source</td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>Wrong registry credentials</td>
+<td>OCI push/pull denied</td>
+<td>Fix scoped identity</td>
+</tr>
+<tr class="even">
+<td>F</td>
+<td>Pull nonexistent chart version</td>
+<td>Not found</td>
+<td>Restore approved version</td>
+</tr>
+<tr class="odd">
+<td>G</td>
+<td>Reuse chart version with changed content</td>
+<td>Immutability/policy conflict</td>
+<td>Bump version and republish</td>
+</tr>
+<tr class="even">
+<td>H</td>
+<td>Mismatched chart/image digest records</td>
+<td>Release provenance inconsistent</td>
+<td>Reconcile artifact evidence</td>
+</tr>
+<tr class="odd">
+<td>I</td>
+<td>Untrusted subchart with cluster role</td>
+<td>Security policy violation</td>
+<td>Remove dependency and review</td>
+</tr>
+<tr class="even">
+<td>J</td>
+<td>OCI signature absent/untrusted</td>
+<td>Trust policy fails</td>
+<td>Publish signed approved artifact</td>
+</tr>
+<tr class="odd">
+<td>K</td>
+<td>Change the local part-of label without bumping the library version in a disposable copy</td>
+<td>Build can succeed with an unchanged lock and changed rendered output</td>
+<td>Restore the reviewed source, rebuild and check the label</td>
+</tr>
+</tbody>
+</table>
+</div><p>A test is successful only when the failure is detected and the approved recovery is demonstrated.</p>
+<h2 id="19-sre-troubleshooting-commands">19. SRE troubleshooting commands</h2>
+<pre class="bash" tabindex="0"><code>set -eu
+helm version
+test -s charts/demo-app/Chart.lock
+helm dependency build charts/demo-app --skip-refresh
+helm dependency list charts/demo-app
+helm lint charts/demo-app --strict
+helm show chart dist/demo-app-0.1.0.tgz
+helm show values dist/demo-app-0.1.0.tgz
+helm template demo-dev dist/demo-app-0.1.0.tgz \
+  --namespace demo-dev -f environments/dev/values.yaml</code></pre>
+<p>For authorized OCI access:</p>
+<pre class="bash" tabindex="0"><code>helm show chart oci://registry.example.com/platform/charts/demo-app --version 0.1.0
+helm pull oci://registry.example.com/platform/charts/demo-app --version 0.1.0</code></pre>
+<p>Review registry audit logs, repository permissions and artifact metadata when troubleshooting authentication or integrity failures.</p>
+<h2 id="20-incident-runbook--untrusted-chart-promotion">20. Incident runbook — Untrusted chart promotion</h2>
+<p><strong>Scenario:</strong> A production GitOps change references a chart package whose content differs from the approved release evidence.</p>
+<ol type="1">
+<li>Stop further environment promotion and preserve audit records.</li>
+<li>Identify GitOps commit, chart version, OCI digest, image digest and publisher.</li>
+<li>Determine whether the registry artifact was overwritten or an incorrect version was selected.</li>
+<li>Validate signatures, provenance and dependency lock against trusted records.</li>
+<li>Assess rendered resources for privileged or unexpected changes.</li>
+<li>Revert GitOps desired state to a retained, verified chart and image combination.</li>
+<li>Verify Argo CD reconciliation and user-facing SLIs.</li>
+<li>Rotate compromised registry credentials if indicated.</li>
+<li>Record impact, root cause and registry immutability/policy improvements.</li>
+</ol>
+<p>Do not “fix” the problem by disabling signature verification or admission policy.</p>
+<h2 id="21-operational-monitoring">21. Operational monitoring</h2>
+<p>Track:</p>
+<ul>
+<li>Helm dependency resolution failures.</li>
+<li>Chart lint/render/policy failure rate.</li>
+<li>OCI publish and pull failures.</li>
+<li>Chart version overwrite attempts.</li>
+<li>Signature/provenance validation failures.</li>
+<li>Registry credential and permission changes.</li>
+<li>Unexpected cluster-scoped resources.</li>
+<li>Argo CD OutOfSync/Degraded applications.</li>
+<li>Deployment availability and error/latency SLOs.</li>
+</ul>
+<p>Establish alerts based on observed baselines and release criticality.</p>
+<h2 id="22-cleanup">22. Cleanup</h2>
+<p>After preserving evidence, remove only the generated files you created in the disposable copy. Check registry logout and discard the isolated profile. Keep <code>Chart.lock</code> and reviewed source files. Do not delete published registry artifacts or tags unless the authorized retention process explicitly permits it.</p>
+<h2 id="23-acceptance-checklist">23. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Local library chart created and referenced.</label></li>
+<li><label><input type="checkbox"><code>Chart.lock</code> generated, reviewed and retained.</label></li>
+<li><label><input type="checkbox">Dependency build and lint succeed.</label></li>
+<li><label><input type="checkbox">Chart package created and inspected.</label></li>
+<li><label><input type="checkbox">All four environment overlays render.</label></li>
+<li><label><input type="checkbox">Local archive checksum recorded.</label></li>
+<li><label><input type="checkbox">OCI push/pull tested or registry limitation documented.</label></li>
+<li><label><input type="checkbox">Chart and image digests recorded separately.</label></li>
+<li><label><input type="checkbox">Signing/provenance trust requirements documented.</label></li>
+<li><label><input type="checkbox">GitLab CI publish boundary reviewed.</label></li>
+<li><label><input type="checkbox">Argo CD chart consumption model selected.</label></li>
+<li><label><input type="checkbox">CRD/hook/dependency security risks reviewed.</label></li>
+<li><label><input type="checkbox">Negative tests and incident recovery documented.</label></li>
+</ul>
+<h2 id="24-evidence-worksheet">24. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 033 — HELM DEPENDENCIES AND OCI SUPPLY CHAIN
+Date:
+Reviewer:
+Source repository / commit:
+Helm version:
+Parent chart / version:
+Dependency names / versions:
+Chart.lock reviewed:
+Dependency build:
+Lint result:
+Rendered Dev/Test/Staging/Prod:
+Chart package filename:
+Local package SHA-256:
+OCI registry / chart version:
+OCI manifest digest:
+Signature/provenance verification:
+Application image digest:
+GitLab publish pipeline:
+GitOps commit / Argo CD source:
+Negative tests:
+Rollback chart/image reference:
+Open risks / owners:</code></pre>
+<h2 id="25-knowledge-checks">25. Knowledge checks</h2>
+<ol type="1">
+<li>What does <code>Chart.lock</code> guarantee, and what does it not guarantee?</li>
+<li>How do <code>helm dependency update</code> and <code>helm dependency build</code> differ?</li>
+<li>Why use a library chart instead of duplicating helpers?</li>
+<li>Why are the chart archive SHA-256 and OCI manifest digest different identifiers?</li>
+<li>Why is chart signing independent of image signing?</li>
+<li>What can go wrong if an OCI registry allows version overwrites?</li>
+<li>Why do CRDs and Helm hooks require extra governance?</li>
+<li>Why must a GitOps deployment record both chart and image provenance?</li>
+</ol>
+<h2 id="26-completion">26. Completion</h2>
+<p><strong>Pass:</strong> The operator packages a chart from reviewed sources with a locked local library dependency, validates all environment overlays, documents trusted OCI publication and verifies artifact provenance and rollback boundaries.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://helm.sh/docs/helm/helm_dependency_build/">Helm dependency build</a></li>
+<li><a href="https://helm.sh/docs/topics/registries/">Helm OCI registries</a></li>
+<li><a href="https://helm.sh/docs/topics/provenance/">Helm provenance</a></li>
+<li><a href="https://helm.sh/docs/chart_best_practices/custom_resource_definitions/">Helm CRDs</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/">Argo CD private repositories</a></li>
+<li><a href="https://docs.gitlab.com/ci/environments/protected_environments/">GitLab protected environments</a></li>
+</ul>
+<hr>
+<p><a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">← Previous · 032</a> · <a href="../index.html">GitOps index</a> · <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Next · 034 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md">Markdown source</a></footer></main></div></body></html>

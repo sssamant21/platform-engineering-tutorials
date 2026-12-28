@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 037 — Argo CD Installation, Namespaces, RBAC and Initial Configuration</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-installation-choices">3. Installation choices</a><a href="#4-preflight-and-change-control">4. Preflight and change control</a><a href="#5-namespace-plan">5. Namespace plan</a><a href="#6-download-and-verify-a-pinned-installation-manifest">6. Download and verify a pinned installation manifest</a><a href="#7-install-in-an-authorized-disposable-cluster">7. Install in an authorized disposable cluster</a><a href="#8-helm-based-installation-alternative">8. Helm-based installation alternative</a><a href="#9-audit-kubernetes-rbac-and-crds">9. Audit Kubernetes RBAC and CRDs</a><a href="#10-private-apiui-access-and-bootstrap-identity">10. Private API/UI access and bootstrap identity</a><a href="#11-argo-cd-rbac-example">11. Argo CD RBAC example</a><a href="#12-restricted-appproject">12. Restricted AppProject</a><a href="#13-gitlab-repository-connectivity">13. GitLab repository connectivity</a><a href="#14-first-manual-sync-application">14. First manual-sync Application</a><a href="#15-initial-sync-policy-and-deletion-safeguards">15. Initial sync policy and deletion safeguards</a><a href="#16-read-only-validation">16. Read-only validation</a><a href="#17-failure-injection-and-troubleshooting">17. Failure injection and troubleshooting</a><a href="#18-sre-incident-runbook">18. SRE incident runbook</a><a href="#19-ha-backup-monitoring-and-upgrade-readiness">19. HA, backup, monitoring and upgrade readiness</a><a href="#20-eks-aks-and-gke-operational-considerations">20. EKS, AKS and GKE operational considerations</a><a href="#21-acceptance-checklist">21. Acceptance checklist</a><a href="#22-evidence-worksheet">22. Evidence worksheet</a><a href="#23-knowledge-checks">23. Knowledge checks</a><a href="#24-completion">24. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-037--argo-cd-installation-namespaces-rbac-and-initial-configuration">Chapter 037 — Argo CD Installation, Namespaces, RBAC and Initial Configuration</h1>
+<p><strong>Part 08 — Argo CD Fundamentals and Installation</strong> | <strong>Chapter 037 / 100</strong><br>
+<strong>Audience:</strong> Kubernetes administrators, platform engineers and SREs<br>
+<strong>Reference architecture:</strong> One cluster with four application namespaces (<code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code>, <code>demo-prod</code>) and the Argo CD control-plane namespace (<code>argocd</code>).<br>
+<strong>Prerequisite:</strong> <a href="036-argocd-architecture-gitops-reconciliation-core-components.html">Chapter 036</a> and authorization to inspect or change a disposable Kubernetes cluster.</p>
+<blockquote>
+<p><strong>Safety:</strong> Installing Argo CD typically creates cluster-scoped CRDs and RBAC. Use a pinned, reviewed release on an approved cluster only. Never install a second Argo CD instance over an existing deployment, use unpinned <code>latest</code> manifests, expose an admin UI publicly, or commit Git/SSO credentials. Use read-only inspection by default.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<ul>
+<li>Plan a supported, secure Argo CD installation.</li>
+<li>Identify control-plane components, CRDs and Kubernetes permissions.</li>
+<li>Understand cluster-scoped versus namespace-scoped installation boundaries.</li>
+<li>Validate API/UI access, SSO, Argo CD RBAC and Kubernetes RBAC.</li>
+<li>Define a restricted AppProject and connect an approved GitLab repository.</li>
+<li>Prepare four namespace-specific Applications with manual synchronization.</li>
+<li>Troubleshoot install, auth, repository and manifest-generation failures.</li>
+<li>Produce installation, monitoring, backup and rollback evidence.</li>
+</ul>
+<h2 id="2-architecture">2. Architecture</h2>
+<pre class="text" tabindex="0"><code>GitLab CI -&gt; build/test/scan/sign -&gt; OCI image@sha256:&lt;digest&gt;
+                  |
+         Reviewed GitOps repo
+                  |
+             Argo CD
+       namespace: argocd
+   argocd-server / repo-server
+   application-controller / Redis
+   ApplicationSet controller
+                  |
+           Kubernetes API
+                  |
+           ONE cluster
+   demo-dev | demo-test | demo-staging | demo-prod</code></pre>
+<p>Argo CD is the authoritative deployment reconciler for the four applications. GitLab CI does not need broad production kubeconfig permissions merely to update GitOps desired state. The Argo CD control plane itself can be installed with reviewed manifests or managed through a separate Helm release, but do not mix those installation methods.</p>
+<h2 id="3-installation-choices">3. Installation choices</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Method</th>
+<th>Benefits</th>
+<th>SRE caveats</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pinned official release manifests</td>
+<td>Explicit review of all objects</td>
+<td>Own upgrade/patch process</td>
+</tr>
+<tr class="even">
+<td>Pinned community-maintained argo-helm chart</td>
+<td>Repeatable configuration and upgrades</td>
+<td>Bootstrap release ownership</td>
+</tr>
+<tr class="odd">
+<td>Approved platform distribution</td>
+<td>Vendor lifecycle support</td>
+<td>Check compatibility and governance</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use a <strong>specific, approved Argo CD release tag</strong>, matched to the Kubernetes version and security policy. The release tag is deliberately a placeholder here; do not guess what is approved.</p>
+<p>The standard <code>install.yaml</code> grants broad cluster access. The alternative <code>namespace-install.yaml</code> omits CRDs and cluster roles. A platform administrator must arrange the CRDs separately and provide scoped target-cluster access. A namespace-only installation cannot automatically manage the four workload namespaces. This walkthrough uses the standard manifest in a disposable cluster. The examples target the v3.6.7 API and CLI. Check support and release advisories before choosing your own pin.</p>
+<h2 id="4-preflight-and-change-control">4. Preflight and change control</h2>
+<p>For read-only inspection use sections 4, 9 and 16 in one Bash session. Offline readers can review the versioned bundle and test the file-based RBAC examples without a cluster. Skip all live operations unless authorized. Use a stable kubeconfig and compare the server URL with your approved inventory.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+read -r -p "Approved context: " ctx
+kubectl --context="${ctx:?}" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype verified context: " confirm
+[[ "$ctx" == "$confirm" ]] || exit 1
+readonly ctx
+lab_kube() { kubectl --context="$ctx" "$@"; }
+lab_kube cluster-info
+lab_kube version
+lab_kube get namespaces
+lab_kube get crd
+lab_kube get deployments,statefulsets -A
+lab_kube get clusterroles,clusterrolebindings -o name</code></pre>
+<p>Check for existing <code>applications.argoproj.io</code>, <code>appprojects.argoproj.io</code>, <code>applicationsets.argoproj.io</code>, and an existing Argo CD control plane. If present, <strong>stop and inspect</strong> rather than reinstall.</p>
+<p>An incomplete inventory cannot establish that installation is safe. Stop on permission errors. For a new installation, separately review permissions to create namespaces, establish CRDs and bind roles. Record the cluster, owner, change ID, approved release, manifest checksum, installation method, maintenance window, access model and backup/rollback procedure.</p>
+<h2 id="5-namespace-plan">5. Namespace plan</h2>
+<pre class="text" tabindex="0"><code>argocd          Argo CD control plane
+demo-dev        Development workload
+demo-test       Test workload
+demo-staging    Staging workload
+demo-prod       Production workload</code></pre>
+<p>For a new approved installation only, first complete the download and review in section 6. Create only the missing namespaces after checking ownership. The example assumes all five are absent.</p>
+<pre class="bash" tabindex="0"><code>lab_kube create namespace argocd
+lab_kube create namespace demo-dev
+lab_kube create namespace demo-test
+lab_kube create namespace demo-staging
+lab_kube create namespace demo-prod</code></pre>
+<p>Skip creation for namespaces that already exist. Namespace separation does not equal independent clusters or strong security isolation. Production-critical workloads may require separate clusters.</p>
+<h2 id="6-download-and-verify-a-pinned-installation-manifest">6. Download and verify a pinned installation manifest</h2>
+<p>Use a real, reviewed release tag in the official versioned path:</p>
+<pre class="text" tabindex="0"><code>https://raw.githubusercontent.com/argoproj/argo-cd/&lt;APPROVED_VERSION&gt;/manifests/install.yaml</code></pre>
+<p>Set <code>ARGOCD_VERSION</code> and <code>INSTALL_SHA256</code> from an independently reviewed release record. Use a private working directory. The remaining live commands use Bash and GNU coreutils. PowerShell below covers download verification only.</p>
+<p><strong>Bash</strong></p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+: "${ARGOCD_VERSION:?approved tag required}" "${INSTALL_SHA256:?trusted hash required}"
+[[ "$ARGOCD_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+[[ "$INSTALL_SHA256" =~ ^[0-9a-f]{64}$ ]] || exit 1
+curl --fail --location --proto '=https' --proto-redir '=https' \
+  --output argocd-install.yaml \
+  "https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/install.yaml"
+verify_bundle() {
+  printf '%s  argocd-install.yaml\n' "$INSTALL_SHA256" | sha256sum --check -
+}
+verify_bundle</code></pre>
+<p><strong>PowerShell</strong></p>
+<pre class="powershell" tabindex="0"><code>$ErrorActionPreference = 'Stop'
+$ArgoCDVersion = $env:ARGOCD_VERSION
+if ($ArgoCDVersion -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or
+    $env:INSTALL_SHA256 -notmatch '^[0-9a-f]{64}$') { throw 'Missing or invalid approval inputs' }
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/argoproj/argo-cd/$ArgoCDVersion/manifests/install.yaml" -OutFile argocd-install.yaml
+if ((Get-FileHash .\argocd-install.yaml -Algorithm SHA256).Hash -ne $env:INSTALL_SHA256) {
+    throw 'Manifest checksum mismatch'
+}</code></pre>
+<p>Compare the downloaded artifact against a trusted release checksum/signature or internal approved mirror. A checksum calculated after downloading is useful for recording integrity but <strong>does not by itself authenticate the publisher</strong>. Review CRDs, ClusterRoles, ClusterRoleBindings, ServiceAccounts and Secrets before applying. Check that all names and bindings target the approved installation.</p>
+<h2 id="7-install-in-an-authorized-disposable-cluster">7. Install in an authorized disposable cluster</h2>
+<p>After verifying the bundle and creating the namespaces, use server-side apply. Large CRDs can exceed the client-side last-applied annotation limit. Stop on a field ownership conflict. Do not take ownership from another installer. Server dry run exercises admission but does not establish CRDs or start controllers.</p>
+<pre class="bash" tabindex="0"><code>verify_bundle
+lab_kube apply --server-side --dry-run=server -n argocd -f argocd-install.yaml
+read -r -p "Confirm approved fresh install by typing the context: " install_ctx
+[[ "$ctx" == "$install_ctx" ]] || exit 1
+verify_bundle
+lab_kube apply --server-side -n argocd -f argocd-install.yaml
+lab_kube wait --for=condition=Established --timeout=120s \
+  crd/applications.argoproj.io crd/appprojects.argoproj.io crd/applicationsets.argoproj.io
+lab_kube get crd
+lab_kube get deployments,statefulsets,services -n argocd
+lab_kube get pods -n argocd -o wide</code></pre>
+<p>Inspect actual workload kinds before waiting. Common deployments include:</p>
+<pre class="bash" tabindex="0"><code>lab_kube rollout status deployment/argocd-server -n argocd --timeout=5m
+lab_kube rollout status deployment/argocd-repo-server -n argocd --timeout=5m</code></pre>
+<p>The application controller can be a StatefulSet or Deployment depending on installation topology. Use the live inventory to determine its kind. Validate the repo-server, controller, API server, cache and ApplicationSet controller, where installed. API server readiness alone does not establish a healthy GitOps system.</p>
+<h2 id="8-helm-based-installation-alternative">8. Helm-based installation alternative</h2>
+<p>If your organization uses the argo-helm chart, pin and verify the <strong>chart version</strong> separately from the Argo CD application version:</p>
+<pre class="bash" tabindex="0"><code>: "${CHART_REF:?approved chart reference}" "${CHART_VERSION:?exact version}"
+helm show chart "$CHART_REF" --version "$CHART_VERSION"
+helm template argocd "$CHART_REF" --include-crds \
+  --version "$CHART_VERSION" \
+  --namespace argocd -f argocd-platform-values.yaml &gt; rendered-argocd.yaml</code></pre>
+<p>Use the approved chart repository and validate provenance before rendering. Treat the rendered file as sensitive. Review the rendered cluster-scoped resources and CRD lifecycle. Do not apply upstream install manifests and install the Helm chart over the same resources.</p>
+<p><strong>Ownership distinction:</strong> A Helm-managed Argo CD <strong>control plane</strong> can manage Argo CD-rendered Helm <strong>applications</strong>; application rollbacks should still use reviewed GitOps desired state.</p>
+<h2 id="9-audit-kubernetes-rbac-and-crds">9. Audit Kubernetes RBAC and CRDs</h2>
+<pre class="bash" tabindex="0"><code>lab_kube get crd applications.argoproj.io
+lab_kube get crd appprojects.argoproj.io
+lab_kube get crd applicationsets.argoproj.io
+lab_kube get serviceaccounts,roles,rolebindings -n argocd
+lab_kube get clusterroles,clusterrolebindings</code></pre>
+<p>Review which Argo CD ServiceAccounts have cluster-wide permissions. AppProject policy restricts Argo CD's sync decisions, but does <strong>not</strong> reduce underlying Kubernetes credentials. Use restricted control-plane access, admission policies and namespace-scoped installation patterns where appropriate.</p>
+<h2 id="10-private-apiui-access-and-bootstrap-identity">10. Private API/UI access and bootstrap identity</h2>
+<p>For an authorized lab, keep the UI private. Use a separate terminal with the verified context helper from section 4.</p>
+<pre class="bash" tabindex="0"><code>lab_kube port-forward --address 127.0.0.1 -n argocd svc/argocd-server 8080:443</code></pre>
+<p>Use <code>https://localhost:8080</code> only after verifying the server identity and certificate trust. Stop on certificate errors and arrange trusted TLS. Stop forwarding with Ctrl+C in the dedicated terminal. Handle bootstrap admin credentials only through the approved secret-access process. Never paste them into Git, chat, CI output or incident tickets. Configure SSO/OIDC, verify least-privilege access and a break-glass account, rotate the initial password and delete the bootstrap Secret through the approved procedure. After verifying a separate recovery path, disable local admin using <code>admin.enabled: "false"</code> in the managed <code>argocd-cm</code> configuration.</p>
+<p>Do not add a public LoadBalancer or ingress as part of this introductory lab.</p>
+<h2 id="11-argo-cd-rbac-example">11. Argo CD RBAC example</h2>
+<p>Save as <code>argocd-rbac-cm.yaml</code> for offline tests. This example assumes Applications live in <code>argocd</code> and the identity provider supplies the exact group names below. The default role has no policy grants.</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  policy.default: role:authenticated
+  scopes: '[groups]'
+  policy.csv: |
+    p, role:dev-operator, applications, get, demo-platform/demo-app-dev, allow
+    p, role:dev-operator, applications, sync, demo-platform/demo-app-dev, allow
+    p, role:release-approver, applications, get, demo-platform/demo-app-prod, allow
+    p, role:release-approver, applications, sync, demo-platform/demo-app-prod, allow
+    g, platform-dev-operators, role:dev-operator
+    g, platform-release-approvers, role:release-approver</code></pre>
+<p>Test the file before proposing a managed configuration change. The v3.6.7 CLI initializes a Kubernetes client even with a local policy file. This Bash fixture supplies a loopback address and a literal dummy token without reading your kubeconfig. Never substitute a real token. Check both output and exit status because a CLI error can also return nonzero.</p>
+<pre class="bash" tabindex="0"><code>set -eu
+flags=(--policy-file argocd-rbac-cm.yaml --kubeconfig /dev/null
+       --server https://127.0.0.1:1 --token offline-placeholder)
+argocd admin settings rbac validate "${flags[@]}"
+check_access() {
+  local expected=$1 subject=$2 action=$3 resource=$4 object=$5 result rc=0
+  result=$(argocd admin settings rbac can "$subject" "$action" "$resource" \
+           "$object" "${flags[@]}") || rc=$?
+  case "$expected:$result:$rc" in
+    Yes:Yes:0|No:No:1) printf '%s %s %s %s\n' "$subject" "$action" "$object" "$result" ;;
+    *) echo "Unexpected RBAC result for $subject $action $object" &gt;&amp;2; return 1 ;;
+  esac
+}
+dev=platform-dev-operators
+prod=platform-release-approvers
+for action in get sync; do
+  check_access Yes "$dev" "$action" applications demo-platform/demo-app-dev
+  check_access No "$dev" "$action" applications demo-platform/demo-app-prod
+  check_access Yes "$prod" "$action" applications demo-platform/demo-app-prod
+  check_access No "$prod" "$action" applications demo-platform/demo-app-dev
+done
+check_access No unmapped-user get applications demo-platform/demo-app-dev
+check_access No "$dev" update projects demo-platform
+check_access No "$dev" delete applications demo-platform/demo-app-dev
+check_access No "$prod" sync applications other/demo-app-prod</code></pre>
+<p>Merge only through the installation owner's configuration process. Check all policy fragments, effective default grants, project roles and actual SSO claims. Default grants cannot be revoked by a later deny. A user in both groups inherits both grants. This policy assumes separate identities. A sync permission authorizes a deployment action and does not enforce independent approval. Protect changes to source revisions and verify the approved revision before sync. Test with real non-admin accounts before retiring bootstrap access.</p>
+<h2 id="12-restricted-appproject">12. Restricted AppProject</h2>
+<p><code>demo-platform-project.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-platform
+  namespace: argocd
+spec:
+  description: Approved demo applications in a single training cluster
+  sourceRepos:
+    - https://gitlab.example.com/platform/demo-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: demo-dev
+    - server: https://kubernetes.default.svc
+      namespace: demo-test
+    - server: https://kubernetes.default.svc
+      namespace: demo-staging
+    - server: https://kubernetes.default.svc
+      namespace: demo-prod
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}</code></pre>
+<p>This matches Chapter 036. NetworkPolicy is outside the baseline and needs explicit review. The shared Project permits all four destinations. It cannot enforce that Dev goes only to <code>demo-dev</code>. Validate each Application mapping in review and CI. Separate the production Project when different authorization boundaries are required.</p>
+<p>Review source URLs, namespaces and required resource kinds before creating:</p>
+<pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f demo-platform-project.yaml
+# Run only after reviewing the result and authorizing a new Project.
+lab_kube create -n argocd -f demo-platform-project.yaml
+lab_kube get appprojects.argoproj.io demo-platform -n argocd</code></pre>
+<p>Restrict Project mutation permissions; otherwise users could modify the policy boundary itself.</p>
+<h2 id="13-gitlab-repository-connectivity">13. GitLab repository connectivity</h2>
+<p>Use an approved repository URL and <strong>read-only</strong> access for the repo-server wherever possible. For private repositories, use narrowly scoped deploy tokens or approved short-lived credentials from the enterprise secret store. Avoid embedding tokens in URLs, Helm values or Application manifests.</p>
+<p>Check repository authentication, TLS trust, DNS, proxy/egress and the actual source path when manifest generation fails. GitLab CI should promote through reviewed GitOps MRs, not through Argo CD admin credentials.</p>
+<h2 id="14-first-manual-sync-application">14. First manual-sync Application</h2>
+<p>Use the Chapter 036 layout with <code>charts/demo-app</code>, the reviewed <code>platform-common</code> dependency and <code>environments/dev/values.yaml</code> in the same checkout. Resolve the path from the chart directory. Omit <code>releaseName</code> so the Application name supplies the Helm release name and matches the instance label. Replace the example repository in both resources before any live creation.</p>
+<p><code>demo-app-dev.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-app-dev
+  namespace: argocd
+spec:
+  project: demo-platform
+  source:
+    repoURL: https://gitlab.example.com/platform/demo-gitops.git
+    targetRevision: main
+    path: charts/demo-app
+    helm:
+      valueFiles:
+        - ../../environments/dev/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev
+  syncPolicy: {}</code></pre>
+<p>Only after repository and Project approval:</p>
+<pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f demo-app-dev.yaml
+# Confirm no prior Application exists and the repository is approved.
+lab_kube create -n argocd -f demo-app-dev.yaml
+lab_kube get applications.argoproj.io demo-app-dev -n argocd</code></pre>
+<p>This defines an Application but does not enable automated sync, self-heal or prune. Perform a separately authorized manual sync only after reviewing the diff and verifying the image digest.</p>
+<p>For each remaining environment, use <code>demo-app-ENV</code>, <code>../../environments/ENV/values.yaml</code> and <code>demo-ENV</code>, replacing <code>ENV</code> consistently with <code>test</code>, <code>staging</code> or <code>prod</code>. Review the resolved commit because <code>main</code> can advance after the diff. Keep the image digest identical across a single promotion wave.</p>
+<h2 id="15-initial-sync-policy-and-deletion-safeguards">15. Initial sync policy and deletion safeguards</h2>
+<p>Under <code>spec</code>, leave <code>automated</code> absent. Namespace creation is off by default. An empty <code>automated</code> map would enable automatic sync.</p>
+<pre class="yaml" tabindex="0"><code>syncPolicy: {}</code></pre>
+<p>Before enabling automated sync, document who can approve GitOps changes, how drift is handled, which resources can be pruned, what happens when desired state becomes empty, and who authorizes emergency rollback. Review finalizers, PVC retention and cluster-scoped objects.</p>
+<p>Do not turn on prune or self-heal just to make a lab appear automatic.</p>
+<h2 id="16-read-only-validation">16. Read-only validation</h2>
+<pre class="bash" tabindex="0"><code>lab_kube get deployments,statefulsets,pods,services -n argocd
+lab_kube get applications.argoproj.io -n argocd
+lab_kube get appprojects.argoproj.io -n argocd
+lab_kube get events -n argocd --sort-by=.metadata.creationTimestamp -o custom-columns=TYPE:.type,REASON:.reason
+lab_kube get applications.argoproj.io demo-app-dev -n argocd \
+  -o custom-columns='REV:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status,OP:.status.operationState.phase,CONDITIONS:.status.conditions[*].type'</code></pre>
+<p>Record sync status and health <strong>separately</strong>. An Application can be Synced but Degraded. Check actual Deployment availability, Service EndpointSlices and application error/latency SLIs.</p>
+<h2 id="17-failure-injection-and-troubleshooting">17. Failure injection and troubleshooting</h2>
+<p>Use disposable Applications only:</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Scenario</th>
+<th>Expected symptom</th>
+<th>First check</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Invalid GitLab URL</td>
+<td>Repository fetch error</td>
+<td>Repo-server logs and DNS</td>
+<td>Restore approved URL</td>
+</tr>
+<tr class="even">
+<td>Expired deploy token</td>
+<td>Authentication error</td>
+<td>Credential expiry/scopes</td>
+<td>Rotate token</td>
+</tr>
+<tr class="odd">
+<td>Wrong Helm values path</td>
+<td>Manifest generation error</td>
+<td>Chart source layout</td>
+<td>Correct the chart-relative path</td>
+</tr>
+<tr class="even">
+<td>Destination outside the allowed list</td>
+<td>Project denies deployment</td>
+<td>Project destinations</td>
+<td>Restore approved namespace</td>
+</tr>
+<tr class="odd">
+<td>Missing CRD</td>
+<td>API resource unavailable</td>
+<td>Installed CRD inventory</td>
+<td>Correct approved installation</td>
+</tr>
+<tr class="even">
+<td>RBAC denied</td>
+<td>Kubernetes forbidden</td>
+<td>ServiceAccount bindings</td>
+<td>Review scoped permission</td>
+</tr>
+<tr class="odd">
+<td>SSO group mismatch</td>
+<td>Unauthorized UI/API</td>
+<td>Group claims and policy</td>
+<td>Fix approved mapping</td>
+</tr>
+<tr class="even">
+<td>ImagePullBackOff</td>
+<td>Pods unready, rollout may degrade</td>
+<td>Pod events and digest</td>
+<td>Restore verified image</td>
+</tr>
+<tr class="odd">
+<td>Repo-server resource pressure</td>
+<td>Slow renders/timeouts</td>
+<td>CPU/memory and logs</td>
+<td>Rightsize/scale safely</td>
+</tr>
+<tr class="even">
+<td>Controller backlog</td>
+<td>Delayed reconciliation</td>
+<td>Controller metrics and API throttling</td>
+<td>Capacity review</td>
+</tr>
+</tbody>
+</table>
+</div><p>Never simulate controller outages by deleting shared Argo CD Pods.</p>
+<h2 id="18-sre-incident-runbook">18. SRE incident runbook</h2>
+<p><strong>Scenario:</strong> Argo CD is installed, but the Dev Application cannot generate manifests.</p>
+<ol type="1">
+<li>Confirm cluster context, Application, Project, source URL and target revision.</li>
+<li>Check repo-server readiness, network/DNS, TLS trust and GitLab authentication.</li>
+<li>Verify chart path, Helm values path and locked dependencies.</li>
+<li>Reproduce offline with <code>helm dependency build</code>, <code>helm lint</code> and <code>helm template</code>.</li>
+<li>Inspect Application conditions and sanitized repo-server logs.</li>
+<li>Correct the reviewed GitOps source or credential configuration.</li>
+<li>Reconcile only after approval; verify sync, health, Pods and Service endpoints.</li>
+<li>Record root cause, timeline, recovery and preventive CI checks.</li>
+</ol>
+<p>For a production control-plane incident, preserve existing workload availability and avoid uncontrolled resource pruning.</p>
+<h2 id="19-ha-backup-monitoring-and-upgrade-readiness">19. HA, backup, monitoring and upgrade readiness</h2>
+<p>Before production adoption, assign owners for:</p>
+<ul>
+<li>Backups of declarative Applications, AppProjects, RBAC, SSO and repository configuration.</li>
+<li>Secure recovery of credentials through the enterprise secret store.</li>
+<li>CRD compatibility and supported Argo CD/Kubernetes upgrade order.</li>
+<li>HA design for server, controller, repo-server and cache.</li>
+<li>Controller reconciliation latency, queue depth, manifest generation failures and component saturation.</li>
+<li>API/SSO availability and audit logs.</li>
+<li>Restore drills that do not accidentally prune application resources.</li>
+</ul>
+<p>Do not assume downgrading the Argo CD binary also safely downgrades CRDs.</p>
+<h2 id="20-eks-aks-and-gke-operational-considerations">20. EKS, AKS and GKE operational considerations</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Concern</th>
+<th>EKS</th>
+<th>AKS</th>
+<th>GKE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Workload identity</td>
+<td>EKS Pod Identity / IRSA</td>
+<td>Microsoft Entra Workload ID</td>
+<td>Workload Identity Federation</td>
+</tr>
+<tr class="even">
+<td>Approved OCI registry</td>
+<td>ECR</td>
+<td>ACR</td>
+<td>Artifact Registry</td>
+</tr>
+<tr class="odd">
+<td>Secret source</td>
+<td>AWS Secrets Manager</td>
+<td>Azure Key Vault</td>
+<td>Google Secret Manager</td>
+</tr>
+<tr class="even">
+<td>Private networking</td>
+<td>VPC endpoints, DNS, egress</td>
+<td>VNet, DNS, egress</td>
+<td>VPC, DNS, egress</td>
+</tr>
+<tr class="odd">
+<td>Audit/monitoring</td>
+<td>CloudWatch / managed Prometheus</td>
+<td>Azure Monitor / managed Prometheus</td>
+<td>Cloud Monitoring / managed Prometheus</td>
+</tr>
+</tbody>
+</table>
+</div><p>Cloud identity grants must be scoped to actual Argo CD needs; avoid broad cloud-admin roles.</p>
+<h2 id="21-acceptance-checklist">21. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Cluster context and change approval recorded.</label></li>
+<li><label><input type="checkbox">Existing Argo CD deployment checked before installation.</label></li>
+<li><label><input type="checkbox">Approved version and artifact integrity documented.</label></li>
+<li><label><input type="checkbox">CRDs and cluster-scoped RBAC reviewed.</label></li>
+<li><label><input type="checkbox">Control-plane components healthy.</label></li>
+<li><label><input type="checkbox">UI/API access private and TLS protected.</label></li>
+<li><label><input type="checkbox">SSO, least privilege and break-glass documented.</label></li>
+<li><label><input type="checkbox">GitLab repository access uses scoped credentials.</label></li>
+<li><label><input type="checkbox">AppProject restricts repositories and destinations.</label></li>
+<li><label><input type="checkbox">Dev Application resolves the reviewed values file inside the repository.</label></li>
+<li><label><input type="checkbox">Four namespace-specific Application design reviewed.</label></li>
+<li><label><input type="checkbox">Manual sync policy and deletion safeguards documented.</label></li>
+<li><label><input type="checkbox">Read-only validation and failure tests captured.</label></li>
+<li><label><input type="checkbox">Monitoring, backup and upgrade owners assigned.</label></li>
+</ul>
+<h2 id="22-evidence-worksheet">22. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 037 — ARGO CD INSTALLATION
+Date:
+Operator/reviewer:
+Cluster/context:
+Kubernetes version:
+Approved Argo CD version:
+Installation method:
+Manifest/chart integrity evidence:
+Change ID:
+Namespace inventory:
+CRD inventory:
+RBAC and ClusterRoleBinding review:
+Component readiness:
+SSO group mapping:
+Unauthorized-access test:
+GitLab repository authentication:
+AppProject policy:
+Dev Application sync/health:
+Image digest:
+Prune/self-heal policy:
+Monitoring and backup owner:
+Failure tests:
+Recovery evidence:
+Decision: PASS / NOT READY / NOT TESTED</code></pre>
+<h2 id="23-knowledge-checks">23. Knowledge checks</h2>
+<ol type="1">
+<li>Why can an Argo CD installation affect cluster-scoped resources?</li>
+<li>What is the difference between Argo CD RBAC and Kubernetes RBAC?</li>
+<li>Why is a pinned release preferable to a <code>latest</code> manifest?</li>
+<li>Why should bootstrap access use a private route?</li>
+<li>What does an AppProject restrict?</li>
+<li>Why is a read-only GitLab token preferred for repository fetching?</li>
+<li>Why does defining an Application not necessarily deploy it?</li>
+<li>Why start with manual sync and pruning disabled?</li>
+<li>How would you diagnose a manifest-generation error?</li>
+<li>What must be backed up before an Argo CD upgrade?</li>
+</ol>
+<h2 id="24-completion">24. Completion</h2>
+<p><strong>Pass:</strong> The operator can inspect or safely install an approved pinned Argo CD release, audit RBAC/CRDs, define a restricted AppProject, connect a trusted GitLab source, and prepare a manual-sync Dev Application with evidence and recovery procedures.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/getting_started/">Getting started and server-side apply</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/installation/">Installation choices</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">Argo CD RBAC</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_admin_settings_rbac_can/">RBAC permission checks</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_admin_settings_rbac_validate/">RBAC validation</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Projects</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Helm rendering and release names</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/">User management</a></li>
+</ul>
+<hr>
+<p><a href="036-argocd-architecture-gitops-reconciliation-core-components.html">← Previous · 036</a> · <a href="../index.html">GitOps index</a> · <a href="038-argocd-cli-ui-authentication-repository-connectivity.html">Next · 038 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md">Markdown source</a></footer></main></div></body></html>

@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 047 — Argo CD High Availability, Scaling and Production Resilience</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-reference-architecture-and-availability-model">2. Reference architecture and availability model</a><a href="#3-prerequisites-and-baseline-capture">3. Prerequisites and baseline capture</a><a href="#4-render-a-versioned-ha-baseline">4. Render a versioned HA baseline</a><a href="#5-replica-placement-disruption-budgets-and-capacity">5. Replica placement, disruption budgets and capacity</a><a href="#6-controller-sharding-and-reconciliation-performance">6. Controller sharding and reconciliation performance</a><a href="#7-repository-server-scaling-and-manifest-generation">7. Repository server scaling and manifest generation</a><a href="#8-redis-authentication-and-dependency-resilience">8. Redis, authentication and dependency resilience</a><a href="#9-hands-on-lab-a--measure-a-single-api-server-eviction">9. Hands-on lab A — Measure a single API server eviction</a><a href="#10-hands-on-lab-b--reconciliation-backlog-and-recovery">10. Hands-on lab B — Reconciliation backlog and recovery</a><a href="#11-hands-on-lab-c--safe-node-drain">11. Hands-on lab C — Safe node drain</a><a href="#12-observability-dashboards-and-alerts">12. Observability, dashboards and alerts</a><a href="#13-troubleshooting-matrix--ten-production-scenarios">13. Troubleshooting matrix — ten production scenarios</a><a href="#14-production-runbook--argo-cd-control-plane-degradation">14. Production runbook — Argo CD control-plane degradation</a><a href="#15-rollback-disaster-recovery-and-configuration-protection">15. Rollback, disaster recovery and configuration protection</a><a href="#16-acceptance-checklist">16. Acceptance checklist</a><a href="#17-knowledge-check">17. Knowledge check</a><a href="#18-references">18. References</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-047--argo-cd-high-availability-scaling-and-production-resilience">Chapter 047 — Argo CD High Availability, Scaling and Production Resilience</h1>
+<p><strong>Track:</strong> GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series<br>
+<strong>Part 10:</strong> Argo CD Security, Multi-Tenancy and High Availability<br>
+<strong>Chapter:</strong> 047 / 100<br>
+<strong>Audience:</strong> Platform Engineers, Kubernetes Administrators, SREs, DevSecOps Engineers</p>
+<blockquote>
+<p><strong>Safety:</strong> Run failure injection only in a disposable staging cluster with a tested recovery path. Never delete production Redis, Argo CD application state, or cluster credentials as a resilience experiment.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By the end of this chapter, you can:</p>
+<ol type="1">
+<li>Explain the availability boundaries of the Argo CD API server, application controller, repository server, Redis, ApplicationSet controller, and Dex or external OIDC.</li>
+<li>Render a versioned HA configuration and verify replica placement, readiness, disruption budgets and dependencies.</li>
+<li>Capacity-plan reconciliation and manifest generation without indiscriminately raising concurrency.</li>
+<li>Troubleshoot repository timeouts, controller backlog, API failures, OOMKills, and Redis outages.</li>
+<li>Perform controlled staging failure tests and validate recovery using measurable acceptance criteria.</li>
+<li>Design GitOps recovery so that cluster workloads continue serving while the control plane is unavailable.</li>
+</ol>
+<h2 id="2-reference-architecture-and-availability-model">2. Reference architecture and availability model</h2>
+<p>The ApplicationSet controller generates Applications. The application controller compares desired manifests from repo-server with live state from the Kubernetes API. The API server serves the UI and CLI. Authentication can use an external provider directly or through Dex. Monitor those paths separately from the HTTP requests reaching your application.</p>
+<p>Argo CD is a <strong>reconciliation control plane</strong>, not an application data plane. If Argo CD is unavailable, already-running workloads generally keep serving traffic; new GitOps changes, drift correction and sync operations may be delayed. This is not a guarantee of application availability: workloads can still fail independently, and Argo CD-managed automation may be required to repair them.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Availability concern</th>
+<th>Primary operational signal</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>argocd-server</code></td>
+<td>API/UI access, authentication, CLI operations</td>
+<td>API success rate, latency, ready replicas</td>
+</tr>
+<tr class="even">
+<td><code>argocd-repo-server</code></td>
+<td>Git/Helm/Kustomize manifest generation</td>
+<td>Generation latency/errors, CPU, memory</td>
+</tr>
+<tr class="odd">
+<td><code>argocd-application-controller</code></td>
+<td>Cluster reconciliation and application state</td>
+<td>Queue backlog, reconciliation duration, errors</td>
+</tr>
+<tr class="even">
+<td>Redis</td>
+<td>Transient cache/coordination dependency</td>
+<td>Availability, failover, connection errors</td>
+</tr>
+<tr class="odd">
+<td>ApplicationSet controller</td>
+<td>Application generation and lifecycle</td>
+<td>Generator errors, controller availability</td>
+</tr>
+<tr class="even">
+<td>Dex / external OIDC</td>
+<td>User authentication</td>
+<td>Login failures, provider reachability</td>
+</tr>
+<tr class="odd">
+<td>Kubernetes API / etcd</td>
+<td>Cluster state and deployment operations</td>
+<td>API latency, 429/5xx, connectivity</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Critical distinction:</strong> Multiple controller pods do not automatically mean all replicas actively reconcile every application. HA sharding, leadership and behavior depend on the installed Argo CD version and configuration. Validate effective distribution in metrics and logs.</p>
+<h2 id="3-prerequisites-and-baseline-capture">3. Prerequisites and baseline capture</h2>
+<p>Use a disposable non-production cluster and a dedicated change record. Use Bash, jq, Helm, kubectl, the Argo CD CLI and a metrics stack. For live commands use the verified <code>lab_kube</code> and <code>lab_argo</code> helpers from <a href="../08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">Chapter 038</a>. Confirm the CLI endpoint and Kubernetes context identify the same authorized installation. Use a private terminal. Do not export raw values, ConfigMaps, rendered Secrets or unsanitized logs.</p>
+<pre class="bash" tabindex="0"><code>lab_kube get nodes -L topology.kubernetes.io/zone
+lab_kube -n argocd get deploy,sts,pods -o wide
+lab_kube -n argocd get pdb,svc,ingress
+lab_kube -n argocd get applications.argoproj.io,applicationsets.argoproj.io
+lab_argo version
+helm --kube-context "$ctx" -n argocd list</code></pre>
+<p>Record the authoritative installation owner, release and image versions, replica counts, resource requests/limits, node and zone placement, restarts, utilization, Application count and reconcile latency. Record time, baseline duration, expected traffic, acceptable errors, recovery deadline and abort conditions before any drill. A missing Helm release can mean a different deployment owner.</p>
+<h2 id="4-render-a-versioned-ha-baseline">4. Render a versioned HA baseline</h2>
+<p>Use the community Argo Helm chart <code>argo-cd</code> <strong>10.20.14</strong>, which declares Argo CD <strong>v3.6.7</strong> and Redis HA subchart <strong>4.38.0</strong>. These versions identify the exercise. Review support and security advisories before adoption. Use a private workspace. The digest below comes from the chart index. It checks downloaded bytes against this example and does not independently authenticate the publisher.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+work=$(mktemp -d)
+cd "$work"
+chart=argo-cd-10.20.14.tgz
+curl -fsSL "https://github.com/argoproj/argo-helm/releases/download/argo-cd-10.20.14/$chart" -o "$chart"
+echo "7968492da54e6185dfcdb87d51b15cea29b8a07025e263111d20bc77a2e5fb43  $chart" | sha256sum -c -
+helm show chart "$chart"
+helm show values "$chart" &gt; upstream-values.yaml</code></pre>
+<p>Save as <code>argocd-ha-values.yaml</code> in that directory. Keep the existing secure installation and its ownership separate from this render exercise.</p>
+<pre class="yaml" tabindex="0"><code>global:
+  affinity:
+    podAntiAffinity: hard
+configs:
+  params:
+    applicationsetcontroller.enable.leader.election: "true"
+server:
+  replicas: 2
+  pdb: {enabled: true, minAvailable: 1}
+repoServer:
+  replicas: 2
+  pdb: {enabled: true, minAvailable: 1}
+controller:
+  replicas: 1
+applicationSet:
+  replicas: 2
+  pdb: {enabled: true, minAvailable: 1}
+redis-ha:
+  enabled: true
+  replicas: 3
+  podDisruptionBudget: {minAvailable: 2}
+  haproxy:
+    enabled: true
+    replicas: 3
+    podDisruptionBudget: {minAvailable: 2}</code></pre>
+<pre class="bash" tabindex="0"><code>helm template argocd "$chart" --namespace argocd --kube-version 1.34.1 \
+  -f argocd-ha-values.yaml &gt; rendered-argocd.yaml</code></pre>
+<p>The Kubernetes version here selects Helm rendering capabilities. Render again for the actual target. Inspect the following resources and confirm each budget matches only its intended Pod labels.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th style="text-align: right;">Replicas</th>
+<th style="text-align: right;">PDB minimum available</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>API server</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td>Repo-server</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="odd">
+<td>ApplicationSet controller</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td>Redis HA server with Sentinel</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr class="odd">
+<td>HAProxy</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+</tr>
+</tbody>
+</table>
+</div><p>Verify the ApplicationSet leader-election key in <code>argocd-cmd-params-cm</code> and the corresponding container environment reference. Check the live Lease and leader transitions separately. The application controller, Dex and notifications controller each remain singletons in this render. Expect a reconciliation gap during application-controller replacement. A Dex outage can affect logins when Dex is used. This baseline only adds redundancy to the listed components.</p>
+<p>The required hostname anti-affinity needs at least three eligible nodes for the three-member groups. Plan for a fourth eligible node or equivalent capacity to restore all three replicas during a drain. Verify zone spread separately. Review rollout surge capacity, resource settings, ingress, TLS, SSO, RBAC, NetworkPolicies, CRDs, secret delivery and bootstrap recovery before deployment. Keep renders private.</p>
+<p>For a new approved installation have the platform owner merge the reviewed overlay into the complete site values and render again. Follow that owner's installation process. Never use this partial overlay as the entire configuration for an existing instance. For an existing GitOps-managed installation change its authoritative repository. Confirm admission, readiness, recovery access and actual placement before proceeding.</p>
+<h2 id="5-replica-placement-disruption-budgets-and-capacity">5. Replica placement, disruption budgets and capacity</h2>
+<p>A PodDisruptionBudget limits voluntary disruptions through the Eviction API. It cannot prevent node failure, direct Pod deletion or a workload controller rolling its own update. A budget allowing one eviction does not certify service availability.</p>
+<ul>
+<li>Spread replicas across nodes and, where possible, availability zones using topology spread constraints or pod anti-affinity.</li>
+<li>Set realistic CPU/memory requests to prevent resource starvation; avoid limits that cause repeated OOMKills during manifest generation.</li>
+<li>Add PodDisruptionBudgets for components with safe redundant replicas; verify PDB selectors match the actual chart labels.</li>
+<li>Keep sufficient spare node capacity to survive one node/zone failure.</li>
+<li>Ensure ingress/load balancers, DNS, external identity, Git providers and Kubernetes API access do not remain single points of failure.</li>
+<li>For controllers, confirm sharding is working before assuming a two-pod installation doubles throughput.</li>
+</ul>
+<pre class="bash" tabindex="0"><code>lab_kube -n argocd get pods -o wide
+lab_kube -n argocd get pdb -o wide
+lab_kube -n argocd describe pdb
+lab_kube -n argocd top pods
+lab_kube top nodes
+lab_kube -n argocd get events --sort-by=.lastTimestamp | tail -30</code></pre>
+<p>The top commands need the metrics API. Compare time series over the full exercise because snapshots can miss peaks.</p>
+<p><strong>Sizing approach:</strong> measure application count, resource count, average manifest generation duration, Git refresh rate, reconciliation duration and peak bursts. Scale one bottleneck at a time and compare pre/post metrics. Avoid unbounded parallelism, which can overload Git servers and Kubernetes API servers.</p>
+<h2 id="6-controller-sharding-and-reconciliation-performance">6. Controller sharding and reconciliation performance</h2>
+<p>The application controller can become constrained by cluster/API latency, large application resource trees, expensive diff operations or an uneven workload distribution.</p>
+<p>The standard StatefulSet distributes destination <strong>clusters</strong> across shards. The four training namespaces use a single destination cluster. Raising replicas to two will not divide those four Applications evenly. In static mode verify <code>ARGOCD_CONTROLLER_REPLICAS</code> matches the StatefulSet replica count. Shards are not interchangeable hot standbys. Do not infer automatic redistribution from the replica count. Check the exact distribution mode, algorithm and cluster assignments.</p>
+<pre class="bash" tabindex="0"><code>lab_kube -n argocd get sts,deploy
+lab_kube -n argocd get pods -l app.kubernetes.io/name=argocd-application-controller -o wide
+lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-application-controller \
+  --prefix --since=30m --tail=100
+lab_argo app list</code></pre>
+<p>These selectors assume the rendered chart labels. Check Pod count, permissions and ownership before interpreting empty results. Collect bounded logs from each replica privately. Compare queue age and throughput with Kubernetes API throttling, resource-tree size, Git latency and credential failures. A rough capacity estimate is arrival rate times mean active processing time. For example, 12 comparisons per second at 0.5 worker-seconds each consume six workers on average before bursts or retries. Measure status and sync operations separately.</p>
+<p>Tune reconciliation intervals and parallelism only with measured evidence and version-specific documentation. Back off aggressively if the Kubernetes API returns 429 responses or latency rises.</p>
+<h2 id="7-repository-server-scaling-and-manifest-generation">7. Repository server scaling and manifest generation</h2>
+<p>The repository server is sensitive to Helm dependency resolution, Kustomize processing, plugins, large repositories and concurrent generation requests.</p>
+<pre class="bash" tabindex="0"><code>lab_kube -n argocd get deploy argocd-repo-server
+lab_kube -n argocd top pods -l app.kubernetes.io/name=argocd-repo-server
+lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-repo-server --prefix --since=30m --tail=300
+lab_argo repo list</code></pre>
+<p>When generation slows, compare request rate, p95/p99 latency, pod CPU/memory, OOM events and upstream Git response times. Avoid unsafe plugin execution and ensure custom plugins are sandboxed and resource-limited. Prefer immutable revisions and cached dependencies where appropriate. Scale repo-server replicas only after validating memory headroom and upstream rate limits.</p>
+<h2 id="8-redis-authentication-and-dependency-resilience">8. Redis, authentication and dependency resilience</h2>
+<p>Redis HA requires a supported topology and a verified failover process. A Redis HA deployment is not equivalent to a zero-interruption guarantee: transient connection failures may occur during failover.</p>
+<pre class="bash" tabindex="0"><code>lab_kube -n argocd get pods | grep -E 'redis|dex|server'
+lab_kube -n argocd get endpointslices
+lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-server --prefix --since=20m --tail=200</code></pre>
+<p>Avoid destructive Redis tests in production. During a Redis incident, first confirm endpoint readiness, DNS, authentication configuration and network policies. For SSO incidents, isolate external IdP failures from Argo CD server failures; verify token lifetimes and clock synchronization without exposing secrets.</p>
+<h2 id="9-hands-on-lab-a--measure-a-single-api-server-eviction">9. Hands-on lab A — Measure a single API server eviction</h2>
+<p>Use an approved disposable installation with the exact section 4 release names. A planned eviction tests graceful disruption. Abrupt loss of a node requires separate evidence. Start continuous independent probes before the change. Exercise the normal authenticated ingress route, not a port-forward to the selected Pod. Separately monitor workload HTTP success and latency. Record UTC times, interval, request deadline, sample counts, failures and longest consecutive failure interval. A sampling gap is unknown availability.</p>
+<p>Check that both server and repo-server replicas are Ready on different nodes within each pair, the server budget selects both, the Deployment is stable, and there are no concurrent disruptions. Require spare capacity and a tested recovery route. Use a dedicated Bash session with the verified helpers.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+selector='app.kubernetes.io/name=argocd-server,app.kubernetes.io/instance=argocd'
+lab_kube -n argocd get pods -l "$selector" -o wide
+lab_kube -n argocd get pdb argocd-server
+lab_kube -n argocd get endpointslices -l kubernetes.io/service-name=argocd-server
+read -r -p "Reviewed server Pod name: " pod
+[[ "$pod" =~ ^argocd-server-[a-z0-9]+-[a-z0-9]+$ ]] || exit 1
+server_uid() {
+  lab_kube -n argocd get pods -l "$selector" -o json |
+    jq -er --arg pod "$pod" '
+      .items | select(length == 2) |
+      select(all(.[]; .metadata.deletionTimestamp == null and
+        .spec.nodeName != null and
+        any(.status.conditions[]?; .type == "Ready" and .status == "True"))) |
+      select((map(.spec.nodeName) | unique | length) == 2) |
+      .[] | select(.metadata.name == $pod) | .metadata.uid | select(length &gt; 0)'
+}
+uid=$(server_uid)
+lab_kube -n argocd get pod "$pod" -o jsonpath='{.metadata.ownerReferences}{"\n"}'</code></pre>
+<p>Verify the Pod's controller is a ReplicaSet owned by the approved server Deployment. Stop on mismatch. Only after approval for this specific Pod, submit one UID-guarded eviction through the Eviction API. The budget can change between checks. Never substitute a direct delete if refused.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Retype the approved Pod name to evict: " confirm
+[[ "$confirm" == "$pod" &amp;&amp; -n "$uid" ]] || exit 1
+current=$(server_uid)
+[[ "$current" == "$uid" ]] || exit 1
+lab_kube -n argocd get pdb argocd-server -o json |
+  jq -e '.status.observedGeneration == .metadata.generation and
+         .status.expectedPods == 2 and .status.currentHealthy == 2 and
+         .status.disruptionsAllowed &gt;= 1' &gt;/dev/null
+jq -n --arg name "$pod" --arg uid "$uid" '
+  {apiVersion:"policy/v1",kind:"Eviction",
+   metadata:{name:$name,namespace:"argocd"},deleteOptions:{preconditions:{uid:$uid}}}' |
+  lab_kube create --raw "/api/v1/namespaces/argocd/pods/$pod/eviction" -f -</code></pre>
+<p>On rejection or timeout inspect actual state before any further action. Wait for the old UID to disappear and verify two non-terminating Ready replicas on distinct nodes, including a new UID. Check ready Service endpoints and PDB recovery. Deployment rollout status alone can return before replacement. Stop on any missed objective. Do not proceed to another component until the agreed observation window has passed. Record API and workload results separately. This drill does not exercise Redis or repo-server failover.</p>
+<h2 id="10-hands-on-lab-b--reconciliation-backlog-and-recovery">10. Hands-on lab B — Reconciliation backlog and recovery</h2>
+<p>Use the <a href="../09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">Chapter 045</a> multi-source lab only after an independently approved Staging deployment. The Application is <code>demo-app-staging</code>. Its namespace is <code>demo-staging</code>. Require a healthy, synchronized baseline and a dedicated dependency endpoint with no shared consumers. If the values repository is shared across environments, use an isolated copy of the lab or keep the exercise tabletop.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+app=demo-app-staging
+read -r -p "Approved values commit: " rev
+[[ "$rev" =~ ^[0-9a-f]{40}$ &amp;&amp; ! "$rev" =~ ^0{40}$ ]] || exit 1
+check_staging() {
+  lab_argo app get "$app" --app-namespace argocd --hard-refresh --timeout 60 -o json |
+    jq -e --arg rev "$rev" '
+      .metadata.name == "demo-app-staging" and .metadata.namespace == "argocd" and
+      .spec.project == "demo-platform" and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-staging"} and
+      (.spec.sources | length) == 2 and .spec.sources[0].chart == "demo-app" and
+      .spec.sources[0].targetRevision == "0.1.0" and
+      .spec.sources[0].helm.valueFiles == ["$values/environments/staging/values.yaml"] and
+      .spec.sources[1].ref == "values" and .spec.sources[1].targetRevision == $rev and
+      .spec.syncPolicy.automated == null and .operation == null and
+      .status.sync.revisions == ["0.1.0",$rev] and
+      .status.sync.status == "Synced" and .status.health.status == "Healthy" and
+      .status.operationState.phase == "Succeeded" and
+      .status.operationState.syncResult.revisions == ["0.1.0",$rev] and
+      ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0'
+}
+check_staging</code></pre>
+<p>Verify the full sources, owner, deployed image, endpoints and HTTP behavior against the release evidence. The check assumes the last successful operation deployed this exact pair. Later comparisons can advance without a deployment. Investigate discrepancies instead of syncing merely to satisfy the test.</p>
+<ol type="1">
+<li>Record the last comparison timestamp, queue depth, oldest pending item, error rate and usable throughput.</li>
+<li>Have the lab owner briefly interrupt only the dedicated endpoint with a prearranged automatic restoration deadline and independent recovery access. Keep the revision pair unchanged. Never alter shared credentials or deny all repo-server egress.</li>
+<li>Request one controlled refresh and verify a new fetch attempt and corresponding comparison error. Cached success or an unrelated failure leaves fault coverage unproven. Do not loop hard refreshes.</li>
+<li>Restore access immediately at the abort threshold or planned deadline, even if observation fails. Confirm restoration independently. Re-run <code>check_staging</code> after reconciliation and verify a fresh comparison after restoration, healthy workload traffic and return to the measured queue baseline.</li>
+<li>Record time from restoration to sustained recovery. One Application can illustrate dependency recovery. Only claim backlog recovery if a measured queue actually grew and drained.</li>
+</ol>
+<h2 id="11-hands-on-lab-c--safe-node-drain">11. Hands-on lab C — Safe node drain</h2>
+<p>A drain affects every namespace on the node. Require an exclusively disposable node, approval from affected owners, spare capacity, healthy dependencies and an independent recovery operator. Review disruption budgets, local storage, singleton controllers, scheduling constraints and the original schedulability state. Stop if the node was already cordoned.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+read -r -p "Approved disposable node: " node
+[[ "$node" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || exit 1
+node_uid=$(lab_kube get node "$node" -o json |
+  jq -er 'select(.spec.unschedulable != true) | .metadata.uid')
+lab_kube get pods -A --field-selector "spec.nodeName=$node" -o wide
+lab_kube get pdb -A
+lab_kube drain "$node" --ignore-daemonsets --dry-run=server --timeout=10m</code></pre>
+<p>Dry run cannot prove rescheduling. The conservative command may refuse Pods with <code>emptyDir</code>, including Argo CD caches. Treat refusal as a stop. Have the owner assess data loss and recovery separately. Do not force deletion, bypass budgets or automatically consent to local data loss.</p>
+<p>After an independent go decision and a fresh placement check, keep a separate management session available. Run only on the reviewed node.</p>
+<pre class="bash" tabindex="0"><code>read -r -p "Retype approved node to drain: " confirm
+[[ "$confirm" == "$node" &amp;&amp; -n "$node_uid" ]] || exit 1
+current=$(lab_kube get node "$node" -o json |
+  jq -er 'select(.spec.unschedulable != true) | .metadata.uid')
+[[ "$current" == "$node_uid" ]] || exit 1
+lab_kube drain "$node" --ignore-daemonsets --timeout=10m</code></pre>
+<p>Even a failed or interrupted drain can leave a node cordoned and some Pods evicted. Inspect Pod placement, API availability, controller recovery, quorum and workloads on every exit path. Once the node is healthy and the owner authorizes return to service, confirm the UID and that this drill owns the cordon. Restore only the originally schedulable node.</p>
+<pre class="bash" tabindex="0"><code>current=$(lab_kube get node "$node" -o json |
+  jq -er 'select(.spec.unschedulable == true and
+    any(.status.conditions[]?; .type == "Ready" and .status == "True")) | .metadata.uid')
+[[ -n "$node_uid" &amp;&amp; "$current" == "$node_uid" ]] || exit 1
+lab_kube uncordon "$node"
+lab_kube get node "$node"</code></pre>
+<p>Confirm no unresolved Pending Pods and reassess spread and disruption allowances. Uncordoning does not move existing Pods back. Hand off any unresolved cordon explicitly.</p>
+<h2 id="12-observability-dashboards-and-alerts">12. Observability, dashboards and alerts</h2>
+<p>Collect component metrics using the pinned release's ServiceMonitor or scrape configuration. Verify actual metric names from <code>/metrics</code> before deploying rules, since metric availability varies by release.</p>
+<p>Suggested dashboard panels:</p>
+<ul>
+<li>Ready vs desired replicas by component and node/zone.</li>
+<li>Application sync/health state, reconcile duration and reconcile error rate.</li>
+<li>Repo-server manifest generation latency and errors.</li>
+<li>API request latency and 5xx rate.</li>
+<li>Pod CPU, memory, OOMKills, restarts and throttling.</li>
+<li>Redis health and failover events.</li>
+<li>Git provider and Kubernetes API availability, latency and throttling.</li>
+</ul>
+<p><strong>Illustrative alert conditions (calibrate against baseline):</strong></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Condition</th>
+<th>Suggested severity</th>
+<th>First response</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>No ready Argo CD API server for 5 min</td>
+<td>Critical</td>
+<td>Check ingress, pods, DNS and authentication</td>
+</tr>
+<tr class="even">
+<td>Controller reconciliation backlog persistently increasing</td>
+<td>Warning</td>
+<td>Check API throttling, Git and controller load</td>
+</tr>
+<tr class="odd">
+<td>Repo-server generation errors above baseline for 10 min</td>
+<td>Warning</td>
+<td>Inspect Git connectivity, memory and plugins</td>
+</tr>
+<tr class="even">
+<td>All replicas scheduled on one node or zone</td>
+<td>Warning</td>
+<td>Review topology spread and capacity</td>
+</tr>
+<tr class="odd">
+<td>Sustained application OutOfSync after approved release</td>
+<td>Warning</td>
+<td>Verify revision, sync policy and deployment errors</td>
+</tr>
+</tbody>
+</table>
+</div><p>Avoid paging solely because an intentionally paused or manually synced application is OutOfSync. Scope alerts to production-critical applications and agreed SLOs.</p>
+<h2 id="13-troubleshooting-matrix--ten-production-scenarios">13. Troubleshooting matrix — ten production scenarios</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Symptom</th>
+<th>Likely causes</th>
+<th>Checks</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Argo CD UI returns 502/503</td>
+<td>Ingress, service endpoints, server pods</td>
+<td><code>get ingress,svc,endpointslices,pods</code></td>
+<td>Restore server readiness/ingress</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Login loops or OIDC errors</td>
+<td>IdP outage, callback mismatch, clock skew</td>
+<td>Server/Dex logs, redirect configuration</td>
+<td>Restore IdP path/config; never disable auth as workaround</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Apps remain Unknown</td>
+<td>Controller unavailable, cluster credential/API issue</td>
+<td>Controller logs, cluster status</td>
+<td>Repair controller or API connectivity</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Sync takes unusually long</td>
+<td>API throttling, large diff, hooks</td>
+<td>Events, controller metrics, app operations</td>
+<td>Reduce load, fix blocking hooks</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>Repo-server OOMKilled</td>
+<td>Large Helm/Kustomize renders, insufficient memory</td>
+<td><code>describe pod</code>, prior logs, metrics</td>
+<td>Right-size and optimize manifests</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>Manifest generation timeout</td>
+<td>Git latency, DNS, plugin hang</td>
+<td>Repo-server logs, DNS/network checks</td>
+<td>Restore dependency or fix plugin</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Reconciliation uneven across controllers</td>
+<td>Shard imbalance/misconfiguration</td>
+<td>Pod logs, per-shard app counts</td>
+<td>Review version-supported sharding</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>Redis connection errors</td>
+<td>Failover, endpoint/DNS issue, auth</td>
+<td>Redis health, endpoints, server logs</td>
+<td>Restore supported Redis HA path</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>Pod evictions during node maintenance</td>
+<td>PDB mismatch, no spare capacity</td>
+<td>PDB, scheduling events</td>
+<td>Restore headroom and replica spread</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>ApplicationSet apps stop updating</td>
+<td>Generator API errors, controller outage</td>
+<td>ApplicationSet status, logs</td>
+<td>Repair generator dependency/controller</td>
+</tr>
+</tbody>
+</table>
+</div><p>For every incident, record detection time, customer impact, first failing dependency, mitigating action, recovery verification and prevention owner.</p>
+<h2 id="14-production-runbook--argo-cd-control-plane-degradation">14. Production runbook — Argo CD control-plane degradation</h2>
+<p><strong>Trigger:</strong> Argo CD UI/API errors, widespread Unknown applications, failed manifest generation or sustained reconciliation backlog.</p>
+<p><strong>Triage (first 10 minutes)</strong></p>
+<pre class="bash" tabindex="0"><code>lab_kube -n argocd get pods -o wide
+lab_kube -n argocd get deploy,sts,pdb
+lab_kube -n argocd get events --sort-by=.lastTimestamp | tail -40
+lab_kube -n argocd top pods
+lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-server --prefix --since=15m --tail=200
+lab_kube -n argocd logs -l app.kubernetes.io/name=argocd-repo-server --prefix --since=15m --tail=200</code></pre>
+<p><strong>Containment:</strong> pause nonessential GitOps promotions and avoid repeated manual sync attempts that increase load. Preserve currently healthy workloads. Do not delete Application CRs, credentials or Redis state to force recovery.</p>
+<p><strong>Diagnosis:</strong> separate API access, manifest generation, reconciliation, identity, Redis, Git provider and Kubernetes API faults. Confirm whether customer-serving workloads are actually impacted.</p>
+<p><strong>Recovery:</strong> restore the failed dependency, roll back the last reviewed configuration change, or restore capacity. Prefer the deployment's authoritative GitOps/Helm process. If Argo CD cannot manage itself, follow the documented bootstrap break-glass procedure with approval and audit logging.</p>
+<p><strong>Validation:</strong> check ready replicas, component error rate, application revision/sync/health, controller backlog and a separately authorized canary sync. Close only after stable observation over the incident's agreed monitoring window.</p>
+<h2 id="15-rollback-disaster-recovery-and-configuration-protection">15. Rollback, disaster recovery and configuration protection</h2>
+<p>Back up and version <strong>declarative configuration</strong>, including external dependencies.</p>
+<ul>
+<li>Argo CD Helm values or installation manifests and exact chart version.</li>
+<li>AppProjects, Applications and ApplicationSets.</li>
+<li>RBAC/SSO configuration, repository/cluster registration process and secret references.</li>
+<li>External secret recovery procedures and credential rotation.</li>
+<li>Bootstrap repository and instructions for re-establishing Argo CD without relying on Argo CD itself.</li>
+</ul>
+<p>For a Helm-owned release only, confirm the context and release name before inspecting history. Keep full release values in the approved protected backup system.</p>
+<pre class="bash" tabindex="0"><code>helm --kube-context "$ctx" -n argocd history argocd
+lab_kube -n argocd get deploy,sts -o wide</code></pre>
+<p>Have the release owner select a known-good revision, verify image availability and review CRD compatibility, migrations, Redis topology and credentials. Follow the version-specific rollback procedure. Helm history cannot reverse every external change. For GitOps ownership use an approved revert in the authoritative repository and verify the resulting live revision. A Helm rollback of the control plane does not roll back its managed Applications.</p>
+<p>Test restoration in an isolated environment with no access to production targets. Restore bootstrap identities, compatible CRDs, controllers, configuration and Project restrictions before allowing application reconciliation. Review automatic sync and pruning before restoring parents. Verify generated inventory, source access, comparisons and an approved canary. Record recovery time and the age of the newest recoverable configuration against the agreed RTO and RPO.</p>
+<h2 id="16-acceptance-checklist">16. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Argo CD components and dependency inventory documented.</label></li>
+<li><label><input type="checkbox">Version-pinned installation and upgrade/rollback procedure tested.</label></li>
+<li><label><input type="checkbox">Replica placement survives the agreed node failure scenario.</label></li>
+<li><label><input type="checkbox">PDBs and capacity allow safe planned maintenance.</label></li>
+<li><label><input type="checkbox">Controller sharding behavior verified for the installed release.</label></li>
+<li><label><input type="checkbox">Repo-server performance baseline and alert thresholds established.</label></li>
+<li><label><input type="checkbox">Git, Kubernetes API, Redis and IdP dependencies monitored.</label></li>
+<li><label><input type="checkbox">Staging pod-failure and node-drain exercises completed with timings.</label></li>
+<li><label><input type="checkbox">GitOps reconciliation recovers after dependency restoration.</label></li>
+<li><label><input type="checkbox">Application-serving impact distinguished from control-plane impact.</label></li>
+<li><label><input type="checkbox">Break-glass bootstrap and credential recovery runbook reviewed.</label></li>
+<li><label><input type="checkbox">Evidence, change ticket, owners and follow-up actions recorded.</label></li>
+</ul>
+<p>Record each drill as <strong>PASS</strong>, <strong>FAIL</strong> or <strong>NOT TESTED</strong>, with the actual observation window, success counts, failed requests, longest gap, recovery duration and remaining risks. Configuration rendering alone cannot pass a live drill.</p>
+<h2 id="17-knowledge-check">17. Knowledge check</h2>
+<ol type="1">
+<li>Why do healthy Kubernetes workloads usually continue serving during an Argo CD outage?</li>
+<li>Why can adding application-controller replicas fail to improve reconciliation throughput?</li>
+<li>What signals distinguish repo-server saturation from Git provider latency?</li>
+<li>Why is replica count alone insufficient to guarantee high availability?</li>
+<li>What must be verified before a node-drain experiment?</li>
+<li>Why should Argo CD bootstrap recovery not depend solely on the same Argo CD instance?</li>
+<li>What is the difference between application health and successful synchronization to the intended Git revision?</li>
+<li>Which risks remain after a Helm rollback?</li>
+</ol>
+<h2 id="18-references">18. References</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/">Argo CD operator manual</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">Argo CD high availability</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD metrics</a></li>
+<li><a href="https://github.com/argoproj/argo-helm">Argo Helm chart repository</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://github.com/argoproj/argo-helm/tree/argo-cd-10.20.14/charts/argo-cd">Chart 10.20.14 source and values</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/">Kubernetes Eviction API</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/">Safely drain a node</a></li>
+</ul>
+<hr>
+<p><a href="046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.html">← Previous · 046</a> · <a href="../index.html">GitOps index</a> · <a href="048-argocd-security-hardening-auditability-operational-governance.html">Next · 048 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.md">Markdown source</a></footer></main></div></body></html>

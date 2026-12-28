@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 034 — Helm Release Lifecycle, Upgrades, Rollbacks and Production Troubleshooting</title><link rel="stylesheet" href="../style.css"></head>
+<body><header><nav><a href="../../index.html">Platform Engineering</a>
+<a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
+<a href="../../openshift/">OpenShift</a></nav></header>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-helm-release-lifecycle-architecture">2. Helm release lifecycle architecture</a><a href="#3-command-reference">3. Command reference</a><a href="#4-lab-topology-and-safeguards">4. Lab topology and safeguards</a><a href="#5-prepare-release-artifacts">5. Prepare release artifacts</a><a href="#6-lab-a--preflight-and-dry-run-validation">6. Lab A — Preflight and dry-run validation</a><a href="#7-lab-b--install-and-inspect-a-release">7. Lab B — Install and inspect a release</a><a href="#8-lab-c--release-metadata-and-history">8. Lab C — Release metadata and history</a><a href="#9-lab-d--safe-configuration-upgrade">9. Lab D — Safe configuration upgrade</a><a href="#10-understand-helm-upgrade-flags">10. Understand Helm upgrade flags</a><a href="#11-lab-e--failure-injection-broken-readiness">11. Lab E — Failure injection: broken readiness</a><a href="#12-lab-f--manual-helm-rollback">12. Lab F — Manual Helm rollback</a><a href="#13-lab-g--automatic-rollback">13. Lab G — Automatic rollback</a><a href="#14-release-state-and-failure-modes">14. Release state and failure modes</a><a href="#15-production-rollback-limitations">15. Production rollback limitations</a><a href="#16-kubernetes-rollout-vs-helm-release-rollback">16. Kubernetes rollout vs Helm release rollback</a><a href="#17-gitops-specific-release-lifecycle">17. GitOps-specific release lifecycle</a><a href="#18-gitlab-ci-release-checks">18. GitLab CI release checks</a><a href="#19-release-readiness-checklist">19. Release readiness checklist</a><a href="#20-troubleshooting-matrix">20. Troubleshooting matrix</a><a href="#21-sre-incident-runbook--failed-release">21. SRE incident runbook — Failed release</a><a href="#22-observability-and-slo-validation">22. Observability and SLO validation</a><a href="#23-optional-cleanup">23. Optional cleanup</a><a href="#24-acceptance-checklist">24. Acceptance checklist</a><a href="#25-evidence-worksheet">25. Evidence worksheet</a><a href="#26-knowledge-checks">26. Knowledge checks</a><a href="#27-completion">27. Completion</a><a href="#official-references">Official references</a></aside>
+<main><div class="kicker">GitOps · Enterprise learning path</div>
+<p class="notice">Use isolated labs. Live testing and independent approval remain open.
+<a href="../READINESS.html">Review coverage</a></p>
+<div><h1 id="chapter-034--helm-release-lifecycle-upgrades-rollbacks-and-production-troubleshooting">Chapter 034 — Helm Release Lifecycle, Upgrades, Rollbacks and Production Troubleshooting</h1>
+<p><strong>Part 07 — Enterprise Helm Chart Engineering</strong> | <strong>Chapter 034 of 100</strong><br>
+<strong>Audience:</strong> SREs, Kubernetes administrators, platform engineers and release operators<br>
+<strong>Prerequisites:</strong> Chapters 031–033, Helm 4 or Helm 3.22, Bash, Python 3.12 with PyYAML, kubectl, an approved disposable namespace<br>
+<strong>Architecture:</strong> One Kubernetes cluster with <code>demo-dev</code>, <code>demo-test</code>, <code>demo-staging</code> and <code>demo-prod</code> namespaces. GitLab CI validates and packages artifacts; Argo CD owns GitOps deployments.</p>
+<blockquote>
+<p><strong>Critical ownership rule:</strong> Helm CLI release management and Argo CD Helm rendering are different operational modes. Never run <code>helm upgrade</code> or <code>helm rollback</code> against resources owned by an Argo CD Application unless an explicitly approved emergency procedure accounts for reconciliation. All live Helm labs below use an <strong>independent disposable release</strong> in <code>demo-dev</code>, not an Argo CD-managed Application.</p>
+</blockquote>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>By completing this chapter, you will:</p>
+<ol type="1">
+<li>Explain Helm release storage, revisions, statuses and deployment history.</li>
+<li>Operate <code>helm install</code>, <code>upgrade</code>, <code>history</code>, <code>status</code>, <code>get</code>, <code>diff</code> alternatives, <code>rollback</code> and <code>uninstall</code>.</li>
+<li>Distinguish <code>--wait</code>, <code>--wait-for-jobs</code>, <code>--timeout</code>, <code>--atomic</code> (3), <code>--rollback-on-failure</code> (4), <code>--cleanup-on-fail</code> and <code>--history-max</code> behavior.</li>
+<li>Plan safe rolling releases with immutable image digests and verified chart versions.</li>
+<li>Diagnose pending, failed, stuck and partially healthy upgrades.</li>
+<li>Recover from bad probes, unavailable images, immutable-field changes and resource exhaustion.</li>
+<li>Explain CRD, hook, database migration and secret rotation rollback limitations.</li>
+<li>Create GitLab CI validation and production release governance.</li>
+<li>Perform evidence-based release acceptance using Kubernetes and application SLIs.</li>
+<li>Write a repeatable Helm incident response runbook.</li>
+</ol>
+<h2 id="2-helm-release-lifecycle-architecture">2. Helm release lifecycle architecture</h2>
+<pre class="text" tabindex="0"><code>Chart source + Chart.lock + values
+                 |
+           helm template
+                 |
+        lint / policy / review
+                 |
+           helm install
+                 |
+          Release revision 1
+                 |
+       helm upgrade (new values/chart)
+                 |
+          Release revision 2
+                 |
+       success / failure / rollback
+                 |
+       Helm release history metadata
+                 |
+          Kubernetes resources
+                 |
+       Pods / Service / user SLIs</code></pre>
+<p>Helm stores release information in the target namespace, normally using Kubernetes Secrets. Release metadata can include rendered manifests and values, so <strong>do not embed credentials</strong> in charts or values. Protect access to release storage using RBAC and secret-management controls.</p>
+<p>Argo CD typically uses Helm only to render manifests and stores reconciliation state in Argo CD resources rather than Helm CLI release history.</p>
+<h2 id="3-command-reference">3. Command reference</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Command</th>
+<th>Use</th>
+<th>SRE caution</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>helm install</code></td>
+<td>Create release</td>
+<td>Confirm target namespace and ownership</td>
+</tr>
+<tr class="even">
+<td><code>helm upgrade</code></td>
+<td>Apply new chart/values</td>
+<td>Confirm immutable image and migration compatibility</td>
+</tr>
+<tr class="odd">
+<td><code>helm upgrade --install</code></td>
+<td>Install if absent, otherwise upgrade</td>
+<td>Avoid accidental installation in wrong namespace</td>
+</tr>
+<tr class="even">
+<td><code>helm status</code></td>
+<td>Inspect current release</td>
+<td>Not proof of application SLO health</td>
+</tr>
+<tr class="odd">
+<td><code>helm list -a</code> (3), <code>helm list</code> (4)</td>
+<td>List releases including nondeployed statuses</td>
+<td>RBAC limits visibility</td>
+</tr>
+<tr class="even">
+<td><code>helm history</code></td>
+<td>Inspect revisions</td>
+<td>History can be pruned</td>
+</tr>
+<tr class="odd">
+<td><code>helm get values</code></td>
+<td>View release values</td>
+<td>Output may be sensitive</td>
+</tr>
+<tr class="even">
+<td><code>helm get manifest</code></td>
+<td>View stored manifest for a revision</td>
+<td>Output may be sensitive</td>
+</tr>
+<tr class="odd">
+<td><code>helm rollback</code></td>
+<td>Restore earlier Helm revision</td>
+<td>Does not reverse external data changes</td>
+</tr>
+<tr class="even">
+<td><code>helm uninstall</code></td>
+<td>Remove release resources</td>
+<td>Persistent data and CRDs may remain</td>
+</tr>
+<tr class="odd">
+<td><code>helm template</code></td>
+<td>Render locally</td>
+<td>Does not execute admission/runtime checks</td>
+</tr>
+<tr class="even">
+<td><code>helm lint</code></td>
+<td>Static chart checks</td>
+<td>Not comprehensive policy validation</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use <code>helm get</code> output only in authorized channels. Avoid storing secrets or sensitive manifests in CI artifacts.</p>
+<h2 id="4-lab-topology-and-safeguards">4. Lab topology and safeguards</h2>
+<p>Use the signed Chapter 033 package and its adjacent provenance file. Run sections in order in one dedicated Bash session at the repository root. The sample app must serve HTTP on 8080 and expose <code>/healthz</code>. Use synthetic data. Keep local evidence private. For offline practice run only this setup, section 5, the first block of section 6 and the render checks in sections 9 and 11.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+rel=demo-app-helm-lab
+ns=demo-dev
+pkg=dist/demo-app-0.1.0.tgz
+base=environments/dev/helm-lab-values.yaml
+change=environments/dev/helm-lab-upgrade.yaml
+lab=$(mktemp -d)
+case "$(helm version --short)" in
+  v3.*) all_status=(-a); recovery=(--atomic) ;;
+  v4.*) all_status=(); recovery=(--rollback-on-failure) ;;
+  *) echo "Check Helm compatibility" &gt;&amp;2; exit 1 ;;
+esac</code></pre>
+<p>For live work, verify the context and API endpoint against the approved lab inventory. Use a stable kubeconfig and keep this session open. Stop on any mismatch, authorization error or ownership uncertainty. Use one CLI version throughout.</p>
+<pre class="bash" tabindex="0"><code>kubectl version --client
+read -r -p "Approved context: " ctx
+kubectl --context="${ctx:?}" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+read -r -p "Retype verified context: " confirm
+[[ "$ctx" == "$confirm" ]] || exit 1
+readonly ctx ns rel
+release_helm() { helm "$@" --kube-context "$ctx" --namespace "$ns"; }
+lab_kube() { kubectl --context="$ctx" --namespace="$ns" "$@"; }
+lab_kube get namespace "$ns"
+lab_kube auth can-i create deployments.apps
+lab_kube auth can-i create secrets
+existing=$(release_helm list "${all_status[@]}" --filter "^$rel$" -q)
+[[ -z "$existing" ]] || exit 1
+lab_kube get deployments,services,configmaps,serviceaccounts -o name
+lab_kube get pods -l "app.kubernetes.io/instance=$rel"</code></pre>
+<p>These are preliminary checks. Confirm permissions for reads, watches, writes, rollback and cleanup of all chart objects and release Secrets. Stop if any matching names, selectors or other owners exist. Confirm no GitOps controller targets the lab resources.</p>
+<h2 id="5-prepare-release-artifacts">5. Prepare release artifacts</h2>
+<p>Record the approved inputs:</p>
+<pre class="text" tabindex="0"><code>Source commit:         &lt;approved-git-sha&gt;
+Chart version:         0.1.0
+Chart source/package:  &lt;approved-chart-reference&gt;
+Image digest:          sha256:&lt;real-verified-digest&gt;
+Target namespace:      demo-dev
+Release name:          demo-app-helm-lab</code></pre>
+<p>For this lab, create <code>environments/dev/helm-lab-values.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>fullnameOverride: demo-app-helm-lab
+replicaCount: 2
+config:
+  appEnv: dev
+  featureEnabled: false
+  logLevel: info
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false
+networkPolicy:
+  enabled: false</code></pre>
+<p>For live use add a top-level <code>image</code> map to this file with the approved <code>repository</code> and <code>digest</code>. Set <code>APPROVED_IMAGE</code> independently from reviewed release evidence to the full repository@sha256 reference. Set <code>PUBLIC_RING</code> to the independently trusted signer keyring from Chapter 033. Never store registry credentials in values.</p>
+<h2 id="6-lab-a--preflight-and-dry-run-validation">6. Lab A — Preflight and dry-run validation</h2>
+<p>Run the offline preflight. The packaged dependency is already included. Save this function for the later exercises.</p>
+<pre class="bash" tabindex="0"><code>helm verify "$pkg" --keyring "${PUBLIC_RING:?trusted signer keyring required}"
+helm lint "$pkg" --strict --namespace "$ns" -f "$base"
+render_lab() {
+  local chart=$1
+  shift
+  helm template "$rel" "$chart" --namespace "$ns" --include-crds -f "$base" "$@"
+}
+render_lab "$pkg" &gt; "$lab/base.yaml"</code></pre>
+<p>Review the rendered YAML:</p>
+<ul>
+<li>Deployment and Service selectors match.</li>
+<li>Image uses the approved <code>repository@sha256:&lt;digest&gt;</code> reference.</li>
+<li>The Pod-template checksum covers the entire rendered ConfigMap. Check that it changes in section 9.</li>
+<li>Resource requests, limits, probes and security context are present.</li>
+<li>No cluster-scoped resources, privileged containers or plaintext secrets appear unexpectedly.</li>
+<li>No conflicting object name exists in <code>demo-dev</code>.</li>
+</ul>
+<p>For the authorized live path, run this required preflight before installation. The image comparison checks equality with the independently approved reference. It does not verify the publisher. Server-side create checks admission and detects existing objects.</p>
+<pre class="bash" tabindex="0"><code>check_lab_image() {
+  python - "$1" "${APPROVED_IMAGE:?approved reference required}" &lt;&lt;'PY'
+import sys, yaml
+with open(sys.argv[1]) as stream:
+    docs = [x for x in yaml.safe_load_all(stream) if x]
+deployment, = [x for x in docs if x["kind"] == "Deployment"]
+container, = deployment["spec"]["template"]["spec"]["containers"]
+image = container["image"]
+if image != sys.argv[2] or image.startswith("registry.example.com/") or image.endswith("@sha256:" + "a"*64):
+    raise SystemExit("Unexpected or synthetic image")
+PY
+}
+check_lab_image "$lab/base.yaml"
+lab_kube create --dry-run=server --validate=strict -f "$lab/base.yaml"</code></pre>
+<p>This can still be limited by RBAC or admission configuration and is <strong>not</strong> equivalent to a successful installation.</p>
+<h2 id="7-lab-b--install-and-inspect-a-release">7. Lab B — Install and inspect a release</h2>
+<p>Only in the approved disposable namespace:</p>
+<pre class="bash" tabindex="0"><code>render_lab "$pkg" | cmp - "$lab/base.yaml"
+check_lab_image "$lab/base.yaml"
+release_helm install "$rel" "$pkg" --verify --keyring "$PUBLIC_RING" \
+  -f "$base" --wait --timeout 5m
+inspect_lab() {
+  release_helm status "$rel"
+  release_helm history "$rel"
+  lab_kube rollout status "deployment/$rel" --timeout=240s
+  lab_kube get deployment,pods,svc -l "app.kubernetes.io/instance=$rel"
+  lab_kube get endpointslices -l "kubernetes.io/service-name=$rel" -o yaml
+}
+inspect_lab</code></pre>
+<p>Expected: revision 1 is deployed, Pods become ready and the Service has ready endpoint addresses in EndpointSlices. Confirm two ready Pods and match endpoint target UIDs with those Pods. Check HTTP health using section 9 before upgrading. Stop if the baseline is unhealthy.</p>
+<p><code>--wait</code> waits for supported Kubernetes readiness conditions; it does not prove that application latency, error rate or all business functions meet SLOs.</p>
+<h2 id="8-lab-c--release-metadata-and-history">8. Lab C — Release metadata and history</h2>
+<p>Inspect:</p>
+<pre class="bash" tabindex="0"><code>release_helm history "$rel"
+release_helm status "$rel"
+release_helm get values "$rel"
+release_helm get manifest "$rel"
+lab_kube get secrets -l "owner=helm,name=$rel" -o name</code></pre>
+<p><strong>Security:</strong> Helm release Secrets are sensitive metadata. Do not dump raw release Secret contents into tickets or public CI logs.</p>
+<p>Document revision, status, chart version, image digest and configuration checksum. Compare with the approved Git source.</p>
+<h2 id="9-lab-d--safe-configuration-upgrade">9. Lab D — Safe configuration upgrade</h2>
+<p>Create <code>environments/dev/helm-lab-upgrade.yaml</code>:</p>
+<pre class="yaml" tabindex="0"><code>config:
+  featureEnabled: true
+  logLevel: debug</code></pre>
+<p>Render the upgrade with the same base file. Review the diff. Only the two ConfigMap entries and checksum should change. Keep these files and the package unchanged throughout the exercise.</p>
+<pre class="bash" tabindex="0"><code>render_lab "$pkg" --is-upgrade -f "$change" &gt; "$lab/upgrade.yaml"
+diff -u "$lab/base.yaml" "$lab/upgrade.yaml" || test "$?" -eq 1</code></pre>
+<p>After review, apply both files to the independent release.</p>
+<pre class="bash" tabindex="0"><code>render_lab "$pkg" --is-upgrade -f "$change" | cmp - "$lab/upgrade.yaml"
+check_lab_image "$lab/upgrade.yaml"
+release_helm upgrade "$rel" "$pkg" --verify --keyring "$PUBLIC_RING" \
+  --reset-values -f "$base" -f "$change" --wait --timeout 5m
+inspect_lab</code></pre>
+<p>The chart's ConfigMap checksum annotation should trigger a new Pod-template revision. Check the actual application configuration through a controlled port-forward:</p>
+<pre class="bash" tabindex="0"><code>lab_kube port-forward --address 127.0.0.1 "service/$rel" 8080:80</code></pre>
+<p>In a second terminal, run the second request only if the app exposes a nonsecret <code>/config</code> endpoint. This samples one selected Pod. Check each replica and the actual traffic path separately.</p>
+<pre class="bash" tabindex="0"><code>curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz
+curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/config</code></pre>
+<p>Stop port-forward with Ctrl+C. Record revision 2, rollout duration, ready replicas and configuration result.</p>
+<h2 id="10-understand-helm-upgrade-flags">10. Understand Helm upgrade flags</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Flag</th>
+<th>Meaning</th>
+<th>Caution</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>--wait</code></td>
+<td>Wait for supported resources to become ready</td>
+<td>Does not enforce application SLOs</td>
+</tr>
+<tr class="even">
+<td><code>--timeout 5m</code></td>
+<td>Bound wait time for individual operations</td>
+<td>Must reflect real startup time</td>
+</tr>
+<tr class="odd">
+<td><code>--atomic</code> (3), <code>--rollback-on-failure</code> (4)</td>
+<td>Attempt rollback on upgrade failure and enable waiting</td>
+<td>Does not undo database or external side effects</td>
+</tr>
+<tr class="even">
+<td><code>--cleanup-on-fail</code></td>
+<td>Delete certain newly created resources on upgrade failure</td>
+<td>Not a general transactional rollback</td>
+</tr>
+<tr class="odd">
+<td><code>--wait-for-jobs</code></td>
+<td>Include Jobs in wait checks when wait is enabled</td>
+<td>Hook/job semantics need review</td>
+</tr>
+<tr class="even">
+<td><code>--history-max</code></td>
+<td>Bound retained revisions</td>
+<td>Pruned revisions cannot be selected later</td>
+</tr>
+<tr class="odd">
+<td><code>--reuse-values</code></td>
+<td>Reuse existing release values</td>
+<td>Can preserve stale/unexpected settings</td>
+</tr>
+<tr class="even">
+<td><code>--reset-values</code></td>
+<td>Start from chart defaults before overrides</td>
+<td>Can drop required prior customizations</td>
+</tr>
+<tr class="odd">
+<td><code>--force</code> (3), <code>--force-replace</code> (4)</td>
+<td>Request resource replacement</td>
+<td>Disruptive. Helm 4 <code>--force-conflicts</code> concerns field ownership instead</td>
+</tr>
+</tbody>
+</table>
+</div><p>Helm 4 uses the watcher strategy for bare <code>--wait</code> and defaults to <code>hookOnly</code> when waiting is omitted without automatic rollback. Helm 3 uses a boolean <code>--wait</code>. Allow time for recovery in addition to the failed operation. Review the installed Helm version's help for exact supported flags and semantics:</p>
+<pre class="bash" tabindex="0"><code>helm upgrade --help
+helm rollback --help</code></pre>
+<p>Prefer explicit, reviewed values files over <code>--reuse-values</code> in production workflows.</p>
+<h2 id="11-lab-e--failure-injection-broken-readiness">11. Lab E — Failure injection: broken readiness</h2>
+<p>Confirm that the app returns HTTP 404 on <code>/not-ready</code> without redirects. Use only an authorized, isolated lab that permits locally modified charts. Otherwise stop after the offline comparison. Keep the signed package intact. This exercise changes only readiness, leaving startup and liveness on <code>/healthz</code>.</p>
+<pre class="bash" tabindex="0"><code>helm verify "$pkg" --keyring "$PUBLIC_RING"
+python - "$pkg" "$lab" &lt;&lt;'PY'
+from pathlib import Path
+import sys, tarfile
+dest = Path(sys.argv[2]) / "fault"
+dest.mkdir()
+with tarfile.open(sys.argv[1]) as archive:
+    archive.extractall(dest, filter="data")
+p = dest / "demo-app/templates/deployment.yaml"
+text = p.read_text()
+probe = "readinessProbe:\n            httpGet:\n              path: /healthz"
+if text.count(probe) != 1:
+    raise SystemExit("Unexpected readiness template")
+p.write_text(text.replace(probe, probe.replace("/healthz", "/not-ready")))
+PY
+fault="$lab/fault/demo-app"
+render_lab "$fault" --is-upgrade -f "$change" &gt; "$lab/fault.yaml"
+python - "$lab/upgrade.yaml" "$lab/fault.yaml" &lt;&lt;'PY'
+import sys, yaml
+def load(path):
+    with open(path) as stream:
+        return [x for x in yaml.safe_load_all(stream) if x]
+expected, actual = map(load, sys.argv[1:])
+deployment, = [x for x in expected if x["kind"] == "Deployment"]
+container, = deployment["spec"]["template"]["spec"]["containers"]
+probe = container["readinessProbe"]["httpGet"]
+if probe["path"] != "/healthz":
+    raise SystemExit("Unexpected baseline")
+probe["path"] = "/not-ready"
+if actual != expected:
+    raise SystemExit("Expected only the readiness path to change")
+PY</code></pre>
+<p>Keep a second terminal open for observation. For live work, confirm revision 2 is healthy and capacity allows a surge Pod. Run without automatic rollback first. Capture the exit status explicitly because the shell stops on unhandled errors.</p>
+<pre class="bash" tabindex="0"><code>fault_upgrade() {
+  render_lab "$fault" --is-upgrade -f "$change" | cmp - "$lab/fault.yaml" || return 1
+  check_lab_image "$lab/fault.yaml" || return 1
+  if release_helm upgrade "$rel" "$fault" --reset-values \
+    -f "$base" -f "$change" --wait --timeout 90s "$@"; then
+    echo "Upgrade returned success. Inspect the rollout before proceeding."
+  else
+    echo "Upgrade exited with status $?. Check history and events."
+  fi
+  release_helm history "$rel"
+  lab_kube describe deployment "$rel"
+  lab_kube get pods -l "app.kubernetes.io/instance=$rel"
+  lab_kube get events --sort-by=.metadata.creationTimestamp
+}
+fault_upgrade</code></pre>
+<p>Expect the new Pod to fail readiness. With <code>maxUnavailable: 0</code>, healthy old replicas may continue serving. A timeout alone does not prove the cause. Confirm failed readiness events on the new Pod, compare updated and available replica counts, and verify endpoints. If Helm reports success despite a stalled rollout, record that discrepancy. If validation, RBAC or scheduling blocked the test, resolve that issue before retrying. Never retry while another operation is pending.</p>
+<h2 id="12-lab-f--manual-helm-rollback">12. Lab F — Manual Helm rollback</h2>
+<p>For this standalone release, select the positive revision number of the verified healthy configuration upgrade from section 9. Confirm its chart, values, image and compatibility before proceeding. Helm uses stored release data for rollback.</p>
+<pre class="bash" tabindex="0"><code>release_helm history "$rel"
+read -r -p "Verified healthy upgrade revision: " good
+[[ "$good" =~ ^[1-9][0-9]*$ ]] || exit 1
+release_helm get values "$rel" --revision "$good"
+read -r -p "Confirm revision after review: " confirm_revision
+[[ "$confirm_revision" == "$good" ]] || exit 1
+release_helm rollback "$rel" "$good" --wait --timeout 5m
+inspect_lab</code></pre>
+<p>A successful rollback creates another revision. Repeat the HTTP checks. Confirm the original readiness path, post-upgrade configuration, ready endpoints and baseline SLIs before retrying the fault.</p>
+<h2 id="13-lab-g--automatic-rollback">13. Lab G — Automatic rollback</h2>
+<p>From the recovered healthy state rerun the same isolated fault with the version-specific flag selected in section 4. Check the installed CLI help first.</p>
+<pre class="bash" tabindex="0"><code>fault_upgrade "${recovery[@]}"</code></pre>
+<p>A failed upgrade can exit nonzero even when recovery succeeds. Look for the failed attempt and a subsequent deployed revision. After confirming that the operation has finished, run <code>inspect_lab</code> and repeat the HTTP checks. If the automatic rollback failed or never started, use the approved recovery procedure in section 12 once no operation is pending. Record failure and recovery independently. External data, migrations and dependent systems need their own recovery plans.</p>
+<h2 id="14-release-state-and-failure-modes">14. Release state and failure modes</h2>
+<p>Helm release statuses can include <code>deployed</code>, <code>failed</code>, <code>pending-install</code>, <code>pending-upgrade</code>, <code>pending-rollback</code>, <code>uninstalled</code> and others depending on lifecycle and retained history.</p>
+<p>A pending state can result from interrupted operations, long-running hooks or timeouts. <strong>Do not manually delete Helm release Secrets</strong> to clear a stuck status without an approved recovery plan; this can destroy history and complicate ownership.</p>
+<p>Investigate the cause and preserve metadata before taking action.</p>
+<h2 id="15-production-rollback-limitations">15. Production rollback limitations</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Change</th>
+<th>Helm rollback restores?</th>
+<th>Additional recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Deployment image and spec</td>
+<td>Usually attempts to restore prior manifest</td>
+<td>Verify old image retained</td>
+</tr>
+<tr class="even">
+<td>ConfigMap template</td>
+<td>Usually</td>
+<td>Restart/reconcile dependent workloads</td>
+</tr>
+<tr class="odd">
+<td>External database schema</td>
+<td>No</td>
+<td>Backward-compatible migrations / recovery plan</td>
+</tr>
+<tr class="even">
+<td>Data written after release</td>
+<td>No</td>
+<td>Application/data reconciliation</td>
+</tr>
+<tr class="odd">
+<td>CRD definition changes</td>
+<td>Not reliably as normal resources</td>
+<td>Dedicated CRD lifecycle plan</td>
+</tr>
+<tr class="even">
+<td>PVC contents</td>
+<td>No</td>
+<td>Backup/restore or application-level recovery</td>
+</tr>
+<tr class="odd">
+<td>External DNS/CDN</td>
+<td>Not necessarily</td>
+<td>Separate traffic rollback</td>
+</tr>
+<tr class="even">
+<td>Rotated secret in external vault</td>
+<td>No</td>
+<td>Approved secret version recovery</td>
+</tr>
+<tr class="odd">
+<td>Irreversible hook side effects</td>
+<td>No</td>
+<td>Explicit compensating actions</td>
+</tr>
+</tbody>
+</table>
+</div><p>A safe release requires backward-compatible schema changes, retained artifacts and tested recovery procedures.</p>
+<h2 id="16-kubernetes-rollout-vs-helm-release-rollback">16. Kubernetes rollout vs Helm release rollback</h2>
+<p><code>kubectl rollout undo deployment/...</code> restores a Deployment revision but does not necessarily restore the matching ConfigMap, Service, PDB or other chart resources. Helm rollback targets a Helm release revision. Argo CD GitOps rollback restores reviewed desired state from Git.</p>
+<p>Choose recovery at the <strong>correct ownership boundary</strong>. Mixing these mechanisms can create drift and partial recovery.</p>
+<h2 id="17-gitops-specific-release-lifecycle">17. GitOps-specific release lifecycle</h2>
+<p>For Argo CD-managed Helm charts:</p>
+<ol type="1">
+<li>GitLab CI builds, scans and verifies the application image.</li>
+<li>Chart and image references are pinned and reviewed.</li>
+<li>An approved GitOps MR updates environment-specific values or chart version.</li>
+<li>Argo CD renders and reconciles resources.</li>
+<li>SRE monitors Deployment health, sync status and user-facing SLIs.</li>
+<li>On regression, revert the GitOps change to the last known-good chart/image configuration.</li>
+<li>Verify Argo CD convergence and restored SLIs.</li>
+</ol>
+<p>Do not use <code>helm history</code> as the source of truth for an Argo CD Helm-rendered Application.</p>
+<h2 id="18-gitlab-ci-release-checks">18. GitLab CI release checks</h2>
+<p>Illustrative validation stage:</p>
+<pre class="yaml" tabindex="0"><code>stages: [validate]
+default:
+  image:
+    name: "registry.example.com/platform/helm@sha256:&lt;APPROVED_TOOL_HEX&gt;"
+    entrypoint: [""]
+
+helm_release_preflight:
+  stage: validate
+  tags: [mr-validation]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - |
+      set -eu
+      test -s charts/demo-app/Chart.lock
+      helm dependency build charts/demo-app --skip-refresh
+      helm lint charts/demo-app --strict
+      for env in dev test staging prod; do
+        helm template "demo-$env" charts/demo-app --include-crds \
+          --namespace "demo-$env" -f "environments/$env/values.yaml" &gt; /dev/null
+      done
+      sh tests/negative.sh
+</code></pre>
+<p>This source check requires the <a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">Chapter 033</a> sibling library and <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Chapter 032</a> negative test files. Run on an isolated runner without deployment credentials. Replace the tool image placeholder with a real approved digest. Add schema checks, policy-as-code, secret scanning, signature/provenance verification and controlled approvals. A passing lint/render stage is <strong>not</strong> sufficient for production promotion.</p>
+<h2 id="19-release-readiness-checklist">19. Release readiness checklist</h2>
+<p>Before any production release:</p>
+<ul>
+<li>Approved source, chart version and immutable image digest are recorded.</li>
+<li>Security and policy checks pass.</li>
+<li>Chart dependencies and provenance are trusted.</li>
+<li>Resource quota, surge capacity and PDB compatibility are reviewed.</li>
+<li>Probes, Service selectors and configuration checksums are validated.</li>
+<li>Database and API backward compatibility are documented.</li>
+<li>Previous chart and image artifacts remain retrievable.</li>
+<li>Release window, owner, rollback authority and communications are assigned.</li>
+<li>Application SLIs and alert baselines are available.</li>
+<li>A rollback rehearsal or documented recovery procedure exists.</li>
+</ul>
+<h2 id="20-troubleshooting-matrix">20. Troubleshooting matrix</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Diagnostic action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Helm upgrade times out</td>
+<td>Unready Pods, hook or scheduling issue</td>
+<td><code>helm status</code>, events, rollout</td>
+</tr>
+<tr class="even">
+<td><code>ImagePullBackOff</code></td>
+<td>Digest, registry auth or network</td>
+<td>Pod events and registry evidence</td>
+</tr>
+<tr class="odd">
+<td><code>CrashLoopBackOff</code></td>
+<td>Application crash or liveness failures</td>
+<td>Previous logs and probe config</td>
+</tr>
+<tr class="even">
+<td>No Service endpoints</td>
+<td>Selector mismatch or unready Pods</td>
+<td>EndpointSlices, Pod labels</td>
+</tr>
+<tr class="odd">
+<td>HPA not scaling</td>
+<td>Metrics missing or resource requests absent</td>
+<td><code>kubectl describe hpa</code></td>
+</tr>
+<tr class="even">
+<td>Release pending-upgrade</td>
+<td>Interrupted/stuck operation</td>
+<td>History, hooks and events</td>
+</tr>
+<tr class="odd">
+<td>Immutable field error</td>
+<td>Changed Deployment selector or other immutable field</td>
+<td>Compare manifests</td>
+</tr>
+<tr class="even">
+<td>Automatic rollback fails</td>
+<td>Previous revision unavailable or cluster problem</td>
+<td>History, events and artifacts</td>
+</tr>
+<tr class="odd">
+<td>Release deployed but users fail</td>
+<td>SLO regression or external dependency</td>
+<td>Application telemetry</td>
+</tr>
+<tr class="even">
+<td>Argo CD reverts manual fix</td>
+<td>Git desired state differs</td>
+<td>Revert/approve GitOps state</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="21-sre-incident-runbook--failed-release">21. SRE incident runbook — Failed release</h2>
+<p><strong>Scenario:</strong> A chart upgrade is marked failed, new Pods are unready and user-facing error rates increase.</p>
+<ol type="1">
+<li>Confirm cluster context, namespace, release ownership and current revision.</li>
+<li>Stop further promotion and identify the incident commander/change owner.</li>
+<li>Capture <code>helm status</code>, <code>helm history</code>, Kubernetes events and application SLIs.</li>
+<li>Check image digest, probe paths, Service endpoints, quotas and dependencies.</li>
+<li>Determine whether an old healthy ReplicaSet is still serving traffic.</li>
+<li>Choose rollback according to ownership: Helm revision for standalone release; Git revert for Argo CD.</li>
+<li>Execute the approved rollback; watch Pods and Service endpoints.</li>
+<li>Verify 5xx/error-rate and latency recovery against baselines.</li>
+<li>Preserve release evidence and record root cause, timeline and follow-ups.</li>
+</ol>
+<p>Do not clear failures by deleting Helm release Secrets or bypassing admission policy.</p>
+<h2 id="22-observability-and-slo-validation">22. Observability and SLO validation</h2>
+<p>Monitor:</p>
+<ul>
+<li>Helm release status and revision changes.</li>
+<li>Upgrade duration and failed upgrade count.</li>
+<li>Deployment desired/available replicas.</li>
+<li>Pod readiness, restarts, OOMKills and scheduling failures.</li>
+<li>Service EndpointSlices and ingress/backend health.</li>
+<li>HPA metrics and resource pressure.</li>
+<li>HTTP error rate, p95/p99 latency and throughput.</li>
+<li>Argo CD sync/health and drift for GitOps workloads.</li>
+</ul>
+<p>Set thresholds using measured application SLOs; a successful Helm command is not sufficient evidence of a successful user-facing release.</p>
+<h2 id="23-optional-cleanup">23. Optional cleanup</h2>
+<p>Preserve sanitized evidence before uninstall because default uninstall removes release history. Confirm the context and ownership again. Only run this for the disposable, independently Helm-managed release.</p>
+<pre class="bash" tabindex="0"><code>release_helm history "$rel"
+release_helm status "$rel"
+read -r -p "Type the disposable release name to remove it: " remove_name
+[[ "$remove_name" == "$rel" ]] || exit 1
+release_helm uninstall "$rel" --wait --timeout 5m
+release_helm list "${all_status[@]}" --filter "^$rel$"
+lab_kube get deployment,service,configmap,serviceaccount,pods -l "app.kubernetes.io/instance=$rel"</code></pre>
+<p>Remove the temporary files in <code>$lab</code> after review. Verify cleanup does not affect shared resources. PersistentVolumes, CRDs and external resources may remain and require separate authorized lifecycle procedures. For GitOps-managed workloads, remove or update the Git source of truth instead.</p>
+<h2 id="24-acceptance-checklist">24. Acceptance checklist</h2>
+<ul class="task-list">
+<li><label><input type="checkbox">Ownership verified: standalone Helm vs Argo CD.</label></li>
+<li><label><input type="checkbox">Chart lint/render and image digest verification completed.</label></li>
+<li><label><input type="checkbox">Disposable Helm release installed and inspected.</label></li>
+<li><label><input type="checkbox">Release history and values reviewed securely.</label></li>
+<li><label><input type="checkbox">Configuration upgrade created a new revision.</label></li>
+<li><label><input type="checkbox">Application endpoints and SLOs validated after upgrade.</label></li>
+<li><label><input type="checkbox">Failed readiness upgrade reproduced and diagnosed.</label></li>
+<li><label><input type="checkbox">Manual rollback restored a known-good revision.</label></li>
+<li><label><input type="checkbox">Automatic rollback behavior tested or limitation recorded.</label></li>
+<li><label><input type="checkbox">External data/CRD/hook rollback limitations documented.</label></li>
+<li><label><input type="checkbox">GitLab CI and GitOps promotion boundaries reviewed.</label></li>
+<li><label><input type="checkbox">Incident runbook and cleanup completed.</label></li>
+</ul>
+<h2 id="25-evidence-worksheet">25. Evidence worksheet</h2>
+<pre class="text" tabindex="0"><code>CHAPTER 034 — HELM RELEASE LIFECYCLE
+Date:
+Reviewer:
+Cluster / context / namespace:
+Helm version:
+Release name:
+Chart version:
+Source Git commit:
+Verified image digest:
+Initial Helm revision/status:
+Upgrade Helm revision/status:
+Upgrade start/end and duration:
+Pod ready/desired:
+Service EndpointSlices:
+HTTP health/config response:
+Failure injection:
+Failed revision/status:
+Manual rollback revision/result:
+Automatic rollback test/result:
+Error-rate / p99 before and after:
+GitOps ownership decision:
+Rollback limitations:
+Final score / pass:
+Open risks and owners:</code></pre>
+<h2 id="26-knowledge-checks">26. Knowledge checks</h2>
+<ol type="1">
+<li>How is a Helm release revision different from a GitOps commit?</li>
+<li>Why does automatic rollback not guarantee database recovery?</li>
+<li>Why is <code>helm status deployed</code> insufficient to prove release success?</li>
+<li>What are the operational risks of <code>--reuse-values</code>?</li>
+<li>Why should Helm release Secrets be access-controlled?</li>
+<li>How do <code>helm rollback</code>, <code>kubectl rollout undo</code> and Git revert differ?</li>
+<li>Why are retained chart and image artifacts essential for recovery?</li>
+<li>What would you investigate first for a <code>pending-upgrade</code> release?</li>
+</ol>
+<h2 id="27-completion">27. Completion</h2>
+<p><strong>Pass:</strong> You demonstrate an authorized standalone Helm release installation, upgrade, failure investigation, manual rollback, and documented automatic rollback behavior while maintaining clear Argo CD ownership boundaries.</p>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://helm.sh/docs/helm/helm_upgrade/">Helm 4 upgrade</a></li>
+<li><a href="https://helm.sh/docs/v3/helm/helm_upgrade/">Helm 3 upgrade</a></li>
+<li><a href="https://helm.sh/docs/helm/helm_rollback/">Helm rollback</a></li>
+<li><a href="https://helm.sh/docs/helm/helm_list/">Helm list</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployment rollout</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD Helm integration</a></li>
+<li><a href="https://helm.sh/docs/topics/advanced/">Helm storage backends</a></li>
+</ul>
+<hr>
+<p><a href="033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">← Previous · 033</a> · <a href="../index.html">GitOps index</a> · <a href="035-enterprise-helm-chart-engineering-security-release-operations-capstone.html">Next · 035 →</a></p>
+</div><footer><a href="../index.html">All 100 chapters</a> ·
+<a href="../VALIDATION.html">Validation tracker</a> ·
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/129b016a22bcfa42215c6c6fe75f24e7f709bb78/gitops/07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.md">Markdown source</a></footer></main></div></body></html>
