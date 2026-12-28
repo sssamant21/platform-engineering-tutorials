@@ -622,7 +622,15 @@ Passed 657 Python capacity cases, 16 selector and toleration combinations and 12
 
 Full terraform validate was blocked by the local provider socket restriction. No Azure plan, apply, CI execution, live AKS scaling, Spot eviction, drain, storage or recovery tests were performed.
 
-Next review starts at Chapter 073.
+## Chapter 073 findings · 2026-12-28
+
+Reviewed sections 1–50, fifteen lab procedures, eighteen troubleshooting scenarios and five runbooks in [dd071c8](https://github.com/sssamant21/platform-engineering-tutorials/commit/dd071c83f12001299a8531c96f2ba40c66e7832d). Aligned subnet reservations with Chapter 071, separated the policy lab from private routing, added the missing backend, updated NGINX lifecycle guidance and supplied an HTTPRoute. Added Azure Disk and multi-node Azure Files consumers and a staged same-namespace snapshot restore.
+
+Validated 15 objects against Kubernetes 1.33, Gateway API 1.3.0 and external-snapshotter 8.2.0 schemas. Rejected 14 inconsistent examples, checked network ranges, four Bash blocks, three simulated target cases, 22 reference destinations and links to Chapters 071, 072 and 074.
+
+No live AKS, Azure networking, admission, TLS, controller health, mount, data-integrity or recovery timing tests. Images, client ranges, classes and external dependencies require staging-specific configuration.
+
+Next review starts at Chapter 074.
 
 ## Chapter status
 
@@ -700,7 +708,7 @@ Next review starts at Chapter 073.
 | [070](14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Reviewed and corrected | Offline recovery and delivery checks passed, live capstone pending |
 | [071](15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.md) | Reviewed and corrected | Offline checks passed, full provider and live AKS validation pending |
 | [072](15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.md) | Reviewed and corrected | Offline capacity, placement and CLI checks passed, full provider and live tests pending |
-| [073](15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) | Pending | Unverified |
+| [073](15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.md) | Reviewed and corrected | Offline schema, networking and storage reference checks passed, live AKS tests pending |
 | [074](15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
 | [075](15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
 | [076](16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.md) | Pending | Unverified |
