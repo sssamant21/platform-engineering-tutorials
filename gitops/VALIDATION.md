@@ -526,7 +526,15 @@ Five Bash blocks passed syntax checks. The GitLab skeleton passed schema and dep
 
 Part 12 content review complete. Live CI, admission, Istio traffic, flag propagation, controller recovery, authorization, drain and SLO/RTO measurements remain unverified. No live capstone score or sign-off.
 
-Next review starts at Chapter 061.
+## Chapter 061 findings · 2026-12-27
+
+Reviewed sections 1–36 including ten lab procedures in [8c84401](https://github.com/sssamant21/platform-engineering-tutorials/commit/8c844013514e4853dcefc2290696fc847e3c95a7). Separated referenced IRSA from controller Pod Identity, narrowed the example secret ARN and observer Role, and removed direct Secret reads from observer checks. Distinguished provider retention from owner deletion and refresh from application adoption.
+
+Validated eight objects against Kubernetes v1.32 and ESO v2.4.0 served v1 schemas. Checked account, store, target, IAM resource and RBAC references. Five Bash blocks passed syntax checks. Seven simulated Ready cases, four timestamp cases and four authorization response scenarios passed with synthetic data. Adjacent chapter links resolved.
+
+Offline only. No Secret values or live cloud credentials used. Admission, effective RBAC and IAM, federation, provider synchronization, backend rotation, revocation and outage recovery remain unverified.
+
+Next review starts at Chapter 062.
 
 ## Chapter status
 
@@ -592,7 +600,7 @@ Next review starts at Chapter 061.
 | [058](12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md) | Reviewed and corrected | Offline blue-green, HTTP and analysis checks passed, live cutover pending |
 | [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Reviewed and corrected | Offline cohort, policy and metric checks passed, live provider tests pending |
 | [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live recovery and acceptance pending |
-| [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Pending | Unverified |
+| [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Reviewed and corrected | Offline schema and simulated status checks passed, live identity and rotation pending |
 | [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Pending | Unverified |
 | [063](13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) | Pending | Unverified |
 | [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Pending | Unverified |
