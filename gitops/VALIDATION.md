@@ -534,7 +534,15 @@ Validated eight objects against Kubernetes v1.32 and ESO v2.4.0 served v1 schema
 
 Offline only. No Secret values or live cloud credentials used. Admission, effective RBAC and IAM, federation, provider synchronization, backend rotation, revocation and outage recovery remain unverified.
 
-Next review starts at Chapter 062.
+## Chapter 062 findings · 2026-12-28
+
+Reviewed sections 1–39 including ten lab procedures in [cfcc80a](https://github.com/sssamant21/platform-engineering-tutorials/commit/cfcc80ac799a65603e95f8a80e35ea6877d8854e). Corrected path matching, separated private scratch files from the repository, tested recipient replacement and file data-key rotation, and clarified compromised-key response and Argo CD cache exposure.
+
+Eight Bash blocks passed syntax checks. With SOPS 3.10.2 and age 1.2.1, verified initial access, wrong-key denial, dual access during overlap, replacement-only access after rotation and original-key recovery of a historical copy. Checked staged paths and synthetic value exclusion. With kubeseal 0.29.0, offline recovery succeeded for the original target and failed for changed name and changed namespace. Validated generated Secret and SealedSecret schemas, GitLab CI skeleton and adjacent chapter links. Removed disposable lab directories.
+
+No live controller, cluster restore, KMS authorization, Argo CD renderer, scanner pipeline or application recovery tests. Operational acceptance remains pending.
+
+Next review starts at Chapter 063.
 
 ## Chapter status
 
@@ -601,7 +609,7 @@ Next review starts at Chapter 062.
 | [059](12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.md) | Reviewed and corrected | Offline cohort, policy and metric checks passed, live provider tests pending |
 | [060](12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md) | Reviewed and corrected | Offline capstone checks passed, live recovery and acceptance pending |
 | [061](13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.md) | Reviewed and corrected | Offline schema and simulated status checks passed, live identity and rotation pending |
-| [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Pending | Unverified |
+| [062](13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.md) | Reviewed and corrected | Offline SOPS rotation and strict sealing passed, live integration pending |
 | [063](13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md) | Pending | Unverified |
 | [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Pending | Unverified |
 | [065](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) | Pending | Unverified |
