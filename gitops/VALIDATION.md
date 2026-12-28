@@ -702,7 +702,15 @@ Passed 16 offline Argo CD v3.2.0 CRD schema checks across one project, five Appl
 
 Template substitution and placement were simulated. Native Go rendering, Git discovery, effective controller policy, admission, real cluster authorization, registry replication, telemetry, promotion, deletion and recovery drills remain pending. No cluster changes.
 
-Next review starts at Chapter 083.
+## Chapter 083 findings · 2026-12-28
+
+Reviewed sections 1–51, fifteen lab procedures, eighteen troubleshooting scenarios and five runbooks in [df22949](https://github.com/sssamant21/platform-engineering-tutorials/commit/df2294986a7f302de671dd5a08e5e1ba0aef8e67). Clarified IRSA and Pod Identity, AKS issuer and Pod settings, GKE direct and impersonated access, secret refresh and revocation. Restricted the AppProject and egress test, added guarded preflights, and distinguished authentication, authorization, network and admission evidence.
+
+Passed ten offline schema checks using Kubernetes 1.32 strict schemas and the Argo CD v3.2.0 AppProject CRD, including a Pod composed from the AKS template. Checked the template security settings. Modeled 112 Role and namespace combinations with nine allowed and 96 ordinary Pod traffic cases under the two sample policies alone. Both Bash scripts passed syntax checks and thirteen mocked preflight cases. Checked heading sequence, counts, fences, rubric and adjacent chapter titles.
+
+Effective permissions, token exchange, CSI and process refresh, live dataplane enforcement, admission, GitLab federation, audit collection, alerts and incident drills remain pending. No cloud or cluster changes.
+
+Next review starts at Chapter 084.
 
 ## Chapter status
 
@@ -790,7 +798,7 @@ Next review starts at Chapter 083.
 | [080](16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Reviewed and corrected | Offline checks passed, live capstone and recovery drills pending |
 | [081](17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.md) | Reviewed and corrected | Offline checks passed, native rendering and live fleet tests pending |
 | [082](17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.md) | Reviewed and corrected | Offline checks passed, native rendering and live rollout tests pending |
-| [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Pending | Unverified |
+| [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Reviewed and corrected | Offline checks passed, live multi-cloud security tests pending |
 | [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Pending | Unverified |
 | [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Pending | Unverified |
 | [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Pending | Unverified |
