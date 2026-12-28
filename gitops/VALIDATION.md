@@ -726,7 +726,15 @@ Six offline Argo CD v3.2.0 CRD schema checks passed for two ApplicationSets, one
 
 Part 17 content review is complete. Template substitution was simulated. Native Argo CD rendering, actual overlay builds, Terraform and kubectl execution, GitLab jobs, live IAM and admission, SLO observation, restore, failover, failback and cleanup remain unverified. The operational assessment has not been awarded. No infrastructure changes.
 
-Next review starts at Chapter 086.
+## Chapter 086 findings · 2026-12-28
+
+Reviewed sections 1–52, fifteen lab procedures, eighteen troubleshooting scenarios and six runbooks in [6c17f90](https://github.com/sssamant21/platform-engineering-tutorials/commit/6c17f90226b0ae7ad68f687476b7fc754289159c). Aligned service discovery and labels with Chapter 084, separated collection paths, scoped alerting by cluster and added a two-cluster rule fixture. Restricted sidecar reception to loopback, configured mutual TLS export, bounded the cardinality lab and clarified release, log and trace correlation.
+
+Validated one Service against the Kubernetes 1.32 strict schema and a ServiceMonitor and composed PrometheusRule against Prometheus Operator v0.85.0 CRDs. Checked selectors, ports, labels, Collector component references, JSON and W3C ID relationships and sample counts. An offline arithmetic model passed 1,559 volume and threshold cases and matched both fixture expectations. Bash syntax and nine mocked management-cluster checks passed. Verified sections, fences, rubric and neighboring titles.
+
+Promtool and Collector binaries were unavailable. Native query and rule evaluation, Collector configuration loading, actual scraping, certificate exchange, log redaction, sampling, dashboard behavior, notifications and incident exercises remain pending. No infrastructure changes.
+
+Next review starts at Chapter 087.
 
 ## Chapter status
 
@@ -817,7 +825,7 @@ Next review starts at Chapter 086.
 | [083](17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.md) | Reviewed and corrected | Offline checks passed, live multi-cloud security tests pending |
 | [084](17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md) | Reviewed and corrected | Offline checks passed, native rules and live DR tests pending |
 | [085](17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md) | Reviewed and corrected | Offline checks passed, native rendering and live capstone pending |
-| [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Pending | Unverified |
+| [086](18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md) | Reviewed and corrected | Offline checks passed, native telemetry and live labs pending |
 | [087](18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.md) | Pending | Unverified |
 | [088](18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md) | Pending | Unverified |
 | [089](18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.md) | Pending | Unverified |
