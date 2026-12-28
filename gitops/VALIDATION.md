@@ -574,7 +574,15 @@ Terraform 1.12.2 formatting passed. Validated root module inputs against EKS 21.
 
 Registry Git transport failed certificate validation. Backend-disabled initialization succeeded with local module archives and checksum-checked provider packages. Full Terraform validation was blocked by sandbox restrictions on provider sockets. No AWS plan, apply, live EKS, IAM, GitOps, upgrade or teardown execution.
 
-Next review starts at Chapter 067.
+## Chapter 067 findings · 2026-12-28
+
+Reviewed sections 1–45 and fifteen lab procedures in [9019d06](https://github.com/sssamant21/platform-engineering-tutorials/commit/9019d06121f00833145e50d6c5cbac6511d7b98f). Separated system and application placement, automatic fallback and forced placement, voluntary disruption and expiration. Added target checks, capacity examples, IAM recovery safeguards and an answer guide.
+
+Helm 3.18.6 rendered three CRDs and 13 controller resources from the published Karpenter 1.6.3 OCI charts. The source tag defaulted to a 1.5.0 controller image, so the final checks used the published charts and confirmed the 1.6.3 image. This is a test fixture, not a deployment recommendation. Checked NodePool and EC2NodeClass against rendered OpenAPI schemas, Deployment against Kubernetes 1.33 and CI against GitLab schema. Parsed HCL, syntax-checked four Bash blocks and passed eight simulated target cases, eight budget calculations and a sizing example. Verified 15 reference destinations and both adjacent chapters.
+
+Terraform provider checks, admission and CEL evaluation, internal CI scripts, live EKS provisioning, interruption, fallback and recovery remain untested.
+
+Next review starts at Chapter 068.
 
 ## Chapter status
 
@@ -646,7 +654,7 @@ Next review starts at Chapter 067.
 | [064](13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md) | Reviewed and corrected | Offline claims, SBOM and CI checks passed, live verification pending |
 | [065](13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.md) | Reviewed and corrected | Offline security capstone checks passed, live acceptance pending |
 | [066](14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md) | Reviewed and corrected | Offline module input and simulated target checks passed, full provider and live validation pending |
-| [067](14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md) | Pending | Unverified |
+| [067](14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md) | Reviewed and corrected | Offline chart, schema and simulation checks passed, live capacity tests pending |
 | [068](14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md) | Pending | Unverified |
 | [069](14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md) | Pending | Unverified |
 | [070](14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md) | Pending | Unverified |
