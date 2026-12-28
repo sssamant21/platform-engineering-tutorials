@@ -197,7 +197,7 @@ Count one outcome per eligible request at a single agreed boundary. Document exc
 
 For a 99.9% request SLO, 100,000 eligible requests allow 100 failures. The 43.2 minutes in a 30-day period apply to 99.9% time-based availability. Request loss depends on traffic during the outage. Aggregate fleet availability by dividing summed good counts by summed eligible counts. For example, 99,900/99,900 and 0/100 together meet 99.9% while the smaller cluster is completely down.
 
-Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.
+Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. Avoid averaging per-instance summary quantiles across clusters. Those values discard the distribution needed for a fleet percentile. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.
 
 ## 11. Example SLO contract
 

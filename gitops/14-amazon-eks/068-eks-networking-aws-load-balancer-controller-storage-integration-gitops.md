@@ -294,7 +294,7 @@ Choose based on actual protocol and security needs, not solely perceived perform
 
 ## 16. Storage: EBS CSI
 
-EBS CSI provisions Amazon EBS volumes for Kubernetes PersistentVolumes. EBS is AZ-scoped and generally ReadWriteOnce-style block storage; shared multi-node filesystem access requires a different design.
+EBS CSI provisions Amazon EBS volumes for Kubernetes PersistentVolumes. Schedule this lab’s EBS consumers on compatible EC2 nodes. The CSI controller can run on Fargate, but its node DaemonSet requires EC2 and Fargate Pods cannot mount EBS volumes. EBS is AZ-scoped and generally ReadWriteOnce-style block storage; shared multi-node filesystem access requires a different design.
 
 ~~~bash
 check67 || exit 1

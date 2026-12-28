@@ -24,7 +24,7 @@
 
 | Path | What to verify |
 | --- | --- |
-| Pod → cluster DNS → Service | Name, ClusterIP, selector and ready EndpointSlices |
+| Pod → cluster DNS → Service | Name, ClusterIP, selector and ready endpoints in EndpointSlices |
 | VPC client → internal passthrough load balancer → node → Pod | Source ranges, forwarding rules and node health |
 | HTTPS client → internal application load balancer → Pod network endpoint group (NEG) | Certificate, host, path, proxy subnet and backend health |
 | Pod → mounted filesystem | CSI provisioning, topology, mount permissions and recovery point |
@@ -924,6 +924,7 @@ Measured recovery, owner and approval:
 ## 52. References
 
 - [GKE VPC-native clusters](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)
+- [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [GKE private clusters](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation)
 - [GKE Dataplane V2](https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)
 - [GKE NetworkPolicy](https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy)

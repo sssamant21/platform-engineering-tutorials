@@ -592,7 +592,7 @@ A client timeout alone does not identify the cause. Inspect Deployment condition
 1. Identify the affected namespace, hostname, application and change commit.
 2. Confirm DNS resolves to the intended ingress/load balancer.
 3. Inspect ingress/gateway controller health, configuration and route conditions.
-4. Check Service selector, port and ready EndpointSlices.
+4. Check Service selector, port and ready endpoints in EndpointSlices.
 5. Check Deployment rollout, Pod readiness, restarts and application logs.
 6. Review NetworkPolicy and cloud firewall changes.
 7. Compare Git desired state with Argo CD live state.

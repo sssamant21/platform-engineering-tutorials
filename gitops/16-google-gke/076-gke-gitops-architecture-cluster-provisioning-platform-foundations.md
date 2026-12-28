@@ -644,7 +644,7 @@ Select a GKE release channel and maintenance windows. Review supported Kubernete
 ## 34. Lab J — DNS and Service connectivity
 
 1. Deploy synthetic API and Service.
-2. Verify ready EndpointSlice addresses and identify the configured DNS provider, such as kube-dns or Cloud DNS.
+2. Verify addresses of ready endpoints in EndpointSlices and identify the configured DNS provider, such as kube-dns or Cloud DNS.
 3. Resolve internal DNS from test Pod.
 4. Test inter-namespace access.
 5. Simulate wrong Service name.
@@ -866,6 +866,7 @@ After assessment, suspend reconciliation for disposable targets before removing 
 ## 50. References
 
 - [Google Kubernetes Engine documentation](https://cloud.google.com/kubernetes-engine/docs)
+- [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [GKE cluster architecture](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-architecture)
 - [GKE Autopilot overview](https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview)
 - [GKE VPC-native networking](https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips)

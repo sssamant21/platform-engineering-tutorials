@@ -22,7 +22,8 @@ paths = {int(n): ROOT / path for n, path in rows}
 assert len(set(paths.values())) == 100
 documents = {}
 counts = collections.Counter()
-references = set()
+references = collections.defaultdict(set)
+chapter_ids = {path: f"Ch{n:03}" for n, path in paths.items()}
 
 for path in [index, tracker, ROOT / "READINESS.md", *paths.values()]:
     raw = path.read_text(encoding="utf8")
@@ -66,7 +67,7 @@ for path, doc in documents.items():
         u = urlsplit(link)
         if u.scheme in ("http", "https"):
             if path in paths.values():
-                references.add(link)
+                references[link].add(chapter_ids[path])
                 counts["citations"] += 1
             continue
         assert not u.scheme and not u.netloc, (path, link)
@@ -91,5 +92,14 @@ for n, path in paths.items():
 assert len(documents[index].xpath('//a[starts-with(@href,"#module-")]')) == 20
 with (ROOT / "references.csv").open(encoding="utf8") as source:
     inventory = list(csv.DictReader(source))
-assert references == {row["url"] for row in inventory} and len(inventory) == len(references)
+assert set(references) == {row["url"] for row in inventory} and len(inventory) == len(references)
+for row in inventory:
+    assert sorted(references[row["url"]]) == row["chapters"].split(), row["url"]
+report = documents[ROOT / "READINESS.md"]
+evidence = report.xpath('//h2[@id="chapter-source-review"]/following-sibling::table[1]/tbody/tr')
+assert len(evidence) == len(paths), "Expected one source review row per chapter"
+for n, row in enumerate(evidence, 1):
+    chapter, source = row.xpath(".//a/@href")
+    assert chapter == paths[n].relative_to(ROOT).as_posix(), (n, chapter)
+    assert chapter_ids[paths[n]] in references.get(source, set()), (n, source)
 print("100 chapters, 20 modules,", len(references), "distinct external chapter URLs", dict(counts))

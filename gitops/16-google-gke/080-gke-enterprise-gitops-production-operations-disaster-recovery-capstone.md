@@ -351,7 +351,7 @@ Images and scripts are placeholders, not supplied runnable components. Pin real 
 
 Persistent Disk CSI supplies supported block storage; Filestore CSI supplies appropriate shared NFS storage. A zonal disk cannot be assumed to move seamlessly across zones.
 
-Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Backup for GKE does not automatically protect arbitrary NFS contents or recreate the cluster. For Filestore, verify supported custom backup handling or arrange a separate Filestore backup and restore. Inventory external stores and test access to the recovery copy and decryption key with the source region unavailable. Test restore to independent PVCs and namespaces before a disaster.
+Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Backup for GKE does not automatically protect arbitrary NFS contents or recreate the cluster. For Filestore, verify supported custom backup handling or arrange a separate Filestore backup and restore. Backup for GKE retains image references in manifests and excludes the image layers. Verify that the recovery cluster can pull each retained digest from a reachable registry with its own identity. Inventory external stores and test access to the recovery copy and decryption key with the source region unavailable. Test restore to independent PVCs and namespaces before a disaster.
 
 ## 20. Backup integrity and encryption
 

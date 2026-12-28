@@ -76,7 +76,9 @@ Document each flag with owner, purpose, environment, creation/expiry date, defau
 
 ## 5. Flag evaluation contract
 
-A safe feature evaluation has:
+OpenFeature defines an optional string targeting key in the evaluation context. Some providers require it for fractional targeting or overrides. Check the provider contract and test missing keys. The stable identity requirement and the HMAC algorithm below are choices for this lab. OpenFeature does not guarantee identical cohorts across providers.
+
+The lab requires these controls for feature evaluation.
 
 - **Stable identity:** pseudonymous user or tenant identifier appropriate for the use case.
 - **Deterministic assignment:** the same identity stays in the same cohort during an experiment.

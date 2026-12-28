@@ -63,7 +63,7 @@ Protected variables normally require protected branches or tags. From GitLab 18.
 
 ### Masked
 
-Masking attempts to redact matching variable values in job logs. It does **not** prevent scripts from reading or transmitting those values, and transformations may evade redaction.
+GitLab changed the default visibility for new variables in the project and group settings UI from Visible to Masked in 18.3. Check the saved visibility on each variable, especially after upgrades. Masking attempts to redact matching variable values in job logs. It does **not** prevent scripts from reading or transmitting those values, and transformations may evade redaction.
 
 ### Hidden
 

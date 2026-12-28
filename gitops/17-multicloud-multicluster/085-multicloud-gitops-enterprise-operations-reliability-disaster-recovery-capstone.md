@@ -370,7 +370,7 @@ Record positive and negative authorization tests for each provider.
 
 ## 16. Network isolation
 
-Verify each cluster's CNI/network policy implementation supports enforcement. Deploy deny-by-default rules only after allowing required DNS, ingress, metrics, identity and secret endpoints.
+Verify each cluster's CNI/network policy implementation supports enforcement. Standard Kubernetes NetworkPolicies combine allowed traffic additively for each direction. A new default-deny policy cannot cancel an existing broad allow. Inspect all policies selecting the source for egress and destination for ingress, then test both allowed and blocked flows. Deploy deny-by-default rules only after allowing required DNS, ingress, metrics, identity and secret endpoints.
 
 Cloud firewall controls and Kubernetes NetworkPolicy operate at different layers. Verify both with real traffic tests.
 

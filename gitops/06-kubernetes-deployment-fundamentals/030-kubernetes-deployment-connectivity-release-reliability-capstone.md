@@ -16,7 +16,7 @@ The exercise covers:
 
 1. A secure digest-pinned Deployment with probes and resource budgets.
 2. Nonsecret ConfigMap-based configuration and controlled rollout.
-3. ClusterIP Service, ready EndpointSlices and DNS discovery.
+3. ClusterIP Service, ready endpoints in EndpointSlices and DNS discovery.
 4. Optional authorized ingress/TLS and NetworkPolicy verification.
 5. Rolling updates, HPA, PDB and availability constraints.
 6. Negative tests and recovery for common application incidents.
@@ -47,7 +47,7 @@ GitLab CI produces and verifies the artifact; Argo CD reconciles reviewed GitOps
 | Verified OCI artifact | Registry digest and approved source commit |
 | Secure Deployment | Non-root, probes, resources, immutable digest |
 | Configuration | ConfigMap, environment readback and update procedure |
-| Service discovery | Ready EndpointSlices and HTTP health response |
+| Service discovery | Ready endpoints in EndpointSlices and HTTP health response |
 | DNS | Approved in-cluster lookup |
 | Rollout | Deployment history, availability and duration |
 | Autoscaling | HPA status and metrics prerequisites |
@@ -492,7 +492,7 @@ read -r -p "Approved original repository@digest: " original
 )
 ```
 
-Confirm three available replicas and distinct ready Pod targets on TCP 8080. Non-ready entries can remain in EndpointSlices. Dual-stack addresses can represent the same Pod twice.
+Confirm three available replicas and distinct ready Pod targets on TCP 8080. Read the conditions on each endpoint. For Pod-backed endpoints, `ready` normally reflects serving without termination. When the Service enables `publishNotReadyAddresses`, even unready backends can have `ready: true`. Check Pod readiness and termination separately and probe the application. Non-ready entries can remain in EndpointSlices. Dual-stack addresses can represent the same Pod twice.
 
 ### Optional disruption and scaling checks
 

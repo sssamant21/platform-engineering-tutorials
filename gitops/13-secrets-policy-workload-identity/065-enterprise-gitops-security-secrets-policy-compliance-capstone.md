@@ -942,7 +942,7 @@ With all lab and control results confirmed, compare 85 points to 84. At 100 poin
 - [Kubernetes ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
 - [Kyverno](https://kyverno.io/docs/)
-- [Sigstore Cosign](https://docs.sigstore.dev/cosign/)
+- [Cosign signature and attestation verification](https://docs.sigstore.dev/cosign/verifying/verify/)
 - [SLSA](https://slsa.dev/spec/)
 - [Argo CD](https://argo-cd.readthedocs.io/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)

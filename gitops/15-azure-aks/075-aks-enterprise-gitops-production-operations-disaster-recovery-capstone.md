@@ -462,7 +462,7 @@ For each lab capture a baseline, test owner, spend and time limits, stop criteri
 
 ## 24. Lab F — Spot and batch interruption
 
-1. Deploy retryable synthetic batch job on isolated Spot pool.
+1. Give the retryable synthetic batch Job a toleration for `kubernetes.azure.com/scalesetpriority=spot:NoSchedule` and required node affinity for `kubernetes.azure.com/scalesetpriority=spot`. A toleration alone permits scheduling without selecting the Spot pool. Verify the assigned node and pool before testing interruption.
 2. Confirm taints, tolerations and node affinity.
 3. Simulate interruption using approved test mechanism.
 4. Verify retries/checkpoint handling.
@@ -817,6 +817,7 @@ Missing live evidence or required independent approval leaves readiness pending.
 - [AKS Key Vault CSI](https://learn.microsoft.com/azure/aks/csi-secrets-store-driver)
 - [AKS monitoring](https://learn.microsoft.com/azure/aks/monitor-aks)
 - [AKS upgrades](https://learn.microsoft.com/azure/aks/upgrade-aks-control-plane)
+- [AKS Spot pool scheduling and eviction](https://learn.microsoft.com/azure/aks/spot-node-pool)
 - [Terraform AzureRM](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs)
 - [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)

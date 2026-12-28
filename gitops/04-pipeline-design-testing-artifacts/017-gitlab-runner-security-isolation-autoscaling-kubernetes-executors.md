@@ -56,7 +56,7 @@ Protected runner settings and project scopes are helpful controls, **not** a sub
 5. GitLab receives status, traces and configured artifacts.
 6. Runner deletes the completed job pod according to executor behavior and cleanup settings.
 
-Job pod creation requires Kubernetes API permissions; grant only the verbs/resources needed by the installed runner version and selected features. Features such as informer-based pod monitoring or namespace-per-job can change required permissions.
+Job pod creation requires Kubernetes API permissions; grant only the verbs/resources needed by the installed runner version and selected features. Informer-based monitoring can change required permissions. With `namespace_per_job` enabled, the runner creates a namespace for each job and removes it afterward. A Role in the usual job namespace cannot grant creation or deletion of namespaces. Review the cluster-scoped permissions and bindings in the executor documentation before enabling this option.
 
 ## 5. Kubernetes security baseline
 

@@ -693,7 +693,6 @@ Never include private keys, OIDC tokens, cloud credentials or raw secrets in rel
 - [SLSA artifact verification](https://slsa.dev/spec/v1.1/verifying-artifacts)
 - [SLSA provenance](https://slsa.dev/spec/v1.1/provenance)
 
-- [Sigstore Cosign](https://docs.sigstore.dev/cosign/)
 - [Sigstore Overview](https://docs.sigstore.dev/)
 - [SLSA Specification](https://slsa.dev/spec/)
 - [in-toto Attestations](https://in-toto.io/)

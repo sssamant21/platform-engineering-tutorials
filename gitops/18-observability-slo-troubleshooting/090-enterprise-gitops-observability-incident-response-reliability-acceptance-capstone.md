@@ -869,7 +869,7 @@ Record each mandatory control from Section 25 with its evidence link and reviewe
 - [OpenTelemetry](https://opentelemetry.io/docs/)
 - [Prometheus](https://prometheus.io/docs/)
 - [Prometheus alerting](https://prometheus.io/docs/alerting/latest/overview/)
-- [Grafana](https://grafana.com/docs/grafana/latest/)
+- [Grafana dashboard best practices](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/)
 - [Google SRE workbook](https://sre.google/workbook/table-of-contents/)
 - [Google SRE: Managing Incidents](https://sre.google/sre-book/managing-incidents/)
 - [Argo CD monitoring](https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/)

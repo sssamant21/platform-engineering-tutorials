@@ -377,7 +377,7 @@ aws66 eks list-access-entries --cluster-name "$cluster"
 
 Verify the ARN, creation time, endpoint and CA against independent inventory. A replacement cluster can reuse the name. Standard role entries use permanent IAM role ARNs. EKS policies and group-based Kubernetes RBAC can both grant permissions. Enabling API access entries is a one-way migration.
 
-Choose authentication mode (API, API_AND_CONFIG_MAP or CONFIG_MAP where supported) intentionally. Migrating away from legacy aws-auth must preserve required access and recovery paths. Access entries are not automatically created for every existing aws-auth mapping.
+Check the cluster authentication mode before using access entries. They require `API_AND_CONFIG_MAP` or `API`. Legacy `CONFIG_MAP` alone cannot use them. Switching to `API` permanently disables ConfigMap authentication, so verify the replacement identities and recovery path first. Migrating away from legacy aws-auth must preserve required access and recovery paths. Access entries are not automatically created for every existing aws-auth mapping.
 
 Restrict cluster-admin permissions. Use named operational roles, time-bound elevated access and audited break-glass.
 
@@ -1017,6 +1017,7 @@ Evidence archive and owner:
 
 - [Amazon EKS User Guide](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html)
 - [EKS Cluster Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
+- [EKS authentication modes for access entries](https://docs.aws.amazon.com/eks/latest/userguide/setting-up-access-entries.html)
 - [EKS Networking](https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html)
 - [Amazon VPC CNI](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)
 - [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)

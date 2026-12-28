@@ -153,7 +153,7 @@ Recalculate Section 5 with observed counts from one consistent window. Define se
 
 ### Lab 04 — Pod disruption experiment
 
-Follow Section 3 on a dedicated replica. Record its UID and the replacement UID, placement and ready EndpointSlice membership. Keep a separate continuous client running.
+Follow Section 3 on a dedicated replica. Record its UID and the replacement UID, placement and the readiness of each matching endpoint in the Service’s EndpointSlices. Keep a separate continuous client running.
 
 **Acceptance.** Check all deadlines and requests. Verify replacement capacity and no residual fault.
 
@@ -369,6 +369,7 @@ The final project is ready for [Chapter 100](100-enterprise-gitops-final-assessm
 ### Primary references
 
 - [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 - [Velero resource filtering](https://velero.io/docs/main/resource-filtering/)
 - [Velero restore behavior](https://velero.io/docs/main/restore-reference/)
 - [PostgreSQL point-in-time recovery](https://www.postgresql.org/docs/current/continuous-archiving.html)

@@ -158,7 +158,7 @@ Expect two allows and 20 denials. Test the mapped group string, not a shortened 
 
 ## 6. AppProject source, destination and resource controls
 
-AppProjects limit allowed sources, destinations and Kubernetes resource kinds. Save this dedicated canary Project as `tenant-dev.yaml`. The exercise needs only a non-sensitive ConfigMap in a pre-existing namespace.
+AppProjects limit allowed sources, destinations and Kubernetes resource kinds. Exclude the Argo CD control-plane namespace from tenant destinations. A project that can deploy there grants administrative access through its Applications. Verify that wildcard destinations cannot reopen that path. Save this dedicated canary Project as `tenant-dev.yaml`. The exercise needs only a non-sensitive ConfigMap in a pre-existing namespace.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -533,6 +533,7 @@ Record each control as PASS, FAIL or NOT TESTED with an owner, UTC time and reda
 ## 20. References
 
 - [Argo CD RBAC](https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/)
+- [Argo CD declarative setup and project privileges](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/)
 - [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [Argo CD Security Considerations](https://argo-cd.readthedocs.io/en/stable/operator-manual/security/)
 - [Argo CD User Management](https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/)
